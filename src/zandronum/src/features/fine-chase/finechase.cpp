@@ -165,8 +165,8 @@ void SetThrough(Course &course, const Look &look, int dir)
 	Set(course, x, y, true);
 }
 
-// [Doruk-Aksoy] Asks the map where to walk straight to now.
-void Plan(AActor *actor, Course &course)
+// [Doruk-Aksoy] Asks the map where to walk straight to now, by all ways of the same length for one that heads for corners.
+void Plan(AActor *actor, Course &course, bool corners)
 {
 	course.direct = true;
 	course.tight = course.leans = false;
@@ -208,7 +208,7 @@ void Plan(AActor *actor, Course &course)
 		LookAlong(actor, ahead.data(), (int)ahead.size());
 	}
 	const auto dirs = [&look](int at) { return look.field.Dirs(at, 0); };
-	if (Banks(actor) ? ComputeFarthestOfAll(g_grid, look.group->links, cell, look.x, look.y, kAheadCells, facing, dirs, x, y) :
+	if (corners ? ComputeFarthestOfAll(g_grid, look.group->links, cell, look.x, look.y, kAheadCells, facing, dirs, x, y) :
 		ComputeFarthest(g_grid, look.group->links, cell, look.x, look.y, kAheadCells, facing, dirs, x, y))
 	{
 		Set(course, x, y, false);
@@ -237,7 +237,7 @@ void FlyOn(AActor *actor, int64_t left)
 	Course &course = actor->FuaCourse;
 	for (int k = 0; k < 2 && left > kUnit && !course.direct && actor->movedir != DI_NODIR; k++)
 	{
-		Plan(actor, course);
+		Plan(actor, course, true);
 		course.calls = 0;
 		const int64_t dx = course.x - Sixteenths(actor->x), dy = course.y - Sixteenths(actor->y), length = std::min(left, ComputeAway(dx, dy));
 		if (course.direct || length <= 0 || StepAt(actor, R_PointToAngle2(0, 0, FromSixteenths(dx), FromSixteenths(dy)), length) != kMoved)
@@ -369,7 +369,7 @@ void Steer(AActor *actor, const Gait &gait)
 		course.calls--;
 	else
 	{
-		Plan(actor, course);
+		Plan(actor, course, gait.corners || Banks(actor));
 		const int64_t away = course.direct ? kSwayReach : std::max(std::abs(course.x - hx), std::abs(course.y - hy));
 		course.calls = course.tight || stride == 0 ? 0 : (uint8_t)std::min<int64_t>(kMostCalls, away / stride / 2);
 	}

@@ -17,12 +17,13 @@ export const EVERY = 10, TICS = 2400, NEAR = 100;
 
 export const KINDS = [
   { name: "RmGood", num: 20380, props: "" },
+  { name: "RmCorner", num: 20384, props: "", flags: "CHF_FUA_CUTCORNERS" },
   // [Doruk-Aksoy] Before those that go astray, whose searches take up the tics before the block.
   { name: "RmFlank", num: 20383, props: "+FUA_FLANKS" },
   { name: "RmBad", num: 20381, props: "fua_TrackingError 100" },
   { name: "RmMixed", num: 20382, props: "fua_TrackingError 10, 60" },
 ];
-export const DECORATE = KINDS.map(({ name, num, props }) => `actor ${name} ${num}
+export const DECORATE = KINDS.map(({ name, num, props, flags = "0" }) => `actor ${name} ${num}
 {
 	Monster
 	Health 1000
@@ -41,7 +42,7 @@ export const DECORATE = KINDS.map(({ name, num, props }) => `actor ${name} ${num
 		CPOS A 5 A_Look
 		Wait
 	See:
-		CPOS AABBCCDD 4 A_fua_Chase("", "")
+		CPOS AABBCCDD 4 A_fua_Chase("", "", ${flags})
 		Loop
 	}
 }
@@ -69,6 +70,8 @@ export const walked = (track) => track.slice(1).reduce((sum, r, i) => sum + Math
 // [Doruk-Aksoy] The sample at which a walker reached the player, or none.
 export const arrival = (track) => track.findIndex((r) => off(r) < NEAR);
 export const side = (track) => { const by = track.find((r) => r.x > (BLOCK.x0 + BLOCK.x1) / 2); return !by ? "none" : by.y > (BLOCK.y0 + BLOCK.y1) / 2 ? "north" : "south"; };
+// [Doruk-Aksoy] At how many samples it walked by the block's near face, before the corner it goes round.
+export const scraped = (track) => track.filter((r) => r.x > BLOCK.x0 - 48 && r.x < BLOCK.x0 && r.y > BLOCK.y0 + 32 && r.y < BLOCK.y1 - 32).length;
 // [Doruk-Aksoy] Whether the straight line from a walker to the player misses the block.
 export function sees(r) {
   let lo = 0, hi = 1;
@@ -101,12 +104,15 @@ export function judgeSamples(samples) {
     if (tracks.length !== STARTS.length || tracks.some((t) => t.length !== samples.length)) { faults.push(`${name}: ${tracks.length} of ${STARTS.length} were listed every time`); continue; }
     if (late) faults.push(`${name}: ${late} of ${tracks.length} never arrived`);
     const ways = tracks.map((t) => walked(t.slice(0, arrival(t) < 0 ? t.length : arrival(t) + 1)));
-    of[name] = { ways, over: Math.max(...tracks.map((t, k) => ways[k] / shortest(t[0]))), mean: mean(ways), north: tracks.filter((t) => side(t) === "north").length, spread: spread(tracks, 500), stray: Math.max(...tracks.map(strayAfterSight)) };
+    of[name] = { ways, over: Math.max(...tracks.map((t, k) => ways[k] / shortest(t[0]))), mean: mean(ways), north: tracks.filter((t) => side(t) === "north").length, spread: spread(tracks, 500), stray: Math.max(...tracks.map(strayAfterSight)), scraped: mean(tracks.map(scraped)) };
   }
   if (Object.keys(of).length < KINDS.length) return { faults, of };
-  const { RmGood: good, RmBad: bad, RmMixed: mixed, RmFlank: flank } = of;
+  const { RmGood: good, RmBad: bad, RmMixed: mixed, RmFlank: flank, RmCorner: corner } = of;
   if (good.north) faults.push(`RmGood: ${good.north} took the longer side`);
   if (good.over > 1.15) faults.push(`RmGood: walked ${good.over.toFixed(2)} times the shortest way`);
+  if (corner.north) faults.push(`RmCorner: ${corner.north} took the longer side`);
+  if (corner.mean > good.mean * 1.01) faults.push(`RmCorner: walked ${corner.mean.toFixed(0)} units on average, more than the ${good.mean.toFixed(0)} without its flag`);
+  if (corner.scraped > good.scraped / 2) faults.push(`RmCorner: walked along the block at ${corner.scraped.toFixed(1)} samples on average, ${good.scraped.toFixed(1)} without its flag`);
   if (bad.mean < 1.25 * good.mean) faults.push(`RmBad: walked ${bad.mean.toFixed(0)} units on average, hardly more than the ${good.mean.toFixed(0)} of good trackers`);
   if (mixed.mean > bad.mean || mixed.mean < good.mean) faults.push(`RmMixed: walked ${mixed.mean.toFixed(0)} units on average, not between ${good.mean.toFixed(0)} and ${bad.mean.toFixed(0)}`);
   for (const [name, { stray }] of Object.entries({ RmBad: bad, RmMixed: mixed })) if (stray > 1.3) faults.push(`${name}: one still strayed with the player in sight, ${stray.toFixed(2)} times the straight way`);
@@ -135,7 +141,7 @@ export async function judgeLaunch(c, inst, label, files = {}, deps = {}) {
   }
   await c.rpc("sim.resume", {});
   const { faults, of } = judgeSamples(samples);
-  const told = Object.entries(of).map(([name, k]) => `${name} ${k.mean.toFixed(0)} units, ${k.north} by the north, ${k.spread.toFixed(0)} degrees`).join("; ");
+  const told = Object.entries(of).map(([name, k]) => `${name} ${k.mean.toFixed(0)} units, ${k.north} by the north, ${k.spread.toFixed(0)} degrees, ${k.scraped.toFixed(1)} by the wall`).join("; ");
   return faults.length ? { line: `FAIL ${label}: ${faults.join("; ")} (${told})`, failed: 1 } : { line: `PASS ${label}: ${told}`, failed: 0 };
 }
 

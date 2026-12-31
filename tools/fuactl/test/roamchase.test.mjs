@@ -22,6 +22,7 @@ function walk(points) {
 const round = (start, y, via = [], end = PLAYER) => walk([start, ...via, [BLOCK.x0 - 60, y], [BLOCK.x1 + 60, y], end]);
 const GOOD = {
   RmGood: (s) => round(s, SOUTH),
+  RmCorner: (s) => round(s, SOUTH),
   RmBad: (s, k) => round(s, SOUTH, [[200, 200], [200, k % 2 ? 1400 : 900]]),
   RmMixed: (s, k) => round(s, SOUTH, k % 2 ? [[300, 300]] : []),
   RmFlank: (s, k) => round(s, k % 2 ? SOUTH : NORTH),
@@ -64,6 +65,8 @@ test("walks as promised pass", () => assert.equal(faults(), ""));
 test("each promise broken is a fault", () => {
   assert.match(faults({ RmGood: GOOD.RmFlank }), /RmGood: 6 took the longer side/);
   assert.match(faults({ RmGood: GOOD.RmMixed }), /RmGood: walked/);
+  assert.match(faults({ RmCorner: GOOD.RmFlank }), /RmCorner: 6 took the longer side/);
+  assert.match(faults({ RmCorner: (s) => round(s, SOUTH, [[BLOCK.x0 - 30, 640]]) }), /RmCorner: walked \d+ units on average, more than.*RmCorner: walked along the block at [1-9]/);
   assert.match(faults({ RmBad: GOOD.RmGood }), /RmBad: walked .* hardly more.*RmMixed: walked .* not between/);
   assert.match(faults({ RmBad: () => walk([[200, 200]]) }), /RmBad: 12 of 12 never arrived/);
   assert.match(faults({ RmBad: (s) => round(s, SOUTH, [[200, 200], [200, 1400]], [2300, 200]).map((r) => r) }), /never arrived/);

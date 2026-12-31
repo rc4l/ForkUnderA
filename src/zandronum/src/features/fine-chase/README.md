@@ -9,7 +9,8 @@ does, and walks at any angle in place of the eight directions. The monster's fac
 
 - **Where to:** straight at the target while the way there is open, else to the farthest point of the smart chase's
   way it can reach in a straight line (`features/smart-chase/computation/sightlines_compute.h`), so it cuts corners
-  instead of following cells. It uses those maps without `+FUA_SMARTCHASE`. With `sv_fua_smartchase 0`,
+  instead of following cells. With `CHF_FUA_CUTCORNERS` it compares all ways of the same length (`ComputeFarthestOfAll`), as
+  the first of them may run into the wall short of a corner. It uses those maps without `+FUA_SMARTCHASE`. With `sv_fua_smartchase 0`,
   `+FUA_NOSMARTCHASE` or a target the maps do not serve, it walks straight at the target and round what it meets.
 - **Turning:** a monster turned well away from its way takes shorter steps, and past 120 degrees turns on the spot.
   Near a point it cannot turn to in time it slows down, so it does not circle it.
@@ -64,8 +65,8 @@ and slows down over several tics, and climbs no faster than it has to for its he
 - **`fua_CruiseHeight`:** it flies that far over its target and dives at it from mid range, then climbs back and flies
   off by the first open way (`PeelsOff`) until it is far enough for the next dive.
 - **`fua_BankAngle`:** it gathers a turn over some tics, keeps flying through it and eases out of it (`ComputeSpin`), and is drawn
-  leaning into it, fully at six degrees a tic. Of ways of the same length it takes the one it gets farthest by in a straight
-  line (`ComputeFarthestOfAll`), so it heads for a corner and not for the wall before it. Only the copy that is drawn leans
+  leaning into it, fully at six degrees a tic. It always flies as by `CHF_FUA_CUTCORNERS`, and goes on
+  with the rest of its step past a point it reaches (`FlyOn`). Only the copy that is drawn leans
   (`LeanDrawn`), a sprite as by `+ANGLEDROLL`; the actor's own roll stays as it is.
 
 `actor->movedir` stays the nearest of the eight directions, for saves, the wire and code that reads it. Where the
