@@ -24,6 +24,7 @@
 #ifndef ZX_HOSTARGS_COMPUTE_H
 #define ZX_HOSTARGS_COMPUTE_H
 
+#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -71,6 +72,7 @@ struct HostConfig
 	int maxPlayers;
 	int port;
 	int parentPid;					// us, so the child can die with us; <= 0 to leave it out
+	std::string bindIp;				// [MGOOOOOO] the one address this game is held to (-useip), which its server is then held to as well; empty for none
 	bool advertise;					// announce to the registry -- "global" hosting
 	bool serveWads;					// hand our own files to joiners
 	bool hideWindow;				// Windows: never show the server dialog
@@ -101,8 +103,14 @@ bool IsBareFileName(const std::string &name);
 // different failures.
 bool IsLumpName(const std::string &name);
 
+// [MGOOOOOO] A typed server name as the server is told it: colour codes stay, a quote turns single, and one that begins as a flag does (-=[DM]=-) gets a space in front.
+std::string ComputeToldHostName(const std::string &typed);
+
+// [MGOOOOOO] Why this server must not be started, or empty: a password or a file that can't be handed over as it is would otherwise go missing without a word.
+std::string ComputeHostConfigFault(const HostConfig &config);
+
 // [rc4l] Whether a resolved PATH may be named on a command line: everything IsSafeArgValue requires,
-// plus no `..` anywhere in it.
+// plus no `..` folder anywhere in it.
 //
 // The WAD arguments take this rather than IsBareFileName, and the difference is a bug fix. A bare
 // name makes the SERVER search for the file, using its own config -- which is not the one the client
@@ -123,6 +131,15 @@ std::string QuoteWindowsArg(const std::string &arg);
 
 // A whole argv joined into the single string CreateProcess demands.
 std::string JoinWindowsCommandLine(const std::vector<std::string> &args);
+
+// [MGOOOOOO] The one address our own socket was bound to (network byte order) as text, or empty for all of them, which is what a -useip that names no address of this machine ends in.
+std::string ComputeHostBindIp(uint32_t boundInAddr);
+
+// [MGOOOOOO] The whole path of `path` as seen from `folder`, with "." and ".." folded away and links left alone, since a server lists a file by the name in its path.
+std::string ComputeWholePath(const std::string &folder, const std::string &path);
+
+// [MGOOOOOO] The event by which a game asks the server it started, process `pid`, to go by itself.
+std::string ComputeHostStopEvent(unsigned long pid);
 
 // A port the player may host on. Rejects the privileged range outright: nothing below 1024 is
 // bindable without elevation on any platform we ship to, and offering it only produces a failure

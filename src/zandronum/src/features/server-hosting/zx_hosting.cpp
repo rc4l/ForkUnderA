@@ -24,14 +24,27 @@
 // [rc4l] NETWORK_GetLocalPort: the port the server ACTUALLY bound, which is what the ready line
 // carries. networkheaders.h is already first above, so this is safe to add here.
 #include "network.h"
+#include "sv_main.h"		// [MGOOOOOO] SERVER_Destruct
 #include "templates.h"
 #include "v_text.h"
 
+#include <chrono>
 #include <cstring>		// strlen
 #include <string>
+#include <thread>
+
+#include <stdlib.h>		// _fullpath, realpath
 
 #ifndef _WIN32
+#include <errno.h>
+#include <fcntl.h>
+#include <limits.h>
+#include <signal.h>
+#include <sys/stat.h>
 #include <unistd.h>
+#ifdef __APPLE__
+#include <mach-o/dyld.h>
+#endif
 #endif
 
 namespace zx
@@ -53,6 +66,37 @@ int OurProcessId( void )
 	return static_cast<int>( getpid( ));
 #endif
 }
+
+// [MGOOOOOO] This program's own file: argv[0] is whatever was typed, and the bare name a batch file, the Run box or a desktop entry gives starts nothing.
+std::string OurProgram( void )
+{
+#ifdef _WIN32
+	char path[MAX_PATH];
+	const DWORD len = GetModuleFileNameA( NULL, path, MAX_PATH );
+	if (( len > 0 ) && ( len < MAX_PATH ))
+		return path;
+#elif defined( __linux__ )
+	char path[PATH_MAX];
+	const ssize_t len = readlink( "/proc/self/exe", path, sizeof( path ));
+	if (( len > 0 ) && ( len < static_cast<ssize_t>( sizeof( path ))))
+		return std::string( path, len );
+#elif defined( __APPLE__ )
+	char path[PATH_MAX];
+	uint32_t size = sizeof( path );
+	if ( _NSGetExecutablePath( path, &size ) == 0 )
+		return path;
+#endif
+	return Args->GetArg( 0 );
+}
+
+#ifndef _WIN32
+bool IsSameFile( const char *a, const char *b )
+{
+	struct stat first, second;
+	return ( stat( a, &first ) == 0 ) && ( stat( b, &second ) == 0 ) && ( first.st_dev == second.st_dev ) && ( first.st_ino == second.st_ino );
+}
+#endif
+
 } // namespace
 
 //*****************************************************************************
@@ -76,6 +120,7 @@ namespace
 
 HostLifecycle	g_Life;
 bool			g_bReadyEdge	= false;
+bool			g_bJoinWanted	= false;	// [MGOOOOOO] nobody has gone elsewhere since this server was started
 HostReach		g_Reach			= HostReach::NotPublic;
 unsigned		g_Generation	= 0;
 int				g_PublicMs		= 0;
@@ -88,6 +133,12 @@ int				g_LastTickMs	= 0;
 
 // Enough to explain a failure, little enough that a chatty server cannot grow it without bound.
 const size_t kMaxRecent = 4096;
+
+// [MGOOOOOO] Where our server is reached from here, which is the one address it is held to when we are, and as a client on it reads that address.
+void SetHostAddress( int port )
+{
+	g_Address.Format( "%s:%d", g_Config.bindIp.empty( ) ? "127.0.0.1" : g_Config.bindIp.c_str( ), port );
+}
 
 // [rc4l] Ninety seconds, which is three announcements rather than the two a minute allowed.
 //
@@ -131,29 +182,84 @@ void RememberOutput( const std::string &text )
 
 static void HostStopBlocking( void );
 
+std::string HostWholePath( const char *path )
+{
+#ifdef _WIN32
+	char *const whole = _fullpath( NULL, path, 0 );
+#else
+	char folder[PATH_MAX];
+	if ( getcwd( folder, sizeof( folder )) != NULL )
+	{
+		const std::string folded = ComputeWholePath( folder, path );
+		if ( IsSameFile( folded.c_str( ), path ))
+			return folded;
+	}
+
+	// [MGOOOOOO] A ".." behind a linked folder leads somewhere else than it reads, so only there the links are followed.
+	char *const whole = realpath( path, NULL );
+#endif
+	if ( whole == NULL )
+		return path;
+
+	FString out = whole;
+	free( whole );
+#ifdef _WIN32
+	FixPathSeperator( out );
+#endif
+	return out.GetChars( );
+}
+
 //*****************************************************************************
 //
 // [rc4l] See the call site: every file we already have open is named by its real path, so the child
 // can find it wherever the player keeps it.
-static void UpgradeToLoadedPaths( HostConfig &config )
+// [MGOOOOOO] And one that isn't open but found by a path, as a server is given none with a ".." in it.
+static std::string LoadedPath( const std::string &file )
 {
-	const char *iwad = W_GetLoadedWadPath( config.iwad.c_str( ));
-	if (( iwad != NULL ) && ( *iwad != 0 ))
-		config.iwad = iwad;
-
-	for ( size_t i = 0; i < config.pwads.size( ); ++i )
-	{
-		const char *path = W_GetLoadedWadPath( config.pwads[i].c_str( ));
-		if (( path != NULL ) && ( *path != 0 ))
-			config.pwads[i] = path;
-	}
+	const char *path = W_GetLoadedWadPath( file.c_str( ));
+	if (( path != NULL ) && ( *path != 0 ))
+		return HostWholePath( path );
+	return (( file.find_first_of( "/\\" ) != std::string::npos ) && FileExists( file.c_str( ))) ? HostWholePath( file.c_str( )) : file;
 }
 
-bool HostStart( const HostConfig &config )
+static void UpgradeToLoadedPaths( HostConfig &config )
 {
+	config.iwad = LoadedPath( config.iwad );
+	for ( size_t i = 0; i < config.pwads.size( ); ++i )
+		config.pwads[i] = LoadedPath( config.pwads[i] );
+}
+
+bool HostStart( const HostConfig &typed )
+{
+	HostConfig config = typed;
+
+	// Never reused, so a stale reference to an earlier host can always be told apart from this one.
+	// [MGOOOOOO] Counted before anything can fail, as the server we had is ended either way.
+	++g_Generation;
+
+	// [rc4l] Bare names into the paths we opened them from, for every file we are actually holding.
+	// The child searches the wad directories for whatever it is handed, so a mod loaded from
+	// anywhere else -- a downloads folder, the usual home of a freshly fetched mod -- silently did
+	// not load, and the server came up with fewer files than the player. The only visible symptom
+	// was the join being refused for a file the player could see was right there.
+	//
+	// Names it cannot match are left alone: a catalogue entry already gives full paths, and one of
+	// those is not a name we are holding.
+	UpgradeToLoadedPaths( config );
+
+	// [MGOOOOOO] Said here, on the panel, rather than found out from a server that runs without it.
+	const std::string fault = ComputeHostConfigFault( config );
+	if ( fault.empty( ) == false )
+	{
+		HostStopBlocking( );
+		g_Life = StepHostLifecycle( HostLifecycle( ), HostEvent::SpawnFailed, fault );
+		Printf( TEXTCOLOR_RED "%s\n", fault.c_str( ));
+		return false;
+	}
+
 	// [rc4l] Remember what we are leaving, and what we are starting, BEFORE either is torn down.
 	// Hosting replaces the running game and its WAD set, so this is the last moment either exists.
-	if ( g_HostingListener != NULL ) g_HostingListener( config );
+	if ( g_HostingListener != NULL ) g_HostingListener( typed );
 
 	// The blocking stop, deliberately: the new child needs the old one's port, and
 	// HostProcessStart refuses to spawn while a child is still held.
@@ -164,24 +270,16 @@ bool HostStart( const HostConfig &config )
 	g_Recent = "";
 	g_Pending.clear( );
 	g_LastTickMs = static_cast<int>( I_MSTime( ));
+	g_bJoinWanted = true;
 
 	g_Config.rconSecret = g_Secret.GetChars( );
 	g_Config.parentPid = OurProcessId( );
+	// [MGOOOOOO] What our own -useip came to rather than what it says, as the server falls back to every address where we did.
+	g_Config.bindIp = ComputeHostBindIp( static_cast<uint32_t>( NETWORK_GetBoundInAddr( )));
 
-	// [rc4l] Bare names into the paths we opened them from, for every file we are actually holding.
-	// The child searches the wad directories for whatever it is handed, so a mod loaded from
-	// anywhere else -- a downloads folder, the usual home of a freshly fetched mod -- silently did
-	// not load, and the server came up with fewer files than the player. The only visible symptom
-	// was the join being refused for a file the player could see was right there.
-	//
-	// Names it cannot match are left alone: a catalogue entry already gives full paths, and one of
-	// those is not a name we are holding.
-	UpgradeToLoadedPaths( g_Config );
-
-	// Argv[0] is whatever started US. A server is the same binary, so there is nothing to locate and
-	// nothing to get wrong -- and it can never be a different build from the one the player is
-	// running, which is a whole class of version-mismatch failure that simply cannot arise.
-	const std::vector<std::string> args = BuildHostArgs( Args->GetArg( 0 ), g_Config );
+	// A server is the same binary as we are, so it can never be a different build from the one the
+	// player is running, which is a whole class of version-mismatch failure that cannot arise.
+	const std::vector<std::string> args = BuildHostArgs( OurProgram( ), g_Config );
 
 	// [rc4l] What the child is actually told, every time, whoever asked. fua_host printed its plan and
 	// the HOST panel printed nothing, so the one path a player uses was the one with no record of what
@@ -204,9 +302,6 @@ bool HostStart( const HostConfig &config )
 
 	g_Life = StepHostLifecycle( HostLifecycle( ), HostEvent::Spawned, "" );
 
-	// Never reused, so a stale reference to an earlier host can always be told apart from this one.
-	++g_Generation;
-
 	// A local server was never meant to be reachable from outside, so there is nothing to wait for
 	// and nothing to report -- saying "unreachable" about it would be answering a question nobody
 	// asked, in a way that reads as a fault.
@@ -220,8 +315,7 @@ bool HostStart( const HostConfig &config )
 	// reachability check cannot explain. The mapping is opened on the ready line, where the real port
 	// is known.
 
-	g_Address = "127.0.0.1:";
-	g_Address.AppendFormat( "%d", ResolveHostPort( g_Config.port, 10666 ));
+	SetHostAddress( ResolveHostPort( g_Config.port, 10666 ));
 
 	return true;
 }
@@ -299,8 +393,9 @@ void HostTick( void )
 
 		// Watched for the whole life of the server, not only while it is starting: the registry
 		// verifies on its own schedule, and it is usually well after the server is up.
+		// [MGOOOOOO] In what came before as well, since a full pipe hands a line over in two parts.
 		if (( g_Reach == HostReach::Waiting )
-			&& ( chunk.find( kReachableMarker ) != std::string::npos ))
+			&& (( chunk.find( kReachableMarker ) != std::string::npos ) || ( strstr( g_Recent.GetChars( ), kReachableMarker ) != NULL )))
 		{
 			g_Reach = HostReach::Reachable;
 		}
@@ -319,7 +414,7 @@ void HostTick( void )
 				// game, where the file check failed and read as "it hosted the wrong thing".
 				if ( boundPort > 0 )
 				{
-					g_Address.Format( "127.0.0.1:%d", boundPort );
+					SetHostAddress( boundPort );
 
 					// [rc4l] Through the shared decision, so the message and the reachability panel
 					// can never disagree about whether the server moved. PortDriftNeedsWarning is the
@@ -358,7 +453,7 @@ void HostTick( void )
 
 				// Raised only on the transition, and only if the transition actually happened.
 				// Whoever is watching gets exactly one chance to act on it.
-				g_bReadyEdge = HostAcceptsClients( g_Life.state );
+				g_bReadyEdge = g_bJoinWanted && HostAcceptsClients( g_Life.state );
 			}
 			else if ( g_Pending.size( ) > kMaxRecent )
 			{
@@ -430,6 +525,11 @@ unsigned HostGeneration( void )
 	return g_Generation;
 }
 
+bool HostEndedByUs( unsigned generation )
+{
+	return ComputeHostEndedByUs( generation, g_Generation, g_Life.state );
+}
+
 HostReach HostReachability( void )
 {
 	return g_Reach;
@@ -460,6 +560,12 @@ bool HostTakeReadyEdge( void )
 	const bool bWas = g_bReadyEdge;
 	g_bReadyEdge = false;
 	return bWas;
+}
+
+void HostDropReadyEdge( void )
+{
+	g_bJoinWanted = false;
+	g_bReadyEdge = false;
 }
 
 FString HostConnectAddress( void )
@@ -524,39 +630,107 @@ bool StartedByAGame( void )
 
 // Straight to the inherited handle. No engine console machinery in the way -- see the header for why
 // -stdout is the wrong road, and note that this must not itself Printf or it would recurse.
-void WriteUpThePipe( const char *text )
+// [MGOOOOOO] The game that started us empties the pipe only between its frames, so while it loads a level a full pipe takes no more, and a server that waited for room stood still for everyone on it.
+void WriteUpThePipe( const char *text, bool bMustArrive )
 {
 #ifdef _WIN32
 	static HANDLE hOut = INVALID_HANDLE_VALUE;
 	if ( hOut == INVALID_HANDLE_VALUE )
+	{
 		hOut = GetStdHandle( STD_OUTPUT_HANDLE );
+		DWORD mode = PIPE_READMODE_BYTE | PIPE_NOWAIT;
+		SetNamedPipeHandleState( hOut, &mode, NULL, NULL );
+	}
 
 	if (( hOut == NULL ) || ( hOut == INVALID_HANDLE_VALUE ))
 		return;
-
-	DWORD written = 0;
-	WriteFile( hOut, text, static_cast<DWORD>( strlen( text )), &written, NULL );
 #else
-	const size_t len = strlen( text );
-	ssize_t done = 0;
-	while ( done < static_cast<ssize_t>( len ))
+	static bool bSet = false;
+	if ( bSet == false )
 	{
-		const ssize_t n = write( STDOUT_FILENO, text + done, len - done );
-		if ( n <= 0 )
-			break;
-		done += n;
+		bSet = true;
+		fcntl( STDOUT_FILENO, F_SETFL, fcntl( STDOUT_FILENO, F_GETFL, 0 ) | O_NONBLOCK );
 	}
+#endif
+
+	const size_t len = strlen( text );
+	size_t done = 0;
+	while ( done < len )
+	{
+#ifdef _WIN32
+		DWORD written = 0;
+		if ( WriteFile( hOut, text + done, static_cast<DWORD>( len - done ), &written, NULL ) == FALSE )
+			return;
+#else
+		ssize_t written = write( STDOUT_FILENO, text + done, len - done );
+		if (( written < 0 ) && ( errno != EAGAIN ) && ( errno != EINTR ))
+			return;
+		written = MAX<ssize_t>( written, 0 );
+#endif
+		done += written;
+
+		if (( done < len ) && ( written == 0 ))
+		{
+			if ( bMustArrive == false )
+				return;
+			std::this_thread::sleep_for( std::chrono::milliseconds( 5 ));
+		}
+	}
+}
+
+// [MGOOOOOO] How the game that started us asks us to go (HostProcessRequestStop): an event on Windows, SIGTERM elsewhere, listened for from the moment we are up.
+#ifdef _WIN32
+HANDLE g_hStopAsked = NULL;
+#else
+volatile sig_atomic_t g_StopAsked = 0;
+
+void OnStopAsked( int )
+{
+	g_StopAsked = 1;
+}
+#endif
+
+void ListenForStop( void )
+{
+#ifdef _WIN32
+	g_hStopAsked = CreateEventA( NULL, TRUE, FALSE, ComputeHostStopEvent( GetCurrentProcessId( )).c_str( ));
+#else
+	signal( SIGTERM, OnStopAsked );
+#endif
+}
+
+bool StopAsked( void )
+{
+#ifdef _WIN32
+	return ( g_hStopAsked != NULL ) && ( WaitForSingleObject( g_hStopAsked, 0 ) == WAIT_OBJECT_0 );
+#else
+	return ( g_StopAsked != 0 );
 #endif
 }
 
 } // namespace
+
+void HostChildHeedStop( void )
+{
+	if ( StopAsked( ) == false )
+		return;
+
+	SERVER_Destruct( );
+
+	// [MGOOOOOO] Not exit( ), which would write this server's settings over its host's, as both keep them in the one file.
+#ifdef _WIN32
+	TerminateProcess( GetCurrentProcess( ), 0 );
+#else
+	_exit( 0 );
+#endif
+}
 
 void HostChildEcho( const char *text )
 {
 	if (( text == NULL ) || ( StartedByAGame( ) == false ))
 		return;
 
-	WriteUpThePipe( text );
+	WriteUpThePipe( text, false );
 }
 
 void HostChildAnnounceReachable( void )
@@ -569,8 +743,8 @@ void HostChildAnnounceReachable( void )
 	bAnnounced = true;
 
 	FString line;
-	line.Format( "%s\n", kReachableMarker );
-	WriteUpThePipe( line.GetChars( ));
+	line.Format( "\n%s\n", kReachableMarker );
+	WriteUpThePipe( line.GetChars( ), true );
 }
 
 void HostChildAnnounceReady( void )
@@ -581,13 +755,14 @@ void HostChildAnnounceReady( void )
 		return;
 
 	bAnnounced = true;
+	ListenForStop( );
 
 	// [rc4l] The port we ACTUALLY bound, which is not necessarily the one we were told to use:
 	// NETWORK_Construct falls back to the next free port rather than failing. The parent cannot know
 	// this and has no way to ask, so it is said here, on the one channel that is definitely ours.
 	FString line;
-	line.Format( "%s %u\n", kReadyMarker, static_cast<unsigned int>( NETWORK_GetLocalPort( )));
-	WriteUpThePipe( line.GetChars( ));
+	line.Format( "\n%s %u\n", kReadyMarker, static_cast<unsigned int>( NETWORK_GetLocalPort( )));
+	WriteUpThePipe( line.GetChars( ), true );
 }
 
 } // namespace zx
@@ -597,4 +772,9 @@ void HostChildAnnounceReady( void )
 void SERVER_FUA_AnnounceReadyOnce( void )
 {
 	zx::HostChildAnnounceReady( );
+}
+
+void SERVER_FUA_HeedHostStop( void )
+{
+	zx::HostChildHeedStop( );
 }

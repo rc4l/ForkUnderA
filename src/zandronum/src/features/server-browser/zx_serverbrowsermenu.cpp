@@ -725,6 +725,8 @@ static zx::ListLayout ListLayout( void )
 // happen if the list is derived where it is used.
 static	TArray<int>		g_SortedServers;
 static	int				g_Selected = -1;
+// [MGOOOOOO] The server the player picked, or -1, which the selection stays with as answers sort the list again.
+static	int				g_PickedServer = -1;
 static	int				g_ScrollFirst = 0;
 
 // [rc4l] Which row the mouse was pressed on, so a release somewhere else cancels instead of joining
@@ -2146,7 +2148,7 @@ static void serverbrowser_ClearTips( )
 
 // [rc4l] Where each tab was left. Two entries, indexed by BrowserTab.
 static	int				g_TabScroll[kBrowseCount] = { 0, 0 };
-static	int				g_TabSelected[kBrowseCount] = { -1, -1 };
+static	int				g_TabPicked[kBrowseCount] = { -1, -1 };
 
 // [rc4l] A message occupying the browser's own panel instead of a stock message box over the title
 // screen. Same panel, same dimensions, so being refused reads as part of the same screen rather than
@@ -2533,7 +2535,22 @@ static void serverbrowser_RebuildList( void )
 	if ( g_SortedServers.Size( ) > 1 )
 		qsort( &g_SortedServers[0], g_SortedServers.Size( ), sizeof( int ), serverbrowser_CompareServers );
 
-	g_Selected = zx::ComputeClampedSelection( g_Selected, static_cast<int>( g_SortedServers.Size( )));
+	// [MGOOOOOO] A server that left gives its slot to the next one, which the player never picked.
+	if (( g_PickedServer >= 0 ) && ( BROWSER_IsListable( g_PickedServer ) == false ))
+		g_PickedServer = -1;
+
+	const int total = static_cast<int>( g_SortedServers.Size( ));
+	g_Selected = zx::ComputeKeptSelection(( total > 0 ) ? &g_SortedServers[0] : NULL, total, g_PickedServer, g_Selected );
+}
+
+//*****************************************************************************
+//
+// [MGOOOOOO] The player picks a row, whose server the selection then stays with.
+static void serverbrowser_PickRow( int row )
+{
+	g_Selected = row;
+	g_PickedServer = g_SortedServers[row];
+	g_RevealSelection = true;
 }
 
 //*****************************************************************************
@@ -2547,7 +2564,8 @@ static zx::BrowserCounts serverbrowser_CountStates( void )
 		switch ( BROWSER_GetActiveState( ulIdx ))
 		{
 		case AS_WAITINGFORREPLY:	counts.waiting++; break;
-		case AS_ACTIVE:				counts.active++; break;
+		case AS_ACTIVE:
+		case AS_VERSIONMISMATCH:	counts.active++; break;		// [MGOOOOOO] Greyed, but listed like any other.
 		case AS_TIMEDOUT:			counts.timedOut++; break;
 		case AS_BADRESPONSE:		counts.badResponse++; break;
 		default:					break;
@@ -2831,6 +2849,7 @@ public:
 		Super::Init( parent, desc );
 
 		g_Selected = -1;
+		g_PickedServer = -1;
 		g_ScrollFirst = 0;
 		g_Focus = zx::BrowserFocus::Tabs;
 
@@ -2857,7 +2876,7 @@ public:
 		for ( int i = 0; i < kBrowseCount; ++i )
 		{
 			g_TabScroll[i] = 0;
-			g_TabSelected[i] = -1;
+			g_TabPicked[i] = -1;
 		}
 
 		// [rc4l] Where the browser lands, decided from what is known right now and then left alone.
@@ -4052,8 +4071,9 @@ public:
 
 			// [rc4l] Colour only where it means something, the same way ping does: full is the one
 			// state that changes what you can do about the row, so it is the only one worth marking.
+			// [MGOOOOOO] By everyone on it, as bots hold their seats against the next player.
 			const EColorRange playersColor = Ink( bUnjoinable ? zx::SkinInk::Unjoinable
-				: ((( slots > 0 ) && ( humans >= slots )) ? zx::SkinInk::Full : zx::SkinInk::Server ));
+				: ( zx::ComputeServerFull( static_cast<int>( BROWSER_GetNumPlayers( lServer )), slots ) ? zx::SkinInk::Full : zx::SkinInk::Server ));
 			DrawRowIcon( zx::SkinIcon::Players, SB_COL_PLAYERS - SB_ICON_SIZE - 1, y );
 			screen->DrawText( ListFont( ), playersColor, SB_COL_PLAYERS, ty, players, DTA_VirtualWidth, SB_VIRT_W, DTA_VirtualHeight, SB_VIRT_H, DTA_KeepRatio, true, TAG_DONE );
 
@@ -16542,13 +16562,14 @@ public:
 
 		const int leaving = static_cast<int>( g_Browse );
 		g_TabScroll[leaving] = g_ScrollFirst;
-		g_TabSelected[leaving] = g_Selected;
+		g_TabPicked[leaving] = g_PickedServer;
 
 		g_Browse = kind;
 
 		const int entering = static_cast<int>( kind );
 		g_ScrollFirst = g_TabScroll[entering];
-		g_Selected = g_TabSelected[entering];
+		g_PickedServer = g_TabPicked[entering];
+		g_Selected = -1;
 
 		// Rebuild first, then let the clamp in DrawRows deal with a remembered position that no
 		// longer fits: servers come and go between visits, so the spot we saved may be past the end.
@@ -17525,10 +17546,9 @@ public:
 			// ordering is tested rather than argued about. The ordering matters: each answer sends the
 			// player somewhere different, and only one of them is where the problem actually is.
 			const int active = serverbrowser_CountActive( );
-			const int mismatched = static_cast<int>( BROWSER_CountVersionMismatched( ));
 			const int silent = counts.timedOut + counts.badResponse;
 
-			switch ( zx::ExplainEmptyList( !g_Search.text.empty( ), active, mismatched, silent ))
+			switch ( zx::ExplainEmptyList( !g_Search.text.empty( ), active, silent ))
 			{
 			case zx::EmptyReason::HiddenBySearch:
 				// The placeholder already said nothing matched. Repeating "nothing is being hosted"
@@ -17536,10 +17556,9 @@ public:
 				text.Format( "%d hidden by the search", active );
 				break;
 
-			case zx::EmptyReason::WrongVersion:
-				// These answered us. Hiding them without saying so is what makes one player insist a
-				// server exists while another cannot find it anywhere.
-				text.Format( "%d hidden, running a different version", mismatched );
+			case zx::EmptyReason::OnOtherTab:
+				text = zx::ComputeOtherTabText( active,
+					Words( kSubTabLabels[static_cast<int>(( g_Browse == BrowseKind::Private ) ? BrowseKind::Public : BrowseKind::Private )] )).c_str( );
 				break;
 
 			case zx::EmptyReason::NoResponse:
@@ -18047,8 +18066,7 @@ public:
 
 					// Move the selection too. Asking about a row and then reading the detail panel of
 					// a different one is the sort of mismatch nobody notices until it misleads them.
-					g_Selected = row;
-					g_RevealSelection = true;
+					serverbrowser_PickRow( row );
 					SetFocus( zx::BrowserFocus::Rows );
 
 					BROWSER_RecheckServer( static_cast<ULONG>( g_SortedServers[row] ));
@@ -18066,12 +18084,11 @@ public:
 
 					// One click to look, two to commit -- the ordinary shape of a list with a preview
 					// pane, and now the only way the selection moves by mouse at all.
-					g_Selected = row;
-					g_RevealSelection = true;
+					serverbrowser_PickRow( row );
 					SetFocus( zx::BrowserFocus::Rows );
 
 					// [Doruk-Aksoy] A double-click presses JOIN itself, since Enter on a row only walks focus to the button.
-					if ( zx::ComputeDoubleClick( g_RowClicks, row, static_cast<int>( DMenu::MenuTime ), SB_DOUBLECLICK_TICS ))
+					if ( zx::ComputeDoubleClick( g_RowClicks, g_PickedServer, static_cast<int>( DMenu::MenuTime ), SB_DOUBLECLICK_TICS ))
 					{
 						SetFocus( zx::BrowserFocus::Action );
 						PressActionButton( );
@@ -19129,11 +19146,10 @@ public:
 			// The keyboard is the one thing that MOVES the selection through the list, so it is the
 			// one thing that drags the view along with it. Scrolling leaves the selection alone.
 			if ( nav.rowStep < 0 )
-				g_Selected = ( g_Selected <= 0 ) ? total - 1 : g_Selected - 1;
+				serverbrowser_PickRow(( g_Selected <= 0 ) ? total - 1 : g_Selected - 1 );
 			else
-				g_Selected = ( g_Selected >= total - 1 ) ? 0 : g_Selected + 1;
+				serverbrowser_PickRow(( g_Selected >= total - 1 ) ? 0 : g_Selected + 1 );
 
-			g_RevealSelection = true;
 			zx::PlaySkinSound( zx::SkinSound::Move );
 			return true;
 		}
@@ -19142,11 +19158,9 @@ public:
 		{
 			// Entering the list with nothing picked yet has to pick something, or the panel and the
 			// button below it have nothing to describe.
-			if (( g_Focus == zx::BrowserFocus::Rows ) && ( g_Selected < 0 ) && ( total > 0 ))
-			{
-				g_Selected = 0;
-				g_RevealSelection = true;
-			}
+			// [MGOOOOOO] And the row the keyboard comes to stand on is a pick like any other.
+			if (( g_Focus == zx::BrowserFocus::Rows ) && ( total > 0 ))
+				serverbrowser_PickRow( MAX( g_Selected, 0 ));
 
 			zx::PlaySkinSound( zx::SkinSound::Move );
 		}

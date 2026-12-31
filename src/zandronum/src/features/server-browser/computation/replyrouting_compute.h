@@ -3,11 +3,9 @@
 
 // [rc4l] Who does an incoming packet belong to, and what does the footer say about what is missing.
 //
-// Both questions used to be answered inline in engine code, and both got them wrong in ways nobody
-// could see: a launcher reply from the server you were playing on was handed to the game parser and
-// the server vanished from your own list, and a server hidden for running another build left no
-// trace at all. Neither failure was visible, and neither was testable. They are here so they are
-// both.
+// Both questions used to be answered inline in engine code, where neither was testable: a launcher
+// reply from the server you were playing on was handed to the game parser, and the server vanished
+// from your own list.
 
 #ifndef ZX_REPLYROUTING_COMPUTE_H
 #define ZX_REPLYROUTING_COMPUTE_H
@@ -31,20 +29,18 @@ struct LauncherCommands
 // means something when we actually asked this sender a question and have not been answered.
 bool ShouldRouteToBrowser( bool bAwaitingReply, long peekedCommand, const LauncherCommands &commands );
 
-// What the footer says when the visible list is empty. Ordered by how actionable it is: a player who
-// is on the wrong build can do something about it, and should be told that before being told that
-// something timed out.
+// What the footer says when the visible list is empty, ordered by how actionable it is.
 enum class EmptyReason
 {
 	NothingHosted,		// we asked, everyone answered, there is simply nobody hosting
 	HiddenBySearch,		// servers exist and the search text is hiding them
-	WrongVersion,		// servers answered and run a build that cannot play with this one
+	OnOtherTab,			// [MGOOOOOO] servers are listed, all of them under the other tab
 	NoResponse,			// servers were listed and none of them answered
 };
 
 // `bHasSearch` means the search box is non-empty. Counts are of servers, not of rows.
-EmptyReason ExplainEmptyList( bool bHasSearch, int activeCount, int versionMismatchCount,
-	int noResponseCount );
+// [MGOOOOOO] `listedCount` is of both tabs, a server on another version among them.
+EmptyReason ExplainEmptyList( bool bHasSearch, int listedCount, int noResponseCount );
 
 } // namespace zx
 

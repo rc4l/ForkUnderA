@@ -43,6 +43,7 @@
 #include "features/server-browser/computation/joinrecheck_compute.h"
 #include "features/server-browser/computation/joinsilence_compute.h"
 #include "features/server-browser/computation/joinlink_compute.h"
+#include "features/server-browser/computation/serverbrowser_compute.h"
 #include "features/server-browser/computation/joinresume_compute.h"
 #include "features/server-browser/computation/stableline_compute.h"
 #include "features/server-browser/computation/downloadbar_compute.h"
@@ -514,7 +515,7 @@ static bool JoinServerNow(LONG lServer)
 	// while we reload), which is what the failed-join landing is for.
 	const LONG lPlayers = BROWSER_GetNumPlayers((ULONG)lServer);
 	const LONG lMaxClients = BROWSER_GetMaxClients((ULONG)lServer);
-	if (( lMaxClients > 0 ) && ( lPlayers >= lMaxClients ))
+	if ( zx::ComputeServerFull( static_cast<int>( lPlayers ), static_cast<int>( lMaxClients )))
 	{
 		FString msg;
 		msg.Format("%s is full (%d/%d).\n\nNothing has been changed. Try again when a slot opens."

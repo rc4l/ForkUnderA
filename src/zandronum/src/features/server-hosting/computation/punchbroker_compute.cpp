@@ -3,8 +3,52 @@
 
 #include "features/server-hosting/computation/punchbroker_compute.h"
 
+#include <algorithm>
+
 namespace zx
 {
+
+namespace
+{
+
+void DropLateWaits(std::vector<PunchWait> &waits, int nowMs)
+{
+	waits.erase(std::remove_if(waits.begin(), waits.end(),
+		[nowMs](const PunchWait &wait) { return nowMs - wait.askedMs >= kPunchWaitMs; }), waits.end());
+}
+
+void DropPastTallies(std::vector<PunchTally> &tallies, long nowSeconds)
+{
+	tallies.erase(std::remove_if(tallies.begin(), tallies.end(),
+		[nowSeconds](const PunchTally &tally) { return nowSeconds - tally.sinceSeconds >= kPunchWindowSeconds; }), tallies.end());
+}
+
+} // namespace
+
+int ComputePunchesGiven(std::vector<PunchTally> &tallies, const std::string &address, long nowSeconds)
+{
+	DropPastTallies(tallies, nowSeconds);
+	for (const PunchTally &tally : tallies)
+	{
+		if (tally.address == address)
+			return tally.given;
+	}
+	return 0;
+}
+
+void ComputePunchGiven(std::vector<PunchTally> &tallies, const std::string &address, long nowSeconds)
+{
+	DropPastTallies(tallies, nowSeconds);
+	for (PunchTally &tally : tallies)
+	{
+		if (tally.address == address)
+		{
+			++tally.given;
+			return;
+		}
+	}
+	tallies.push_back({ address, nowSeconds, 1 });
+}
 
 PunchVerdict DecidePunch(const PunchAsk &ask, int maxRequests)
 {
@@ -52,6 +96,44 @@ PunchIntent DecidePunchIntent(bool fromList, bool lan, bool registryAnswering)
 		return PunchIntent::Skip;
 
 	return PunchIntent::Ask;
+}
+
+bool ComputePunchWait(std::vector<PunchWait> &waits, const PunchWait &ask)
+{
+	DropLateWaits(waits, ask.askedMs);
+
+	for (PunchWait &wait : waits)
+	{
+		if ((wait.target == ask.target) && (wait.registry == ask.registry))
+		{
+			wait.askedMs = ask.askedMs;
+			return true;
+		}
+	}
+
+	if (waits.size() >= static_cast<size_t>(kMaxPunchWaits))
+		return false;
+
+	waits.push_back(ask);
+	return true;
+}
+
+std::vector<std::string> ComputePunchTargets(std::vector<PunchWait> &waits, const std::string &registry, int nowMs)
+{
+	DropLateWaits(waits, nowMs);
+
+	std::vector<std::string> targets;
+	std::vector<PunchWait> others;
+	for (const PunchWait &wait : waits)
+	{
+		if (wait.registry == registry)
+			targets.push_back(wait.target);
+		else
+			others.push_back(wait);
+	}
+
+	waits.swap(others);
+	return targets;
 }
 
 int PunchAttemptDelayMs(int attempt)

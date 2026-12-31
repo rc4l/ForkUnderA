@@ -4,7 +4,14 @@
 #include "gtest/gtest.h"
 #include "features/server-hosting/computation/hostargs_compute.h"
 
+#include <cstring>
+
 using zx::BuildHostArgs;
+using zx::ComputeHostBindIp;
+using zx::ComputeHostConfigFault;
+using zx::ComputeHostStopEvent;
+using zx::ComputeToldHostName;
+using zx::ComputeWholePath;
 using zx::HostConfig;
 using zx::IsBareFileName;
 using zx::IsSafeArgValue;
@@ -203,18 +210,67 @@ TEST(HostArgs, CarriesTheThingsThePlayerChose)
 	EXPECT_EQ(2, seen);
 }
 
-TEST(HostArgs, DropsAHostileValueRatherThanPlacingIt)
+TEST(HostArgs, PlacesANameThatReadsAsAFlagAsAValueOnly)
 {
-	// A name that would read as a flag is dropped, and the rest of the command line is unharmed --
-	// the player gets a server with a default name, not a server running someone else's arguments.
+	// [MGOOOOOO] The rest of the command line is unharmed, and the server keeps the name its host typed.
 	HostConfig config = Basic();
 	config.hostName = "-exec autoexec.cfg";
 
 	const vector<string> args = BuildHostArgs("z", config);
 
-	EXPECT_FALSE(Has(args, "+sv_hostname"));
+	EXPECT_EQ(" -exec autoexec.cfg", ValueAfter(args, "+sv_hostname"));
 	EXPECT_FALSE(Has(args, "-exec autoexec.cfg"));
 	EXPECT_EQ("map01", ValueAfter(args, "+map"));
+}
+
+// [MGOOOOOO] A coloured name, or one in dashes, used to be dropped, and the server was listed under whatever name was saved last.
+TEST(HostArgs, KeepsTheNamesServersReallyHave)
+{
+	EXPECT_EQ("\\cgRed \\cdGreen", ComputeToldHostName("\\cgRed \\cdGreen"));
+	EXPECT_EQ(" -=[DM]=-", ComputeToldHostName("-=[DM]=-"));
+	EXPECT_EQ(" +1", ComputeToldHostName("+1"));
+	EXPECT_EQ("Bob's 'fun' DM", ComputeToldHostName("Bob's \"fun\" DM"));
+	EXPECT_EQ("ab", ComputeToldHostName("a\\\nb\x7f\\"));
+	EXPECT_EQ("", ComputeToldHostName("\t"));
+
+	HostConfig config = Basic();
+	config.hostName = "\\cgRed";
+	EXPECT_EQ("\\cgRed", ValueAfter(BuildHostArgs("z", config), "+sv_hostname"));
+	config.hostName = "\n";
+	EXPECT_FALSE(Has(BuildHostArgs("z", config), "+sv_hostname"));
+}
+
+// [MGOOOOOO] Such a password used to be dropped, which left the server open with nothing said.
+TEST(HostConfigFault, NamesAPasswordOrFileThatCannotBeHandedOver)
+{
+	EXPECT_EQ("", ComputeHostConfigFault(Basic()));
+
+	for (const char *bad : { "-1234", "+x", "a\"b", "a\\b" })
+	{
+		HostConfig config = Basic();
+		config.password = bad;
+		EXPECT_NE(string::npos, ComputeHostConfigFault(config).find("password")) << bad;
+		config.password = "fine one";
+		EXPECT_EQ("", ComputeHostConfigFault(config));
+		config.joinPassword = "fine too";
+		EXPECT_EQ("", ComputeHostConfigFault(config));
+		config.joinPassword = bad;
+		EXPECT_NE(string::npos, ComputeHostConfigFault(config).find("password")) << bad;
+	}
+
+	HostConfig config = Basic();
+	config.pwads.push_back("C:/wads/fine.wad");
+	EXPECT_EQ("", ComputeHostConfigFault(config));
+	config.pwads.push_back("../evil.wad");
+	EXPECT_NE(string::npos, ComputeHostConfigFault(config).find("../evil.wad"));
+}
+
+TEST(HostArgs, HoldsTheServerToTheAddressItsGameIsHeldTo)
+{
+	HostConfig config = Basic();
+	EXPECT_FALSE(Has(BuildHostArgs("z", config), "-useip"));
+	config.bindIp = "192.168.1.5";
+	EXPECT_EQ("192.168.1.5", ValueAfter(BuildHostArgs("z", config), "-useip"));
 }
 
 TEST(HostArgs, DropsAPathedWadAndKeepsTheRest)
@@ -590,6 +646,8 @@ TEST(SafeFilePath, StillAcceptsABareName)
 TEST(SafeFilePath, RefusesTraversalAndAnythingThatStopsBeingAValue)
 {
 	EXPECT_FALSE(IsSafeFilePath("wads/../../etc/passwd"));
+	EXPECT_FALSE(IsSafeFilePath("wads/.."));
+	EXPECT_TRUE(IsSafeFilePath("wads/map..v2.wad"));
 	EXPECT_FALSE(IsSafeFilePath("-host"));
 	EXPECT_FALSE(IsSafeFilePath("+map"));
 	EXPECT_FALSE(IsSafeFilePath(""));
@@ -780,6 +838,47 @@ TEST(HostArgs, NoRotationIsNoAddmapAtAll)
 	const vector<string> args = BuildHostArgs("z", Basic());
 
 	EXPECT_FALSE(Has(args, "+addmap"));
+}
+
+TEST(HostArgs, TheBoundAddressIsWrittenAsTheClientOnItSeesIt)
+{
+	const unsigned char octets[4] = { 192, 168, 1, 255 };
+	uint32_t bound;
+	std::memcpy(&bound, octets, sizeof(bound));
+
+	EXPECT_EQ("192.168.1.255", ComputeHostBindIp(bound));
+}
+
+TEST(HostArgs, ASocketOnEveryAddressHoldsTheServerToNone)
+{
+	EXPECT_EQ("", ComputeHostBindIp(0));
+}
+
+TEST(HostArgs, AWholePathStartsAtTheFolderThePathWasSeenFrom)
+{
+	EXPECT_EQ("/home/p/doom/mods/a.pk3", ComputeWholePath("/home/p/doom", "mods/a.pk3"));
+	EXPECT_EQ("/home/p/doom/mods/a.pk3", ComputeWholePath("/home/p/doom/", "./mods//a.pk3"));
+	EXPECT_EQ("/mods/a.pk3", ComputeWholePath("/", "mods/a.pk3"));
+	EXPECT_EQ("/srv/a.pk3", ComputeWholePath("/home/p/doom", "/srv/a.pk3"));
+}
+
+TEST(HostArgs, AWholePathHasNoTraversalLeftInIt)
+{
+	EXPECT_EQ("/home/p/mods/a.pk3", ComputeWholePath("/home/p/doom", "../mods/a.pk3"));
+	EXPECT_EQ("/srv/b.pk3", ComputeWholePath("/home/p/doom", "/srv/mods/./../b.pk3"));
+	EXPECT_EQ("/a.pk3", ComputeWholePath("/home", "../../../a.pk3"));
+	EXPECT_TRUE(IsSafeFilePath(ComputeWholePath("/home/p/doom", "../mods/a.pk3")));
+}
+
+TEST(HostArgs, AWholePathKeepsANameThatOnlyLooksLikeTraversal)
+{
+	EXPECT_EQ("/home/map..v2.wad", ComputeWholePath("/home", "map..v2.wad"));
+	EXPECT_EQ("/home/...", ComputeWholePath("/home", "..."));
+}
+
+TEST(HostArgs, TheStopEventNamesTheServersOwnProcess)
+{
+	EXPECT_EQ("Local\\fua_host_stop_4711", ComputeHostStopEvent(4711));
 }
 
 TEST(HostArgs, ADangerousWadPathIsStillDropped)

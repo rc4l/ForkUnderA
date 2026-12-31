@@ -1415,36 +1415,33 @@ void CLIENT_GetPackets( void )
 			const char		*pszPrefix3 = "172.16.";
 			const char		*pszPrefix4 = "192.168.";
 			const char		*pszAddressBuf;
-			NETADDRESS_s	AddressFrom;
+			NETADDRESS_s	AddressFrom = NETWORK_GetFromAddress( );
 			LONG			lCommand;
 			const char		*pszServerRegistryPort;
-			// [BB] This conversion potentially does a DNS lookup.
-			// There is absolutely no reason to call this at beginning of the while loop above (like done before). 
-			NETADDRESS_s ServerRegistryAddress ( fua_serverregistry_host );
+			bool			bFromServerRegistry = BROWSER_IsServerRegistryAddress( AddressFrom );
 
 			// Allow the user to specify which port the server registry is on.
 			pszServerRegistryPort = Args->CheckValue( "-serverregistryport" );
-			if ( pszServerRegistryPort )
-				ServerRegistryAddress.usPort = NETWORK_ntohs( atoi( pszServerRegistryPort ));
-			else 
-				ServerRegistryAddress.usPort = NETWORK_ntohs( DEFAULT_SERVERREGISTRY_PORT );
+			const USHORT usServerRegistryPort = NETWORK_ntohs( pszServerRegistryPort ? atoi( pszServerRegistryPort ) : DEFAULT_SERVERREGISTRY_PORT );
 
-
-			pszAddressBuf = NETWORK_GetFromAddress().ToString();
-
-			// Skulltag is receiving a message from something on the LAN.
-			if (( strncmp( pszAddressBuf, pszPrefix1, 9 ) == 0 ) || 
-				( strncmp( pszAddressBuf, pszPrefix2, 3 ) == 0 ) ||
-				( strncmp( pszAddressBuf, pszPrefix3, 7 ) == 0 ) ||
-				( strncmp( pszAddressBuf, pszPrefix4, 8 ) == 0 ))
+			// [MGOOOOOO] The name is looked up only for a packet from the registry's port, as a lookup holds up the game until the name server answers.
+			if (( bFromServerRegistry == false ) && ( AddressFrom.usPort == usServerRegistryPort ))
 			{
-				AddressFrom = ServerRegistryAddress;
+				NETADDRESS_s ServerRegistryAddress ( fua_serverregistry_host );
+				ServerRegistryAddress.usPort = usServerRegistryPort;
+				pszAddressBuf = AddressFrom.ToString();
 
-				// Keep the same port as the from address.
-				AddressFrom.usPort = NETWORK_GetFromAddress( ).usPort;
+				// Skulltag is receiving a message from something on the LAN.
+				if (( strncmp( pszAddressBuf, pszPrefix1, 9 ) == 0 ) || 
+					( strncmp( pszAddressBuf, pszPrefix2, 3 ) == 0 ) ||
+					( strncmp( pszAddressBuf, pszPrefix3, 7 ) == 0 ) ||
+					( strncmp( pszAddressBuf, pszPrefix4, 8 ) == 0 ))
+				{
+					AddressFrom = ServerRegistryAddress;
+				}
+
+				bFromServerRegistry = AddressFrom.Compare( ServerRegistryAddress );
 			}
-			else
-				AddressFrom = NETWORK_GetFromAddress( );
 
 			// If we're receiving info from the server registry...
 			//
@@ -1454,8 +1451,7 @@ void CLIENT_GetPackets( void )
 			// so pointing them at different hosts, which every local-registry test does, meant we
 			// sent to one registry and discarded its answer. The reachability cookie never arrived
 			// and INTERNET stayed white with nothing on screen to say why.
-			if ( AddressFrom.Compare( ServerRegistryAddress ) ||
-				BROWSER_IsServerRegistryAddress( NETWORK_GetFromAddress( )))
+			if ( bFromServerRegistry )
 			{
 				lCommand = pByteStream->ReadLong();
 				switch ( lCommand )
@@ -1531,7 +1527,7 @@ void CLIENT_GetPackets( void )
 							// COPIED rather than held, for the reason spelled out on SRSC_REACHCOOKIE
 							// above: ReadString hands back a pointer into one shared static buffer.
 							const FString cookie = pByteStream->ReadString( );
-							zx::PunchCookieArrived( cookie.GetChars( ));
+							zx::PunchCookieArrived( AddressFrom, cookie.GetChars( ));
 						}
 						else
 						{

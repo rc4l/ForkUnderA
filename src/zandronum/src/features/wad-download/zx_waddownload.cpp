@@ -244,6 +244,25 @@ bool FileExists(const std::string &path)
 	return zx::ComputeFileStamp(path, size, mtime);
 }
 
+// [MGOOOOOO] Files `path` under its digest, or drops it where the store holds that content already, which std::rename would refuse to replace on Windows.
+bool MoveIntoStore(const std::string &dir, const std::string &name, const std::string &md5,
+	const std::string &path)
+{
+	const std::string relative = zx::StoredRelativePath(md5, name, 32);
+	if (relative.empty())
+		return false;
+
+	const std::string target = dir + relative;
+	if (FileExists(target))
+	{
+		std::remove(path.c_str());
+		return true;
+	}
+
+	CreatePath((dir + zx::StoredRelativeDir(md5, 32)).c_str());
+	return std::rename(path.c_str(), target.c_str()) == 0;
+}
+
 // Move the file currently under `name` into the store, keyed by ITS digest -- unless it is already
 // the content we are about to write, in which case there is nothing worth keeping.
 void ArchiveExistingCopy(const std::string &dir, const std::string &name,
@@ -260,21 +279,7 @@ void ArchiveExistingCopy(const std::string &dir, const std::string &name,
 	if (!incomingMd5.empty() && EqualsIgnoreCase(existing, incomingMd5))
 		return;								// same bytes; archiving would just duplicate them
 
-	const std::string relative = zx::StoredRelativePath(existing, name, 32);
-	if (relative.empty())
-		return;
-
-	const std::string target = dir + relative;
-	if (FileExists(target))
-	{
-		// Already archived from an earlier round. The flat copy is redundant, and std::rename would
-		// refuse to replace it on Windows anyway.
-		std::remove(flatPath.c_str());
-		return;
-	}
-
-	CreatePath((dir + zx::StoredRelativeDir(existing, 32)).c_str());
-	std::rename(flatPath.c_str(), target.c_str());
+	MoveIntoStore(dir, name, existing, flatPath);
 }
 
 // Bring the store within its cap, least recently used first. Only ever walks by-hash/.
@@ -569,21 +574,25 @@ bool FetchOne(const Job &job, const zx::waddownload::WantedFile &wanted)
 	// re-downloading this one when they switch back, forever.
 	ArchiveExistingCopy(job.dir, wanted.name, contentMd5);
 
+	// Versions accumulate instead of overwriting, which is the point and also the cost. For someone
+	// iterating on a map this is a new build every few minutes, so the archive has to be bounded.
+	// [MGOOOOOO] Before the new file, which may go there itself.
+	PruneStore(job.dir, job.storeCapBytes);
+
 	// std::rename will not replace an existing file on Windows, and a stale same-named file is
 	// exactly what we want to overwrite -- we just proved this one is complete and permitted.
+	// [MGOOOOOO] Where the engine has that file loaded Windows keeps it, so the new one goes to the store, which a join looks through first.
 	std::remove(finalPath.c_str());
-	if (std::rename(partPath.c_str(), finalPath.c_str()) != 0)
+	const bool bInPlace = (std::rename(partPath.c_str(), finalPath.c_str()) == 0);
+	if (!bInPlace && !MoveIntoStore(job.dir, wanted.name, contentMd5, partPath))
 	{
 		std::remove(partPath.c_str());
 		Say(std::string("Couldn't save ") + wanted.name + " to " + job.dir + ".");
 		return false;
 	}
 
-	// Versions accumulate instead of overwriting, which is the point and also the cost. For someone
-	// iterating on a map this is a new build every few minutes, so the archive has to be bounded.
-	PruneStore(job.dir, job.storeCapBytes);
-
-	if (!fromFolder)
+	// [MGOOOOOO] Not the old copy, where the new one went to the store.
+	if (!fromFolder && bInPlace)
 		zx::wadfolders::SaveToPageFolder(finalPath);
 
 	Say(std::string("Downloaded ") + wanted.name + ".");
