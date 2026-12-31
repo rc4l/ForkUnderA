@@ -207,7 +207,9 @@ void Plan(AActor *actor, Course &course)
 		const std::vector<int> ahead = ComputeAhead(g_grid, cell, kAheadCells, facing, [&look](int at) { return look.field.Dirs(at, 0); });
 		LookAlong(actor, ahead.data(), (int)ahead.size());
 	}
-	if (ComputeFarthest(g_grid, look.group->links, cell, look.x, look.y, kAheadCells, facing, [&look](int at) { return look.field.Dirs(at, 0); }, x, y))
+	const auto dirs = [&look](int at) { return look.field.Dirs(at, 0); };
+	if (Banks(actor) ? ComputeFarthestOfAll(g_grid, look.group->links, cell, look.x, look.y, kAheadCells, facing, dirs, x, y) :
+		ComputeFarthest(g_grid, look.group->links, cell, look.x, look.y, kAheadCells, facing, dirs, x, y))
 	{
 		Set(course, x, y, false);
 		return;
@@ -227,6 +229,21 @@ Outcome StepAt(AActor *actor, angle_t heading, int64_t length, bool quick = fals
 	const SpeedAs speed(actor, quick ? fixed_t(actor->Speed * 3 / 2) : fixed_t(0));
 	const unsigned fine = heading >> ANGLETOFINESHIFT;
 	return WalkTo(actor, (length * finecosine[fine].Raw()) >> 16, (length * finesine[fine].Raw()) >> 16);
+}
+
+// [Doruk-Aksoy] One that banks goes on by the way's next points with what its step has left, where a walker ends it at the point.
+void FlyOn(AActor *actor, int64_t left)
+{
+	Course &course = actor->FuaCourse;
+	for (int k = 0; k < 2 && left > kUnit && !course.direct && actor->movedir != DI_NODIR; k++)
+	{
+		Plan(actor, course);
+		course.calls = 0;
+		const int64_t dx = course.x - Sixteenths(actor->x), dy = course.y - Sixteenths(actor->y), length = std::min(left, ComputeAway(dx, dy));
+		if (course.direct || length <= 0 || StepAt(actor, R_PointToAngle2(0, 0, FromSixteenths(dx), FromSixteenths(dy)), length) != kMoved)
+			return;
+		left -= length;
+	}
 }
 
 // [Doruk-Aksoy] The side to go round what blocks it: away from the middle of an actor in the way, else either.
@@ -404,6 +421,8 @@ void Steer(AActor *actor, const Gait &gait)
 		// [Doruk-Aksoy] P_SmartMove drops the direction where it leads onto a hurting floor or off a shared lift.
 		if (actor->movedir == DI_NODIR)
 			TurnAside(actor);
+		else if (banks && !course.direct && !dives)
+			FlyOn(actor, stride * share / 256 - length);
 		return;
 	}
 	course.calls = 0;
