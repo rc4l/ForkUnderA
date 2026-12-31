@@ -188,12 +188,12 @@ UiEvent ComputeUiEvent(int subtype, int data1)
 	return none;
 }
 
-int ComputeUiMode(int requested)
+int ComputeUiMode(int requested, bool pointer)
 {
-	int mode = requested & (kUiKeys | kUiMouse | kUiModKeys);
-	if (mode & (kUiMouse | kUiModKeys))
-		mode |= kUiKeys;
-	return mode;
+	const int mode = requested & (kUiKeys | kUiMouse | kUiModKeys);
+	if (mode != 0)
+		return mode | kUiKeys;
+	return pointer ? requested & kUiPointer : kUiOff;
 }
 
 int ComputeModifierBit(int key)
@@ -317,8 +317,25 @@ void KeyInputState::ReleaseHeld(bool modifiersOnly)
 	}
 }
 
+int KeyInputState::HeldModifiers() const
+{
+	int mods = 0;
+	for (const int key : { kLShift, kRShift, kLCtrl, kRCtrl, kLAlt, kRAlt })
+	{
+		if (held_[key])
+			mods |= ComputeModifierBit(key);
+	}
+	return mods;
+}
+
 bool KeyInputState::OfferUi(const UiEvent &event, int mods, bool inLevel)
 {
+	// [Doruk-Aksoy] With the keys left to the game only the pointer's moves come this way, the modifiers held being the raw keys'.
+	if ((ui_ & kUiPointer) && inLevel && event.type == kMouseMove)
+	{
+		Push(kMouseMove, 0, HeldModifiers());
+		return true;
+	}
 	if (!(ui_ & kUiKeys) || !inLevel)
 		return false;
 	// [Doruk-Aksoy] The mouse is the script's only with the cursor; without it, as on Windows, clicks and the wheel go nowhere.
@@ -374,7 +391,13 @@ void KeyInputState::MoveCursor(int x, int y)
 int KeyInputState::SetUiMode(int mode)
 {
 	const int before = ui_;
-	ui_ = ComputeUiMode(mode);
+	ui_ = ComputeUiMode(mode, pointerAllowed_);
+	if ((ui_ & kUiPointer) && !(before & kUiPointer))
+	{
+		// [Doruk-Aksoy] The script reads the middle in the very tic it turns the mode on.
+		pointerSession_++;
+		cursorX_ = cursorY_ = ticCursorX_ = ticCursorY_ = kCursorOne / 2;
+	}
 	// [Doruk-Aksoy] Keys switch between the raw and GUI streams here, and neither will send the other's ups.
 	if ((before & kUiKeys) != (ui_ & kUiKeys))
 		ReleaseHeld();
@@ -404,6 +427,11 @@ bool KeyInputState::WantsGui(bool inLevel, bool gameHasKeys) const
 bool KeyInputState::WantsCursor(bool inLevel, bool gameHasKeys) const
 {
 	return (ui_ & kUiMouse) != 0 && WantsGui(inLevel, gameHasKeys);
+}
+
+bool KeyInputState::WantsPointer(bool inLevel, bool gameHasKeys) const
+{
+	return (ui_ & kUiPointer) != 0 && inLevel && gameHasKeys;
 }
 
 int KeyInputState::Cursor(int axis) const

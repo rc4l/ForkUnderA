@@ -134,7 +134,7 @@ and captures none. They are FUA's answer to UZDoom's <code>InputProcess</code> a
 <tr>
 <td><code>FUA_MOUSE_MOVE</code></td>
 <td>5</td>
-<td>the cursor moved, in a UI mode with <code>FUA_UI_MOUSE</code></td>
+<td>the cursor moved, in a UI mode with <code>FUA_UI_MOUSE</code> or <code>FUA_UI_POINTER</code></td>
 </tr>
 </tbody>
 </table>
@@ -193,6 +193,11 @@ and captures none. They are FUA's answer to UZDoom's <code>InputProcess</code> a
 <td>4</td>
 <td>Shift, Ctrl and Alt on their own, with the keys</td>
 </tr>
+<tr>
+<td><code>FUA_UI_POINTER</code></td>
+<td>8</td>
+<td>the cursor alone: the player keeps the keys and the mouse buttons; not together with the others</td>
+</tr>
 </tbody>
 </table>
 <p>zt-bcc's <code>zcommon.bcs</code> declares them, and so does <a href="fua.acs"><code>fua.acs</code></a> for ACC
@@ -249,7 +254,7 @@ AltGr comes as left Ctrl with right Alt, and macOS reports the left keys only. S
 (Alt+Tab) lets go of them, each with a <code>FUA_KEY_UP</code>.</li>
 <li><strong>A build without <code>FUA_UI_MODKEYS</code> ignores it.</strong> Ask for it, then read it back: the mode a second
 <code>fua_SetUiMode</code> call returns includes it only where it was taken.</li>
-<li><strong>A mode with <code>FUA_UI_MOUSE</code> can have a pointer of its own.</strong> List its frames with
+<li><strong>A mode with <code>FUA_UI_MOUSE</code> or <code>FUA_UI_POINTER</code> can have a pointer of its own.</strong> List its frames with
 <code>fua_SetUiCursorFrame</code> (a texture and its tics at 35 a second, up to 16), then apply them with
 <code>fua_SetUiCursor</code>: <code>height</code> is the fraction of the screen's height the image fills (0.0 keeps its own
 size; at most 128 pixels either way), and the hot spot is in the image's pixels. It animates in real time, and shows only
@@ -258,6 +263,29 @@ own pointer is back. A texture no wad has leaves the player's pointer, with a co
 <li><strong>Escape and the console's key still work.</strong> The script sees them, and the menu or console opens too; the UI mode
 waits underneath and resumes when it closes.</li>
 <li><strong>It ends with <code>FUA_UI_OFF</code> or the level.</strong> Keys held then let go, each with a <code>FUA_KEY_UP</code>.</li>
+<li><strong>The player sets how fast the pointer goes in it.</strong> "Pointer speed in mod menus" in the mouse options
+(<code>fua_uicursor_speed</code>, 0.25 to 4.0, 1.0 the desktop's own speed) moves the pointer that many times as far while a
+script's mode holds it, and <code>fua_UiCursor</code>, the events and clicks all follow it. The engine's own menus, console and
+chat keep the desktop's speed, as do browsers and Linux on Wayland, where a program cannot place the pointer.</li>
+</ul>
+<h3 id="pointer-mode">The pointer alone</h3>
+<p><code>fua_SetUiMode( FUA_UI_POINTER )</code> gives a script the mouse's movement and nothing else, for a weapon wheel or a
+scoreboard the player uses while running and firing. The view stops turning with the mouse and the pointer shows;
+<code>fua_UiCursor</code>, <code>FUA_MOUSE_MOVE</code> and the mode's own pointer work as with <code>FUA_UI_MOUSE</code>.</p>
+<ul>
+<li><strong>Keys, mouse buttons and the wheel stay the player's.</strong> Turning the mode on or off lets go of nothing, so a
+held <code>+attack</code> keeps firing. To take clicks from the weapon, capture them: <code>fua_CaptureKeys( FUA_KEYS_LISTED )</code>
+and <code>fua_CaptureKey( fua_KeyFromName( "mouse1" ), true )</code>.</li>
+<li><strong>The pointer starts in the middle of the screen</strong> each time the mode is turned on, and
+<code>fua_UiCursor</code> reads 0.5 and 0.5 on that tic. It cannot leave the window, and the desktop's pointer is back
+where it was when the mode ends. Turning with the keyboard or a controller still works.</li>
+<li><strong>The menu, console, chat and Alt+Tab work over it.</strong> They give the player's pointer back, and the mode goes on
+from where its pointer was.</li>
+<li><strong>The other flags win.</strong> With <code>FUA_UI_KEYS</code>, <code>FUA_UI_MOUSE</code> or
+<code>FUA_UI_MODKEYS</code> in the same call, <code>FUA_UI_POINTER</code> is dropped.</li>
+<li><strong>Not every machine has it.</strong> An older build, a browser and Linux on Wayland drop the flag: the mode a second
+<code>fua_SetUiMode</code> call returns includes it only where it was taken, so a script can keep a way of its own, such as
+reading <code>GetPlayerInput</code>'s mouse movement.</li>
 </ul>
 <h2 id="online">Online</h2>
 <ul>
@@ -417,6 +445,34 @@ script &quot;MenuPointer&quot; ( void ) clientside {
 }
 </code></pre>
 <!-- example: compile -->
+<p>A wheel the player points at while running and firing, which takes the left click as the choice:</p>
+<pre><code class="language-bcs">#library &quot;fuawheel&quot;
+#import &quot;zcommon.bcs&quot;
+
+script &quot;Wheel&quot; ( void ) clientside {
+   int click = fua_KeyFromName( &quot;mouse1&quot; );
+   fua_SetUiMode( FUA_UI_POINTER );
+   if ( !( fua_SetUiMode( FUA_UI_POINTER ) &amp; FUA_UI_POINTER ) ) {
+      Log( s: &quot;no pointer on this machine&quot; );
+      terminate;
+   }
+   fua_CaptureKeys( FUA_KEYS_LISTED );
+   fua_CaptureKey( click, true );
+   bool open = true;
+   while ( open ) {
+      for ( int i = 0; i &lt; fua_KeyEventCount( ); i++ ) {
+         if ( fua_KeyEvent( i, FUA_KEV_TYPE ) == FUA_KEY_DOWN &amp;&amp; fua_KeyEvent( i, FUA_KEV_KEY ) == click ) {
+            open = false;
+         }
+      }
+      Delay( 1 );
+   }
+   Log( s: &quot;chose the &quot;, s: fua_UiCursor( 0 ) &lt; 0.5 ? &quot;left&quot; : &quot;right&quot; );
+   fua_CaptureKeys( FUA_KEYS_PASS );
+   fua_SetUiMode( FUA_UI_OFF );
+}
+</code></pre>
+<!-- example: compile -->
 <h2 id="best-practices">Best practices</h2>
 <ul>
 <li><strong>Follow the player's bindings</strong> with <code>fua_KeyForCommand</code> where a mod's action matches one of the
@@ -434,7 +490,7 @@ or menu row was chosen and let the <code>net</code> script decide what happens.<
     <nav class="pager" aria-label="Pages"><a class="pn prev" href="../acs/Hiding_HUD_parts.html"><span>Previous</span>Hiding HUD parts</a><a class="pn next" href="../acs/User_cvars.html"><span>Next</span>User cvars read by actors</a></nav>
     <footer class="foot">Pages built by <code>fuactl docs</code> · <a href="https://github.com/rc4l/ForkUnderA/blob/main/docs/modding/acs/Key_input.html">Page source</a></footer>
   </main>
-  <aside class="rail"><nav class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="l2"><a href="#availability">Availability</a></li><li class="l2"><a href="#usage">Usage</a></li><li class="l3"><a href="#capture">Capture</a></li><li class="l3"><a href="#ui-mode">UI mode</a></li><li class="l2"><a href="#online">Online</a></li><li class="l2"><a href="#examples">Examples</a></li><li class="l2"><a href="#best-practices">Best practices</a></li></ul></nav></aside>
+  <aside class="rail"><nav class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="l2"><a href="#availability">Availability</a></li><li class="l2"><a href="#usage">Usage</a></li><li class="l3"><a href="#capture">Capture</a></li><li class="l3"><a href="#ui-mode">UI mode</a></li><li class="l3"><a href="#pointer-mode">The pointer alone</a></li><li class="l2"><a href="#online">Online</a></li><li class="l2"><a href="#examples">Examples</a></li><li class="l2"><a href="#best-practices">Best practices</a></li></ul></nav></aside>
 </div>
 <script src="../assets/search.js"></script>
 <script src="../assets/app.js"></script>
