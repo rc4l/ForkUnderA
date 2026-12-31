@@ -40,8 +40,8 @@ Models as game data, which the backend draws. This was all in `gl/models/`.
   parse drops the bad face, fans the larger one and gives the early faces a surface of their own, and the load names
   what it left out. `uzdoom/objparity.mjs` judges a prism without those two (`prismObj`'s `uzdoomSafe`). Normals are
   UZDoom's: a corner's `vn` (z negated), else its triangle's unnormalized cross product, or in a smoothing group (`s`)
-  the plain average of those of every triangle sharing its position there. At most `MD3_MAX_SURFACES` (32) surfaces are drawn,
-  as UZDoom allows `SurfaceSkin` for; past that the load says so. Scenario `objmodel`.
+  the plain average of those of every triangle sharing its position there. Every surface is drawn,
+  as in UZDoom; `MD3_MAX_SURFACES` (32) is only how many `SurfaceSkin` can name. Scenarios `objmodel` and `manysurfaces`.
 - `SpriteModelReach`: how far each sprite's models reach, built at the end of `gl_InitModels` for features/modelreach.
 - `computation/fuamodel_compute`: FUAMODEL, our own lump read after every MODELDEF, which other engines never open, so
   a mod marks its models without breaking elsewhere (an unknown MODELDEF keyword is fatal there). `FlatSurface Class

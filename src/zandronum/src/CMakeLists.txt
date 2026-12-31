@@ -1873,6 +1873,7 @@ add_executable( zdoom WIN32
 	features/crosshair/crosshair.cpp
 	features/corpse-slide/corpseslide.cpp
 	features/level-exit/levelexit.cpp
+	features/account-sessions/accountsessions.cpp
 	features/tic-pain/ticpain.cpp
 	features/event-scripts/eventscripts.cpp
 	features/slope-walk/slopewalk.cpp

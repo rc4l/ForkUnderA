@@ -33,9 +33,21 @@ Keeps the ACS database functions (`SetDBEntry`, `GetDBEntry`, `IncrementDBEntry`
 - A file that is full (`database_maxpagecount` or the disk) is named on the console once a minute while batches wait on it, and `fua_db_status` shows its pages.
 - One file shared over a network drive is not safe in any mode: docs/database-shared-file-risk.md. Backups, moves and restores: docs/database-hosting.md. Known limits and their plans: docs/database-future-work.md.
 
+## Accounts (`fua_db_sessions`, default on, with the write queue only)
+
+An account plays on one server of a shared file at a time. `features/account-sessions` decides who joins; this part keeps the record (`computation/database_session_compute.cpp`).
+
+- `fua_Sessions(Account, Server, Slot)` names the server each account is on, by its outbox's server id. A row is only as good as that server: whether it lives shows in its outbox's lock, which dies with its process.
+- The writer thread takes an account in one `BEGIN IMMEDIATE` transaction: free or ours, it is taken; on a live server, it is asked again every 200 ms; on a dead one, that server's leftover batches are applied first, then the row changes hands.
+- An account is released behind every write queued by then, so its row goes only once those saves are in the file. An open mod transaction holds the release.
+- On open, a server applies its own leftovers and drops the rows a crash left under its id.
+- A file that cannot record accounts (a full disk, a damaged table) is named on the console once, and joins go on without the record. A locked one is waited for.
+- `fua_db_status` lists the accounts held, waited for and leaving.
+
 ## Engine hooks
 
 - `za_database.cpp`: the ACS-facing `DATABASE_*` calls go through the store when it is open, else straight to `database_compute.cpp`. `DATABASE_Init` applies the pragmas, binds the statements, starts the checkpointer and opens the store. `DATABASE_EndTic` ends the store's tic. `database_ClearHandle` closes the store (draining up to 3 s; the rest waits in the outbox), then the checkpointer and the statements. `DATABASE_EnableWAL`/`DATABASE_DisableWAL` set `fua_db_wal`.
+- `za_database.cpp`: `DATABASE_AskAccount`, `DATABASE_AccountState` and `DATABASE_ReleaseAccount` are what `features/account-sessions` calls.
 - `g_game.cpp`: `G_TickerEnd` calls `DATABASE_EndTic`, on clients, with the game thread, and on the dedicated server alike.
 - `p_setup.cpp`: `P_SetupLevel` calls `DATABASE_LevelScriptsEnding` before the old level's ACS modules are unloaded.
 - `tests/CMakeLists.txt` builds the engine's SQLite into the test binary.
@@ -43,4 +55,5 @@ Keeps the ACS database functions (`SetDBEntry`, `GetDBEntry`, `IncrementDBEntry`
 ## Testing
 
 - Unit tests beside each `computation/*_compute.cpp`, on real SQLite (in memory and on disk), including random comparisons with the old calls while the writer and the acknowledgements lag, and three servers with skewed clocks on one file.
+- `fuactl scenarios netdbsessions` plays on two servers sharing a file (`features/account-sessions/README.md`).
 - `fuactl scenarios dbedge` drives the engine through `tools/fuactl/fixtures/dbedge` (an ACS library, source and BCC build) on prepared database files: reads while the writer lags, null names, 64-bit overflow, transaction misuse, a transaction its level left open, UNLOADING writes, 5000 writes in a tic, clean quit, hard kill and restart, stock-written rows, a crashed server's part-applied outbox, and an orphaned outbox beside a corrupt one.
