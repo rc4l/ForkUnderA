@@ -1511,6 +1511,7 @@ static void MakeWorldPipeline(int pass, Diligent::IShader *vs, Diligent::IShader
 		(fua_dg_cull == 1) ? Diligent::CULL_MODE_BACK :
 		(fua_dg_cull == 2) ? Diligent::CULL_MODE_FRONT : Diligent::CULL_MODE_NONE;	pci.GraphicsPipeline.DepthStencilDesc.DepthEnable = true;
 	pci.GraphicsPipeline.DepthStencilDesc.DepthWriteEnable = !blended || d.depthWrite;
+	if (ComputeWorldPipelineDrawsAtEqual(pass)) pci.GraphicsPipeline.DepthStencilDesc.DepthFunc = Diligent::COMPARISON_FUNC_LESS_EQUAL;
 	ClampDepthLikeGL(pci.GraphicsPipeline);
 	if (d.depthBias)
 	{
@@ -2019,7 +2020,12 @@ void PrewarmUserPipelines()
 	{
 		const SceneBatch &b = g_scene.batches[i];
 		if (b.userShader < 0) continue;
-		if (b.blend != 0) { ask(ComputeBatchPipeline(b.blend), b.userShader); continue; }
+		if (b.blend != 0)
+		{
+			ask(ComputeBatchPipeline(b.blend), b.userShader);
+			if (ComputePaintsSolid(b.mirrorSector >= 0, b.blend)) ask(kWpTransSolid, b.userShader);
+			continue;
+		}
 		ask(kWpMasked, b.userShader);
 		ask(kWpMaskedGBuffer, b.userShader);
 	}

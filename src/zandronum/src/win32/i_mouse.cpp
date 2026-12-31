@@ -22,6 +22,7 @@
 #include "features/frame/viewtrace.h"   // [rc4l] NoteRawMouse, NoteMouseGrabbed
 #include "features/mouse-capture/computation/nativemouse_compute.h"   // [Doruk-Aksoy] ComputeWantNativeMouse
 #include "features/acs-keyinput/keyinput.h"   // [Doruk-Aksoy] A CLIENTSIDE script's UI mode
+#include "features/acs-keyinput/uipointer.h"   // [Doruk-Aksoy] HoldUiPointer, PumpUiPointer
 
 // MACROS ------------------------------------------------------------------
 
@@ -70,6 +71,8 @@ public:
 	void Ungrab();
 
 protected:
+	void FreePointer(bool on);
+
 	LPDIRECTINPUTDEVICE8 Device;
 	bool Grabbed;
 };
@@ -87,6 +90,8 @@ public:
 	void Ungrab();
 
 protected:
+	void FreePointer(bool on);
+
 	POINT UngrabbedPointerPos;
 	LONG PrevX, PrevY;
 	bool Grabbed;
@@ -279,6 +284,11 @@ void I_CheckNativeMouse(bool preferNative)
 	in.inputLocked = MCP_InputLocked();
 	const bool want_native = zx::ComputeWantNativeMouse(in);
 
+	// [Doruk-Aksoy] The pointer goes back before the mouse is let go, which puts it where the player had left it.
+	if (want_native)
+	{
+		zx::keyinput::HoldUiPointer(false);
+	}
 	if (want_native != NativeMouse)
 	{
 		if (Mouse != NULL)
@@ -295,6 +305,7 @@ void I_CheckNativeMouse(bool preferNative)
 			}
 		}
 	}
+	zx::keyinput::HoldUiPointer(!NativeMouse && Mouse != NULL && use_mouse);
 }
 
 //==========================================================================
@@ -309,6 +320,31 @@ FMouse::FMouse()
 	ButtonState = 0;
 	WheelMove[0] = 0;
 	WheelMove[1] = 0;
+	Pointing = false;
+	SkipMotion = false;
+}
+
+//==========================================================================
+//
+// FMouse :: HoldPointer
+//
+//==========================================================================
+
+void FMouse::HoldPointer(bool on)
+{
+	Pointing = on;
+	SkipMotion = !on;
+	LastX = LastY = 0;
+	FreePointer(on);
+	SetCursorState(on);
+}
+
+void FMouse::FreePointer(bool on)
+{
+	if (!on)
+	{
+		ClipCursor(NULL);
+	}
 }
 
 //==========================================================================
@@ -326,6 +362,9 @@ void FMouse::PostMouseMove(int x, int y)
 	// cursor that happens to be over its window. use_mouse 0 already covered most of this, but the
 	// lock is the thing that means "no physical input at all", so it belongs here too.
 	if ( MCP_InputLocked( )) return;
+
+	// [Doruk-Aksoy] The pointer is the script's, or this movement was made while it was.
+	if (Pointing || SkipMotion) return;
 
 	event_t ev = { 0 };
 
@@ -428,6 +467,7 @@ void FMouse::PostButtonEvent(int button, bool down)
 	// lock is the thing that means "no physical input at all", so it belongs here too.
 	if ( MCP_InputLocked( )) return;
 
+	zx::keyinput::PumpUiPointer();   // [Doruk-Aksoy] so a click knows where it was
 	event_t ev = { 0 };
 	int mask = 1 << button;
 
@@ -643,7 +683,7 @@ bool FRawMouse::ProcessRawInput(RAWINPUT *raw, int code)
 	int x = m_noprescale ? raw->data.mouse.lLastX : raw->data.mouse.lLastX << 2;
 	int y = -raw->data.mouse.lLastY;
 	PostMouseMove(x, y);
-	if (x | y)
+	if ((x | y) && !Pointing)
 	{
 		CenterMouse(-1, -1, NULL, NULL);
 	}
@@ -887,6 +927,22 @@ void FDInputMouse::Grab()
 
 //==========================================================================
 //
+// FDInputMouse :: FreePointer
+//
+// [Doruk-Aksoy] An exclusive device freezes the system's pointer, so it is shared while a script has it.
+//
+//==========================================================================
+
+void FDInputMouse::FreePointer(bool on)
+{
+	Device->Unacquire();
+	Device->SetCooperativeLevel(Window, (on ? DISCL_NONEXCLUSIVE : DISCL_EXCLUSIVE) | DISCL_FOREGROUND);
+	Device->Acquire();
+	FMouse::FreePointer(on);
+}
+
+//==========================================================================
+//
 // FDInputMouse :: Ungrab
 //
 //==========================================================================
@@ -966,7 +1022,7 @@ void FWin32Mouse::ProcessInput()
 	POINT pt;
 	int x, y;
 
-	if (!Grabbed || !use_mouse || !GetCursorPos(&pt))
+	if (!Grabbed || Pointing || !use_mouse || !GetCursorPos(&pt))
 	{
 		return;
 	}
@@ -1001,6 +1057,10 @@ bool FWin32Mouse::WndProcHook(HWND hWnd, UINT message, WPARAM wParam, LPARAM lPa
 		return false;
 	}
 
+	if (Pointing && (message == WM_SIZE || message == WM_MOVE))
+	{
+		return false;   // [Doruk-Aksoy] the pointer stays where the player has it
+	}
 	if (message == WM_SIZE)
 	{
 		if (wParam == SIZE_MAXIMIZED || wParam == SIZE_RESTORED)
@@ -1048,6 +1108,7 @@ bool FWin32Mouse::WndProcHook(HWND hWnd, UINT message, WPARAM wParam, LPARAM lPa
 		{ // double clicking we care not about.
 			return false;
 		}
+		zx::keyinput::PumpUiPointer();   // [Doruk-Aksoy] so a click knows where it was
 		event_t ev = { 0 };
 		ev.type = action ? EV_KeyUp : EV_KeyDown;
 		ev.data1 = KEY_MOUSE1 + button;
@@ -1070,6 +1131,7 @@ bool FWin32Mouse::WndProcHook(HWND hWnd, UINT message, WPARAM wParam, LPARAM lPa
 		// flags, which suggests that it could merge them. My testing
 		// indicates it does not, but I will assume it might in the future.
 		WORD xbuttons = GET_XBUTTON_WPARAM(wParam);
+		zx::keyinput::PumpUiPointer();
 		event_t ev = { 0 };
 
 		ev.type = (message == WM_XBUTTONDOWN) ? EV_KeyDown : EV_KeyUp;
@@ -1127,6 +1189,22 @@ void FWin32Mouse::Grab()
 	SetCursorState(false);
 	CenterMouse(-1, -1, &PrevX, &PrevY);
 	Grabbed = true;
+}
+
+//==========================================================================
+//
+// FWin32Mouse :: FreePointer
+//
+// [Doruk-Aksoy] The grab confined the pointer already; steering again starts from the middle.
+//
+//==========================================================================
+
+void FWin32Mouse::FreePointer(bool on)
+{
+	if (!on)
+	{
+		CenterMouse(-1, -1, &PrevX, &PrevY);
+	}
 }
 
 //==========================================================================
@@ -1200,6 +1278,7 @@ void I_StartupMouse ()
 	{
 		if (Mouse != NULL)
 		{
+			zx::keyinput::HoldUiPointer(false);
 			delete Mouse;
 		}
 		do
@@ -1219,5 +1298,71 @@ void I_StartupMouse ()
 		while (new_mousemode != MM_None);
 		MouseMode = new_mousemode;
 		NativeMouse = true;
+	}
+}
+
+/**************************************************************************/
+/**************************************************************************/
+
+//==========================================================================
+//
+// [Doruk-Aksoy] The pointer over a script's UI mode, for features/acs-keyinput
+//
+//==========================================================================
+
+static bool ClientScreenRect(RECT *rect)
+{
+	return Window != NULL && GetClientRect(Window, rect) && ClientToScreen(Window, (LPPOINT)&rect->left)
+		&& ClientToScreen(Window, (LPPOINT)&rect->right);
+}
+
+bool I_CanPlaceUiPointer()
+{
+	return true;
+}
+
+bool I_GetUiPointer(int *x, int *y)
+{
+	POINT pt;
+	if (Window == NULL || !GetCursorPos(&pt) || !ScreenToClient(Window, &pt))
+	{
+		return false;
+	}
+	*x = pt.x;
+	*y = pt.y;
+	return true;
+}
+
+bool I_PlaceUiPointer(int x, int y)
+{
+	POINT pt = { x, y };
+	return Window != NULL && ClientToScreen(Window, &pt) && SetCursorPos(pt.x, pt.y);
+}
+
+void I_GetUiPointerArea(int *width, int *height)
+{
+	RECT rect = { 0, 0, 0, 0 };
+	if (Window != NULL)
+	{
+		GetClientRect(Window, &rect);
+	}
+	*width = rect.right;
+	*height = rect.bottom;
+}
+
+void I_HoldUiPointer(bool on)
+{
+	if (Mouse != NULL)
+	{
+		Mouse->HoldPointer(on);
+	}
+}
+
+void I_ConfineUiPointer()
+{
+	RECT want, now;
+	if (ClientScreenRect(&want) && (!GetClipCursor(&now) || !EqualRect(&want, &now)))
+	{
+		ClipCursor(&want);
 	}
 }

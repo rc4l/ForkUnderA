@@ -165,6 +165,7 @@
 #include "features/effects/effects.h"   // [Doruk-Aksoy] IsStandIn, whose scripts run at once
 #include "features/actor-refs/actorrefs.h"	// [Doruk-Aksoy] GivenTid, ActorOfRef
 #include "features/level-exit/levelexit.h"
+#include "features/player-leaving/playerleaving.h"
 #include "features/actor-refs/netrefs.h"	// [Doruk-Aksoy] fua_NamedExecuteRefs, fua_RefNetID, fua_NetIDRef
 #include "features/actor-refs/computation/netrefs_compute.h"	// [Doruk-Aksoy] their numbers
 #include <cstddef>
@@ -8282,7 +8283,9 @@ doplaysound:			if (funcIndex == ACSF_PlayActorSound)
 		case ACSF_ForceToSpectate:
 			{
 				const ULONG ulPlayer = static_cast<ULONG> ( args[0] );
-				if ( ( NETWORK_InClientMode() == false ) && PLAYER_IsValidPlayer ( ulPlayer ) && ( PLAYER_IsTrueSpectator ( &players[ulPlayer] ) == false ) )
+				// [Doruk-Aksoy] features/player-leaving: a player whose leaving event runs is on the way out already.
+				if ( ( NETWORK_InClientMode() == false ) && PLAYER_IsValidPlayer ( ulPlayer ) && ( PLAYER_IsTrueSpectator ( &players[ulPlayer] ) == false )
+					&& ( zx::playerleaving::IsLeaving ( ulPlayer ) == false ) )
 				{
 					SERVER_ForceToSpectate ( ulPlayer, FBehavior::StaticLookupString ( args[1] ) );
 					return 1;
@@ -8523,6 +8526,10 @@ doplaysound:			if (funcIndex == ACSF_PlayActorSound)
 					return 0;
 
 				if ( PLAYER_IsValidPlayer ( ulPlayer ) == false )
+					return 0;
+
+				// [Doruk-Aksoy] features/player-leaving: a player whose leaving event runs is neither killed nor revived by this.
+				if ( zx::playerleaving::IsLeaving ( ulPlayer ))
 					return 0;
 
 				// [BB] Mods are not allowed to force spectators to join the game.

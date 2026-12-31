@@ -134,7 +134,7 @@ void BlendEyes(Diligent::IDeviceContext *ctx, const StereoMode &mode)
 		ctx->TransitionResourceStates(1, &barrier);
 	}
 	auto *rtv = SceneRTV();
-	ctx->SetRenderTargets(1, &rtv, nullptr, Diligent::RESOURCE_STATE_TRANSITION_MODE_TRANSITION);
+	BindTargets(ctx, 1, &rtv, nullptr);
 	ctx->SetPipelineState(g_blendPSO);
 	ctx->CommitShaderResources(g_blendSRB, Diligent::RESOURCE_STATE_TRANSITION_MODE_VERIFY);
 	Diligent::DrawAttribs d;

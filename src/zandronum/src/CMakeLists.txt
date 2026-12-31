@@ -1713,6 +1713,7 @@ add_executable( zdoom WIN32
 	features/hud-hidden/hudhidden.cpp
 	features/acs-keyinput/keyinput.cpp
 	features/acs-keyinput/uicursor.cpp
+	features/acs-keyinput/uipointer.cpp
 	features/sprites/spritebuild.cpp
 	features/sprites/modelbuild.cpp
 	features/sprites/pspritebuild.cpp
@@ -1873,6 +1874,7 @@ add_executable( zdoom WIN32
 	features/corpse-slide/corpseslide.cpp
 	features/level-exit/levelexit.cpp
 	features/account-sessions/accountsessions.cpp
+	features/player-leaving/playerleaving.cpp
 	features/tic-pain/ticpain.cpp
 	features/event-scripts/eventscripts.cpp
 	features/slope-walk/slopewalk.cpp

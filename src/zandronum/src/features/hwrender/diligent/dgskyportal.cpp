@@ -363,7 +363,7 @@ static void RenderSkyPortalView(Diligent::IDeviceContext *ctx, int record, SkyPo
 	const StackPictureScope stackPictures;
 	if (showsPictures)
 	{
-		RenderStackViews(ctx, view, true);
+		RenderStackViews(ctx, view, true, MirrorPassShown(parent));
 		const MirrorEye eye = { viewx, viewy, viewz, viewangle };
 		node = RenderSkyboxMirrors(ctx, record, eye, level, parent);
 	}
@@ -377,7 +377,10 @@ static void RenderSkyPortalView(Diligent::IDeviceContext *ctx, int record, SkyPo
 	viewx = sx; viewy = sy; viewz = sz; viewangle = sa;
 
 	const float clearCol[4] = { 0.f, 0.f, 0.f, 1.f };
-	BeginPassTargets(ctx, ViewPassTargets(v.color, v.depth, v.normal, true), clearCol);
+	PassTargets targets = ViewPassTargets(v.color, v.depth, v.normal, true);
+	// [Doruk-Aksoy] Read texel for texel at the frame's size, so a reflection's shows no more of it than of its own pass.
+	if (showsPictures) targets.shown = MirrorPassShown(parent);
+	BeginPassTargets(ctx, targets, clearCol);
 	if (g_cb)
 	{
 		Diligent::MapHelper<float> cb(ctx, g_cb, Diligent::MAP_WRITE, Diligent::MAP_FLAG_DISCARD);
@@ -444,7 +447,7 @@ bool RenderSkyPortal(Diligent::IDeviceContext *ctx)
 
 	// [rc4l] The screen gets back its own target and full viewport, which the frame assumes.
 	for (int k = 0; k < 16; k++) g_mvp[k] = savedMVP[k];
-	ctx->SetRenderTargets(1, &brtv, bdsv, Diligent::RESOURCE_STATE_TRANSITION_MODE_TRANSITION);
+	BindTargets(ctx, 1, &brtv, bdsv);
 	ctx->SetViewports(1, nullptr, 0, 0);
 	if (g_cb)
 	{

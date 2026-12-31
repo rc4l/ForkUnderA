@@ -14,7 +14,7 @@ the server with `RequestScriptPuke`, as a UZDoom handler sends a network event.
 | `fua_KeyName(key)` | 24135 | the key's name as `bind` writes it (`"w"`, `"mouse1"`, `"#N"` for one without) |
 | `fua_KeyFromName(name)` | 24136 | the key a name means, 0 for none |
 | `fua_KeyForCommand(command [, nth])` | 24137 | the first (or second, `nth` 1) key bound to a command, 0 for none |
-| `fua_SetUiMode(flags)` | 24138 | `FUA_UI_OFF` 0, `FUA_UI_KEYS` 1, with `FUA_UI_MOUSE` 2 and `FUA_UI_MODKEYS` 4; returns the mode before |
+| `fua_SetUiMode(flags)` | 24138 | `FUA_UI_OFF` 0, `FUA_UI_KEYS` 1, with `FUA_UI_MOUSE` 2 and `FUA_UI_MODKEYS` 4, or `FUA_UI_POINTER` 8 alone; returns the mode before |
 | `fua_UiCursor(axis)` | 24139 | the cursor's x (0) or y (1) as this tic saw it, fixed 0.0 to 1.0 across the screen |
 | `fua_SetUiCursorFrame(index, texture, tics)` | 24140 | lists frame 0-15 of the mode's own pointer, `tics` at 35 a second (0 ends the list); 1 when stored |
 | `fua_SetUiCursor(frames, height, hotx, hoty)` | 24141 | applies the first `frames` listed, `height` (fixed) the fraction of the screen's height the image fills, 0 its own size; 0 frames gives the engine's pointer back; returns the frames applied |
@@ -67,6 +67,26 @@ A `FUA_UI_MOUSE` mode's own pointer (`computation/uicursor_compute`, `uicursor.c
 - A texture no wad has leaves the engine's pointer, with one console warning each apply. `fua_uicursor` (diagnostics
   builds) prints "uicursor shown frame frames width height".
 
+`FUA_UI_POINTER`, the pointer alone (`computation/uipointer_compute`, `uipointer.cpp`):
+
+- GUI capture stays off, so keys, buttons and the wheel stay raw and a button held across the switch comes up once.
+  Mouse movement turns no view while a mode takes it (`HoldsView`, in `D_PostEvent` and `OfferEvent`).
+- The mouse stays grabbed, so its buttons keep their one stream; the platform stops centring the pointer, shows it, keeps
+  it in the window (`ClipCursor`, `SDL_SetWindowGrab`, a clamp on macOS) and reads it once a pump (`PumpUiPointer`).
+  DirectInput's mouse is non-exclusive meanwhile. Motion queued before the mode ended is dropped (`SkipMotion`).
+- Each mode turned on is a session (`PointerSession`): a new one starts in the middle, the same one goes on where it was
+  after a menu, the console, chat or lost focus. Ending it puts the desktop's pointer back where it was.
+- The other flags win over it, and Wayland, the browser and `use_mouse 0` drop it (`SetPointerAllowed`).
+
+`fua_uicursor_speed` (0.25 to 4.0, saved, "Pointer speed in mod menus") scales the pointer while a script's mode holds it:
+
+- Each move message asks where the pointer is now, moves it on from where it was last put by the way times the speed with
+  the remainder kept (`PointerTrack`), and reads back where it landed, so an echo or a second queued move is no way.
+- At 1.0 a move costs one compare. The desktop's own setting is never written.
+- Where the pointer can't be placed it keeps the desktop's speed, with one console line.
+- `fua_uipointer` (diagnostics builds) prints "uipointer held x y width height faked"; `fake 1` puts a stand-in for the
+  system's pointer, since a hidden desktop has none, and `move dx dy` moves that.
+
 ## In-engine hooks
 
 - `g_game.cpp` `G_Responder`: `OfferEvent` before the player, status bar, automap and bindings responders.
@@ -79,7 +99,10 @@ A `FUA_UI_MOUSE` mode's own pointer (`computation/uicursor_compute`, `uicursor.c
   capture on (win32 also lets go of held mouse buttons, whose ups it would swallow).
 - `win32/i_input.cpp` `GUIWndProcHook`, `posix/sdl/i_input.cpp` `MessagePump`, `posix/cocoa/i_input.mm`
   `ProcessKeyboardEventInMenu` and `ProcessKeyboardFlagsEvent`: `PostUiKey` for each key in a GUI capture.
-- `mcp_rpc.cpp` `input.event`: `data3`, a GUI event's `GKM_` bits.
+- `mcp_rpc.cpp` `input.event`: `data3`, a GUI event's `GKM_` bits, and `x` and `y`, a mouse move's way.
+- `d_main.cpp` `D_PostEvent`: `HoldsView` keeps mouse movement from the view.
+- `win32/i_mouse.cpp`, `win32/i_input.cpp`, `posix/sdl/i_input.cpp`, `posix/cocoa/i_input.mm`: `HoldUiPointer` where the mouse is
+  grabbed or let go, `PumpUiPointer` once a pump, `ScaleUiPointer` on a GUI mouse message, and the `I_*UiPointer*` functions.
 - `win32/i_system.cpp`, `posix/sdl/i_system.cpp`, `posix/cocoa/i_video.mm`: `I_CreateUiCursor`, `I_DestroyUiCursor`,
   `I_ShowUiCursor`; win32's `WM_SETCURSOR` and `SetCursorState` show it through `I_WindowCursor`, and `I_ShowUiCursor`
   sets it only while `CursorState` shows the cursor.
@@ -93,6 +116,11 @@ A `FUA_UI_MOUSE` mode's own pointer (`computation/uicursor_compute`, `uicursor.c
   a level's reset, names, bound keys, and which scripts may call; GUI keys and mouse events as a script's events,
   UI modes, the cursor, the native mouse, and modifier keys on their own.
 - `uicursor_compute_test.cpp`: the pointer's frame timing, size, hot spot, scaling, when it shows, and its two calls.
+- `uipointer_compute_test.cpp`: the speed's range, remainders, echoes and queued moves, the window's edge, and when a hold
+  starts, resumes and ends.
+- `tools/fuactl/scenarios/uipointer.mjs`: offline, the pointer twice as far at speed 2 and the desktop's way at 1 and in an
+  engine menu; offline and on a client, `FUA_UI_POINTER` under a walking, firing player, with held and captured buttons,
+  the menu and console over it, and the pointer put back as it ends.
 - `tools/fuactl/scenarios/keyinput.mjs`: offline, a CLIENTSIDE script sees pressed keys and held ones, a
   non-CLIENTSIDE one reads 0, capture keeps a bound key's command from running, and a menu lets go of a held key;
   online, a client's CLIENTSIDE script reads its keys and sends one to the server with `RequestScriptPuke`, and the

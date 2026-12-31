@@ -1,0 +1,85 @@
+// [Doruk-Aksoy] What scenarios/netplayerleaving.mjs and playerleaving.mjs run: an event script that saves and logs a leaving player and then does what g_answer says to them, loggers of the later leave scripts, and scripts that ready a player.
+// [Doruk-Aksoy] Compile with zt-bcc after a change: zt-bcc leaving.bcs leaving.o
+#library "leaving"
+#import "zcommon.bcs"
+
+enum { ANSWER_NONE, ANSWER_KICK, ANSWER_KILL, ANSWER_REMOVE, ANSWER_MAP, ANSWER_REVIVE, ANSWER_MORPH, ANSWER_WAIT };
+
+global int 41:g_answer;
+
+script "ZxLeaving" ( int type, int player, int why ) event {
+   if ( type != GAMEEVENT_FUA_PLAYERLEAVING ) {
+      terminate;
+   }
+   str account = GetPlayerAccountName( player );
+   SetDBEntry( "zxleave", account, CheckInventory( "Shell" ) );
+   Log( s: "zxleave player ", d: player, s: " why ", d: why, s: " activator ", d: PlayerNumber(), s: " ingame ", d: PlayerInGame( player ), s: " spectator ", d: PlayerIsSpectator( player ),
+      s: " loggedin ", d: PlayerIsLoggedIn( player ), s: " health ", d: GetActorProperty( 0, APROP_HEALTH ), s: " shells ", d: CheckInventory( "Shell" ), s: " shotgun ", d: CheckInventory( "Shotgun" ),
+      s: " custom ", d: GetCustomPlayerValue( "zxvalue", player ), s: " saved ", d: GetDBEntry( "zxleave", account ), s: " class ", s: GetActorClass( 0 ), s: " account <", s: account, s: ">" );
+   int result = 0;
+   switch ( g_answer ) {
+   case ANSWER_KICK: result = KickFromGame( player, "zx" ); break;
+   case ANSWER_KILL: result = Thing_Damage( 0, 100000, 0 ); break;
+   case ANSWER_REMOVE: result = SetActorState( 0, "ZxGone" ); break;
+   case ANSWER_MAP: ConsoleCommand( "map MAP01" ); break;
+   case ANSWER_REVIVE: result = SetDeadSpectator( player, false ); break;
+   case ANSWER_MORPH: GiveInventory( "ZxMorphGiver", 1 ); result = CheckInventory( "ZxMorphPower" ); break;
+   case ANSWER_WAIT:
+      Delay( 5 );
+      Log( s: "zxlate player ", d: player );
+      terminate;
+   }
+   Log( s: "zxanswer ", d: g_answer, s: " result ", d: result );
+}
+
+script "ZxLeft" ( int type, int player, int reason ) event {
+   if ( type == GAMEEVENT_PLAYERLEAVESSERVER ) {
+      Log( s: "zxleft player ", d: player, s: " reason ", d: reason );
+   }
+}
+
+script "ZxDisconnect" ( int player ) disconnect { Log( s: "zxdisconnect player ", d: player ); }
+
+int clock;
+
+// [Doruk-Aksoy] A script without an activator, which no player who leaves may stop.
+script "ZxClock" open {
+   while ( true ) {
+      ++clock;
+      Delay( 1 );
+   }
+}
+
+script 16 ( void ) { Log( s: "zxclock ", d: clock ); }
+
+script 17 ( int player ) { Log( s: "zxsaved ", d: GetDBEntry( "zxleave", GetPlayerAccountName( player ) ) ); }
+
+script 18 ( void ) { Log( s: "zxinprogress ", d: GetGamemodeState() == GAMESTATE_INPROGRESS ); }
+
+script 10 ( int answer ) { g_answer = answer; }
+
+script 11 ( int player ) {
+   SetActivatorToPlayer( player );
+   GiveInventory( "Shotgun", 1 );
+   TakeInventory( "Shell", 1000 );
+   GiveInventory( "Shell", 17 );
+   SetCustomPlayerValue( "zxvalue", player, 5 );
+}
+
+script 12 ( int player ) {
+   SetActivatorToPlayer( player );
+   GiveInventory( "ZxMorphGiver", 1 );
+   Log( s: "zxmorphed ", s: GetActorClass( 0 ) );
+}
+
+script 13 ( int player ) {
+   SetActivatorToPlayer( player );
+   Thing_Damage( 0, 100000, 0 );
+}
+
+script 14 ( int player ) {
+   SetActivatorToPlayer( player );
+   SetActorState( 0, "ZxSkull" );
+}
+
+script 15 ( int player ) { Log( s: "zxspectator ", d: PlayerIsSpectator( player ) ); }
