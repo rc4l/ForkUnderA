@@ -5006,10 +5006,13 @@ unsigned int zx::netsnapshot::RunSelfTests( bool bDumpDecode )
 				{ Printf("selftest: event position age\n"); ++failures; }
 
 			// A newer appearance record, then the event's copy, dropped.
+			// [Kaori-Chani] Its age dates it to the event's entry, as a server's does.
 			const BYTE seqBefore = pose.eventSeq;
 			st.qtics = 3;
+			st.appearAge = 3;
 			IdCursorReset(one);
 			n = WriteRecord(payload, g_mapFrame, mid, one, SNAPGRP_APPEAR, 0, st);
+			st.appearAge = 0;
 			if (ApplyDelta(payload, n, 516, 516, 1450, NULL, 0, NULL) != 0)
 				{ Printf("selftest: fixture appearance rejected (event copy)\n"); ++failures; }
 			st.qtics = 5;
@@ -5020,6 +5023,13 @@ unsigned int zx::netsnapshot::RunSelfTests( bool bDumpDecode )
 				{ Printf("selftest: fixture copy rejected (event copy)\n"); ++failures; }
 			if (!SampleGhost(mid, 1510, pose) || (pose.eventSeq != seqBefore))
 				{ Printf("selftest: duplicate event copy applied\n"); ++failures; }
+			// [Kaori-Chani] The same state told as entered again on 518 is one more to take.
+			IdCursorReset(one);
+			n = WriteRecord(payload, g_mapFrame, mid, one, SNAPGRP_APPEAR, 0, st);
+			if (ApplyDelta(payload, n, 518, 518, 1520, NULL, 0, NULL) != 0)
+				{ Printf("selftest: fixture state rejected (told again)\n"); ++failures; }
+			if (!SampleGhost(mid, 1530, pose) || (pose.eventSeq != (BYTE)(seqBefore + 1)))
+				{ Printf("selftest: a state entered again not taken\n"); ++failures; }
 
 			// [Kaori-Chani] A death's event holds it where that says, its stored state still the
 			// server's, and a newer velocity flies it again.
