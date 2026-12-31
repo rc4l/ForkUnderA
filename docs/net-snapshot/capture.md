@@ -266,6 +266,8 @@ Legacy suppression (see [Gating legacy](design.md#gating-legacy)):
   on the head's own tic too, as the head's qstate and age plus one, within a second
   (`ComputeHeadAge`, v45, v47); one whose first tic took a jump past a client effect tells where its
   Death began and the turns from there instead (v53, [ended.md](ended.md)).
+  The client reads a state told again with a later entry as a new one (`ComputeStateToldAgain`), but
+  not at rest, held or with its age at the cap, where the date moves by itself.
   The capture sets a non-player's `SNAPMISC_RIDDEN` from its `StuckCount`.
 - `NoteHeldTic`, `HoldEdgeOf`: an actor `fua_HoldActor` holds still (`features/actor-hold`). Each tic its
   hold skips its state clock is noted beside its entry's note, and left out of the state's age, which
@@ -983,7 +985,7 @@ the apply rule keeping the forced bits and `MF_FRIENDLY`, and the summary's zero
 `computation/entryage_compute_test.cpp` takes a 4-tic and a 1-tic self-loop, a random stay, an
 A_SetTics raising and lowering tics, and an endless or frozen stay; then a noted 2-tic loop
 under a 3-tic catch-up, a death seen four tics late, an A_SetTics after a noted entry, a stale
-note, a note since the last capture and a noted spawn.
+note, a note since the last capture and a noted spawn; and a state told again after a lost hold.
 `computation/skybox_compute_test.cpp` takes the wire id, which only a
 present viewpoint with a 16-bit net id that is not a stack point carries, a sector going in the
 table for a plane or a bit, a kept plane replaced by its latest viewpoint and an id of 0 kept as

@@ -52,6 +52,11 @@ static const int SNAP_HEAD_HORIZON = 35;
 // tics since `headTic` plus one, else 0, none: past the horizon or still held (c44d15, v47).
 int ComputeHeadAge(bool bDying, bool bNoted, bool bOnHead, int headTic, int now);
 
+// [Kaori-Chani] Whether a record tells a state again as entered anew, later than the last told, one
+// at rest, held, or whose age stands at its cap being dated later each time without that.
+bool ComputeStateToldAgain(bool bSame, int wasEntry, int entry, bool bRests, bool bHeld,
+	bool bAgeCapped);
+
 }} // namespace zx::netsnapshot
 
 #endif // __SNAP_ENTRYAGE_COMPUTE_H__
