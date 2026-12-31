@@ -163,10 +163,12 @@ block's, may lead to a `Stop` within 35 tics (`ComputeWayEnds`), `NoteStateEntry
 - **From how far back** (`ComputeWayKept`): from any tic in the last 35 (`SNAP_WAY_MOST`) that some
   client may not have heard of, its datagram in flight or lost (`TicsInDoubt`, asked once a tic),
   and from any in the last 4 (`SNAP_WAY_LEAST`) whatever was acknowledged, as an ack says a datagram
-  came and not that the mirror was visited on its tic. From the first such tic whose way can be told
-  (`ComputeWayFrom`): with turns, each stay as long as the state's own tics, so a mirror dates it
-  alike, no check a mirror makes for itself, and no state further back than the 16 a mirror
-  remembers, unless it came again (`ComputeWayDated`).
+  came and not that the mirror was visited on its tic. A client that stalls stops at its last ack,
+  sent as its tic starts and before its mirrors run, so what its newest acks brought counts as in
+  doubt too, with the 4 tics up to it, however long ago they came (`ComputeAckUnwalked`). From the
+  first such tic whose way can be told (`ComputeWayFrom`): with turns, each stay as long as the
+  state's own tics, so a mirror dates it alike, no check a mirror makes for itself, and no state
+  further back than the 16 a mirror remembers, unless it came again (`ComputeWayDated`).
 - **On a mirror** `ghost_RunEnd` goes the way, each frame dated by the stays before it, and asks of
   each whether it ran it on that tic (`ms_RunsOnce`). So one that was there runs only what it lacks,
   and one that went on past a jump that was taken still makes the right branch's effects, beside the

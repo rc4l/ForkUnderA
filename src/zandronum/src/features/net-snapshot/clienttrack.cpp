@@ -21,6 +21,7 @@
 #include "features/net-snapshot/clienttrack.h"
 #include "features/net-snapshot/capture.h"		// BranchedThisTic / BranchCensus
 #include "features/net-snapshot/computation/ack_compute.h"
+#include "features/net-snapshot/computation/ended_compute.h"	// [Kaori-Chani] SNAP_WAY_LEAST
 #include "features/net-snapshot/computation/inflight_compute.h"	// [Doruk-Aksoy] EnterInFlight
 #include "features/net-snapshot/computation/flags_compute.h"	// [Kaori-Chani] SNAPFW_FLAGS5
 #include "features/net-snapshot/computation/budget_compute.h"
@@ -146,6 +147,8 @@ struct SnapClientState
 	unsigned int			lostMask;
 	// [Kaori-Chani] The game tics of those, however far back (TicsInDoubt).
 	SnapTicSet				lostTics;
+	// [Kaori-Chani] And what its acks say it heard, which its mirrors may not have walked yet.
+	SnapAckTics				ackTics;
 
 	// The sequence the next datagram to this client carries, per client, from 1
 	// (sv_main.cpp ignores an ack of 0), never rewound.
@@ -354,6 +357,7 @@ static void snapcl_ForgetWorld(SnapClientState& cl)
 	cl.staleIds = 0;
 	cl.pending.Clear();
 	cl.lostTics = SnapTicSet();
+	cl.ackTics = SnapAckTics();
 	cl.haveAck = false;
 }
 
@@ -1052,6 +1056,7 @@ void zx::netsnapshot::OnAck(unsigned int client, unsigned int seq, unsigned int 
 		if (verdict == SNAP_ACK_DELIVERED)
 		{
 			snapcl_ApplyFrame(cl, pf);
+			ComputeAckTicAdd(cl.ackTics, gametic, pf.gameTic);
 			++g_ackFramesSeen;
 			if (pf.seq != seq)
 				++g_ackFoldedExtra;
@@ -2316,6 +2321,7 @@ void zx::netsnapshot::TicsInDoubt(unsigned int client, SnapTicSet& tics)
 		return;
 	const SnapClientState & cl = g_clients[client];
 	ComputeTicsJoin(tics, cl.lostTics);
+	ComputeAckUnwalked(tics, cl.ackTics, SNAP_WAY_LEAST);
 	for (unsigned int i = 0; i < cl.pending.Size(); ++i)
 		ComputeTicAdd(tics, cl.pending[i].gameTic);
 }

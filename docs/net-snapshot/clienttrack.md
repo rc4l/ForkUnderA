@@ -274,8 +274,9 @@ Report readings, per frame or per window (each feeds a `[snap]` line):
 - `RecordTold`: whether a client has acknowledged all of a record, which a kept last record asks
   ([ended.md](ended.md)).
 - `TicsInDoubt`: the game tics whose datagrams a client has not acknowledged, in flight or lost
-  (`SnapTicSet`, by `ComputeTicAdd`, `ComputeTicsJoin` and `ComputeTicHas`), by which the way an
-  actor went is kept to tell ([ended.md](ended.md)).
+  (`SnapTicSet`, by `ComputeTicAdd`, `ComputeTicsJoin` and `ComputeTicHas`), or acknowledged too
+  lately to have walked (`SnapAckTics`, by `ComputeAckTicAdd` and `ComputeAckUnwalked`), by which
+  the way an actor went is kept to tell ([ended.md](ended.md)).
 - `AcksAhead`: acks ignored for naming a datagram not yet sent, on the datagram delivery line.
 - `RepairStats`, `AckLossStats`, `MaybeStats`, `PresenceStats`: what repair reverted -- frames,
   entities, movers and property slots -- frames resolved and lost, unconfirmed enters, and enters
