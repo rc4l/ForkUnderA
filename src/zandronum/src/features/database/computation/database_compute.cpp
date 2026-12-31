@@ -119,7 +119,8 @@ bool ComputeDatabaseRun(DatabaseStatements &statements, DatabaseQuery query, int
 	DatabaseStatementUse use(ComputeDatabaseStatement(statements, query));
 	if (use.statement == nullptr)
 	{
-		code = SQLITE_ERROR;
+		// [Doruk-Aksoy] Preparing reads the file's tables, so another connection's lock can fail it as busy, which passes by itself.
+		code = statements.db != nullptr ? sqlite3_errcode(statements.db) : SQLITE_ERROR;
 		return false;
 	}
 	bind(use.statement);
@@ -164,6 +165,23 @@ std::vector<std::string> ComputeDatabaseSchemaSql()
 		"INSERT OR REPLACE INTO fua_Deleted (Namespace, KeyName, Timestamp) VALUES (old.Namespace, old.KeyName, "
 		"MAX((julianday('now') - 2440587.5)*86400.0, COALESCE((SELECT Timestamp FROM fua_Deleted WHERE Namespace=old.Namespace AND KeyName=old.KeyName), 0))); END",
 	};
+}
+
+bool ComputeDatabaseMakeTables(sqlite3 *db, const std::vector<std::string> &commands, int waitMs, std::string &error)
+{
+	error.clear();
+	sqlite3_busy_timeout(db, waitMs);
+	for (const std::string &command : commands)
+	{
+		const int code = sqlite3_exec(db, command.c_str(), nullptr, nullptr, nullptr);
+		if (code == SQLITE_OK)
+			continue;
+		if (error.empty())
+			error = ComputeDatabaseFailureText(db, code);
+		if (ComputeDatabaseIsBusy(code))
+			break;
+	}
+	return error.empty();
 }
 
 std::vector<std::string> ComputeDatabasePragmas(bool memory, bool wal, int synchronous)

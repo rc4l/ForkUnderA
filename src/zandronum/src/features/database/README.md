@@ -46,7 +46,7 @@ An account plays on one server of a shared file at a time. `features/account-ses
 
 ## Engine hooks
 
-- `za_database.cpp`: the ACS-facing `DATABASE_*` calls go through the store when it is open, else straight to `database_compute.cpp`. `DATABASE_Init` applies the pragmas, binds the statements, starts the checkpointer and opens the store. `DATABASE_EndTic` ends the store's tic. `database_ClearHandle` closes the store (draining up to 3 s; the rest waits in the outbox), then the checkpointer and the statements. `DATABASE_EnableWAL`/`DATABASE_DisableWAL` set `fua_db_wal`.
+- `za_database.cpp`: the ACS-facing `DATABASE_*` calls go through the store when it is open, else straight to `database_compute.cpp`. `DATABASE_Init` makes the tables (`ComputeDatabaseMakeTables`, waiting up to 5 s for another server making them in the same new file), applies the pragmas, binds the statements, starts the checkpointer and opens the store. `DATABASE_EndTic` ends the store's tic. `database_ClearHandle` closes the store (draining up to 3 s; the rest waits in the outbox), then the checkpointer and the statements. `DATABASE_EnableWAL`/`DATABASE_DisableWAL` set `fua_db_wal`.
 - `za_database.cpp`: `DATABASE_AskAccount`, `DATABASE_AccountState` and `DATABASE_ReleaseAccount` are what `features/account-sessions` calls.
 - `g_game.cpp`: `G_TickerEnd` calls `DATABASE_EndTic`, on clients, with the game thread, and on the dedicated server alike.
 - `p_setup.cpp`: `P_SetupLevel` calls `DATABASE_LevelScriptsEnding` before the old level's ACS modules are unloaded.
