@@ -1743,14 +1743,56 @@ TEST(SnapshotAnim, ACheckCountsHeldTicsPaidAFrameEarlyWhenPaidAndStillHeldMakeTh
 	EXPECT_FALSE(ComputeCheckHeldPaid(SNAP_CHECK_STATE, 5, 2, 3, 2, true)) << "a record set";
 }
 
+// [Kaori-Chani] A link silent for 64 tics leaves the clock to catch up 8 a frame. A record sets a
+// mirror at the newest tic before it has, and the mirror waits there instead of running on past.
+TEST(SnapshotAnim, AMirrorSetWhileTheClockCatchesUpDoesNotRunPastTheServer)
+{
+	int newest = 164, clock = 103, walkTic = 103, walk = 103, old = 103;
+	for (int frame = 1; frame <= 12; ++frame, ++newest)
+	{
+		const int was = clock;
+		clock = ComputeMirrorClock(clock, 1, newest);
+		const int since = ComputeWalkSince(clock, (unsigned short)walkTic);
+		if (since > 0)
+		{
+			walk += ComputeAnimCatchUp(since, 1, 1);
+			walkTic = clock;
+		}
+		old += clock - was;
+		if (frame == 4)
+		{
+			walk = old = newest - 1;
+			walkTic = clock - ComputeSetOwed(0, clock, walk);
+		}
+		EXPECT_LE(walk, newest - 1 + SNAP_MS_SLACK) << "never past what the clock may be";
+	}
+	EXPECT_EQ(clock, walk) << "in step once the clock is there";
+	EXPECT_EQ(clock + 31, old) << "as it was: the rest of the catch-up run on top";
+}
+
+// [Kaori-Chani] A walk behind the clock counts the tics since across the low word's wrap. One a
+// record set past it is negative, up to what the clock catches up, and any further is not its own.
+TEST(SnapshotAnim, AWalksTicsSinceAreNegativeForOneSetPastTheClock)
+{
+	EXPECT_EQ(0, ComputeWalkSince(1000, 1000));
+	EXPECT_EQ(8, ComputeWalkSince(1000, 992));
+	EXPECT_EQ(7, ComputeWalkSince(0x10005, 0xFFFE)) << "across the wrap";
+	EXPECT_EQ(-10, ComputeWalkSince(1000, 1010));
+	EXPECT_EQ(-7, ComputeWalkSince(0xFFFE, 0x0005)) << "past it across the wrap";
+	EXPECT_EQ(-64, ComputeWalkSince(1000, 1064));
+	EXPECT_EQ(0x10000 - 65, ComputeWalkSince(1000, 1065)) << "not its own clock";
+	EXPECT_EQ(40000, ComputeWalkSince(40000, 0)) << "one not run for long";
+}
+
 // [Kaori-Chani] A record set leaves a mirror owing the clock's tics past its walk, at most as owed.
 TEST(SnapshotAnim, ARecordSetLeavesAMirrorOwingOnlyTheClocksTicsPastItsWalk)
 {
 	EXPECT_EQ(0, ComputeSetOwed(3, 100, 100)) << "set to the clock: the held tics paid by it";
-	EXPECT_EQ(0, ComputeSetOwed(3, 100, 102)) << "set past the clock";
+	EXPECT_EQ(-2, ComputeSetOwed(3, 100, 102)) << "set 2 past the clock";
 	EXPECT_EQ(2, ComputeSetOwed(3, 102, 100)) << "the clock 2 past the set";
 	EXPECT_EQ(3, ComputeSetOwed(3, 106, 100)) << "no more than it owed";
 	EXPECT_EQ(0, ComputeSetOwed(0, 104, 100)) << "owing nothing, a set adds nothing";
+	EXPECT_EQ(0, ComputeSetOwed(-3, 104, 100)) << "nor for one that was past it";
 }
 
 // [Kaori-Chani] At four frames a tic an odd FAR mirror is advanced on its own tics' frames alone,
@@ -1797,6 +1839,33 @@ TEST(SnapshotAnim, AFarMirrorOffItsPhaseIsAdvancedTheFrameAfterASkip)
 	EXPECT_EQ(80, owed) << "every tic owed";
 }
 
+// [Kaori-Chani] A FAR mirror off its phase as the clock makes up a 33-tic gap is advanced on that
+// tic, as the next frame would run 16 of them and lose the rest.
+TEST(SnapshotAnim, AFarMirrorIsNotSkippedOnTheTicAGapIsMadeUp)
+{
+	EXPECT_FALSE(ComputeFarSkips(true, 32, 1));
+	EXPECT_EQ(32, ComputeAnimCatchUp(32, 1, ComputeMirrorFrameTics(1, 32)));
+	EXPECT_EQ(16, ComputeAnimCatchUp(33, 2, ComputeMirrorFrameTics(1, 1))) << "a tic later";
+	EXPECT_FALSE(ComputeFarSkips(true, 9, 1));
+	EXPECT_TRUE(ComputeFarSkips(true, 8, 1)) << "what two frames run anyway";
+	EXPECT_TRUE(ComputeFarSkips(true, -3, 5)) << "one set past the clock waits";
+}
+
+// [Kaori-Chani] A threaded client's 31-tic stall, whose records it reads at once and whose tics it
+// runs 4 and then 27 of, walks its mirrors to all it read in the first fill, as an inline one does.
+TEST(SnapshotAnim, AStallsTicsSpreadOverFillsAreWalkedInTheFirst)
+{
+	int clock = ComputeMirrorClock(2022, 4, 2054);
+	EXPECT_EQ(2053, clock);
+	EXPECT_EQ(31, ComputeAnimCatchUp(31, 1, ComputeMirrorFrameTics(4, 31)));
+	EXPECT_EQ(8, ComputeAnimCatchUp(31, 1, 4)) << "by its own tics alone, 23 short";
+	clock = ComputeMirrorClock(clock, 27, 2064);
+	EXPECT_EQ(2067, clock) << "the rest of its tics go no further than ever";
+	EXPECT_EQ(27, ComputeMirrorFrameTics(27, 14)) << "its own where more";
+	EXPECT_EQ(64, ComputeMirrorFrameTics(8, 64));
+	EXPECT_EQ(8, ComputeMirrorFrameTics(8, 65)) << "a clock set on from past 64 loses them";
+}
+
 // [Kaori-Chani] The mirror clock runs on the client's tics within the newest server tic told, so
 // against a server at three tics in four it keeps the server's rate, not the client's.
 TEST(SnapshotAnim, TheMirrorClockKeepsTheServersRate)
@@ -1805,8 +1874,10 @@ TEST(SnapshotAnim, TheMirrorClockKeepsTheServersRate)
 	EXPECT_EQ(105, ComputeMirrorClock(104, 3, 102)) << "held 4 past the newest less one";
 	EXPECT_EQ(104, ComputeMirrorClock(104, 0, 100)) << "never set back";
 	EXPECT_EQ(100, ComputeMirrorClock(100, -5, 100)) << "no tics back";
-	EXPECT_EQ(108, ComputeMirrorClock(100, 1, 120)) << "behind: 8 more a frame";
-	EXPECT_EQ(115, ComputeMirrorClock(100, 15, 120)) << "the client's tics where more";
+	EXPECT_EQ(119, ComputeMirrorClock(100, 1, 120)) << "behind: caught up at once";
+	EXPECT_EQ(135, ComputeMirrorClock(100, 1, 136)) << "up to a second";
+	EXPECT_EQ(108, ComputeMirrorClock(100, 1, 137)) << "further behind: 8 more a frame";
+	EXPECT_EQ(115, ComputeMirrorClock(100, 15, 160)) << "the client's tics where more";
 	EXPECT_EQ(105, ComputeMirrorClock(100, 2, 106)) << "up to the newest less one";
 	EXPECT_EQ(4999, ComputeMirrorClock(0, 400, 5000)) << "more than 64 behind: at once";
 	int clock = 99, newest = 100;

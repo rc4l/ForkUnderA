@@ -39,7 +39,9 @@
 #include "features/net-snapshot/computation/missilerun_compute.h"	// [Kaori-Chani] flights
 #include "features/net-snapshot/computation/ended_compute.h"	// [Kaori-Chani] an actor's end
 #include "features/net-snapshot/computation/entryage_compute.h"	// [Kaori-Chani] a head's second
+#include "features/net-snapshot/computation/flags_compute.h"	// [Kaori-Chani] SNAPFW_*
 #include "features/net-snapshot/computation/interest_compute.h"	// ComputeEventDelivery
+#include "features/move-record/computation/moverecord_compute.h"	// [Kaori-Chani] kFUAF_HELD
 #include "features/net-snapshot/entities.h"
 #include "features/net-snapshot/capture.h"	// NowMS, the clock the arrival is on
 #include "features/net-snapshot/record.h"
@@ -1768,6 +1770,19 @@ static void clent_DateEnd(SnapGhostSample& h, int heldTic)
 	h.posMS -= (backMS < h.posMS) ? backMS : h.posMS;
 }
 
+// [Kaori-Chani] A record telling the state its ghost was last told, entered anew, counts as an
+// event does, or its mirror would take it for the entry it had and stay where its walk is.
+static void clent_NoteToldAgain(SnapGhost& g, unsigned int id, const SnapGhostSample& last,
+	const SnapEntityState& st, int gameTic)
+{
+	const DWORD flags = g_flagWords[id].w[SNAPFW_FUAFLAGS];
+	const bool bHeld = GhostHeld(id, (flags & zx::moverecord::kFUAF_HELD) != 0);
+	if (ComputeStateToldAgain((st.qstate == last.state.qstate) && (st.qstate != SNAP_STATE_UNKNOWN),
+		last.appearTic, gameTic - (int)st.appearAge, st.qtics == 255, bHeld,
+		ComputeAppearAgeHeld((int)st.appearAge, st.qtics, 0)))
+		++g.eventSeq;
+}
+
 // [Kaori-Chani] A ghost's target, a monster's from its record or else the shooter from its enter's
 // and a told one, a change dropping the old target.
 static void clent_TakeShooter(SnapGhost& g)
@@ -2954,6 +2969,8 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 				if (gameTic - (int)st.appearAge < h.appearTic)
 					shown &= ~(DWORD)SNAPGRP_APPEAR;
 				g_stampHeldBack += clent_GroupCount(taken & ~shown);
+				if (shown & SNAPGRP_APPEAR)
+					clent_NoteToldAgain(g, id, h, st, gameTic);
 				if (shown != 0)
 					MergeGroups(h.state, g_mapFrame, st, shown);
 				// Applied, so the law and the measurement run from it.
@@ -3210,6 +3227,8 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 			}
 
 			const unsigned int prevHead = g.head;
+			if (mask & SNAPGRP_APPEAR)
+				clent_NoteToldAgain(g, id, g.hist[prevHead], st, gameTic);
 			g.head = (g.head + 1) & CLENT_GHOST_HISTORY_MASK;
 			if (MissileFlagged(st.misc))
 				g.everMissile = true;
@@ -4987,10 +5006,13 @@ unsigned int zx::netsnapshot::RunSelfTests( bool bDumpDecode )
 				{ Printf("selftest: event position age\n"); ++failures; }
 
 			// A newer appearance record, then the event's copy, dropped.
+			// [Kaori-Chani] Its age dates it to the event's entry, as a server's does.
 			const BYTE seqBefore = pose.eventSeq;
 			st.qtics = 3;
+			st.appearAge = 3;
 			IdCursorReset(one);
 			n = WriteRecord(payload, g_mapFrame, mid, one, SNAPGRP_APPEAR, 0, st);
+			st.appearAge = 0;
 			if (ApplyDelta(payload, n, 516, 516, 1450, NULL, 0, NULL) != 0)
 				{ Printf("selftest: fixture appearance rejected (event copy)\n"); ++failures; }
 			st.qtics = 5;
@@ -5001,6 +5023,13 @@ unsigned int zx::netsnapshot::RunSelfTests( bool bDumpDecode )
 				{ Printf("selftest: fixture copy rejected (event copy)\n"); ++failures; }
 			if (!SampleGhost(mid, 1510, pose) || (pose.eventSeq != seqBefore))
 				{ Printf("selftest: duplicate event copy applied\n"); ++failures; }
+			// [Kaori-Chani] The same state told as entered again on 518 is one more to take.
+			IdCursorReset(one);
+			n = WriteRecord(payload, g_mapFrame, mid, one, SNAPGRP_APPEAR, 0, st);
+			if (ApplyDelta(payload, n, 518, 518, 1520, NULL, 0, NULL) != 0)
+				{ Printf("selftest: fixture state rejected (told again)\n"); ++failures; }
+			if (!SampleGhost(mid, 1530, pose) || (pose.eventSeq != (BYTE)(seqBefore + 1)))
+				{ Printf("selftest: a state entered again not taken\n"); ++failures; }
 
 			// [Kaori-Chani] A death's event holds it where that says, its stored state still the
 			// server's, and a newer velocity flies it again.

@@ -333,13 +333,18 @@ whose two folds, at the frame's moment or on to the tic's end, would draw them e
 
 On a tier below `fua_csnap_localanim`, the mirror runs its own state machine on the tic clock,
 advancing by the mirror clock's tics since its last visit, at most 8 for each frame since it, up to
-8 frames, or the client's own tics this frame where more (`ComputeAnimCatchUp`), so a mirror at a
+8 frames, or the tics the client or that clock made this frame where more (`ComputeAnimCatchUp`,
+`ComputeMirrorFrameTics`), so a mirror at a
 low frame rate and a FAR mirror the rotor skips still owe every tic (A13), with action functions
 skipped. A ring's advance holds before a frame whose action a mirror runs (`ms_RunsAhead`, a
 setter of told user variables among them) on a tic past the newest snapshot's, or past a new
 record's entry, and owes the tics it held (A14). A record set in the same visit ages the state to
 its told tic and moves the walk's clock there, so the mirror then owes only the clock's tics past
-it, no more than it owed (`ComputeSetOwed`), its fade's tic moving with it.
+it, no more than it owed (`ComputeSetOwed`), its fade's tic moving with it. After a silence of
+over a second the clock catches up over several frames, and a record that comes meanwhile sets its
+mirror ahead of it. Such a mirror, with a ring or none, keeps the tic it was set at and waits for the
+clock to reach it (`ComputeWalkSince`), or it would end as far past the server as the clock had left
+to go.
 Within a tic a visited mirror advances only for a record, an enter or an event since the last run,
 as a new mirror, or for tics its last advance held (A14), which the next frame pays as it did when
 every frame's pass was full (`ComputeAnimDue`, `PassTouchedRecord`); the rest keep their clock,
@@ -360,6 +365,8 @@ the newest record by a few tics, and a mirror set to the record would trail thos
 The rotor skips a FAR mirror off its phase while it is under 2 tics or 2 frames since its last
 advance (`ComputeFarSkips`): the whole off tic at high rates, and every other frame where frames
 of two tics each hold the tic's parity, which would otherwise lock one phase out.
+One owed more than 8 tics is never skipped, as only the frame its clock made them up in runs them
+all.
 A standing FAR mirror it would skip is skipped at the loop's top, before its sample, while the
 camera is still past the far band's inner edge from where the mirror was last drawn
 (`ComputeFarSkipsEarly`), all of it read from the mirror's hot record (`GhostHot`), never from the
@@ -373,7 +380,11 @@ size, floor clip); a corpse's life flags and its link; a promotion out of FAR by
 the sampler's census and jump log, which see it once a refresh. A new occupant's mirror is remade
 before the loop.
 The mirror clock runs on the client's tics, held from the newest server tic told (A14) to 4 past
-it (`ComputeMirrorClock`), so a mirror keeps the rate of a server whose game time dilates. A new
+it (`ComputeMirrorClock`), so a mirror keeps the rate of a server whose game time dilates. Up to a
+second behind that, it catches up at once: a threaded client reads all a stall held in one go, but
+may run the tics over several fills, and what it has acknowledged its mirrors must have walked, as a
+server tells the way of an actor that ran out only from what no client may have heard
+([ended.md](ended.md)). A new
 mirror in the state the wire names takes the wire's remaining tics (`ComputeNewMirrorTics`), as a
 `+RANDOMIZE` missile's first state is cut short on the server. A record
 resyncs it only when the wire's state index changed or a branch event arrived (`eventSeq`), and then

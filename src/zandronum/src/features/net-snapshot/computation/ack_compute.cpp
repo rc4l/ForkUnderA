@@ -170,6 +170,13 @@ void zx::netsnapshot::ComputeTicAdd(SnapTicSet& set, int tic)
 	set.bits |= (back < 64) ? (1ull << back) : 0;
 }
 
+void zx::netsnapshot::ComputeTicSpanAdd(SnapTicSet& set, int after, int tic)
+{
+	ComputeTicAdd(set, tic);
+	for (int back = 1; (back < 64) && (tic - back > after); ++back)
+		ComputeTicAdd(set, tic - back);
+}
+
 void zx::netsnapshot::ComputeTicsJoin(SnapTicSet& set, const SnapTicSet& other)
 {
 	for (int back = 0; back < 64; ++back)
@@ -181,4 +188,22 @@ bool zx::netsnapshot::ComputeTicHas(const SnapTicSet& set, int tic)
 {
 	const int back = set.newest - tic;
 	return (back >= 0) && (back < 64) && (((set.bits >> back) & 1) != 0);
+}
+
+void zx::netsnapshot::ComputeAckTicAdd(SnapAckTics& acked, int now, int tic)
+{
+	if (acked.at != now)
+	{
+		acked.at = now;
+		acked.before = acked.newest;
+	}
+	if (tic > acked.newest)
+		acked.newest = tic;
+}
+
+void zx::netsnapshot::ComputeAckUnwalked(SnapTicSet& set, const SnapAckTics& acked, int least)
+{
+	const int tics = acked.newest - acked.before + least;
+	for (int back = 0; (back < tics) && (back < 64) && (back < acked.newest); ++back)
+		ComputeTicAdd(set, acked.newest - back);
 }

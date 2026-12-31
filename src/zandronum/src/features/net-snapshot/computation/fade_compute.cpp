@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Kaori Ishida
 
 #include "fade_compute.h"
+#include "anim_compute.h"	// [Kaori-Chani] ComputeWalkSince
 
 namespace zx { namespace netsnapshot {
 
@@ -121,8 +122,7 @@ int ComputeFadeWordAlpha(const SnapFadeTrack & t, int alpha)
 
 int ComputeFadeElapsed(int clock, unsigned int lowTic, int anchorTic)
 {
-	const int behind = (int)(unsigned short)((unsigned short)clock - (unsigned short)lowTic);
-	return clock - behind - anchorTic;
+	return clock - ComputeWalkSince(clock, lowTic) - anchorTic;
 }
 
 }} // namespace zx::netsnapshot

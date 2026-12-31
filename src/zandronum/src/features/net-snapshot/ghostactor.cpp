@@ -1066,6 +1066,8 @@ static TArray<GhostDetour> g_detours;
 static WORD g_ghostFrames = 0;
 // [Kaori-Chani] The tic mirrors advance to (ComputeMirrorClock), and the gametic it was taken on.
 static int g_mirrorClock = 0, g_mirrorClockGametic = 0;
+// [Kaori-Chani] That clock as the last tic's run left it, which a run within a tic can move on.
+static int g_mirrorClockTic = 0;
 // [Kaori-Chani] The tics to that clock the mirrors skipped for a freezer, each settled once, as the
 // clock first passes it (ComputeFreezeWalk), so they all skip the same ones.
 static SnapFreezeHist g_walkFreeze = { false, 0, 0, { 0 } };
@@ -1521,6 +1523,8 @@ static AActor*								g_msSelf = NULL;	// the mirror ms_SetStateSpawning runs
 // and the mirror's id, 0 where the step's caller had none to give.
 static AActor*								g_msDrawFor = NULL;
 static int									g_msDrawTic = 0;
+// [Kaori-Chani] The server tic the last set of a mirror with no ring left its walk at, or INT_MIN.
+static int									g_msSetClock = INT_MIN;
 // [Kaori-Chani] The tic of the capture behind the record ms_RecordSet sets, whose tics left in the
 // state count the frozen ones to it.
 static int									g_msToldTic = 0;
@@ -3067,6 +3071,7 @@ void zx::netsnapshot::LevelUnloaded()
 	// [Kaori-Chani] The mirror clock starts again at the next map's newest server tic.
 	g_mirrorClock = 0;
 	g_mirrorClockGametic = 0;
+	g_mirrorClockTic = 0;
 	g_mirrorFrameTics = 0;
 	g_mirrorFrameBehind = 0;
 	ComputeFreezeReset(g_walkFreeze);
@@ -3477,7 +3482,9 @@ static AActor* ghost_CreateMirror(unsigned int id, unsigned short classId,
 	if (g_hot != NULL)
 	{
 		g_hot[id].tier = GTIER_NEAR;
-		g_hot[id].animTic = (WORD)g_mirrorClock;
+		// [Kaori-Chani] It is made as at the newest tic, which the clock may still be behind.
+		const int madeTic = NewestGameTic() - 1;
+		g_hot[id].animTic = (WORD)((madeTic > g_mirrorClock) ? madeTic : g_mirrorClock);
 		g_hot[id].animFrame = g_ghostFrames;
 	}
 	// [Kaori-Chani] A new mirror takes the wire's TID at its first sample, whatever it was before.
@@ -5306,8 +5313,8 @@ static void ghost_RunDetour(const GhostDetour& detour)
 	// mirror stood before it, or a client that froze runs what follows before the server did.
 	pRing->clockTic = detour.tic;
 	if (g_hot != NULL)
-		g_hot[id].animTic = (WORD)(g_mirrorClock - ComputeSetOwed((int)(WORD)((WORD)g_mirrorClock
-			- g_hot[id].animTic), g_mirrorClock, pRing->clockTic));
+		g_hot[id].animTic = (WORD)(g_mirrorClock - ComputeSetOwed(ComputeWalkSince(g_mirrorClock,
+			g_hot[id].animTic), g_mirrorClock, pRing->clockTic));
 }
 
 // [Kaori-Chani] The detours told since the last frame, in the order they came.
@@ -8542,7 +8549,8 @@ static void ms_RecordSet(MsRing* pRing, AActor* pActor, FState* pState, bool bNa
 		// [Kaori-Chani] With no ring there is no verdict, only the route.
 		if (fua_csnap_missileprobe)
 			probe_DeathSet(pActor, pState, route, SNAPPROBE_V_NONE);
-		ms_SetAtEntry(pActor, 0, pState, wantSprite, wantFrame, wireTics, ageTics, entryTic);
+		g_msSetClock = entryTic + (int)ms_SetAtEntry(pActor, 0, pState, wantSprite, wantFrame,
+			wireTics, ageTics, entryTic);
 		return;
 	}
 	const int recTic = gametic - (int)ageTics;
@@ -8753,6 +8761,9 @@ static bool ghost_HoldStep(unsigned int id, AActor* pActor, FState* pWireState, 
 	g_toldSubTic.bOn = false;
 	g_mirrorEventSeq[id] = pose.eventSeq;
 	g_mirrorSyncedState[id] = pose.stateIdx;
+	// [Kaori-Chani] What it did above counts from the mirrors' clock, whatever a set before left.
+	if (g_hot != NULL)
+		g_hot[id].animTic = (WORD)g_mirrorClock;
 	return bHeld;
 }
 
@@ -10089,7 +10100,7 @@ static bool ghost_FarSkipsEarly(unsigned int id, const AActor *pCam, long long f
 	}
 	f.collideOut = collideOut;
 	f.bOffPhase = ((id & 1) != g_cullRotor);
-	f.sinceTics = (int)(WORD)((WORD)g_mirrorClock - h.animTic);
+	f.sinceTics = ComputeWalkSince(g_mirrorClock, h.animTic);
 	f.framesSince = (int)(WORD)(g_ghostFrames - h.animFrame);
 	return ComputeFarSkipsEarly(f);
 }
@@ -10614,6 +10625,12 @@ void zx::netsnapshot::GhostFrame()
 	// [Kaori-Chani] The client's own tics this frame, which a mirror keeping up is owed whole.
 	g_mirrorFrameTics = gametic - g_mirrorClockGametic;
 	g_mirrorClockGametic = gametic;
+	// [Kaori-Chani] And what the clock made up, as a threaded client reads all a stall held at
+	// once and may run its tics over several fills (A13).
+	const int owedTics = ComputeMirrorFrameTics(g_mirrorFrameTics,
+		g_mirrorClock - g_mirrorClockTic);
+	if (bSameTic == false)
+		g_mirrorClockTic = g_mirrorClock;
 	ghost_TakeFreeze();
 	ghost_RunDetours();
 
@@ -10889,7 +10906,7 @@ void zx::netsnapshot::GhostFrame()
 			// A FAR ghost is refreshed only on its rotor phase, its id.
 			// [Kaori-Chani] Or at 2 tics and 2 frames since its last, as two-tic frames hold it.
 			const int farTics = (g_hot != NULL)
-				? (int)(WORD)((WORD)g_mirrorClock - g_hot[id].animTic) : 0;
+				? ComputeWalkSince(g_mirrorClock, g_hot[id].animTic) : 0;
 			const int farSince = (g_hot != NULL)
 				? (int)(WORD)(g_ghostFrames - g_hot[id].animFrame) : 0;
 			if ((tier == GTIER_FAR) && (bPlayed == false)
@@ -11304,10 +11321,12 @@ void zx::netsnapshot::GhostFrame()
 		nAnimHeld += bAnimDue ? 0u : 1u;
 		if ((g_hot != NULL) && bAnimDue)
 		{
-			const int since = (int)(WORD)((WORD)g_mirrorClock - g_hot[id].animTic);
+			// [Kaori-Chani] A walk set past the clock keeps its tic till the clock is there.
+			const int since = ComputeWalkSince(g_mirrorClock, g_hot[id].animTic);
 			const int frames = (int)(WORD)(g_ghostFrames - g_hot[id].animFrame);
-			animTics = ComputeAnimCatchUp(since, frames, g_mirrorFrameTics);
-			g_hot[id].animTic = (WORD)g_mirrorClock;
+			animTics = (since > 0) ? ComputeAnimCatchUp(since, frames, owedTics) : 0;
+			if (since > 0)
+				g_hot[id].animTic = (WORD)g_mirrorClock;
 			g_hot[id].animFrame = g_ghostFrames;
 		}
 		// [Kaori-Chani] A tic fill's visit to a resting mirror, which only ghost/tic_idle counts.
@@ -11433,6 +11452,7 @@ void zx::netsnapshot::GhostFrame()
 				ghost_NoteHeld(id, held);
 			// [Kaori-Chani] Where the walk stands, which a record set below moves to its told tic.
 			const int walkWas = (pRing != NULL) ? pRing->clockTic : 0;
+			g_msSetClock = INT_MIN;
 
 			// A resync only on a server animation change or an event.
 			const bool bEvent = (g_mirrorEventSeq[id] != pose.eventSeq);
@@ -11601,13 +11621,16 @@ void zx::netsnapshot::GhostFrame()
 			g_toldSubTic.bOn = false;
 			// [Kaori-Chani] A set aged the state to its told tic, so it owes only the clock's tics
 			// past the walk, the fade's tic and the held list with it, the ring's clock unmoved.
-			if ((pRing != NULL) && (pRing->clockTic != walkWas) && (g_hot != NULL))
+			// [Kaori-Chani] One set past the clock, with a ring or none, waits for it instead.
+			const int walkNow = (pRing != NULL) ? pRing->clockTic : g_msSetClock;
+			if ((g_hot != NULL) && ((pRing != NULL) ? (walkNow != walkWas)
+				: (walkNow > g_mirrorClock)))
 			{
-				const int owed = ComputeSetOwed((int)(WORD)((WORD)g_mirrorClock
-					- g_hot[id].animTic), g_mirrorClock, pRing->clockTic);
+				const int owed = ComputeSetOwed(ComputeWalkSince(g_mirrorClock,
+					g_hot[id].animTic), g_mirrorClock, walkNow);
 				g_hot[id].animTic = (WORD)(g_mirrorClock - owed);
 				if (bAnimDue)
-					ghost_NoteHeld(id, owed);
+					ghost_NoteHeld(id, (owed > 0) ? owed : 0);
 			}
 			// [MGOOOOOO] The mirror's own state keeps its picture too: the told one, only while the record's state does, as a mirror ahead of it set its own.
 			if (bKeptLook && (wireKeeps.sprite || wireKeeps.frame))
@@ -12491,6 +12514,124 @@ static void ghost_PhaseRates(char * pszSim, char * pszDisplay, size_t size)
 #endif
 }
 
+// [Kaori-Chani] A window's events and missiles, whether or not any animation was told in it, as a
+// client that works out each state for itself is told of none.
+static void ghost_ReportEvents()
+{
+	// Set here too, so an unwritten out-param reads 0.
+	unsigned int evA = 0, evO = 0, evU = 0, evS = 0, evN = 0;
+	unsigned int evSP = 0, evD = 0;
+	ClientEventStats(evA, evO, evU, evS, evN, evSP, evD);
+	if ((evA > 0) || (evO > 0) || (evU > 0) || (evS > 0) || (evN > 0) || (evD > 0))
+		ghost_Print("[snap] events: %u applied | %u not animating (mirror"
+			" cannot"
+			" animate out) | %u STALE | %u stale POSITION only"
+			" | %u ORPHAN | %u payloads ABANDONED on an unknown"
+			" event type | %u duplicate copies\n",
+			evA, evN, evS, evSP, evO, evU, evD);
+
+	unsigned int evC = 0, evCP = 0, evCS = 0;
+	EventCarryStats(evC, evCP, evCS);
+	if ((evA > 0) || (evC > 0))
+	{
+		ghost_Print("[snap] event carry: %u pushes kept an event's"
+			" values the model lacks (pos %u, state %u)\n",
+			evC, evCP, evCS);
+	}
+
+	unsigned int remakes = 0, evBefore = 0;
+	OccupantStats(remakes, evBefore);
+	if ((remakes > 0) || (evBefore > 0))
+	{
+		ghost_Print("[snap] new occupants: %u ghosts remade | %u events"
+			" refused as an earlier occupant's\n", remakes, evBefore);
+	}
+
+	unsigned int evAge[5], evDur[4], evExp = 0;
+	EventAgeStats(evAge, evDur, evExp);
+	if (evA > 0)
+		ghost_Print("[snap] event age (tics): <2 %u | <4 %u | <7 %u | <12 %u"
+			" | 12+ %u || state left: <3 %u <7 %u <15 %u 15+ %u"
+			" || EXPIRED on arrival %u (%.0f%%)\n",
+			evAge[0], evAge[1], evAge[2], evAge[3], evAge[4],
+			evDur[0], evDur[1], evDur[2], evDur[3],
+			evExp, 100.0 * (double)evExp / (double)evA);
+
+	unsigned int mNo, mEx, mCap, mAge, mMinB, mMinN, mSB;
+	MissileStats(mNo, mEx, mCap, mAge, mMinB, mMinN, mSB);
+	char szMinB[16], szMinN[16];
+	if (mMinB == 0xFFFFFFFF)	strcpy(szMinB, "none");
+	else	mysnprintf(szMinB, 16, "%u", mMinB);
+	if (mMinN == 0xFFFFFFFF)	strcpy(szMinN, "none");
+	else	mysnprintf(szMinN, 16, "%u", mMinN);
+	if ((mNo > 0) || (mEx > 0) || (mCap > 0))
+		ghost_Print("[snap] missiles: %u stepped (no bit), %u extrap, "
+			"%u FROZEN at cap %dms | age worst %u, min-bit %s, min-nobit %s"
+			" | sampler: %u ballistic\n",
+			mNo, mEx, mCap, (int)MissileCapMS(), mAge, szMinB, szMinN,
+			mSB);
+
+	// Fetched always, so no window carries into the next.
+	SnapMissileCensus mc;
+	MissileCensus(mc, true);
+	if ((mc.ageBucket[0] | mc.ageBucket[1] | mc.ageBucket[2]
+		| mc.ageBucket[3] | mc.ageBucket[4]) != 0)
+	{
+		// cappedFar is a scheduling result - outside the server's
+		// missile band.
+		char szAhead[128];
+		szAhead[0] = '\0';
+		if ((mc.aheadInterp | mc.aheadFirst | mc.aheadJump) != 0)
+			mysnprintf(szAhead, sizeof(szAhead), " || dated ahead: %u between"
+				" records, held %u with none earlier, %u at a jump",
+				mc.aheadInterp, mc.aheadFirst, mc.aheadJump);
+		ghost_Print("[snap] missile age (ballistic): <100 %u | <250 %u | "
+			"<500 %u | <1000 %u | 1000+ %u || capped near %u far %u%s\n",
+			mc.ageBucket[0], mc.ageBucket[1], mc.ageBucket[2],
+			mc.ageBucket[3], mc.ageBucket[4],
+			mc.cappedNear, mc.cappedFar, szAhead);
+	}
+
+	// Sized off the previous record, so it does not move
+	// with the cap.
+	{
+		SnapBlindPredict bp;
+		BlindPredict(bp, true);
+		unsigned int bpTot = 0;
+		for (int q = 0; q < CLENT_BLIND_BUCKETS; ++q)
+			bpTot += bp.samples[q] + bp.turned[q];
+		if (bpTot > 0)
+		{
+			double bpAvg[CLENT_BLIND_BUCKETS];
+			double bpBad[CLENT_BLIND_BUCKETS];
+			for (int q = 0; q < CLENT_BLIND_BUCKETS; ++q)
+			{
+				bpAvg[q] = (bp.samples[q] > 0)
+					? (bp.errSum[q] / (double)bp.samples[q]) : 0.0;
+				bpBad[q] = (bp.samples[q] > 0)
+					? (100.0 * (double)bp.over64[q] / (double)bp.samples[q]) : 0.0;
+			}
+			ghost_Print("[snap] blind predict: <4t %u@%.0fu | 4-8t %u@%.0fu"
+				" | 9-17t %u@%.0fu | 18-35t %u@%.0fu | 36t+ %u@%.0fu"
+				"  (samples @ mean error, flying unaided from the"
+				" previous record)\n",
+				bp.samples[0], bpAvg[0], bp.samples[1], bpAvg[1],
+				bp.samples[2], bpAvg[2], bp.samples[3], bpAvg[3],
+				bp.samples[4], bpAvg[4]);
+			ghost_Print("[snap] blind predict past 64u: <4t %.0f%% | 4-8t"
+				" %.0f%%"
+				" | 9-17t %.0f%% | 18-35t %.0f%% | 36t+ %.0f%%"
+				" || bit cleared mid-gap: %u %u %u %u %u\n",
+				bpBad[0], bpBad[1], bpBad[2], bpBad[3], bpBad[4],
+				bp.turned[0], bp.turned[1], bp.turned[2],
+				bp.turned[3], bp.turned[4]);
+		}
+	}
+
+	MissileStatsReset();
+	ClientEventStatsReset();
+}
+
 // The [snap] report, which clears the counts behind each line it prints.
 static void ghost_Report()
 {
@@ -12696,6 +12837,7 @@ static void ghost_Report()
 					psNoSink, g_psprBadClass, g_psprBadState);
 			g_psprApply = g_psprBadClass = g_psprBadState = 0;
 		}
+		ghost_ReportEvents();
 		{
 			const unsigned int tot = g_animPredictOk + g_animPredictMiss;
 			if (tot > 0)
@@ -12742,121 +12884,6 @@ static void ghost_Report()
 				ghost_PrintTierSplit("localanim", g_animTierOk, g_animTierMiss);
 				if (g_stateRecs > 0)
 				{
-					{
-						// Set here too, so an unwritten out-param reads 0.
-						unsigned int evA = 0, evO = 0, evU = 0, evS = 0, evN = 0;
-						unsigned int evSP = 0, evD = 0;
-						ClientEventStats(evA, evO, evU, evS, evN, evSP, evD);
-						if ((evA > 0) || (evO > 0) || (evU > 0) || (evS > 0) || (evN > 0) || (evD > 0))
-							ghost_Print("[snap] events: %u applied | %u not animating (mirror"
-								" cannot"
-								" animate out) | %u STALE | %u stale POSITION only"
-								" | %u ORPHAN | %u payloads ABANDONED on an unknown"
-								" event type | %u duplicate copies\n",
-								evA, evN, evS, evSP, evO, evU, evD);
-
-						unsigned int evC = 0, evCP = 0, evCS = 0;
-						EventCarryStats(evC, evCP, evCS);
-						if ((evA > 0) || (evC > 0))
-						{
-							ghost_Print("[snap] event carry: %u pushes kept an event's"
-								" values the model lacks (pos %u, state %u)\n",
-								evC, evCP, evCS);
-						}
-
-						unsigned int remakes = 0, evBefore = 0;
-						OccupantStats(remakes, evBefore);
-						if ((remakes > 0) || (evBefore > 0))
-						{
-							ghost_Print("[snap] new occupants: %u ghosts remade | %u events"
-								" refused as an earlier occupant's\n", remakes, evBefore);
-						}
-
-						unsigned int evAge[5], evDur[4], evExp = 0;
-						EventAgeStats(evAge, evDur, evExp);
-						if (evA > 0)
-							ghost_Print("[snap] event age (tics): <2 %u | <4 %u | <7 %u | <12 %u"
-								" | 12+ %u || state left: <3 %u <7 %u <15 %u 15+ %u"
-								" || EXPIRED on arrival %u (%.0f%%)\n",
-								evAge[0], evAge[1], evAge[2], evAge[3], evAge[4],
-								evDur[0], evDur[1], evDur[2], evDur[3],
-								evExp, 100.0 * (double)evExp / (double)evA);
-
-						unsigned int mNo, mEx, mCap, mAge, mMinB, mMinN, mSB;
-						MissileStats(mNo, mEx, mCap, mAge, mMinB, mMinN, mSB);
-						char szMinB[16], szMinN[16];
-						if (mMinB == 0xFFFFFFFF)	strcpy(szMinB, "none");
-						else	mysnprintf(szMinB, 16, "%u", mMinB);
-						if (mMinN == 0xFFFFFFFF)	strcpy(szMinN, "none");
-						else	mysnprintf(szMinN, 16, "%u", mMinN);
-						if ((mNo > 0) || (mEx > 0) || (mCap > 0))
-							ghost_Print("[snap] missiles: %u stepped (no bit), %u extrap, "
-								"%u FROZEN at cap %dms | age worst %u, min-bit %s, min-nobit %s"
-								" | sampler: %u ballistic\n",
-								mNo, mEx, mCap, (int)MissileCapMS(), mAge, szMinB, szMinN,
-								mSB);
-
-						// Fetched always, so no window carries into the next.
-						SnapMissileCensus mc;
-						MissileCensus(mc, true);
-						if ((mc.ageBucket[0] | mc.ageBucket[1] | mc.ageBucket[2]
-							| mc.ageBucket[3] | mc.ageBucket[4]) != 0)
-						{
-							// cappedFar is a scheduling result - outside the server's
-							// missile band.
-							char szAhead[128];
-							szAhead[0] = '\0';
-							if ((mc.aheadInterp | mc.aheadFirst | mc.aheadJump) != 0)
-								mysnprintf(szAhead, sizeof(szAhead), " || dated ahead: %u between"
-									" records, held %u with none earlier, %u at a jump",
-									mc.aheadInterp, mc.aheadFirst, mc.aheadJump);
-							ghost_Print("[snap] missile age (ballistic): <100 %u | <250 %u | "
-								"<500 %u | <1000 %u | 1000+ %u || capped near %u far %u%s\n",
-								mc.ageBucket[0], mc.ageBucket[1], mc.ageBucket[2],
-								mc.ageBucket[3], mc.ageBucket[4],
-								mc.cappedNear, mc.cappedFar, szAhead);
-						}
-
-						// Sized off the previous record, so it does not move
-						// with the cap.
-						{
-							SnapBlindPredict bp;
-							BlindPredict(bp, true);
-							unsigned int bpTot = 0;
-							for (int q = 0; q < CLENT_BLIND_BUCKETS; ++q)
-								bpTot += bp.samples[q] + bp.turned[q];
-							if (bpTot > 0)
-							{
-								double bpAvg[CLENT_BLIND_BUCKETS];
-								double bpBad[CLENT_BLIND_BUCKETS];
-								for (int q = 0; q < CLENT_BLIND_BUCKETS; ++q)
-								{
-									bpAvg[q] = (bp.samples[q] > 0)
-										? (bp.errSum[q] / (double)bp.samples[q]) : 0.0;
-									bpBad[q] = (bp.samples[q] > 0)
-										? (100.0 * (double)bp.over64[q] / (double)bp.samples[q]) : 0.0;
-								}
-								ghost_Print("[snap] blind predict: <4t %u@%.0fu | 4-8t %u@%.0fu"
-									" | 9-17t %u@%.0fu | 18-35t %u@%.0fu | 36t+ %u@%.0fu"
-									"  (samples @ mean error, flying unaided from the"
-									" previous record)\n",
-									bp.samples[0], bpAvg[0], bp.samples[1], bpAvg[1],
-									bp.samples[2], bpAvg[2], bp.samples[3], bpAvg[3],
-									bp.samples[4], bpAvg[4]);
-								ghost_Print("[snap] blind predict past 64u: <4t %.0f%% | 4-8t"
-									" %.0f%%"
-									" | 9-17t %.0f%% | 18-35t %.0f%% | 36t+ %.0f%%"
-									" || bit cleared mid-gap: %u %u %u %u %u\n",
-									bpBad[0], bpBad[1], bpBad[2], bpBad[3], bpBad[4],
-									bp.turned[0], bp.turned[1], bp.turned[2],
-									bp.turned[3], bp.turned[4]);
-							}
-						}
-
-						MissileStatsReset();
-						ClientEventStatsReset();
-					}
-
 					const unsigned int stTot = g_stAgree + g_stBehind[0] + g_stBehind[1]
 						+ g_stBehind[2] + g_stBehind[3] + g_stAhead + g_stOffChain;
 					if (stTot > 0)

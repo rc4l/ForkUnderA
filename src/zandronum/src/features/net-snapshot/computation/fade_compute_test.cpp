@@ -302,5 +302,6 @@ TEST(SnapshotFade, TheElapsedTicsAreTheMirrorAnimations)
 	EXPECT_EQ(8, ComputeFadeElapsed(1000, 1000, 992)) << "at the clock";
 	EXPECT_EQ(6, ComputeFadeElapsed(1000, 998, 992)) << "held 2 behind";
 	EXPECT_EQ(-2, ComputeFadeElapsed(1000, 990, 992)) << "before the anchor";
+	EXPECT_EQ(13, ComputeFadeElapsed(1000, 1005, 992)) << "set 5 past the clock";
 	EXPECT_EQ(0xFFFE - 0xFFF0, ComputeFadeElapsed(0x10005, 0xFFFE, 0xFFF0)) << "across the wrap";
 }

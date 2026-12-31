@@ -244,7 +244,7 @@ int zx::netsnapshot::ComputeAnimCatchUp(int sinceTics, int framesSince, int fram
 
 bool zx::netsnapshot::ComputeFarSkips(bool bOffPhase, int sinceTics, int framesSince)
 {
-	return bOffPhase && ((sinceTics < 2) || (framesSince < 2));
+	return bOffPhase && ((sinceTics < 2) || (framesSince < 2)) && (sinceTics <= SNAP_ANIM_CAP_TICS);
 }
 
 bool zx::netsnapshot::ComputeFarSkipsEarly(const SnapFarEarly& f)
@@ -338,8 +338,17 @@ int zx::netsnapshot::ComputeSetOwed(int owedBefore, int clock, int walkClock)
 {
 	const int past = clock - walkClock;
 	if (past <= 0)
-		return 0;
-	return (past < owedBefore) ? past : owedBefore;
+		return past;
+	const int most = (owedBefore > 0) ? owedBefore : 0;
+	return (past < most) ? past : most;
+}
+
+int zx::netsnapshot::ComputeWalkSince(int clock, unsigned int walkTic)
+{
+	const int since = (int)(short)(unsigned short)((unsigned int)clock - walkTic);
+	// [Kaori-Chani] Further past than that is another stream's tic, which the catch-up soon mends.
+	const bool bPast = (since < 0) && (since >= -SNAP_ANIM_CAP_TICS * SNAP_ANIM_CAP_FRAMES);
+	return bPast ? since : (int)(unsigned short)since;
 }
 
 int zx::netsnapshot::ComputeMirrorClock(int clock, int ticsSince, int newestTic)
@@ -350,12 +359,19 @@ int zx::netsnapshot::ComputeMirrorClock(int clock, int ticsSince, int newestTic)
 		return lo;
 	if (next < lo)
 	{
-		const int toward = (lo < clock + SNAP_ANIM_CAP_TICS) ? lo : clock + SNAP_ANIM_CAP_TICS;
-		return (next > toward) ? next : toward;
+		if (lo - clock <= SNAP_HEAD_HORIZON)
+			return lo;
+		return (next > clock + SNAP_ANIM_CAP_TICS) ? next : clock + SNAP_ANIM_CAP_TICS;
 	}
 	if (next > hi)
 		return (hi > clock) ? hi : clock;
 	return next;
+}
+
+int zx::netsnapshot::ComputeMirrorFrameTics(int frameTics, int clockStep)
+{
+	return ((clockStep > frameTics) && (clockStep <= SNAP_ANIM_CAP_TICS * SNAP_ANIM_CAP_FRAMES))
+		? clockStep : frameTics;
 }
 
 int zx::netsnapshot::ComputeNewMirrorTics(int classTics, int wireTics, int ageTics)

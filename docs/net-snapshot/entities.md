@@ -100,7 +100,9 @@ The event applier handles the five types:
 - **Branch**: dropped when the mirror does not animate (the animates hook) or when it repeats the
   last event applied. Otherwise its state and position are written into the drawn sample, each only
   where it is newer on the game clock than what the sample holds, and `eventSeq` is bumped so the
-  mirror resyncs.
+  mirror resyncs. A record telling the state last told, entered anew, bumps it too
+  (`clent_NoteToldAgain`), as a mirror goes by the state's index: a client that lost a whole hold is
+  told the state after it, which may be the one it had.
 
 Each sink and lookup is an installer hook that returns the one it replaces:
 - `SetMoverSink`: installed by `movers.cpp` (`MoverInstallSinks`).
