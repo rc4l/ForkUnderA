@@ -75,8 +75,8 @@ monster is headed (`AActor::FuaCourse`) is neither saved nor sent: it is worked 
 
 ## Cost
 
-832 awake monsters in a hall of pillars took 0.85 ms of game time a tic, against 0.60 ms by `A_Chase` and 0.67 ms by
-`A_Chase` with smart chase: about 0.3 microseconds more a monster. It sends nothing of its own; in
+832 awake monsters in a hall of pillars took 0.86 ms of game time a tic, against 0.60 ms by `A_Chase` and 0.67 ms by
+`A_Chase` with smart chase: about 0.3 microseconds more a monster. `CHF_FUA_CUTCORNERS` makes it 0.90 ms. It sends nothing of its own; in
 `tools/fuactl/scenarios/netfinechase.mjs` 72 walkers cost a client 9.6 kB/s against 8.4 kB/s.
 
 ## Hooks
