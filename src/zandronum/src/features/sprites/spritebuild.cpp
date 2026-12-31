@@ -554,7 +554,7 @@ static angle_t SpriteViewAngle(const ActorRecord *thing, angle_t yaw, angle_t vi
 static angle_t RotationViewAngle(const ActorRecord *thing, const Subject &s)
 {
 	const angle_t toActor = R_PointToAngle(s.rotx, s.roty);
-	if (!(thing->renderflags2 & RF2_ANGLEDROLL)) return toActor;
+	if (!(thing->renderflags2 & RF2_ANGLEDROLL) || thing->leans) return toActor;
 	const double yaw = zx::SpriteRollToDegrees(thing->angle) + thing->angledRollOffset;
 	const bool back = zx::sprites::ComputeAngledRollBackfaced(FIXED2DBL(s.rotx - viewx), FIXED2DBL(s.roty - viewy), FIXED2DBL(s.thingz - viewz),
 		yaw, zx::SpriteRollToDegrees(thing->roll));

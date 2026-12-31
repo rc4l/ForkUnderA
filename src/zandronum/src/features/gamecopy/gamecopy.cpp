@@ -1322,8 +1322,12 @@ void TakeActor(AActor &live, ActorRecord &out)
 	zx::smoothsteps::Place(live, out.x, out.y, out.z, out.PrevX, out.PrevY, out.PrevZ);
 	if (zx::smoothsteps::PlaceTurn(live, out.angle, out.PrevAngle)) out.renderflags |= RF_INTERPOLATEANGLES;	// [Doruk-Aksoy] a sprite is drawn turning only under it
 	// [Doruk-Aksoy] A sprite leans about the way it faces, so it is right from every side.
-	if ((live.flags & MF_FLOAT) && zx::finechase::LeanDrawn(live, (int32_t)(out.angle - out.PrevAngle), out.roll, out.PrevRoll))
+	const bool leans = (live.flags & MF_FLOAT) && zx::finechase::LeanDrawn(live, (int32_t)(out.angle - out.PrevAngle), out.roll, out.PrevRoll);
+	out.leans = leans && !(live.renderflags2 & RF2_ANGLEDROLL);
+	if (leans)
 	{
+		// [Doruk-Aksoy] Its lean must not turn its pixels square, which a sprite that rolls anyway chose for itself.
+		if (!(live.renderflags & RF_ROLLSPRITE)) out.renderflags2 |= RF2_STRETCHPIXELS;
 		out.renderflags |= RF_ROLLSPRITE | RF_ROLLCENTER;
 		out.renderflags2 |= RF2_ANGLEDROLL;
 	}

@@ -67,7 +67,8 @@ and slows down over several tics, and climbs no faster than it has to for its he
 - **`fua_BankAngle`:** it gathers a turn over some tics, keeps flying through it and eases out of it (`ComputeSpin`), and is drawn
   leaning into it, fully at six degrees a tic. It always flies as by `CHF_FUA_CUTCORNERS`, and goes on
   with the rest of its step past a point it reaches (`FlyOn`). Only the copy that is drawn leans
-  (`LeanDrawn`), a sprite as by `+ANGLEDROLL`; the actor's own roll stays as it is.
+  (`LeanDrawn`), a sprite as by `+ANGLEDROLL` but keeping its height and never taken
+  for one seen from behind; the actor's own roll stays as it is.
 
 `actor->movedir` stays the nearest of the eight directions, for saves, the wire and code that reads it. Where the
 monster is headed (`AActor::FuaCourse`) is neither saved nor sent: it is worked out again on the next call.
@@ -91,4 +92,4 @@ monster is headed (`AActor::FuaCourse`) is neither saved nor sent: it is worked 
 - `features/smart-chase/follow.h`: `LookUp`'s `anyAngle`, `WalkTo`.
 - `features/decorate-blocks`: `A_fua_Chase` takes states and returns none.
 
-`tools/fuactl/scenarios/finechase.mjs` judges each promise of the walk tic by tic, `roamchase.mjs` tracking and groups, `sensechase.mjs` dodging and flying, and `netfinechase.mjs` the walk on clients.
+`tools/fuactl/scenarios/finechase.mjs` judges each promise of the walk tic by tic, `roamchase.mjs` tracking and groups, `sensechase.mjs` dodging and flying, `leanview.mjs` that a lean keeps the side a sprite shows, and `netfinechase.mjs` the walk on clients.
