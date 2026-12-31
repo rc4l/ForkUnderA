@@ -248,4 +248,4 @@ export async function judgeLaunch(c, inst, label, files = {}, { theirs = () => u
   return result(label, [...judgeOurs(ours), ...judgeAgainst(ours, theirs())]);
 }
 
-runScenarioIfMain(import.meta.url, () => ({ name: "lineportalcross", wad: buildCrossWad(), maps: ["MAP01"], sides: [{ name: "vk" }], judgeLaunch }), compareEachLaunch);
+runScenarioIfMain(import.meta.url, () => ({ name: "lineportalcross", wad: buildCrossWad(), maps: ["MAP01"], sides: [{ name: "vk", launchCvars: { sv_nomonsters: 0 } }], judgeLaunch }), compareEachLaunch);

@@ -12,6 +12,7 @@ import { compareEachLaunch, runScenarioIfMain, MUTE } from "../src/template.mjs"
 import { decodePNG, boxDiff } from "../src/pngcore.mjs";
 import { captureVulkan } from "../src/shot.mjs";
 import { tempDir } from "../src/tempdir.mjs";
+import { recordViewTrace } from "../src/trace.mjs";
 import * as cap from "../src/capture.mjs";
 
 const FIX = 65536;
@@ -58,11 +59,20 @@ export function buildViewWad() {
 }
 
 const off = (a, b) => Math.min(Math.abs(a - b), 360 - Math.abs(a - b));
-// [Doruk-Aksoy] Which side of the portal a view is drawn from, null for neither; `eye` is its height over the near floor, which the rise adds to past the portal.
+// [Doruk-Aksoy] Which side of the portal a view is drawn from, null for neither; `eye` is its height over the near floor, which the rise adds to past the portal. Put back, the player keeps the far side's height until the first step.
 export function sideOf(v, eye) {
+  if (Math.abs(v.viewx - START_X) <= STEP && Math.abs(v.viewy - LANE_Y) < 0.1 && off(v.yaw, 0) < 0.1) return "start";
   if (Math.abs(v.viewy - LANE_Y) < 0.1 && v.viewx > START_X - 1 && v.viewx < PORTAL_X + 0.1 && off(v.yaw, 0) < 0.1 && Math.abs(v.viewz - eye) < 0.5) return "near";
   if (Math.abs(v.viewx - OUT.x) < 0.1 && v.viewy > OUT.y - 0.1 && v.viewy < 768 && off(v.yaw, 90) < 0.1 && Math.abs(v.viewz - eye - RISE) < 0.5) return "far";
   return null;
+}
+
+// [Doruk-Aksoy] A view trace's frames, their yaw summed from each one's turn and counted from a frame half way to the portal, where the player faces east.
+export function viewsOf(rows) {
+  let yaw = 0;
+  const views = rows.map((r) => ({ viewx: r.x, viewy: r.y, viewz: r.z, yaw: (yaw += r.deg) }));
+  const east = views.find((v) => Math.abs(v.viewx - (START_X + PORTAL_X) / 2) < STEP)?.yaw ?? 0;
+  return views.map((v) => ({ ...v, yaw: (((v.yaw - east) % 360) + 360) % 360 }));
 }
 
 // [Doruk-Aksoy] Where the player stands on the last tic before the portal and the first after it; only a view on its way through is drawn between those and the lines.
@@ -93,14 +103,13 @@ async function takeSpot(c, file, x, yaw) {
 
 export async function judgeLaunch(c, inst, label, files = {}, { sampleMs = 12000 } = {}) {
   await cap.waitTics(c, 12);
-  const views = [], until = Date.now() + sampleMs;
-  const eye = 41;
-  while (Date.now() < until) views.push(...(await Promise.all(Array.from({ length: 4 }, () => c.rpc("view.angle", {})))));
+  const dir = tempDir("lineportalview-"), eye = 41;
+  const views = viewsOf(await recordViewTrace(c, { seconds: sampleMs / 1000, out: path.join(dir, "views.csv").replaceAll("\\", "/"), exec: cap.exec }));
   const faults = judgeWay(views, eye);
   await cap.exec(c, "map MAP02", { quietMs: 300 });
   await cap.waitInLevel(c, 30000);
   await cap.waitTics(c, 10);
-  const dir = tempDir("lineportalview-"), diffs = [];
+  const diffs = [];
   for (const [i, { away, yaw }] of SPOTS.entries()) {
     const before = await takeSpot(c, path.join(dir, `near${i}.png`), PORTAL_X - away, yaw);
     const behind = await takeSpot(c, path.join(dir, `far${i}.png`), SPOT_FAR_X - away, yaw);

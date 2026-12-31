@@ -1,7 +1,7 @@
 // [Doruk-Aksoy] lineportalview's maps and judges, without an engine.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildViewWad, crossMap, FAR_X, judgeSpots, judgeWay, LANE_Y, OUT, RISE, sideOf, spotMap, SPOTS, walkScript, WANTED } from "../scenarios/lineportalview.mjs";
+import { buildViewWad, crossMap, FAR_X, judgeSpots, judgeWay, LANE_Y, OUT, RISE, sideOf, spotMap, SPOTS, viewsOf, walkScript, WANTED } from "../scenarios/lineportalview.mjs";
 import { readWad } from "../src/udmf.mjs";
 
 const EYE = 41;
@@ -21,9 +21,17 @@ test("both maps have a portal onto a line of the far room", () => {
 test("a view is on one side or the other only with that side's facing and height", () => {
   assert.equal(sideOf(near(400), EYE), "near");
   assert.equal(sideOf(far(200), EYE), "far");
+  assert.equal(sideOf({ ...near(256), viewz: EYE + RISE }, EYE), "start");
   assert.equal(sideOf({ ...near(400), yaw: 45 }, EYE), null);
   assert.equal(sideOf({ ...far(200), viewz: EYE }, EYE), null);
   assert.equal(sideOf(near(2000), EYE), null);
+});
+
+test("a trace's turns add up to facings, counted from the way in", () => {
+  const row = (x, y, deg) => ({ x, y, z: EYE, deg });
+  const views = viewsOf([row(4384, 200, 0), row(256, LANE_Y, -90), row(384, LANE_Y, 0), row(4384, 130, 90)]);
+  assert.deepEqual(views.map((v) => v.yaw), [90, 0, 0, 90]);
+  assert.deepEqual(viewsOf([row(4384, 200, 5)]).map((v) => v.yaw), [5]);
 });
 
 test("the way through needs views on both sides of the crossing and none off it", () => {

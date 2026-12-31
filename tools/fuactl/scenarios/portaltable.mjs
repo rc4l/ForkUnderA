@@ -16,8 +16,8 @@ const WALL = () => ({ side: { texturemiddle: "STARTAN2" } });
 // [Doruk-Aksoy] The table's numbers, as features/portals/computation/portals_compute.h gives UZDoom's.
 export const PORTS = { SKYVIEWPOINT: 0, STACKEDSECTORTHING: 1, PORTAL: 2, LINKEDPORTAL: 3, PLANE: 4, HORIZON: 5 };
 export const PORTSF_SKYFLATONLY = 1;
-// [Doruk-Aksoy] What a teleport portal may do: show its far side and let things through.
-export const PORTF_TELEPORT = 3;
+// [Doruk-Aksoy] What a teleport portal may do: show its far side, let things through and carry sound.
+export const PORTF_TELEPORT = 7;
 export const PLANEF = { ADDITIVE: 4, NORENDER: 16, NOPASS: 32 };
 export const STACK_DX = 4096;
 export const LINE_STACK_DX = 4096;
