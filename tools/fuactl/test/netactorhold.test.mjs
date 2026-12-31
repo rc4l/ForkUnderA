@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { CELLS, SHOTS } from "../scenarios/actorhold.mjs";
-import { DRAWN, begin, bestLag, crumbFaults, deathsOff, drawnFaults, longestRest, offAt, referenceFaults, restFaults, samplesOf, sinceHeld } from "../scenarios/netactorhold.mjs";
+import { DRAWN, begin, bestLag, crumbFaults, cutMissed, deathsOff, drawnFaults, longestRest, offAt, referenceFaults, restFaults, samplesOf, sinceHeld } from "../scenarios/netactorhold.mjs";
 
 const TIC = 1000 / 35;
 // [Doruk-Aksoy] A machine's samples of a class that changes picture every five tics, held for `held` tics from tic 20.
@@ -90,6 +90,15 @@ test("a fault names the first samples off and what the server showed", () => {
 test("a tic of jitter passes, a hold two tics too long or short does not", () => {
   const off = (by) => drawnFaults(play(), play({ held: 30 + by }), ["ruler", "long"], { slack: 4 }).faults.length;
   assert.deepEqual([-2, -1, 0, 1, 2].map(off), [1, 0, 0, 0, 1]);
+});
+
+test("a link cut that doesn't cover the whole shortest hold is a fault", () => {
+  const server = play();
+  server.slice(20).forEach((s) => { s.sprite.ZxHoldFaller = "POSSA"; });
+  assert.deepEqual(cutMissed(server, 10, 32), []);
+  assert.deepEqual(cutMissed(server, 20, 16), []);
+  for (const [from, tics] of [[21, 32], [10, 25]]) assert.match(cutMissed(server, from, tics)[0], /missed the hold begun at 20/);
+  assert.equal(cutMissed(play(), 10, 32).length, 1);
 });
 
 test("samples count from the tic the holds began on", () => {
