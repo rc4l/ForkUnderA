@@ -18,6 +18,7 @@
 #include "doomstat.h"
 #include "v_text.h"
 
+#include "features/account-sessions/accountsessions.h"
 #include "features/identity/computation/connectchallenge_compute.h"
 #include "features/identity/computation/identity_compute.h"
 #include "features/identity/zx_identity.h"
@@ -52,21 +53,6 @@ void ToArray( const zx::Bytes &in, TArray<unsigned char> &out )
 	out.Clear( );
 	for ( size_t i = 0; i < in.size( ); ++i )
 		out.Push( in[i] );
-}
-
-// [rc4l] Our own rather than sv_auth.cpp's, which went away with the account server.
-bool AccountAlreadyHere( const char *account, ULONG ulExcept )
-{
-	for ( ULONG i = 0; i < MAXPLAYERS; ++i )
-	{
-		if (( i == ulExcept ) || ( SERVER_IsValidClient( i ) == false ))
-			continue;
-
-		if ( SERVER_GetClient( i )->username.CompareNoCase( account ) == 0 )
-			return true;
-	}
-
-	return false;
 }
 
 } // namespace
@@ -104,7 +90,10 @@ bool SERVER_FuaAuthReadHello( ULONG ulClient, BYTESTREAM_s *pByteStream )
 	// connection sequence has no acks and this is the same request arriving again.
 	const bool bSameClient = ( FromArray( pClient->fuaClientNonce ) == nonce );
 
-	if ( zx::ChallengeActionForAttempt( pClient->fuaHasChallenge, bSameClient ) == zx::CHALLENGE_REPLAY )
+	// [Doruk-Aksoy] Once the proof used the private key up, a repeated attempt needs a new challenge, since a proof of the old one can no longer be checked.
+	const bool bCanReplay = pClient->fuaHasChallenge && ( pClient->fuaEphemeralPrivate.Size( ) > 0 );
+
+	if ( zx::ChallengeActionForAttempt( bCanReplay, bSameClient ) == zx::CHALLENGE_REPLAY )
 		return true;
 
 	zx::KeyPair ephemeral;
@@ -141,11 +130,11 @@ void SERVER_FuaAuthWriteChallenge( ULONG ulClient, BYTESTREAM_s *pByteStream )
 	WriteBytes( pByteStream, FromArray( pClient->fuaChallengeSignature ));
 }
 
-bool SERVER_FuaAuthReadProof( ULONG ulClient, BYTESTREAM_s *pByteStream )
+FuaProof SERVER_FuaAuthReadProof( ULONG ulClient, BYTESTREAM_s *pByteStream )
 {
 	CLIENT_s *pClient = SERVER_GetClient( ulClient );
 	if ( pClient == NULL )
-		return false;
+		return FuaProof::Rejected;
 
 	const zx::Bytes accountPublic = ReadBytes( pByteStream, zx::kKeyBytes );
 	const zx::Bytes signature = ReadBytes( pByteStream, zx::kSignatureBytes );
@@ -153,44 +142,37 @@ bool SERVER_FuaAuthReadProof( ULONG ulClient, BYTESTREAM_s *pByteStream )
 	if ( zx::ProofReadiness( pClient->fuaHasChallenge, accountPublic.size( ), signature.size( ))
 		!= zx::PROOF_JUDGE )
 	{
-		return false;
+		return FuaProof::Rejected;
 	}
 
 	// [rc4l] Already established, so this is a retry of a message we answered and must answer the
 	// same way rather than judging it twice.
 	if ( pClient->loggedIn )
-		return true;
+		return FuaProof::Established;
+
+	// [Doruk-Aksoy] Proved already and not let in yet, so this is the same packet sent again.
+	if ( zx::accounts::IsWaiting( ulClient ))
+		return FuaProof::Waiting;
 
 	zx::Bytes session;
 	if ( !zx::Identity_SharedSession( FromArray( pClient->fuaEphemeralPrivate ),
 		FromArray( pClient->fuaClientEphemeral ), session ))
 	{
-		return false;
+		return FuaProof::Rejected;
 	}
 
 	const std::string message = zx::ClientProofMessage(
 		zx::ToHex( session ), zx::ToHex( zx::Identity_ServerPublicKey( )));
 
 	if ( !zx::Identity_Verify( accountPublic, message, signature ))
-		return false;
-
-	const std::string account = zx::Identity_AccountName( accountPublic );
-
-	// [rc4l] Refused rather than shared, because letting both in would let the second one act as
-	// the first.
-	if ( AccountAlreadyHere( account.c_str( ), ulClient ))
-	{
-		SERVER_ClientError( ulClient, NETWORK_ERRORCODE_IDENTITYINUSE );
-		return false;
-	}
-
-	pClient->username = account.c_str( );
-	pClient->loggedIn = true;
+		return FuaProof::Rejected;
 
 	// A kept private key is a key that can leak, and the exchange is over.
 	pClient->fuaEphemeralPrivate.Clear( );
 
-	return true;
+	// [Doruk-Aksoy] Whether the account is free is for features/account-sessions to find out, since letting both in would let the second one act as the first.
+	zx::accounts::Proven( ulClient, zx::Identity_AccountName( accountPublic ));
+	return FuaProof::Waiting;
 }
 
 //*****************************************************************************

@@ -20,6 +20,7 @@
 #include "features/gamecopy/actors.h"   // [rc4l] ActorRecord
 #include "info.h"
 #include <cstddef>   // [Doruk-Aksoy] size_t
+#include <vector>
 
 // [rc4l] GL's model data and settings the derivation still reads, until model data leaves gl/ (P5).
 #include "features/models/models.h"   // [rc4l] gl_FindModelFrame and the models
@@ -101,12 +102,16 @@ const FSpriteModelFrame *NextModelFrame(const FSpriteModelFrame *smf, const FSta
 	return zx::changemodel::FindFrame(models, ti, nextState->sprite, nextState->GetFrame(), false);
 }
 
-int ModelSlotSurfaces(const FSpriteModelFrame *smf, int i, const FSpriteModelFrame *smfNext, double inter, FModelSurface *surfs, float &blend)
+// [Doruk-Aksoy] Each lane's own list, kept between models so a frame allocates nothing once it has grown.
+static thread_local std::vector<FModelSurface> t_slotSurfaces;
+
+void ModelSlotSurfaces(const FSpriteModelFrame *smf, int i, const FSpriteModelFrame *smfNext, double inter, std::vector<FModelSurface> &surfs, float &blend)
 {
+	surfs.clear();
 	FModel *mdl = smf->models[i];
 	const bool differ = smfNext != NULL && smf->modelframes[i] != smfNext->modelframes[i];
 	blend = ComputeModelSlotBlend(differ, mdl->Interpolates(), inter);
-	return mdl->FrameSurfaces(smf, i, smf->skins[i], smf->modelframes[i], differ ? smfNext->modelframes[i] : smf->modelframes[i], surfs);
+	mdl->FrameSurfaces(smf, i, smf->skins[i], smf->modelframes[i], differ ? smfNext->modelframes[i] : smf->modelframes[i], surfs);
 }
 
 void CaptureModelFrames(const FSpriteModelFrame *smf, const FState *curState, int curTics, const PClass *ti, const zx::changemodel::ModelOverride *models, int translation)
@@ -118,12 +123,11 @@ void CaptureModelFrames(const FSpriteModelFrame *smf, const FState *curState, in
 		FModel *mdl = smf->models[i];
 		if (mdl == NULL) continue;
 		mdl->BuildGeometry();
-		FModelSurface surfs[MD3_MAX_SURFACES];
 		float blend;
-		const int n = ModelSlotSurfaces(smf, i, smfNext, inter, surfs, blend);
-		for (int k = 0; k < n; k++)
-			zx::levelmesh::CaptureModelSurface(&mdl->mGeometry, surfs[k].base1, surfs[k].base2, blend,
-				surfs[k].firstIndex, surfs[k].count, zx::materials::MaterialForTexture(surfs[k].skin), translation);
+		ModelSlotSurfaces(smf, i, smfNext, inter, t_slotSurfaces, blend);
+		for (const FModelSurface &surf : t_slotSurfaces)
+			zx::levelmesh::CaptureModelSurface(&mdl->mGeometry, surf.base1, surf.base2, blend,
+				surf.firstIndex, surf.count, zx::materials::MaterialForTexture(surf.skin), translation);
 	}
 }
 
@@ -134,25 +138,24 @@ static bool ResolveModelSlot(const FSpriteModelFrame *smf, int i, const FSpriteM
 	const FModelGeometry &g = smf->models[i]->mGeometry;
 	if (!g.built) return false;
 	const bool gpu = zx::levelmesh::GpuModelWanted(&g, flatSurface);
-	FModelSurface surfs[MD3_MAX_SURFACES];
 	float blend;
-	const int n = ModelSlotSurfaces(smf, i, smfNext, inter, surfs, blend);
+	ModelSlotSurfaces(smf, i, smfNext, inter, t_slotSurfaces, blend);
 	const unsigned *idx = g.indexed && g.indices.Size() ? &g.indices[0] : NULL;
-	for (int k = 0; k < n; k++)
+	for (const FModelSurface &surf : t_slotSurfaces)
 	{
 		zx::materials::MaterialRef material = NULL;
-		if (!zx::materials::MaterialIfMade(surfs[k].skin, false, material)) return false;
+		if (!zx::materials::MaterialIfMade(surf.skin, false, material)) return false;
 		if (material == NULL) continue;
-		ResolvedModelSurface r = { material, translation, (unsigned)verts.size(), surfs[k].count, NULL, 0, 0, 0, 0.f };
+		ResolvedModelSurface r = { material, translation, (unsigned)verts.size(), surf.count, NULL, 0, 0, 0, 0.f };
 		if (gpu)
 		{
 			r.gpuGeometry = &g;
-			r.base1 = surfs[k].base1; r.base2 = surfs[k].base2; r.firstIndex = surfs[k].firstIndex; r.inter = blend;
+			r.base1 = surf.base1; r.base2 = surf.base2; r.firstIndex = surf.firstIndex; r.inter = blend;
 			surfaces.push_back(r);
 			continue;
 		}
 		verts.resize(verts.size() + r.count);
-		const zx::levelmesh::ModelSurfaceSpan span = { surfs[k].base1, surfs[k].base2, blend, surfs[k].firstIndex, surfs[k].count };
+		const zx::levelmesh::ModelSurfaceSpan span = { surf.base1, surf.base2, blend, surf.firstIndex, surf.count };
 		if (!zx::levelmesh::ComputeModelSurfaceCorners(g.verts.Size() ? &g.verts[0].x : NULL, g.verts.Size(), idx, g.indices.Size(), span, modelToWorld,
 			r.count ? &verts[r.first].x : NULL))
 		{

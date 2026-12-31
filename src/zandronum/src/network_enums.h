@@ -576,6 +576,9 @@ BEGIN_ENUM ( NetworkErrorCode )
 	// [KI] Ported from zandronum@1caada743db48a07d712817cef9e5439bc099512, appended after our own codes rather than at 3.3's position so none of ours renumber.
 	ENUM_ELEMENT( NETWORK_ERRORCODE_WRONGZSTDDICTIONARY ),
 
+	// [Doruk-Aksoy] The client's account is still on another server that shares this one's database file.
+	ENUM_ELEMENT( NETWORK_ERRORCODE_ACCOUNTELSEWHERE ),
+
 	ENUM_ELEMENT( NUM_NETWORK_ERRORCODES )
 }
 END_ENUM ( NetworkErrorCode )

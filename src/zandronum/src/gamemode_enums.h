@@ -131,6 +131,8 @@ BEGIN_ENUM( GAMEEVENT_e )
 	ENUM_ELEMENT ( GAMEEVENT_PLAYERJOINS ),
 	// [Doruk-Aksoy] features/level-exit: before an exit the map asks for, its result letting it go, holding it or refusing it.
 	ENUM_ELEMENT2 ( GAMEEVENT_FUA_LEVELEXIT, 1000 ),
+	// [Doruk-Aksoy] features/player-leaving: while a leaving player still has their body and inventory.
+	ENUM_ELEMENT ( GAMEEVENT_FUA_PLAYERLEAVING ),
 }
 END_ENUM( GAMEEVENT_e )
 

@@ -203,6 +203,35 @@ TEST(SnapshotAnim, ARecordsOwnLapIsTheEntryOnItsTic)
 	EXPECT_EQ(-1, ComputeMsEntryOn(ring, 1, 103)) << "a later lap";
 }
 
+// [Kaori-Chani] A client that stood still for 24 tics keeps its rings, unlike one that went on
+// drawing, a tic a frame or 8, while it skipped this mirror as long. The last is how far the server
+// is past the mirrors, which counts a long freeze whole.
+TEST(SnapshotAnim, ARingOutlastsItsClientsFreezeButNotASkippedMirror)
+{
+	EXPECT_FALSE(ComputeMsRingRestarts(false, true, 24, 24, 24)) << "all in one frame";
+	EXPECT_TRUE(ComputeMsRingRestarts(false, true, 24, 1, 1)) << "skipped as the client drew";
+	EXPECT_TRUE(ComputeMsRingRestarts(false, true, 24, 8, 8)) << "though its catch-up covers that";
+	EXPECT_EQ(24, ComputeAnimCatchUp(24, 3, 8));
+	EXPECT_TRUE(ComputeMsRingRestarts(false, true, 25, 24, 24)) << "a frame drawn since its last";
+	EXPECT_FALSE(ComputeMsRingRestarts(false, true, SNAP_MS_CATCHUP, 1, 1)) << "a short skip";
+	EXPECT_TRUE(ComputeMsRingRestarts(false, true, SNAP_MS_CATCHUP + 1, 1, 1));
+	EXPECT_FALSE(ComputeMsRingRestarts(false, true, 34, 34, SNAP_HEAD_HORIZON));
+	EXPECT_TRUE(ComputeMsRingRestarts(false, true, 34, 34, SNAP_HEAD_HORIZON + 1))
+		<< "a freeze of over a second, of which the client runs 34 tics";
+	EXPECT_TRUE(ComputeMsRingRestarts(true, true, 24, 24, 24)) << "a new ring";
+	EXPECT_TRUE(ComputeMsRingRestarts(false, false, 1, 1, 1)) << "not animated till now";
+}
+
+// [Kaori-Chani] A barrel that stood through a gap follows the server on, where one that moved, or
+// that was told something new, has frames behind it no record shows.
+TEST(SnapshotAnim, ARestartedRingSeedsUnlessItsMirrorRestsAsTold)
+{
+	EXPECT_FALSE(ComputeMsRestartSeeds(false, true, true));
+	EXPECT_TRUE(ComputeMsRestartSeeds(false, false, true)) << "in a timed state";
+	EXPECT_TRUE(ComputeMsRestartSeeds(false, true, false)) << "a record came";
+	EXPECT_TRUE(ComputeMsRestartSeeds(true, true, true)) << "a new ring";
+}
+
 // [Kaori-Chani] States 1, 2 and 3 entered on server tics 100, 102 and 104, the second unrun.
 static void animtest_Runs(SnapMsRing<int>& ring)
 {

@@ -256,6 +256,11 @@ int Identity_InitClientHere( const char *configRoot )
 {
 	const std::string root = configRoot ? configRoot : "";
 
+	// [Doruk-Aksoy] A restart inside this process plays on as the account it started with.
+	if ( ComputeKeepsClaimedKey( g_InstanceLock >= 0, g_IdentityRoot, root ) && Identity_InitClient( configRoot, g_Instance ))
+		return g_Instance;
+	ReleaseClaim( );
+
 	for ( int instance = 0; instance < kMaxLocalInstances; ++instance )
 	{
 		const std::string path = ClientAuthKeyPath( root, instance );

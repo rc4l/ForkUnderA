@@ -4,6 +4,7 @@
 #include "gtest/gtest.h"
 #include "features/identity/computation/identity_compute.h"
 
+using zx::ComputeKeepsClaimedKey;
 using zx::AccountNameFromDigest;
 using zx::ClientAuthKeyPath;
 using zx::ClientProofMessage;
@@ -194,3 +195,10 @@ TEST(ProofMessage, ADifferentServerIsADifferentMessage)
 	EXPECT_NE(ClientProofMessage("session", "keyA"), ClientProofMessage("session", "keyB"));
 }
 
+TEST(ComputeKeepsClaimedKey, ARestartKeepsItsKeyAndAFirstStartClaimsOne)
+{
+	EXPECT_TRUE(ComputeKeepsClaimedKey(true, "/home/me/fua", "/home/me/fua"));
+	EXPECT_FALSE(ComputeKeepsClaimedKey(false, "", "/home/me/fua"));
+	EXPECT_FALSE(ComputeKeepsClaimedKey(false, "/home/me/fua", "/home/me/fua"));
+	EXPECT_FALSE(ComputeKeepsClaimedKey(true, "/home/me/fua", "/home/other/fua"));
+}

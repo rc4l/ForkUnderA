@@ -61,6 +61,8 @@
 #include "features/monster-stairs/monsterstairs.h"	// [Doruk-Aksoy] ResetGameInfo
 #include "computation/musicspec_compute.h"	// [rc4l] ComputeMusicSpec
 #include "features/acs-handles/acshandles.h"	// [Doruk-Aksoy] ReleaseParked
+#include "network.h"	// [Doruk-Aksoy] NETWORK_AddLumpForAuthentication
+#include "features/mapinfo-auth/computation/mapinfoauth_compute.h"	// [Doruk-Aksoy] ComputeIncludeCompared
 #include "features/umapinfo/umapinfo.h"	// [rc4l] ParseUMapInfo, CommitUMapInfo
 #include "features/umapinfo/computation/umapinfo_compute.h"	// [rc4l] ComputeUMapLumpUsed
 #include "features/mapinfo-id24-interlevel/computation/interlevel_compute.h"	// [Doruk-Aksoy] ComputeId24LevelNum
@@ -2420,6 +2422,9 @@ void FMapInfoParser::ParseMapInfo (int lump, level_info_t &gamedefaults, level_i
 						Wads.GetWadFullName(Wads.GetLumpFile(inclump)), sc.String);
 				}
 			}
+			// [Doruk-Aksoy] features/mapinfo-auth -- compared at a join, as DECORATE's includes are.
+			if (zx::mapinfoauth::ComputeIncludeCompared(Wads.GetLumpFile(inclump)))
+				NETWORK_AddLumpForAuthentication(inclump);
 			FScanner saved_sc = sc;
 			ParseMapInfo(inclump, gamedefaults, defaultinfo);
 			sc = saved_sc;

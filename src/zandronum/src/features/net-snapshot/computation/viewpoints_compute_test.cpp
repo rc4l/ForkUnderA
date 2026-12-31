@@ -260,6 +260,56 @@ TEST(ViewPointsCompute, StacksFollowTheirOwnPlane)
 	EXPECT_EQ(t.Run(0, 0, kNorth), 1u);
 }
 
+// [Kaori-Chani] A mirror or a portal shows the stacks before it, the line it is seen through moved
+// with the eye, and none that is all behind that line.
+TEST(ViewPointsCompute, AStackSeenThroughADoorIsFollowed)
+{
+	ViewTest t;
+	const SnapViewBox before = { -100, -900, 100, -700 }, behind = { -100, 300, 100, 500 };
+	t.stacks.push_back({ 9000, 50, 1, &before, 1 });
+	t.doors.push_back(vt_Mirror(vt_Facing(kSouth, 0, 200)));
+	ASSERT_EQ(t.Run(0, 0, kNorth), 4u);
+	EXPECT_EQ(t.views[1].kind, SNAP_VIEW_MIRROR);
+	vt_At(t.views[2], 9000, 50, kNorth);
+	vt_At(t.views[3], 9000, 450, kSouth);
+	EXPECT_EQ(t.views[3].kind, SNAP_VIEW_STACK);
+	EXPECT_EQ(t.views[3].level, 2);
+	EXPECT_DOUBLE_EQ(t.views[3].key, 1100);
+	EXPECT_TRUE(ComputeViewShows(t.views[3], 9000, 240));
+	EXPECT_FALSE(ComputeViewShows(t.views[3], 9000, 260));
+	t.stacks[0].boxes = &behind;
+	EXPECT_EQ(t.Run(0, 0, kNorth), 3u);
+	t.doors[0] = vt_Portal(vt_Facing(kSouth, 0, 300), vt_Facing(kNorth, 20000, 0));
+	const SnapViewBox room = { 19900, 0, 20100, 500 };
+	t.stacks[0].boxes = &room;
+	ASSERT_EQ(t.Run(0, 0, kNorth), 3u);
+	vt_At(t.views[2], 29000, -250, kNorth);
+}
+
+// [Kaori-Chani] A stack in a skybox's room shows from its viewpoint, near for nothing more than the
+// skybox is, on either plane with no mirror or portal on the map, and in a mirror in that room.
+TEST(ViewPointsCompute, AStackInASkyboxIsFollowed)
+{
+	ViewTest t;
+	const SnapViewBox room = { 19900, -100, 20100, 100 };
+	t.skies.push_back({ 20000, 0, 128, 0, NULL, 0 });
+	t.stacks.push_back({ 7000, 0, 1, &room, 1 });
+	t.stacks.push_back({ -7000, 0, 0, &room, 1 });
+	ASSERT_EQ(t.Run(0, 0, kNorth), 4u);
+	vt_At(t.views[2], 27000, 0, kNorth);
+	vt_At(t.views[3], 13000, 0, kNorth);
+	EXPECT_EQ(t.views[2].kind, SNAP_VIEW_STACK);
+	EXPECT_EQ(t.views[2].level, 2);
+	EXPECT_DOUBLE_EQ(t.views[2].nearest, SNAP_VIEW_SKYNEAR);
+	t.limits.stackDepth = 1;
+	EXPECT_EQ(t.Run(0, 0, kNorth), 2u);
+	t.limits.stackDepth = SNAP_VIEW_STACKS;
+	t.stacks.pop_back();
+	t.doors.push_back(vt_Mirror(vt_Facing(kSouth, 20000, 200)));
+	ASSERT_EQ(t.Run(0, 0, kNorth), 5u);
+	vt_At(t.views[4], 27000, 400, kSouth);
+}
+
 // [Kaori-Chani] A skybox is its viewpoint's place turned with the eye, at any distance, and what it
 // shows counts as no nearer than the second ring.
 TEST(ViewPointsCompute, ASkyboxAtAnyDistance)

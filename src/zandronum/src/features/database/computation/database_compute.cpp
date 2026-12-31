@@ -75,6 +75,10 @@ const char *const kQuerySql[] = {
 	"DELETE FROM fua_Deleted WHERE Timestamp<?1",
 	"INSERT INTO fua_Writing VALUES(1)",
 	"DELETE FROM fua_Writing",
+	"SELECT Server, Slot FROM fua_Sessions WHERE Account=?1",
+	"INSERT INTO fua_Sessions VALUES(?1,?2,?3) ON CONFLICT(Account) DO UPDATE SET Server=excluded.Server,Slot=excluded.Slot",
+	"DELETE FROM fua_Sessions WHERE Account=?1 AND (Server=?2 OR Slot=?3)",
+	"SELECT Account FROM fua_Sessions WHERE Server=?1 OR Slot=?2",
 };
 static_assert(sizeof(kQuerySql) / sizeof(kQuerySql[0]) == static_cast<size_t>(DatabaseQuery::Count), "one SQL string per DatabaseQuery");
 
@@ -110,6 +114,36 @@ sqlite3_stmt *ComputeDatabaseStatement(DatabaseStatements &statements, DatabaseQ
 	return slot;
 }
 
+bool ComputeDatabaseRun(DatabaseStatements &statements, DatabaseQuery query, int &code, const std::function<void(sqlite3_stmt *)> &bind, const std::function<void(sqlite3_stmt *)> &read)
+{
+	DatabaseStatementUse use(ComputeDatabaseStatement(statements, query));
+	if (use.statement == nullptr)
+	{
+		code = SQLITE_ERROR;
+		return false;
+	}
+	bind(use.statement);
+	int result;
+	while ((result = sqlite3_step(use.statement)) == SQLITE_ROW)
+		if (read)
+			read(use.statement);
+	if (result == SQLITE_DONE)
+		return true;
+	code = result;
+	return false;
+}
+
+bool ComputeDatabaseIsBusy(int code)
+{
+	const int primary = code & 0xff;
+	return primary == SQLITE_BUSY || primary == SQLITE_LOCKED;
+}
+
+std::string ComputeDatabaseFailureText(sqlite3 *db, int code)
+{
+	return db != nullptr && sqlite3_errcode(db) != SQLITE_OK ? sqlite3_errmsg(db) : sqlite3_errstr(code);
+}
+
 std::string ComputeDatabaseColumnText(sqlite3_stmt *statement, int column)
 {
 	const unsigned char *text = sqlite3_column_text(statement, column);
@@ -124,6 +158,7 @@ std::vector<std::string> ComputeDatabaseSchemaSql()
 		"CREATE TABLE IF NOT EXISTS fua_Applied(Server text PRIMARY KEY, Seq integer)",
 		// [Doruk-Aksoy] Holds a row only inside the queue writer's own transaction, which deletes it before committing, so no other connection ever sees one.
 		"CREATE TABLE IF NOT EXISTS fua_Writing(Id integer)",
+		"CREATE TABLE IF NOT EXISTS fua_Sessions(Account text PRIMARY KEY, Server text, Slot integer)",
 		// [Doruk-Aksoy] Any other connection's delete, a stock server's included, leaves a marker stamped now; old SQL only, since every engine sharing the file must parse it.
 		"CREATE TRIGGER IF NOT EXISTS fua_MarkStockDelete AFTER DELETE ON " ZX_DB_TABLE " WHEN NOT EXISTS (SELECT 1 FROM fua_Writing) BEGIN "
 		"INSERT OR REPLACE INTO fua_Deleted (Namespace, KeyName, Timestamp) VALUES (old.Namespace, old.KeyName, "

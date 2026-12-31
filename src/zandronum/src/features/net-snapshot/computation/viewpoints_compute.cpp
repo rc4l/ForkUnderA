@@ -92,13 +92,23 @@ bool zx::netsnapshot::ComputeViewShows(const SnapView& view, double x, double y)
 	return (view.bClip == false) || ComputeInFrontOfLine(view.clip, x, y);
 }
 
-// [Kaori-Chani] The nearest of a stack's or a skybox's boxes; one nothing shows is past any reach.
-static double viewpt_BoxesDist(const SnapViewBox* boxes, unsigned int count, double x, double y)
+// [Kaori-Chani] Whether a view point can show any of a box: one corner in front of its line.
+static bool viewpt_ShowsBox(const SnapView& v, const SnapViewBox& b)
+{
+	return ComputeViewShows(v, b.x1, b.y1) || ComputeViewShows(v, b.x2, b.y1)
+		|| ComputeViewShows(v, b.x1, b.y2) || ComputeViewShows(v, b.x2, b.y2);
+}
+
+// [Kaori-Chani] The nearest a view point shows of a stack's or a skybox's boxes; with none it is
+// past any reach.
+static double viewpt_BoxesDist(const SnapView& v, const SnapViewBox* boxes, unsigned int count)
 {
 	double best = 1e30;
 	for (unsigned int i = 0; (i < count) && (best > 0); ++i)
 	{
-		const double d = ComputeBoxDist(boxes[i], x, y);
+		if (viewpt_ShowsBox(v, boxes[i]) == false)
+			continue;
+		const double d = ComputeBoxDist(boxes[i], v.x, v.y);
 		best = (d < best) ? d : best;
 	}
 	return best;
@@ -121,7 +131,7 @@ static void viewpt_Note(SnapViewNext* next, unsigned int& count, unsigned int ro
 }
 
 // [Kaori-Chani] What a view point shows in its turn: portals and mirrors, but none in a stack and
-// only mirrors in a skybox, and stacks from the eye or another on its plane, as the renderer walks.
+// only mirrors in a skybox, and stacks, in one those on its own plane alone, as the renderer walks.
 static void viewpt_Follow(const SnapView* views, unsigned int from, const SnapViewMap& map,
 	const SnapViewLimits& limits, SnapViewNext* next, unsigned int& count)
 {
@@ -147,8 +157,7 @@ static void viewpt_Follow(const SnapView* views, unsigned int from, const SnapVi
 			viewpt_Note(next, count, SNAP_VIEW_WAITING, n);
 	}
 
-	const bool bStacks = ((v.kind == SNAP_VIEW_EYE) || (v.kind == SNAP_VIEW_STACK))
-		&& (v.level < limits.stackDepth);
+	const bool bStacks = (v.level < limits.stackDepth);
 	n.shownBy = VIEWPT_STACK;
 	for (unsigned int i = 0; bStacks && (i < map.stackCount); ++i)
 	{
@@ -156,7 +165,7 @@ static void viewpt_Follow(const SnapView* views, unsigned int from, const SnapVi
 		// [Kaori-Chani] A slot for both planes (2) is seen on through either.
 		if ((v.kind == SNAP_VIEW_STACK) && (v.plane != s.plane) && (v.plane != 2) && (s.plane != 2))
 			continue;
-		const double dist = viewpt_BoxesDist(s.boxes, s.count, v.x, v.y);
+		const double dist = viewpt_BoxesDist(v, s.boxes, s.count);
 		n.key = (dist > v.key) ? dist : v.key;
 		n.index = i;
 		if (n.key <= limits.reach)
@@ -205,6 +214,11 @@ static SnapView viewpt_Make(const SnapView& from, const SnapViewMap& map, const 
 	{
 		const SnapViewStack& s = map.stacks[n.index];
 		viewpt_Place(v, from.x + s.dx, from.y + s.dy, from.z);
+		// [Kaori-Chani] The line it was seen through moves with it.
+		v.clip.x1 += s.dx;
+		v.clip.x2 += s.dx;
+		v.clip.y1 += s.dy;
+		v.clip.y2 += s.dy;
 		v.kind = SNAP_VIEW_STACK;
 		v.plane = (SBYTE)s.plane;
 		return v;
@@ -267,7 +281,7 @@ static unsigned int viewpt_AddSkies(const SnapView& eye, const SnapViewMap& map,
 	{
 		const SnapViewSky& s = map.skies[i];
 		SnapViewNext n;
-		n.key = bFit ? 0 : viewpt_BoxesDist(s.boxes, s.count, eye.x, eye.y);
+		n.key = bFit ? 0 : viewpt_BoxesDist(eye, s.boxes, s.count);
 		n.from = 0;
 		n.index = i;
 		n.shownBy = VIEWPT_SKY;
@@ -327,11 +341,11 @@ static unsigned int viewpt_Grow(const SnapViewMap& map, const SnapViewLimits& li
 }
 
 // [Kaori-Chani] Last, in the room all else leaves: the skyboxes the portals and mirrors show, and
-// the mirrors standing in the skyboxes.
+// the mirrors and stacks standing in the skyboxes.
 static unsigned int viewpt_AddThroughSkies(const SnapViewMap& map, const SnapViewLimits& limits,
 	unsigned int cap, SnapView* out, unsigned int count)
 {
-	if ((map.doorCount == 0) || (map.skyCount == 0) || (count >= cap))
+	if (((map.doorCount | map.stackCount) == 0) || (map.skyCount == 0) || (count >= cap))
 		return count;
 	SnapViewNext next[SNAP_VIEW_WAITING];
 	unsigned int waiting = 0;

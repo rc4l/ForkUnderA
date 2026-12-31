@@ -121,6 +121,11 @@ std::string ClientAuthKeyPath(const std::string &configRoot, int instance)
 	return dir + "client-account-auth." + IntToString(instance + 1) + ".key";
 }
 
+bool ComputeKeepsClaimedKey(bool holdsClaim, const std::string &claimedRoot, const std::string &root)
+{
+	return holdsClaim && claimedRoot == root;
+}
+
 std::string ServerAuthKeyPath(const std::string &configRoot)
 {
 	if (configRoot.empty())

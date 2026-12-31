@@ -131,6 +131,7 @@
 #include "features/mapinfo-per-level-finale/computation/exittext_compute.h"   // [rc4l] ComputeExitTextKeys, ComputeFinaleSource
 #include "features/savegame-snapshots/computation/snapnames_compute.h"   // [Doruk-Aksoy] ComputeSnapshotNamesAreStrings
 #include "features/actor-refs/actorrefs.h"	// [Doruk-Aksoy] NewLevel
+#include "features/account-sessions/accountsessions.h"
 #include "features/level-exit/levelexit.h"
 #include "features/portals/portals.h"
 
@@ -1204,6 +1205,7 @@ void G_DoLoadLevel (int position, bool autosave)
 {
 	ZX_ZONE("load/level");   // [rc4l] a level load, whole
 	zx::levelexit::Clear();	// [Doruk-Aksoy] features/level-exit
+	zx::accounts::LevelChanged();	// [Doruk-Aksoy] features/account-sessions
 	static int lastposition = 0;
 	gamestate_t oldgs = gamestate;
 	unsigned int i;

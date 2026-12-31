@@ -30,7 +30,7 @@ export function parseDynStats(text) {
   if (ph) for (const p of ph[1].matchAll(/(\w+) ([\d.]+)/g)) phases[p[1]] = Number(p[2]);
   const batches = /batches: (\d+) drawn in (\d+) draw calls/.exec(t);
   return {
-    passes: passes ? Number(passes[1]) : null, worldMs: passes ? Number(passes[2]) : null, passList, phases,
+    screens: numberAfter(t, "world passes cover: "), passes: passes ? Number(passes[1]) : null, worldMs: passes ? Number(passes[2]) : null, passList, phases,
     batchesDrawn: batches ? Number(batches[1]) : null, worldDraws: batches ? Number(batches[2]) : null,
     sprites: numberAfter(t, "dynamic: "), dynBuildMs: numberAfter(t, "dyn build "),
   };

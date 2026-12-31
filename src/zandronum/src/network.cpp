@@ -122,6 +122,7 @@
 #include "features/net-transport/computation/zstdwire_compute.h"   // [KI] the pure zstd wire decisions
 #include "features/dev-mode/devmode.h"   // [rc4l] a change of role opens or closes the dev-mode gate
 #include "features/stock-extras/computation/stockextras_compute.h"   // [Doruk-Aksoy] stock extras hash apart in the join checksum
+#include "features/mapinfo-auth/computation/mapinfoauth_compute.h"   // [Doruk-Aksoy] ComputeUMapInfoCompared
 #include <cstddef>
 #include <climits>   // [Doruk-Aksoy] LLONG_MAX, every deferred datagram due
 #include <future>
@@ -564,6 +565,9 @@ void NETWORK_Construct( USHORT usPort, bool bAllocateLANSocket )
 		{ "DEHACKED", ALL_LUMPS, ns_global },
 		{ "GAMEMODE", ALL_LUMPS, ns_global },
 		{ "MAPINFO", ALL_LUMPS, ns_global },
+		// [Doruk-Aksoy] Read in place of the same file's MAPINFO (G_ParseMapInfo), so it is protected as well.
+		{ "ZMAPINFO", ALL_LUMPS, ns_global },
+		{ "UMAPINFO", ALL_LUMPS, ns_global },
 		{ "AUTHINFO", ALL_LUMPS, ns_global },
 		{ "VOTEINFO", ALL_LUMPS, ns_global },
 		{ "MEDALDEF", ALL_LUMPS, ns_global },
@@ -783,6 +787,11 @@ void NETWORK_Construct( USHORT usPort, bool bAllocateLANSocket )
 						continue;
 
 					if ( network_HashStockExtraLump( workingLump, extraChecksums ))
+						continue;
+
+					// [Doruk-Aksoy] features/mapinfo-auth -- an IWAD's own UMAPINFO keeps no one out.
+					if ( stricmp( it->Name.c_str(), "UMAPINFO" ) == 0
+						&& !zx::mapinfoauth::ComputeUMapInfoCompared( Wads.GetParentWad( Wads.GetWadnumFromLumpnum( workingLump )), FWadCollection::IWAD_FILENUM ))
 						continue;
 
 					if ( !network_GenerateLumpMD5HashAndWarnIfNeeded( workingLump, it->Name.c_str(), checksum ) )

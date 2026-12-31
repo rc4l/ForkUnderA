@@ -12,6 +12,8 @@
 #include "xs_Float.h"
 #include "textures/textures.h"
 
+#include <vector>
+
 
 #define MAX_LODS			4
 
@@ -21,7 +23,7 @@ enum { VX, VZ, VY };
 #define DMD_MAGIC			0x4D444D44
 #define MD3_MAGIC			0x33504449
 #define NUMVERTEXNORMALS	162
-#define MD3_MAX_SURFACES	32
+#define MD3_MAX_SURFACES	32	// [Doruk-Aksoy] How many surfaces MODELDEF's SurfaceSkin can name, not how many a model draws.
 
 FTexture * LoadSkin(const char * path, const char * fn);
 // [Doruk-Aksoy] The model of a file, loaded the first time it is asked for, NULL for none; features/change-model loads A_ChangeModel's on the main thread.
@@ -50,9 +52,9 @@ public:
 
 	virtual bool Load(const char * fn, int lumpnum, const char * buffer, int length) = 0;
 	virtual int FindFrame(const char * name) = 0;
-	// [rc4l] The surfaces a frame pair draws, after BuildGeometry; how many, at most MD3_MAX_SURFACES.
+	// [rc4l] The surfaces a frame pair draws, after BuildGeometry, appended to out, as many as the model has.
 	// [Doruk-Aksoy] smf and slot name the MODELDEF frame asking, whose per-surface skins an MD3 falls back to, passed rather than kept on the model so lanes may ask at once.
-	virtual int FrameSurfaces(const FSpriteModelFrame *smf, int slot, FTexture * skin, int frame, int frame2, FModelSurface * out) = 0;
+	virtual void FrameSurfaces(const FSpriteModelFrame *smf, int slot, FTexture * skin, int frame, int frame2, std::vector<FModelSurface> &out) = 0;
 	// [rc4l] Fill mGeometry from the model's file, once; FrameSurfaces' offsets are into it.
 	virtual void BuildGeometry() = 0;
 	virtual float getAspectFactor() { return 1.f; }
@@ -181,7 +183,7 @@ public:
 
 	virtual bool Load(const char * fn, int lumpnum, const char * buffer, int length);
 	virtual int FindFrame(const char * name);
-	virtual int FrameSurfaces(const FSpriteModelFrame *smf, int slot, FTexture * skin, int frame, int frame2, FModelSurface * out);
+	virtual void FrameSurfaces(const FSpriteModelFrame *smf, int slot, FTexture * skin, int frame, int frame2, std::vector<FModelSurface> &out);
 	virtual void LoadGeometry();
 	void UnloadGeometry();
 	void BuildGeometry();
@@ -285,7 +287,7 @@ public:
 
 	virtual bool Load(const char * fn, int lumpnum, const char * buffer, int length);
 	virtual int FindFrame(const char * name);
-	virtual int FrameSurfaces(const FSpriteModelFrame *smf, int slot, FTexture * skin, int frame, int frame2, FModelSurface * out);
+	virtual void FrameSurfaces(const FSpriteModelFrame *smf, int slot, FTexture * skin, int frame, int frame2, std::vector<FModelSurface> &out);
 	void LoadGeometry();
 	void BuildGeometry();
 };
@@ -339,7 +341,7 @@ public:
 	bool Load(const char * fn, int lumpnum, const char * buffer, int length);
 	void Initialize();
 	virtual int FindFrame(const char * name);
-	virtual int FrameSurfaces(const FSpriteModelFrame *smf, int slot, FTexture * skin, int frame, int frame2, FModelSurface * out);
+	virtual void FrameSurfaces(const FSpriteModelFrame *smf, int slot, FTexture * skin, int frame, int frame2, std::vector<FModelSurface> &out);
 	FTexture *GetPaletteTexture() const { return mPalette; }
 	void BuildGeometry();
 	float getAspectFactor();
@@ -360,7 +362,7 @@ class FOBJModel : public FModel
 public:
 	bool Load(const char * fn, int lumpnum, const char * buffer, int length);
 	int FindFrame(const char * name);
-	int FrameSurfaces(const FSpriteModelFrame *smf, int slot, FTexture * skin, int frame, int frame2, FModelSurface * out);
+	void FrameSurfaces(const FSpriteModelFrame *smf, int slot, FTexture * skin, int frame, int frame2, std::vector<FModelSurface> &out);
 	void BuildGeometry();
 	bool Interpolates() const { return false; }
 };

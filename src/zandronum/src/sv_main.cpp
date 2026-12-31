@@ -161,7 +161,9 @@
 #include "features/attach-light/attachlight.h"   // [Doruk-Aksoy] SendTo, the lights DECORATE attached by id
 #include "features/change-model/changemodel.h"   // [Doruk-Aksoy] SendTo, the models A_ChangeModel changed
 #include "features/net-webrtc/zx_webrtc.h"   // [rc4l] HandleOffer and IsPeer, for browser players
+#include "features/account-sessions/accountsessions.h"
 #include "features/level-exit/levelexit.h"
+#include "features/player-leaving/playerleaving.h"
 #include "features/net-webrtc/computation/webrtcpolicy_compute.h"   // [rc4l] ComputeClientPacketSize
 
 //*****************************************************************************
@@ -802,6 +804,9 @@ void SERVER_Tick( void )
 		UNLAGGED_Tick( );
 
 		G_Ticker ();
+
+		// [Doruk-Aksoy] features/account-sessions: the accounts that finished leaving, and the joiners waiting for one.
+		zx::accounts::Tick( );
 
 		// [rc4l] The map state this tic changed, sent from one place (features/net-replication).
 		zx::netreplication::SendChanges( );
@@ -1455,25 +1460,38 @@ void SERVER_AuthenticateClientLevel( BYTESTREAM_s *pByteStream )
 
 	// [rc4l] Read whatever the level said, so the proof after it is at the offset we expect, and
 	// judged before the level is: an identity we cannot confirm is the more basic refusal.
-	const bool bIdentityHolds = SERVER_FuaAuthReadProof( g_lCurrentClient, pByteStream );
-
-	switch ( zx::netsession::ComputeLevelAuthVerdict( bIdentityHolds,
-		g_aClients[g_lCurrentClient].authenticatingMap.GetChars( ), level.MapName.GetChars( ), bLevelMatches ))
+	switch ( SERVER_FuaAuthReadProof( g_lCurrentClient, pByteStream ))
 	{
-	case zx::netsession::LevelAuthVerdict::RejectIdentity:
-		// [rc4l] SERVER_FuaAuthReadProof reports the duplicate-account case itself, so say nothing
-		// more when it has already disconnected this client.
-		if ( SERVER_IsValidClient( g_lCurrentClient ))
-			SERVER_ClientError( g_lCurrentClient, NETWORK_ERRORCODE_IDENTITYREJECTED );
+	case FuaProof::Rejected:
+		SERVER_ClientError( g_lCurrentClient, NETWORK_ERRORCODE_IDENTITYREJECTED );
 		return;
 
+	// [Doruk-Aksoy] features/account-sessions answers, now or once the account is free.
+	case FuaProof::Waiting:
+		zx::accounts::Answer( g_lCurrentClient, bLevelMatches );
+		return;
+
+	case FuaProof::Established:
+		SERVER_FinishLevelAuthentication( g_lCurrentClient, bLevelMatches );
+		return;
+	}
+}
+
+//*****************************************************************************
+//
+// [Doruk-Aksoy] The rest of a client's authentication once its account is let in, which can be some tics after its packet.
+void SERVER_FinishLevelAuthentication( ULONG ulClient, bool bLevelMatches )
+{
+	switch ( zx::netsession::ComputeLevelAuthVerdict( g_aClients[ulClient].authenticatingMap.GetChars( ),
+		level.MapName.GetChars( ), bLevelMatches ))
+	{
 	// [Doruk-Aksoy] The map changed while the client answered, as an empty server's held script does on the first connection, so it is asked for the new one.
 	case zx::netsession::LevelAuthVerdict::AskAgain:
-		SERVER_RequestClientToAuthenticate( g_lCurrentClient );
+		SERVER_RequestClientToAuthenticate( ulClient );
 		return;
 
 	case zx::netsession::LevelAuthVerdict::RejectLevel:
-		SERVER_ClientError( g_lCurrentClient, NETWORK_ERRORCODE_AUTHENTICATIONFAILED );
+		SERVER_ClientError( ulClient, NETWORK_ERRORCODE_AUTHENTICATIONFAILED );
 		return;
 
 	case zx::netsession::LevelAuthVerdict::Accept:
@@ -1481,22 +1499,22 @@ void SERVER_AuthenticateClientLevel( BYTESTREAM_s *pByteStream )
 	}
 
 	// [BB] Don't timeout.
-	g_aClients[g_lCurrentClient].ulLastCommandTic = gametic;
+	g_aClients[ulClient].ulLastCommandTic = gametic;
 
 	// The client has now had his level authenticated.
 	// [BB] Don't set the state for clients already spawned. They already have a body
 	// and need to be trated differently.
-	if ( g_aClients[g_lCurrentClient].State < CLS_SPAWNED_BUT_NEEDS_AUTHENTICATION )
-		g_aClients[g_lCurrentClient].State = CLS_AUTHENTICATED;
+	if ( g_aClients[ulClient].State < CLS_SPAWNED_BUT_NEEDS_AUTHENTICATION )
+		g_aClients[ulClient].State = CLS_AUTHENTICATED;
 
 	// Tell the client his level was authenticated.
-	g_aClients[g_lCurrentClient].PacketBuffer.Clear();
-	g_aClients[g_lCurrentClient].PacketBuffer.ByteStream.WriteByte( SVCC_MAPLOAD );
+	g_aClients[ulClient].PacketBuffer.Clear();
+	g_aClients[ulClient].PacketBuffer.ByteStream.WriteByte( SVCC_MAPLOAD );
 	// [BB] Also tell him the game mode, otherwise the client can't decide whether 3D floors should be spawned or not.
-	g_aClients[g_lCurrentClient].PacketBuffer.ByteStream.WriteByte( GAMEMODE_GetCurrentMode( ) );
+	g_aClients[ulClient].PacketBuffer.ByteStream.WriteByte( GAMEMODE_GetCurrentMode( ) );
 	
 	// Send the packet off.
-	SERVER_SendClientPacket( g_lCurrentClient, true );
+	SERVER_SendClientPacket( ulClient, true );
 }
 
 //*****************************************************************************
@@ -2371,6 +2389,7 @@ void SERVER_SetupNewConnection( BYTESTREAM_s *pByteStream, bool bNewPlayer )
 	// is two messages away and before any slot is committed.
 	SERVER_GetClient( lClient )->loggedIn = false;
 	SERVER_GetClient( lClient )->username = "";
+	zx::accounts::Left( lClient, false );
 
 	// [BB] Inform the client that he is connected and needs to authenticate the map.
 	SERVER_RequestClientToAuthenticate( lClient );
@@ -2747,6 +2766,10 @@ void SERVER_ClientError( ULONG ulClient, ULONG ulErrorCode )
 	case NETWORK_ERRORCODE_WRONGZSTDDICTIONARY:
 
 		printMessage.Format( "Mismatched Zstandard dictionary.\n" );
+		break;
+	case NETWORK_ERRORCODE_ACCOUNTELSEWHERE:
+
+		printMessage.Format( "The account is still on another server that shares this database, or the database stayed locked.\n" );
 		break;
 	}
 
@@ -3471,7 +3494,18 @@ void SERVER_AdjustPlayersReactiontime( const ULONG ulPlayer )
 //
 void SERVER_DisconnectClient( ULONG ulClient, bool bBroadcast, bool bSaveInfo, LEAVEREASON_e reason )
 {
+	// [Doruk-Aksoy] features/player-leaving: an event script that makes the leaving player leave changes nothing.
+	if ( zx::playerleaving::IsLeaving( ulClient ))
+		return;
+
 	const CLIENTSTATE_e OldState = g_aClients[ulClient].State;
+
+	// [AK] Only run the disconnect scripts if the client is already spawned.
+	const bool bLeavesGame = ( OldState >= CLS_SPAWNED_BUT_NEEDS_AUTHENTICATION ) && zx::playerleaving::ComputeLeavesGame( players[ulClient].bSpectating, players[ulClient].bDeadSpectator );
+
+	// [BB] Morphed players need to be unmorphed before disconnecting.
+	// [Doruk-Aksoy] And the event scripts see the player before anything of theirs is reset or dropped.
+	zx::playerleaving::BeforeLeaving( ulClient, bLeavesGame, zx::playerleaving::WHY_DISCONNECT );
 
 	// [rc4l] Anonymous accounts: drop this slot's challenge, so the next occupant is issued its own
 	// and no ephemeral private key outlives the connection it was made for.
@@ -3489,11 +3523,6 @@ void SERVER_DisconnectClient( ULONG ulClient, bool bBroadcast, bool bSaveInfo, L
 
 	// [AK] Reset this player's custom values to their default values.
 	PLAYER_ResetCustomValues( ulClient );
-
-	// [BB] Morphed players need to be unmorphed before disconnecting.
-	// [AK] Using MORPH_UNDOBYTIMEOUT ensures this succeeds when they're invulnerable.
-	if ( players[ulClient].morphTics )
-		P_UndoPlayerMorphWithoutFlash( &players[ulClient], &players[ulClient], MORPH_UNDOBYTIMEOUT, true );
 
 	// If they're disconnecting while carrying an important item like a flag, etc.,
 	// make sure they drop it before leaving.
@@ -3571,10 +3600,10 @@ void SERVER_DisconnectClient( ULONG ulClient, bool bBroadcast, bool bSaveInfo, L
 	g_aClients[ulClient].ulLastGameTic = 0;
 	playeringame[ulClient] = false;
 	zx::levelexit::PlayerLeft( int( ulClient ));	// [Doruk-Aksoy] features/level-exit
+	zx::accounts::Left( ulClient, OldState >= CLS_SPAWNED_BUT_NEEDS_AUTHENTICATION );	// [Doruk-Aksoy] features/account-sessions
 
 	// Run the disconnect scripts now that the player is leaving.
-	// [AK] Only do this if the client is already spawned.
-	if (( OldState >= CLS_SPAWNED_BUT_NEEDS_AUTHENTICATION ) && (( players[ulClient].bSpectating == false ) || ( players[ulClient].bDeadSpectator )))
+	if ( bLeavesGame )
 		PLAYER_LeavesGame( ulClient );
 
 	// [SB] Fire event scripts indicating this client disconnected.
@@ -5307,6 +5336,8 @@ bool SERVER_ProcessCommand( LONG lCommand, BYTESTREAM_s *pByteStream )
 	case CLC_SPECTATEINFO:
 	case CLC_CHANGEDISPLAYPLAYER:
 	case CLC_AUTHENTICATELEVEL:
+	// [Doruk-Aksoy] A client acknowledges snapshots by itself, so an idle one is still idle.
+	case CLC_SNAPSHOTACK:
 		break;
 	default:
 		g_aClients[g_lCurrentClient].lLastActionTic = gametic;

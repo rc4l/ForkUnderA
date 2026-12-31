@@ -764,7 +764,7 @@ void DrawDeferredDecals(Diligent::IDeviceContext *ctx)
 	Diligent::ITextureView *rtv = PassColorRTV();
 	if (rtv)
 	{
-		ctx->SetRenderTargets(1, &rtv, NULL, Diligent::RESOURCE_STATE_TRANSITION_MODE_TRANSITION);
+		BindTargets(ctx, 1, &rtv, NULL);
 		ApplyPassViewport(ctx);
 	}
 
@@ -816,7 +816,7 @@ void DrawDeferredDecals(Diligent::IDeviceContext *ctx)
 
 	if (rtv)
 	{
-		ctx->SetRenderTargets(1, &rtv, PassDepthDSV(), Diligent::RESOURCE_STATE_TRANSITION_MODE_TRANSITION);
+		BindTargets(ctx, 1, &rtv, PassDepthDSV());
 		ApplyPassViewport(ctx);
 	}
 }
