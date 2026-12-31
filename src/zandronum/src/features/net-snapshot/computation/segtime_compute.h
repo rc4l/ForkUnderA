@@ -6,7 +6,8 @@
 // Filename: segtime_compute.h
 //
 // Description: The ghost frame's sampled part times: an empty mark's cost,
-// timed on each run, and a part's time with its marks' cost taken off.
+// timed on each run, a part's time with its marks' cost taken off, and which
+// kind of visit a mirror's time counts as.
 // Pure: ghostactor.cpp reads the clock and owns the counters.
 //
 //-----------------------------------------------------------------------------
@@ -25,6 +26,14 @@ long long ComputeMarkCostNs(long long spanNs, int marks);
 
 // [Kaori-Chani] A part's time in ns with each of its marks' cost taken off, 0 where less is left.
 long long ComputeSegNs(long long rawNs, int marks, long long markNs);
+
+// [Kaori-Chani] What a visit's time counts as: one over before its animation, a packet pass's, or
+// a tic fill's to a mirror that moved or changed, or to a resting one (ComputeTicIdle).
+enum SnapVisitTime
+{
+	SNAP_VTIME_SKIP, SNAP_VTIME_PACKET, SNAP_VTIME_MOVE, SNAP_VTIME_REST, SNAP_VTIME_COUNT
+};
+SnapVisitTime ComputeVisitTime(bool bAnimated, bool bSameTic, bool bIdle);
 
 }} // namespace zx::netsnapshot
 

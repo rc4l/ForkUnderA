@@ -7249,6 +7249,11 @@ static bool ms_PathAt(const AActor* pActor, int stepTic, fixed_t* pAt)
 	return GhostPathAt(*pId, stepTic + 1, pAt[0], pAt[1], pAt[2], bLast);
 }
 
+// [Kaori-Chani] Start and end the time a sampled mirror's animation runs what its states do, for
+// ghost/seg_anim_run, the start true where it began one; defined with the loop's parts below.
+static bool ghost_RunTimeStart();
+static void ghost_RunTimeEnd(bool bStarted);
+
 static bool ms_SpawnAt(AActor* pActor, unsigned int id, FState* pState, int tic, unsigned int owed,
 	bool bAlone)
 {
@@ -7265,7 +7270,9 @@ static bool ms_SpawnAt(AActor* pActor, unsigned int id, FState* pState, int tic,
 	fixed_t at[3];
 	// [Kaori-Chani] Moved only for a step that runs an action and off the path, as a relink is
 	// not free and a still mirror reads no place.
-	const bool bOnPath = ms_RunsAhead(pState, pActor) && ms_PathAt(pActor, tic, at);
+	const bool bRuns = ms_RunsAhead(pState, pActor);
+	const bool bTimed = bRuns && ghost_RunTimeStart();
+	const bool bOnPath = bRuns && ms_PathAt(pActor, tic, at);
 	const bool bPlaced = bOnPath
 		&& ((at[0] != here[0]) || (at[1] != here[1]) || (at[2] != here[2]));
 	if (bPlaced)
@@ -7276,6 +7283,7 @@ static bool ms_SpawnAt(AActor* pActor, unsigned int id, FState* pState, int tic,
 	g_msDrawId = wasId;
 	if (bAlive && bPlaced)
 		ms_PlaceAt(pActor, here[0], here[1], here[2]);
+	ghost_RunTimeEnd(bTimed);
 	return bAlive;
 }
 
@@ -7321,6 +7329,7 @@ static void ghost_RunEnd(unsigned int id, AActor* pActor, FState* pHead, const S
 	// [Kaori-Chani] A chain that rests goes on from there on the tic it did on the server, as does
 	// one held where the mirror's own jump was left to its turn.
 	FState* p = pHead;
+	const bool bTimed = ghost_RunTimeStart();
 	for (int step = 0; (step < SNAP_DETOUR_WALK) && (p != NULL); ++step)
 	{
 		if (bPlaced && ms_PathAt(pActor, g_msDrawTic, at))
@@ -7329,6 +7338,7 @@ static void ghost_RunEnd(unsigned int id, AActor* pActor, FState* pHead, const S
 			? pActor->state->GetNextState() : NULL;
 		g_msDrawTic += (p != NULL) ? MAX<int>(pActor->tics, 0) : 0;
 	}
+	ghost_RunTimeEnd(bTimed);
 	g_msEnding = NULL;
 	g_msDrawFor = pDrawWas;
 	g_msDrawTic = drawTicWas;
@@ -8439,11 +8449,13 @@ static void ms_RunEntryScripts(unsigned int id, AActor* pActor, FState* pWire, B
 	g_msEntryRan[id] = ran;
 	g_bSnapMirrorSpawns = true;
 	g_msSelf = pActor;
+	const bool bTimed = ghost_RunTimeStart();
 	for (unsigned int k = 0; k < scripts.Size(); ++k)
 	{
 		++g_msActions;
 		scripts[k]->CallAction(pActor, pActor);
 	}
+	ghost_RunTimeEnd(bTimed);
 	g_msSelf = NULL;
 	g_bSnapMirrorSpawns = false;
 	// [Kaori-Chani] Each run enters the ring as ran, on the entry tic the record's set takes, so a
@@ -9930,12 +9942,13 @@ static void ghost_RemakeChanged()
 static const unsigned int GHOST_SEG_SAMPLE = 16;
 
 // [Kaori-Chani] The main loop's parts, in its order, each with a ghost/seg_ counter, the place's
-// (kSegTier to kSegRelink) summed into ghost/seg_place and the wall's four into seg_place_wall.
+// (kSegTier to kSegRelink) summed into ghost/seg_place, the wall's four into seg_place_wall, and
+// the animation's two into seg_anim.
 enum GhostSeg
 {
 	kSegFarCheck, kSegSample, kSegCreate, kSegPreSkip, kSegTier, kSegWallKeep, kSegWallSweep,
-	kSegWallThings, kSegWall, kSegSmooth, kSegPlanes, kSegSlide, kSegRelink, kSegLooks, kSegAnim,
-	kSegShow, kSegCount
+	kSegWallThings, kSegWall, kSegSmooth, kSegPlanes, kSegSlide, kSegRelink, kSegLooks,
+	kSegAnimWalk, kSegAnimRun, kSegShow, kSegCount
 };
 
 // [Kaori-Chani] A run's sampled part times and marks, a mark adding the time since the last to its
@@ -9947,9 +9960,28 @@ struct GhostSegClock
 	int64_t last = 0;
 	long long markNs = 0;
 	bool on = false;
+	// [Kaori-Chani] The marks again by what their visit counts as, and the open visit's.
+	int64_t visitNs[SNAP_VTIME_COUNT] = {};
+	int visitMarks[SNAP_VTIME_COUNT] = {};
+	int64_t openNs = 0;
+	int openMarks = 0;
+	SnapVisitTime visit = SNAP_VTIME_SKIP;
+	// [Kaori-Chani] Whether the mirror is in its animation, and that is running what a state does.
+	bool bAnim = false, bRun = false;
 
+	// [Kaori-Chani] Ends the open visit, its marks going to what it counts as.
+	void End()
+	{
+		visitNs[visit] += openNs;
+		visitMarks[visit] += openMarks;
+		openNs = 0;
+		openMarks = 0;
+		visit = SNAP_VTIME_SKIP;
+		on = false;
+	}
 	void Start(bool bSampled)
 	{
+		End();
 		on = bSampled && zx::telemetry::g_enabled;
 		if (on)
 			last = zx::telemetry::NowNs();
@@ -9961,9 +9993,31 @@ struct GhostSegClock
 		const int64_t now = zx::telemetry::NowNs();
 		ns[seg] += now - last;
 		++marks[seg];
+		openNs += now - last;
+		++openMarks;
 		last = now;
 	}
 };
+
+// [Kaori-Chani] The run's clock, which a step deep in a mirror's animation marks too.
+static GhostSegClock g_segs;
+
+static bool ghost_RunTimeStart()
+{
+	if ((g_segs.on == false) || (g_segs.bAnim == false) || g_segs.bRun)
+		return false;
+	g_segs.Mark(kSegAnimWalk);
+	g_segs.bRun = true;
+	return true;
+}
+
+static void ghost_RunTimeEnd(bool bStarted)
+{
+	if (bStarted == false)
+		return;
+	g_segs.Mark(kSegAnimRun);
+	g_segs.bRun = false;
+}
 
 // [Kaori-Chani] An empty mark's cost in ns, SNAP_MARK_PROBES of them back to back on a clock of
 // their own, 0 while regions aren't timed.
@@ -10013,13 +10067,18 @@ static void ghost_SegFlush(const GhostSegClock & segs)
 		ghost_TimeCounter("ghost/seg_place_smooth"),
 		ghost_TimeCounter("ghost/seg_place_planes"), ghost_TimeCounter("ghost/seg_place_slide"),
 		ghost_TimeCounter("ghost/seg_place_relink"), ghost_TimeCounter("ghost/seg_looks"),
-		ghost_TimeCounter("ghost/seg_anim"), ghost_TimeCounter("ghost/seg_show") };
+		ghost_TimeCounter("ghost/seg_anim_walk"), ghost_TimeCounter("ghost/seg_anim_run"),
+		ghost_TimeCounter("ghost/seg_show") };
+	static const zx::telemetry::Counter s_visit[SNAP_VTIME_COUNT] = {
+		ghost_TimeCounter("ghost/visit_skip"), ghost_TimeCounter("ghost/visit_packet"),
+		ghost_TimeCounter("ghost/visit_move"), ghost_TimeCounter("ghost/visit_rest") };
 	static const zx::telemetry::Counter s_place = ghost_TimeCounter("ghost/seg_place");
 	static const zx::telemetry::Counter s_wall = ghost_TimeCounter("ghost/seg_place_wall");
+	static const zx::telemetry::Counter s_anim = ghost_TimeCounter("ghost/seg_anim");
 	static const zx::telemetry::Counter s_bias = ghost_TimeCounter("ghost/seg_bias");
 	const double scale = (double)GHOST_SEG_SAMPLE / 1e6;
-	long long place = 0, wall = 0, bias = 0;
-	bool bPlaced = false, bWalled = false;
+	long long place = 0, wall = 0, anim = 0, bias = 0;
+	bool bPlaced = false, bWalled = false, bAnimated = false;
 	for (int k = 0; k < kSegCount; ++k)
 	{
 		if (segs.marks[k] == 0)
@@ -10037,11 +10096,25 @@ static void ghost_SegFlush(const GhostSegClock & segs)
 			wall += ns;
 			bWalled = true;
 		}
+		if ((k == kSegAnimWalk) || (k == kSegAnimRun))
+		{
+			anim += ns;
+			bAnimated = true;
+		}
 	}
+	for (int k = 0; k < SNAP_VTIME_COUNT; ++k)
+	{
+		if (segs.visitMarks[k] != 0)
+			zx::telemetry::Add(s_visit[k], (double)ComputeSegNs(segs.visitNs[k],
+				segs.visitMarks[k], segs.markNs) * scale);
+	}
+	ZX_COUNT("ghost/anim_runs", "runs", segs.marks[kSegAnimRun] * GHOST_SEG_SAMPLE);
 	if (bPlaced)
 		zx::telemetry::Add(s_place, (double)place * scale);
 	if (bWalled)
 		zx::telemetry::Add(s_wall, (double)wall * scale);
+	if (bAnimated)
+		zx::telemetry::Add(s_anim, (double)anim * scale);
 	if (bias != 0)
 		zx::telemetry::Add(s_bias, (double)bias * scale);
 }
@@ -10666,7 +10739,8 @@ void zx::netsnapshot::GhostFrame()
 	}
 
 	static const zx::telemetry::Counter s_mirrorsTime = ghost_TimeCounter("ghost/mirrors");
-	GhostSegClock segs;
+	GhostSegClock & segs = g_segs;
+	segs = GhostSegClock();
 	segs.markNs = ghost_MarkCostNs();
 	const int64_t mirrorsStart = ghost_SpanStart();
 	for (unsigned int i = 0; i < nPartial + nFull; ++i)
@@ -11280,6 +11354,7 @@ void zx::netsnapshot::GhostFrame()
 		pActor->vely = ComputeHeldVelocity(pExactVel->vely, pose.vy);
 		pActor->velz = ComputeHeldVelocity(pExactVel->velz, pose.vz);
 		segs.Mark(kSegLooks);
+		segs.bAnim = true;
 
 		// Appearance, from qstate, the mirror keeping its own if unresolved.
 		FState * pWireState = ghost_StateFromIndex(pActor, pose.stateIdx);
@@ -11329,13 +11404,13 @@ void zx::netsnapshot::GhostFrame()
 				g_hot[id].animTic = (WORD)g_mirrorClock;
 			g_hot[id].animFrame = g_ghostFrames;
 		}
-		// [Kaori-Chani] A tic fill's visit to a resting mirror, which only ghost/tic_idle counts.
-		if (bSameTic == false)
-		{
-			++nTicVisits;
-			nTicIdle += ComputeTicIdle(bTouchedNew, g_drift[id] != 0, bStill, bCreated,
-				(int)tier < fua_csnap_localanim, pActor->tics, animTics) ? 1u : 0u;
-		}
+		// [Kaori-Chani] A tic fill's visit to a resting mirror, for ghost/tic_idle and what the
+		// visit's time counts as.
+		const bool bIdle = (bSameTic == false) && ComputeTicIdle(bTouchedNew, g_drift[id] != 0,
+			bStill, bCreated, (int)tier < fua_csnap_localanim, pActor->tics, animTics);
+		nTicVisits += bSameTic ? 0u : 1u;
+		nTicIdle += bIdle ? 1u : 0u;
+		segs.visit = ComputeVisitTime(true, bSameTic, bIdle);
 
 		if ((int)tier < fua_csnap_localanim)
 		{
@@ -11652,7 +11727,8 @@ void zx::netsnapshot::GhostFrame()
 		}
 		if (bEnds && (bArrives == false))
 			ghost_RunEnd(id, pActor, pWireState, pose);
-		segs.Mark(kSegAnim);
+		segs.Mark(kSegAnimWalk);
+		segs.bAnim = false;
 
 		// [Kaori-Chani] A copied sprite over the state's, while the pose is in the state it
 		// names, before a recording reads what the mirror draws.
@@ -11737,6 +11813,7 @@ void zx::netsnapshot::GhostFrame()
 		g_hot[id].bSolid = ((pActor->flags & MF_NOCLIP) == 0);
 		segs.Mark(kSegShow);
 	}
+	segs.End();
 	ghost_SpanEnd(s_mirrorsTime, mirrorsStart);
 	ms_RunClientSetups();
 	if (bCheck)
@@ -11903,6 +11980,7 @@ void zx::netsnapshot::GhostFrame()
 	ZX_COUNT("ghost/touched_commands", "ids", touched.commands);
 	ZX_COUNT("ghost/partial_visits", "mirrors", nPartial);
 	ZX_COUNT("ghost/anim_held", "mirrors", nAnimHeld);
+	ZX_COUNT("ghost/tic_visits", "mirrors", nTicVisits);
 	ZX_COUNT("ghost/tic_idle", "mirrors", nTicIdle);
 	ZX_COUNT("ghost/touched_far_skips", "ids", nTouchedFar);
 	ZX_COUNT("ghost/held_unpaid", "tics", nHeldUnpaid);

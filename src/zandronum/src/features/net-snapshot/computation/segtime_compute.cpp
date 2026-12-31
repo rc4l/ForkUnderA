@@ -24,3 +24,13 @@ long long zx::netsnapshot::ComputeSegNs(long long rawNs, int marks, long long ma
 {
 	return std::max(rawNs - (long long)marks * markNs, 0LL);
 }
+
+zx::netsnapshot::SnapVisitTime zx::netsnapshot::ComputeVisitTime(bool bAnimated, bool bSameTic,
+	bool bIdle)
+{
+	if (bAnimated == false)
+		return SNAP_VTIME_SKIP;
+	if (bSameTic)
+		return SNAP_VTIME_PACKET;
+	return bIdle ? SNAP_VTIME_REST : SNAP_VTIME_MOVE;
+}

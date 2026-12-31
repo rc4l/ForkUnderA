@@ -1040,7 +1040,10 @@ part's time 16 times over:
   `ghost/seg_place_planes` (the plane clamps), `ghost/seg_place_slide` (the slide, the anchored
   start and a higher feature's pose) and `ghost/seg_place_relink`;
 - `ghost/seg_looks`: the tic's looks, angles and velocity;
-- `ghost/seg_anim`: the frame, the catch-up and local animation;
+- `ghost/seg_anim`: the frame, the catch-up and local animation, the sum of two counters:
+  `ghost/seg_anim_run`, the steps that run what their states do (`ms_SpawnAt`, where the chain
+  holds an action a mirror runs), placed on the path and back, with an end's last frames and a new
+  mirror's scripts, and `ghost/seg_anim_walk`, all the rest, a step that runs nothing with it;
 - `ghost/seg_show`: the told sprite and looks, the legacy hide, effects, misc bits and crouch.
 
 Each part first loses its marks' own cost, which would weigh most on the small parts: a run times
@@ -1048,6 +1051,13 @@ Each part first loses its marks' own cost, which would weigh most on the small p
 whose tick outlasts one mark reads most single marks as nothing (`ComputeMarkCostNs`); each part
 loses that once a mark (`ComputeSegNs`), and `ghost/seg_bias` is what came off, scaled 16 times
 over with them: the corrected parts come to about `ghost/mirrors`, and adding it overshoots.
+
+The same marks are summed again by what the whole visit was (`ComputeVisitTime`), corrected and
+scaled the same way; the four come to a little under the parts, the least of which are held at 0:
+- `ghost/visit_rest`: a tic fill's to a resting mirror, `ghost/tic_idle` of them;
+- `ghost/visit_move`: a tic fill's to any other, `ghost/tic_visits` less `ghost/tic_idle`;
+- `ghost/visit_packet`: a run's within a tic already filled;
+- `ghost/visit_skip`: one over before its animation, a far skip's mostly.
 
 Counts sit beside them: `ghost/far_skips` (`ghost/early_far_skips` of them before the sample),
 `ghost/ring_mirrors` (mirrors with an animation ring), `ghost/relinks` (mirrors moved and linked
@@ -1060,7 +1070,9 @@ their boxes, and those of them its path meets, which alone have their flags read
 `ghost/touched_records`, `ghost/touched_events`, `ghost/touched_enters`, `ghost/touched_leaves`
 and `ghost/touched_commands` (those of them each kind touched), `ghost/partial_visits` (a packet
 pass's visits), `ghost/anim_held` (the visits whose animation waited for the tic),
-`ghost/tic_idle` (a tic fill's visits past the far skips to a resting mirror, `ComputeTicIdle`: no
+`ghost/tic_visits` (a tic fill's visits past the far skips), `ghost/anim_runs` (the steps
+`ghost/seg_anim_run` timed, 16 times over),
+`ghost/tic_idle` (those of `ghost/tic_visits` to a resting mirror, `ComputeTicIdle`: no
 record, event or enter since the last run, not drifting, standing where it stood and no frame
 change due; it only counts, sizing what a tic fill skipping them would save, and the `[snap] packet
 passes` line gives it against those visits), `ghost/touched_far_skips` (the ids touched since the

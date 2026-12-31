@@ -33,3 +33,14 @@ TEST(SnapshotSegTime, APartLosesEachMarksCostButNeverGoesBelowNothing)
 	EXPECT_EQ(500, ComputeSegNs(500, 0, 50));
 	EXPECT_EQ(500, ComputeSegNs(500, 7, 0));
 }
+
+// [Kaori-Chani] Only a tic fill's visit is told apart by rest, a packet pass visiting what changed.
+TEST(SnapshotSegTime, AVisitCountsAsRestingOnlyOnATicFill)
+{
+	EXPECT_EQ(SNAP_VTIME_REST, ComputeVisitTime(true, false, true));
+	EXPECT_EQ(SNAP_VTIME_MOVE, ComputeVisitTime(true, false, false));
+	EXPECT_EQ(SNAP_VTIME_PACKET, ComputeVisitTime(true, true, true));
+	EXPECT_EQ(SNAP_VTIME_PACKET, ComputeVisitTime(true, true, false));
+	EXPECT_EQ(SNAP_VTIME_SKIP, ComputeVisitTime(false, false, true)) << "a far skip";
+	EXPECT_EQ(SNAP_VTIME_SKIP, ComputeVisitTime(false, true, false));
+}
