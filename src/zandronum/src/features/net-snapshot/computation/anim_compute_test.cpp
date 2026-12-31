@@ -1743,6 +1743,40 @@ TEST(SnapshotAnim, ACheckCountsHeldTicsPaidAFrameEarlyWhenPaidAndStillHeldMakeTh
 	EXPECT_FALSE(ComputeCheckHeldPaid(SNAP_CHECK_STATE, 5, 2, 3, 2, true)) << "a record set";
 }
 
+// [Kaori-Chani] A link silent for 44 tics leaves the clock to catch up 8 a frame. A record sets a
+// mirror at the newest tic before it has, and the mirror waits there instead of running on past.
+TEST(SnapshotAnim, AMirrorSetWhileTheClockCatchesUpDoesNotRunPastTheServer)
+{
+	int newest = 144, clock = 103, animTic = 103, walk = 103, old = 103;
+	for (int frame = 1; frame <= 12; ++frame, ++newest)
+	{
+		clock = ComputeMirrorClock(clock, 1, newest);
+		const int due = ComputeAnimCatchUp(clock - animTic, 1, 1);
+		animTic = clock;
+		walk += ComputeWalkOwed(due, clock, walk);
+		old += due;
+		if (frame == 4)
+			walk = old = newest - 1;
+		else if (frame > 4)
+			EXPECT_LE(walk, newest - 1 + SNAP_MS_SLACK) << "never past what the clock may be";
+	}
+	EXPECT_EQ(clock, walk) << "in step once the clock is there";
+	EXPECT_LT(clock + 2, old) << "as it was: the rest of the catch-up run on top";
+}
+
+// [Kaori-Chani] A walk behind the clock or level with it runs what is due, one part way past it
+// the rest, and one further past than the clock ever trails is another stream's.
+TEST(SnapshotAnim, AWalkPastTheClockOwesOnlyWhatTheClockGainsOnIt)
+{
+	EXPECT_EQ(8, ComputeWalkOwed(8, 108, 100));
+	EXPECT_EQ(8, ComputeWalkOwed(8, 108, 90)) << "behind";
+	EXPECT_EQ(3, ComputeWalkOwed(8, 108, 105));
+	EXPECT_EQ(0, ComputeWalkOwed(8, 108, 120));
+	EXPECT_EQ(0, ComputeWalkOwed(0, 108, 120));
+	EXPECT_EQ(0, ComputeWalkOwed(8, 108, 172));
+	EXPECT_EQ(8, ComputeWalkOwed(8, 108, 173)) << "not its own clock";
+}
+
 // [Kaori-Chani] A record set leaves a mirror owing the clock's tics past its walk, at most as owed.
 TEST(SnapshotAnim, ARecordSetLeavesAMirrorOwingOnlyTheClocksTicsPastItsWalk)
 {

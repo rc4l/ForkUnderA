@@ -11346,6 +11346,8 @@ void zx::netsnapshot::GhostFrame()
 						pRing->clockTic = NewestGameTic() - 1 - animTics;
 				}
 				pRing->lastAnim = gametic;
+				// [Kaori-Chani] A walk a record set past the clock waits for it to catch up.
+				animTics = ComputeWalkOwed(animTics, g_mirrorClock, pRing->clockTic);
 			}
 			// [Doruk-Aksoy] A new mirror owes the client scripts its server copy ran on its first tic, or entering a missile's death, before the mirror came.
 			if (bCreated && (bEnds == false))

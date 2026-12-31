@@ -342,6 +342,15 @@ int zx::netsnapshot::ComputeSetOwed(int owedBefore, int clock, int walkClock)
 	return (past < owedBefore) ? past : owedBefore;
 }
 
+int zx::netsnapshot::ComputeWalkOwed(int animTics, int clock, int walkClock)
+{
+	const int past = walkClock - (clock - animTics);
+	// [Kaori-Chani] The clock jumps from any further behind, so a walk that far past isn't its own.
+	if ((past <= 0) || (walkClock - clock > SNAP_ANIM_CAP_TICS * SNAP_ANIM_CAP_FRAMES))
+		return animTics;
+	return (past < animTics) ? animTics - past : 0;
+}
+
 int zx::netsnapshot::ComputeMirrorClock(int clock, int ticsSince, int newestTic)
 {
 	const int lo = newestTic - 1, hi = lo + SNAP_MS_SLACK;
