@@ -546,6 +546,11 @@ static void MakeMaterials(const std::vector<MaterialAsk> &asks, PrecacheTimes &t
 // [rc4l] What TexMan.PrecacheLevel marked, waiting for the level's set-up, which comes after it.
 static PrecacheQueue g_precache;
 
+void ForgetQueuedMaterials()
+{
+	g_precache = PrecacheQueue();
+}
+
 void QueueMaterialPrecache(const void *texture, int hits)
 {
 	ComputePrecacheQueueAdd(g_precache, texture, hits);

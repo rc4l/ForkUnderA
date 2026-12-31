@@ -4,6 +4,7 @@
 #include <atomic>
 #include <condition_variable>
 #include <cstdint>
+#include <functional>
 #include <mutex>
 #include <string>
 #include <thread>
@@ -42,6 +43,10 @@ enum class DatabaseQuery
 	PruneMarkers,
 	WritingBegin,
 	WritingEnd,
+	SessionOwner,
+	SessionPut,
+	SessionDrop,
+	SessionsOf,
 	Count,
 };
 
@@ -75,10 +80,19 @@ const char *ComputeDatabaseQuerySql(DatabaseQuery query);
 // [Doruk-Aksoy] The statement for a query on this connection, prepared on first use; null when it cannot be prepared.
 sqlite3_stmt *ComputeDatabaseStatement(DatabaseStatements &statements, DatabaseQuery query);
 
+// [Doruk-Aksoy] Runs a cached query to its end, handing each row to `read`; false (with SQLite's code) on any failure, preparing included.
+bool ComputeDatabaseRun(DatabaseStatements &statements, DatabaseQuery query, int &code, const std::function<void(sqlite3_stmt *)> &bind, const std::function<void(sqlite3_stmt *)> &read = nullptr);
+
+// [Doruk-Aksoy] Whether a failure is another connection holding the file, so that the same call can pass later.
+bool ComputeDatabaseIsBusy(int code);
+
+// [Doruk-Aksoy] SQLite's own message for what failed, such as the missing table, rather than its generic code text.
+std::string ComputeDatabaseFailureText(sqlite3 *db, int code);
+
 // [Doruk-Aksoy] A column as text, empty for NULL.
 std::string ComputeDatabaseColumnText(sqlite3_stmt *statement, int column);
 
-// [Doruk-Aksoy] What a database gets beside the Zandronum table: the value-order index, delete markers and each server's last applied batch.
+// [Doruk-Aksoy] What a database gets beside the Zandronum table: the value-order index, delete markers, each server's last applied batch and which server each account is on.
 std::vector<std::string> ComputeDatabaseSchemaSql();
 
 // [Doruk-Aksoy] The pragmas a database file gets on open and on a cvar change: WAL or the rollback journal, then the sync level; none in memory.

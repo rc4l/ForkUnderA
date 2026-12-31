@@ -487,3 +487,38 @@ TEST(DatabaseCompute, PageUseReadsTheFilesSizeAndLimit)
 	EXPECT_FALSE(zx::ComputeDatabasePageUse(noConnection, pages, maxPages, pageSize));
 	EXPECT_EQ(pages, 0);
 }
+
+TEST(ComputeDatabaseIsBusy, OnlyLocksPassByThemselves)
+{
+	EXPECT_TRUE(zx::ComputeDatabaseIsBusy(SQLITE_BUSY));
+	EXPECT_TRUE(zx::ComputeDatabaseIsBusy(SQLITE_BUSY | (2 << 8)));
+	EXPECT_TRUE(zx::ComputeDatabaseIsBusy(SQLITE_LOCKED));
+	EXPECT_FALSE(zx::ComputeDatabaseIsBusy(SQLITE_FULL));
+	EXPECT_FALSE(zx::ComputeDatabaseIsBusy(SQLITE_OK));
+}
+
+TEST(ComputeDatabaseRun, HandsOverEveryRowAndSaysWhatFailed)
+{
+	MemoryDb memory;
+	zx::DatabaseStatements statements;
+	zx::ComputeDatabaseBind(statements, memory.db);
+	exec(memory.db, "INSERT INTO fua_Sessions VALUES('a','s',0),('b','s',0),('c','t',1)");
+	std::string accounts;
+	int code = SQLITE_OK;
+	const auto bind = [](sqlite3_stmt *statement) {
+		sqlite3_bind_text(statement, 1, "s", -1, SQLITE_STATIC);
+		sqlite3_bind_int(statement, 2, 9);
+	};
+	EXPECT_TRUE(zx::ComputeDatabaseRun(statements, zx::DatabaseQuery::SessionsOf, code, bind, [&](sqlite3_stmt *statement) { accounts += zx::ComputeDatabaseColumnText(statement, 0); }));
+	EXPECT_EQ(accounts, "ab");
+	EXPECT_TRUE(zx::ComputeDatabaseRun(statements, zx::DatabaseQuery::SessionsOf, code, bind));
+	poison(statements, zx::DatabaseQuery::SessionsOf);
+	EXPECT_FALSE(zx::ComputeDatabaseRun(statements, zx::DatabaseQuery::SessionsOf, code, [](sqlite3_stmt *) {}));
+	EXPECT_NE(code, SQLITE_OK);
+	zx::ComputeDatabaseBind(statements, memory.db);
+	exec(memory.db, "DROP TABLE fua_Sessions");
+	EXPECT_FALSE(zx::ComputeDatabaseRun(statements, zx::DatabaseQuery::SessionsOf, code, bind));
+	EXPECT_NE(zx::ComputeDatabaseFailureText(memory.db, code).find("fua_Sessions"), std::string::npos);
+	EXPECT_EQ(zx::ComputeDatabaseFailureText(nullptr, SQLITE_FULL), sqlite3_errstr(SQLITE_FULL));
+	zx::ComputeDatabaseBind(statements, nullptr);
+}
