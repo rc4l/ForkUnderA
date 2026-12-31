@@ -737,6 +737,8 @@ static const char *kMirrorPlanarPS =
 	"}\n";
 
 // [Doruk-Aksoy] A visual line portal's face: the far side its pass rendered from the eye moved through it, at the same screen position and the right way round, as UZDoom's stencil shows it.
+// [Doruk-Aksoy] How far back a window is pushed, 128 steps of a float depth, here and not by DepthBias, whose steps grow without limit on a face that passes behind the eye.
+#define FUA_PORTAL_PUSH "0.00000762939453125"
 static const char *kPortalVS =
 	"#version 450\n"
 	"layout(location = 0) in vec3 aPos;\n"
@@ -744,6 +746,7 @@ static const char *kPortalVS =
 	FUA_CONSTANTS_GLSL
 	"void main() {\n"
 	"    gl_Position = uMVP * vec4(aPos, 1.0);\n"
+	"    gl_Position.z += gl_Position.w * " FUA_PORTAL_PUSH ";\n"
 	"}\n";
 static const char *kPortalPS =
 	"#version 450\n"
@@ -1081,8 +1084,7 @@ static bool EnsurePortalResources()
 		pci.GraphicsPipeline.RasterizerDesc.CullMode = Diligent::CULL_MODE_NONE;
 		pci.GraphicsPipeline.DepthStencilDesc.DepthEnable = true;
 		pci.GraphicsPipeline.DepthStencilDesc.DepthWriteEnable = true;
-		// [Doruk-Aksoy] Pushed back as far as a decal is pulled forward, so a two-sided line's own middle texture stands in front of its window.
-		pci.GraphicsPipeline.RasterizerDesc.DepthBias = 128;
+		// [Doruk-Aksoy] Pushed back with FUA_PORTAL_PUSH as far as a decal is pulled forward, so a two-sided line's own middle texture stands in front of its window.
 		pci.GraphicsPipeline.RasterizerDesc.SlopeScaledDepthBias = 1.f;
 		pci.GraphicsPipeline.InputLayout.LayoutElements = layout;
 		pci.GraphicsPipeline.InputLayout.NumElements = 2;

@@ -52,10 +52,11 @@ export function buildLinePortalViewsWad() {
   return pk3(Object.entries(CASES).map(([map, c]) => ({ name: `maps/${map}.wad`, data: wad(mapLumps(map, buildLinePortalViewsMap(c))) })));
 }
 
-// [Doruk-Aksoy] Near enough that the north wall fills the frame across, looking a little up; and close to it looking down at the far floor.
+// [Doruk-Aksoy] Near enough that the north wall fills the frame across, looking a little up; so far along it that its near end is behind the eye; and close to it looking down at the far floor.
 export const VANTAGES = [
   { name: "square", at: { x: 440, y: 640, z: 0, angle: 90, pitch: -12 } },
   { name: "aslant", at: { x: 440, y: 640, z: 0, angle: 65, pitch: -12 } },
+  { name: "along", at: { x: 440, y: 640, z: 0, angle: 40, pitch: -12 } },
   { name: "down", at: { x: 440, y: 900, z: 0, angle: 90, pitch: 20 } },
   { name: "down-aslant", at: { x: 440, y: 900, z: 0, angle: 75, pitch: 20 } },
 ];
@@ -64,7 +65,7 @@ const boxesOf = (names, box) => Object.fromEntries(names.map((v) => [v, { box, c
 const WINDOW = boxesOf(["square", "aslant"], [0.02, 0.05, 0.98, 0.6]);
 const SKY = boxesOf(["square", "aslant"], [0.02, 0.05, 0.98, 0.42]);
 const FLOOR = boxesOf(["down", "down-aslant"], [0.02, 0.2, 0.98, 0.42]);
-export const BOXES = { MAP01: WINDOW, MAP02: FLOOR, MAP03: WINDOW, MAP04: SKY, MAP05: WINDOW, MAP06: WINDOW };
+export const BOXES = { MAP01: { ...WINDOW, ...boxesOf(["along"], [0.02, 0.05, 0.98, 0.6]) }, MAP02: FLOOR, MAP03: WINDOW, MAP04: SKY, MAP05: WINDOW, MAP06: WINDOW };
 export const SIDES = [{ name: "uz", uzdoom: true }, { name: "vk" }];
 
 runScenarioIfMain(import.meta.url, () => ({ name: "lineportalviews", wad: buildLinePortalViewsWad(), maps: Object.keys(CASES), vantages: VANTAGES, boxes: BOXES, sides: SIDES }));
