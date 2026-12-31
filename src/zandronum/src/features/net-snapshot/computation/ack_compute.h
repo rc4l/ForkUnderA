@@ -107,6 +107,9 @@ struct SnapTicSet
 };
 // [Kaori-Chani] One tic more in the set, what falls past its 64 dropped.
 void ComputeTicAdd(SnapTicSet& set, int tic);
+// [Kaori-Chani] A datagram's tic and each before it back to the last sent, `after`, whose states it
+// holds where the server ran them and sent nothing.
+void ComputeTicSpanAdd(SnapTicSet& set, int after, int tic);
 // [Kaori-Chani] Every tic of another set in this one too.
 void ComputeTicsJoin(SnapTicSet& set, const SnapTicSet& other);
 // [Kaori-Chani] Whether a tic is in the set.

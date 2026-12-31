@@ -170,6 +170,13 @@ void zx::netsnapshot::ComputeTicAdd(SnapTicSet& set, int tic)
 	set.bits |= (back < 64) ? (1ull << back) : 0;
 }
 
+void zx::netsnapshot::ComputeTicSpanAdd(SnapTicSet& set, int after, int tic)
+{
+	ComputeTicAdd(set, tic);
+	for (int back = 1; (back < 64) && (tic - back > after); ++back)
+		ComputeTicAdd(set, tic - back);
+}
+
 void zx::netsnapshot::ComputeTicsJoin(SnapTicSet& set, const SnapTicSet& other)
 {
 	for (int back = 0; back < 64; ++back)
