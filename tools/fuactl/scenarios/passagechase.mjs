@@ -73,7 +73,7 @@ export function judgeRooms(label, c, actors, passed) {
   return { line: `${faults.length ? "FAIL" : "PASS"} ${label} ${c.name}: ${[...faults, `${told.join(", ")}; ${passed} went through`].join("; ")}`, failed: faults.length ? 1 : 0 };
 }
 
-const monstersOn = async (c) => ((await c.rpc("world.actors", { limit: 1000 })).actors ?? []).filter((a) => a.c.startsWith("Pg"));
+export const monstersOn = async (c) => ((await c.rpc("world.actors", { limit: 1000 })).actors ?? []).filter((a) => a.c.startsWith("Pg"));
 
 // [Doruk-Aksoy] Shoots until one of them moves, the trigger pulled anew each time, since one held while the gun comes up fires nothing.
 export async function wake(server, shooter) {
