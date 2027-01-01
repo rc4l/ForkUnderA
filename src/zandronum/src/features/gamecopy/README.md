@@ -199,6 +199,11 @@ never reads what that tic is changing.
   frame and 2.3 a tic on Ar Luminae's 21 (scenario `polyobjhidden`, counter `copy/poly_built`).
   It is built with few splitters tried (`FNodeBuilder::BuildMini`'s `quick`), which took Ar Luminae's largest from
   0.89 ms to under 0.1 while another lane waited for it.
+  A wall whose cut would be merged into its own end stays whole on the side it mostly lies on
+  (`computation/polycut_compute`, hooked in `nodebuild.cpp` `SideOfSeg`). The builder merges points within 6/65536 of
+  a unit, and its guard only looked at cuts in the first or last thousandth of a wall, so a shorter one was cut into
+  itself until the lane's stack ran out (scenario `polyobjsliver`). `CreateNode` also stops a polyobject BSP at a depth
+  (`ComputeMaySplit`). UZDoom's builder has the same guard; a map's own nodes are built as before.
 - `BlendMap` blends the moving planes on the lanes, sorted by sector at the fill so that each chunk holds whole
   sectors (`features/jobs` `ComputeRunStart`), and then the 3D floors that follow them, each writing its own sector's copy.
 - Sky viewpoints (`SkyBoxOf`, `DefaultSkyBox`) and camera textures (`CameraTextures`) are records too.
