@@ -1201,9 +1201,8 @@ void DrawBlended(Diligent::IDeviceContext *ctx)
 	const unsigned int *visBits = passSlot >= 0 ? zx::levelmesh::StackVisibility(visWords) : NULL;
 	const int walkSlots = zx::levelmesh::WalkSlots();
 	const bool cullsBacks = fua_dg_cull == 1 && fua_dg_blendsides;
-	// [Doruk-Aksoy] A reflection has no walk of its own to go by, so what it cannot show is left out by its box, or each sorted every translucent surface of the level.
+	// [Doruk-Aksoy] What the pass cannot show is left out by its box: a reflection has no walk of its own, and a walk takes no account of height, so it reaches what stands over and under the screen too.
 	const PassReach reach;
-	const bool byBox = passSlot < 0;
 	int leftOut = 0;
 	// [Doruk-Aksoy] With a walk, only the batches filed under what it reached, not the level's every translucent one asked.
 	static std::vector<DrawRun> reached;
@@ -1223,7 +1222,7 @@ void DrawBlended(Diligent::IDeviceContext *ctx)
 		float sortZ = b.sortZ, lo = b.minY, hi = b.maxY;
 		zx::levelmesh::ComputeLiftedSortSpan(zx::levelmesh::LevelLifts(), b.liftSlot, sortZ, lo, hi);
 		const float mn[3] = { b.minX, lo, b.minZ }, mx[3] = { b.maxX, hi, b.maxZ };
-		if (byBox && !reach.Shows(mn, mx))
+		if (!reach.Shows(mn, mx))
 		{
 			leftOut++;
 			continue;

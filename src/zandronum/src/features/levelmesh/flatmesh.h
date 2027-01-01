@@ -201,6 +201,9 @@ int BakeFlatsFromMap();
 // One sector's planes again after it has moved -- see the definition for why the stamp cannot notice.
 int BakeFlatsForSector(int sectorIndex);
 
+// [Doruk-Aksoy] The stored flats of sectors that only moved lifted on the main thread's job lanes; whole[i] is 1 when every flat of sectorList[i] now stands as BakeFlatsForSector would leave it, and 0 when that sector still needs it.
+void LiftFlatsAhead(const TArray<int> &sectorList, TArray<unsigned char> &whole);
+
 // [rc4l] GL's missing-texture fills again after sectors moved or sides changed texture (features/levelmesh/fakeplanes.h): each subsector whose fake planes changed drops the old ones and bakes the new.
 void RefreshFakePlanes(const TArray<int> &movedSectors, const TArray<int> &changedSides);
 // [rc4l] The same with every candidate read again.

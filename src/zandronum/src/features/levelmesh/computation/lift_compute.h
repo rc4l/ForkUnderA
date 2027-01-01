@@ -48,6 +48,10 @@ int ComputeAllocLift(LiftTable &t);
 void ComputeFreeLift(LiftTable &t, int slot);
 // [Doruk-Aksoy] Entry slot set to e, listed for the next send when it changed.
 void ComputeSetLift(LiftTable &t, int slot, const LiftEntry &e);
+// [Doruk-Aksoy] Entry slot set to e without listing it, for lanes that each set entries of their own; whether it changed and so is owed a ComputeNoteLifts.
+bool ComputePutLift(LiftTable &t, int slot, const LiftEntry &e);
+// [Doruk-Aksoy] The entries ComputePutLift changed, listed for the next send.
+void ComputeNoteLifts(LiftTable &t, const std::vector<unsigned> &slots);
 // [Doruk-Aksoy] Whether entry slot still moves its vertices away from where they were baked, false for one the table does not hold.
 bool ComputeLiftAway(const LiftTable &t, int slot);
 // [Doruk-Aksoy] A translucent piece's sort centre and height span moved as entry slot of t draws its vertices now, unchanged for a slot the table does not hold.

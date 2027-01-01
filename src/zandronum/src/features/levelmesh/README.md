@@ -80,6 +80,9 @@ so a piece with one waits on them (`ComputeBoundPlanes`).
 `fua_mesh_liftflats 0`, `fua_mesh_liftwalls 0` and `fua_mesh_settle 0` give the old costs and the lift itself for
 an A/B. Scenarios `manymovers`, `manymovers3d`, `manymoversslopes`, `shaftlifts` and `unseenlifts`. A wall between two moved sectors lifts once a pass
 (`ComputeLiftedInPass`).
+The walls and flats of the sectors that only moved are lifted together on the job lanes before the pass
+(`LiftMovedAhead`): each lane sets entries of its own (`ComputePutLift`) and the main thread lists them after
+(`ComputeNoteLifts`), and what cannot lift is baked by the pass as before. `fua_mesh_liftlanes 0` lifts them one by one.
 
 GL's missing-texture fills (`fakeplanes.cpp`) hang on the walls that leave a gap. Those are kept in scan order
 (`ComputeNoteFiling`) and only the walls beside a moved sector are read again; while each files what it did

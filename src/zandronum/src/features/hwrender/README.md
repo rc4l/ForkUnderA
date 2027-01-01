@@ -256,6 +256,8 @@ holds the switches near the distance sort's in halls crowded with pools, panes, 
 Only the faces towards the eye reach that sort. The walk marks a wall by the side it is seen from, so inside water its
 outward faces are never listed, nor its inward ones from outside; a flat is marked by its subsector, so the pass leaves
 out a surface seen from behind itself (`ComputeFacesAway`). `fua_dg_blendsides 0` turns both off, to measure against.
+A walk also takes no account of height, so a piece over or under the screen is left out by its box first (`PassReach`,
+`fua_dg_passcull 0` keeps them).
 
 Sprites in that pass write no depth, so a flat translucent model surface (a ground disc, a ring) sorted by its
 centre painted over the feet of every monster standing on it beyond that centre. The translucent pass

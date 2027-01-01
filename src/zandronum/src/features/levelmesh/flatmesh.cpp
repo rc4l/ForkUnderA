@@ -22,6 +22,7 @@
 #include "features/levelmesh/computation/slabfaces_compute.h"   // [Doruk-Aksoy] ComputeSlabFaces
 #include "features/levelmesh/computation/lift_compute.h"   // [Doruk-Aksoy] the lift table flats and walls share
 #include "features/hwrender/computation/slot_compute.h"
+#include "features/jobs/jobs.h"   // [Doruk-Aksoy] Pool, the lanes moved flats are lifted on
 #include "features/jobs/computation/orderedmarks_compute.h"   // [Doruk-Aksoy] the blocks of walk bits written
 #include "features/levelmesh/computation/packedcolor_compute.h"
 #include "features/horizon/computation/horizon_compute.h"
@@ -192,7 +193,7 @@ struct FlatSource
 {
 	GLSectorPlane plane;
 	float         dz;
-	const void   *gltexture;   // [rc4l] a features/materials MaterialRef
+	const void   *gltexture = NULL;   // [rc4l] a features/materials MaterialRef, NULL for a plane that draws nothing
 	int           light;   // [rc4l] its light level
 	FColormap     Colormap;
 	float         alpha;
@@ -206,6 +207,52 @@ struct FlatSource
 	SectorLightRef lightFrom;          // [rc4l] the sector plane that lights it, for the sector light table, or sector -1
 	zx::udmfkeys::SurfaceColors colors = { 0xffffffu, 0xffffffu, 0u };   // [Doruk-Aksoy] its UDMF material colours, none by default
 };
+
+// [Doruk-Aksoy] What a flat made of `flat` now is stamped with.
+static FlatStamp StampOf(const FlatSource &flat)
+{
+	FlatStamp now;
+	const secplane_core_t &pl = flat.plane.plane;
+	now.pa = pl.a.Raw(); now.pb = pl.b.Raw(); now.pc = pl.c.Raw(); now.pd = pl.d.Raw();
+	now.dz = flat.dz;
+	now.xoffs = flat.plane.xoffs.Raw(); now.yoffs = flat.plane.yoffs.Raw();
+	now.xscale = flat.plane.xscale.Raw(); now.yscale = flat.plane.yscale.Raw();
+	now.angle = flat.plane.angle;
+	now.material = flat.gltexture;
+	now.baseTex = TexMan[flat.plane.texture];
+	now.lightLevel = flat.light;
+	now.extraLight = getExtraLight();
+	now.lightColor = flat.Colormap.LightColor.d;
+	now.fadeColor = flat.Colormap.FadeColor.d;
+	now.desaturation = flat.Colormap.desaturation;
+	now.blendFactor = flat.Colormap.blendfactor;
+	now.fogDensity = flat.Colormap.fogDensity;
+	now.alpha = FLOAT2FIXED(flat.alpha);
+	now.renderStyle = (int)flat.renderstyle;
+	now.shadeGeneration = LevelShadeGeneration();
+	return now;
+}
+
+// [Doruk-Aksoy] The stored flat of subsector subIndex seen from that side on that plane of model, or NULL.
+static FlatKey *FindFlat(int subIndex, bool ceiling, const sector_t *model, int whichPlane)
+{
+	if ((unsigned)subIndex >= g_flatHead.Size()) return NULL;
+	for (int i = g_flatHead[subIndex]; i >= 0; i = g_flats[i].next)
+		if (g_flats[i].ceiling == ceiling && g_flats[i].model == model && g_flats[i].whichPlane == whichPlane) return &g_flats[i];
+	return NULL;
+}
+
+// [Doruk-Aksoy] A flat only rises or falls in the height table, sloped or translucent too, since rebuilding every flat of ZDCMP2's moving floors each frame was most of their cost; a reflective one is drawn again from its vertices.
+static bool FlatMayLift(const FlatSource &flat) { return flat.mirrorSector < 0 && flat.plane.plane.c != 0; }
+
+// [Doruk-Aksoy] What a stored flat needs to stand as `now`, lifted saying the height table moves it there.
+static FlatChange StoredFlatChange(const FlatKey &k, const FlatStamp &now, bool mayLift, bool &lifted)
+{
+	return ComputeFlatChangeLifted(k.stamped && k.range.count > 0, k.stamp, now, k.scrolled,
+		k.lifts && mayLift && fua_mesh_liftflats, k.lifts && ComputeLiftAway(g_lifts, k.liftSlot), lifted);
+}
+
+static LiftEntry StoredFlatLift(const FlatKey &k, const FlatStamp &now) { return ComputeFlatLift(0.f, (float)ComputeFlatShift(k.stamp, now)); }
 
 static void StoreFlat(const FlatSource &flat, subsector_t *sub, bool ceiling)
 {
@@ -226,11 +273,7 @@ static void StoreFlat(const FlatSource &flat, subsector_t *sub, bool ceiling)
 		for (unsigned i = was; i < g_flatHead.Size(); i++) g_flatHead[i] = -1;
 	}
 
-	FlatKey *slot = NULL;
-	for (int i = g_flatHead[subIndex]; i >= 0; i = g_flats[i].next)
-		if (g_flats[i].ceiling == ceiling && g_flats[i].model == flat.mMeshModel &&
-			g_flats[i].whichPlane == flat.mMeshWhichPlane)
-		{ slot = &g_flats[i]; break; }
+	FlatKey *slot = FindFlat(subIndex, ceiling, flat.mMeshModel, flat.mMeshWhichPlane);
 	if (slot == NULL)
 	{
 		FlatKey k;
@@ -258,36 +301,14 @@ static void StoreFlat(const FlatSource &flat, subsector_t *sub, bool ceiling)
 	// a triangle fan staged and copied into the mesh, then a piece rebuilt and re-registered. A floor
 	// changes when it moves, when its texture animates, or when the light on it changes -- and the
 	// rest of the time all of that arrives at the bytes already sitting in the buffer.
-	FlatStamp now;
-	{
-		const secplane_core_t &pl = flat.plane.plane;
-		now.pa = pl.a.Raw(); now.pb = pl.b.Raw(); now.pc = pl.c.Raw(); now.pd = pl.d.Raw();
-		now.dz = flat.dz;
-		now.xoffs = flat.plane.xoffs.Raw(); now.yoffs = flat.plane.yoffs.Raw();
-		now.xscale = flat.plane.xscale.Raw(); now.yscale = flat.plane.yscale.Raw();
-		now.angle = flat.plane.angle;
-		now.material = flat.gltexture;
-		now.baseTex = TexMan[flat.plane.texture];
-		now.lightLevel = flat.light;
-		now.extraLight = getExtraLight();
-		now.lightColor = flat.Colormap.LightColor.d;
-		now.fadeColor = flat.Colormap.FadeColor.d;
-		now.desaturation = flat.Colormap.desaturation;
-		now.blendFactor = flat.Colormap.blendfactor;
-		now.fogDensity = flat.Colormap.fogDensity;
-		now.alpha = FLOAT2FIXED(flat.alpha);
-		now.renderStyle = (int)flat.renderstyle;
-		now.shadeGeneration = LevelShadeGeneration();
-	}
-	// [Doruk-Aksoy] A flat only rises or falls in the height table, sloped or translucent too, since rebuilding every flat of ZDCMP2's moving floors each frame was most of their cost; a reflective one is drawn again from its vertices.
-	const bool liftsNow = flat.mirrorSector < 0 && flat.plane.plane.c != 0;
+	const FlatStamp now = StampOf(flat);
+	const bool liftsNow = FlatMayLift(flat);
 	bool lifted = false;
-	FlatChange change = ComputeFlatChangeLifted(slot->stamped && slot->range.count > 0, slot->stamp, now, slot->scrolled,
-		slot->lifts && liftsNow && fua_mesh_liftflats, slot->lifts && ComputeLiftAway(g_lifts, slot->liftSlot), lifted);
+	FlatChange change = StoredFlatChange(*slot, now, liftsNow, lifted);
 	const long long bakedD = slot->stamp.pd;
 	if (lifted)
 	{
-		ComputeSetLift(g_lifts, slot->liftSlot, ComputeFlatLift(0.f, (float)ComputeFlatShift(slot->stamp, now)));
+		ComputeSetLift(g_lifts, slot->liftSlot, StoredFlatLift(*slot, now));
 		ZX_COUNT("mesh/flats_lifted", "flats", 1);
 	}
 	// [rc4l] A scroll is where the plane maps the origin under the offsets now, less under the baked ones, and one a float cannot carry goes back into the vertices.
@@ -470,13 +491,13 @@ static void StoreFlat(const FlatSource &flat, subsector_t *sub, bool ceiling)
 // seen from rather than by its plane's normal. The result is the same set of surfaces GL would have
 // produced across a walk that visited the sector from every side.
 // [rc4l] planeFrom, when given, is where the plane itself is read (a height transfer's gl_FakeFlat copy), model staying the flat's key.
-static void BakeOnePlane(subsector_t *sub, sector_t *model, int whichPlane, bool ceiling,
-	int lightlevel, FColormap cm, float alpha, ERenderStyle style, bool reflects = false, bool fake = false, sector_t *planeFrom = NULL,
+// [Doruk-Aksoy] The flat it makes goes in f, which keeps no texture when the plane draws nothing.
+static void PlaneSource(sector_t *model, int whichPlane,
+	int lightlevel, FColormap cm, float alpha, ERenderStyle style, FlatSource &f, bool reflects = false, bool fake = false, sector_t *planeFrom = NULL,
 	const SectorLightRef &lightFrom = SectorLightRef())
 {
-	if (model == NULL || sub == NULL) return;
+	if (model == NULL) return;
 	sector_t *from = planeFrom != NULL ? planeFrom : model;
-	FlatSource f;
 	f.plane.GetFromCopy(from, whichPlane);
 	// The sky is not a surface: GLFlat::Process returns before making one, and the sky pass draws it.
 	if (f.plane.texture == skyflatnum) return;
@@ -501,7 +522,6 @@ static void BakeOnePlane(subsector_t *sub, sector_t *model, int whichPlane, bool
 	// [Doruk-Aksoy] features/udmf-keys: uzdoom@a8e7a7c9c9f6cd372a32ff5cf45ca6b55b24a73d HWFlat's FlatColor and AddColor, the plane's slot of the sector it is read from (a 3D floor face's model, a transfer's copy).
 	const unsigned color = zx::udmfkeys::ComputeSpecialColor(zx::udmfkeys::SectorSpecialColor(from, whichPlane));
 	f.colors = { color, color, zx::udmfkeys::ComputeAdditiveColor(zx::udmfkeys::SectorAdditiveColor(from, whichPlane)) };
-	StoreFlat(f, sub, ceiling);
 }
 
 void ApplyFullbright(zx::materials::MaterialRef mat, FColormap &cm, int &lightLevel)
@@ -540,7 +560,9 @@ static void Bake3DFace(subsector_t *sub, sector_t *real, F3DFloor *rover, bool t
 		cm.fogDensity = real->rc.FogDensity;   // [Doruk-Aksoy] a 3D floor's colormap keeps the fog density of the sector it is in, as UZDoom's
 	}
 
-	BakeOnePlane(sub, pr.model, pr.isceiling, ceiling, lightlevel, cm, alpha, style);
+	FlatSource f;
+	PlaneSource(pr.model, pr.isceiling, lightlevel, cm, alpha, style, f);
+	StoreFlat(f, sub, ceiling);
 }
 
 // [Doruk-Aksoy] Which faces of sec's 3D floors are drawn, read at its middle.
@@ -588,8 +610,8 @@ static int PutSlabFace(subsector_t *sub, sector_t *real, F3DFloor *rover, bool t
 	return draws ? 1 : 0;
 }
 
-// [rc4l] A sector's own floor or ceiling as ProcessSector lights it, laid over sub: the sector's own subsector, or with fake another one GL's missing-texture fill covers with it.
-static int BakeSectorPlane(subsector_t *sub, sector_t *real, bool ceiling, bool fake)
+// [rc4l] A sector's own floor or ceiling as ProcessSector lights it; 0 for one that is not drawn.
+static int SectorPlaneSource(sector_t *real, bool ceiling, bool fake, FlatSource &f)
 {
 	const int which = ceiling ? sector_t::ceiling : sector_t::floor;
 	// [rc4l] A height transfer draws its control sector's planes, and under or over them that sector's textures, light and colour.
@@ -620,8 +642,17 @@ static int BakeSectorPlane(subsector_t *sub, sector_t *real, bool ceiling, bool 
 		lightFrom.sector = (int)(real - sectors);
 		lightFrom.kind = ceiling ? kSectorLitCeiling : kSectorLitFloor;
 	}
-	BakeOnePlane(sub, real, which, ceiling, ll, cm, alpha, STYLE_Translucent, reflects, fake, src, lightFrom);
+	PlaneSource(real, which, ll, cm, alpha, STYLE_Translucent, f, reflects, fake, src, lightFrom);
 	return 1;
+}
+
+// [rc4l] SectorPlaneSource laid over sub: the sector's own subsector, or with fake another one GL's missing-texture fill covers with it.
+static int BakeSectorPlane(subsector_t *sub, sector_t *real, bool ceiling, bool fake)
+{
+	FlatSource f;
+	const int made = SectorPlaneSource(real, ceiling, fake, f);
+	StoreFlat(f, sub, ceiling);
+	return made;
 }
 
 void RefreshTransferArea()
@@ -639,14 +670,18 @@ void RefreshTransferArea()
 	RebakeTransferSegs();
 }
 
+// [rc4l] The render sector's own record, as DoSubsector and ProcessSector take it: the nodebuilder's sector is wrong inside a self-referencing trick, and a fake floor's stand-in lasts one frame.
+static sector_t *FlatSectorOf(const subsector_t *sub)
+{
+	return &sectors[ComputeFlatSector(sub->render_sector != NULL ? sub->render_sector->sectornum : -1, sub->sector->sectornum)];
+}
+
 static int BakeFlatsForSubsector(subsector_t *sub)
 {
 	int made = 0;
 	{
 		if (sub == NULL || sub->sector == NULL || sub->numlines < 3) return 0;
-		// [rc4l] The render sector's own record, as DoSubsector and ProcessSector take it: the nodebuilder's sector is wrong inside a self-referencing trick, and a fake floor's stand-in lasts one frame.
-		sector_t *real = &sectors[ComputeFlatSector(sub->render_sector != NULL ? sub->render_sector->sectornum : -1,
-			sub->sector->sectornum)];
+		sector_t *real = FlatSectorOf(sub);
 		if (real->e == NULL) return 0;
 		extsector_t::xfloorcopy &x = real->e->rcXFloor;
 
@@ -749,6 +784,100 @@ int BakeFlatsForSector(int sectorIndex)
 	int made = 0;
 	for (int i = 0; i < sec.subsectorcount; i++) made += BakeFlatsForSubsector(sec.subsectors[i]);
 	return made;
+}
+
+// [Doruk-Aksoy] One sector of LiftFlatsAhead: its floor and ceiling, which are the same over each of its subsectors.
+struct AheadSector
+{
+	int at, sector;   // [Doruk-Aksoy] its place in the caller's list, and the sector
+	FlatSource source[2];
+	FlatStamp stamp[2];
+};
+
+// [Doruk-Aksoy] A run of one AheadSector's subsectors for a lane, and what the lane made of it.
+struct AheadRun
+{
+	int sector = 0, lo = 0, hi = 0;
+	bool whole = false;
+	int lifted = 0, seen = 0;
+	std::vector<unsigned> slots;   // [Doruk-Aksoy] the lift entries it changed
+};
+
+const int kAheadSubs = 24;   // [Doruk-Aksoy] subsectors to a lane's run
+
+// [Doruk-Aksoy] One subsector's floor and ceiling stood at the sector's heights now by their lift entries; false when one needs more, or the subsector takes another sector's planes.
+static bool LiftSubsector(const AheadSector &a, const subsector_t *sub, AheadRun &run)
+{
+	if (sub == NULL || sub->sector == NULL || sub->numlines < 3) return true;
+	int fakes = 0;
+	FakePlanesFor(int(sub - subsectors), fakes);
+	if (fakes > 0 || FlatSectorOf(sub) != &sectors[a.sector]) return false;
+	for (int c = 0; c < 2; c++)
+	{
+		const FlatSource &f = a.source[c];
+		if (f.gltexture == NULL) continue;
+		const FlatKey *k = FindFlat(int(sub - subsectors), c != 0, f.mMeshModel, f.mMeshWhichPlane);
+		bool lifted = false;
+		if (k == NULL || StoredFlatChange(*k, a.stamp[c], FlatMayLift(f), lifted) != kFlatSame) return false;
+		run.seen++;
+		if (!lifted) continue;
+		run.lifted++;
+		if (ComputePutLift(g_lifts, k->liftSlot, StoredFlatLift(*k, a.stamp[c]))) run.slots.push_back((unsigned)k->liftSlot);
+	}
+	return true;
+}
+
+void LiftFlatsAhead(const TArray<int> &sectorList, TArray<unsigned char> &whole)
+{
+	static std::vector<AheadSector> ahead;
+	static std::vector<AheadRun> runs;
+	ahead.clear();
+	size_t used = 0;
+	whole.Resize(sectorList.Size());
+	for (unsigned i = 0; i < sectorList.Size(); i++)
+	{
+		sector_t *real = &sectors[sectorList[i]];
+		whole[i] = real->e != NULL && real->e->rcXFloor.ffloors.Size() == 0;
+		if (!whole[i]) continue;
+		ahead.emplace_back();
+		AheadSector &a = ahead.back();
+		a.at = (int)i;
+		a.sector = sectorList[i];
+		for (int c = 0; c < 2; c++)
+		{
+			SectorPlaneSource(real, c != 0, false, a.source[c]);
+			if (a.source[c].gltexture != NULL) a.stamp[c] = StampOf(a.source[c]);
+		}
+		for (int lo = 0; lo < real->subsectorcount; lo += kAheadSubs)
+		{
+			if (used == runs.size()) runs.emplace_back();
+			AheadRun &r = runs[used++];
+			r.sector = (int)ahead.size() - 1;
+			r.lo = lo;
+			r.hi = MIN(lo + kAheadSubs, real->subsectorcount);
+			r.whole = true;
+			r.lifted = r.seen = 0;
+			r.slots.clear();
+		}
+	}
+	// [Doruk-Aksoy] A subsector is in one sector's list, so no two lanes set the same entry.
+	auto lift = [](int i, int)
+	{
+		AheadRun &r = runs[i];
+		const AheadSector &a = ahead[r.sector];
+		for (int k = r.lo; k < r.hi; k++) if (!LiftSubsector(a, sectors[a.sector].subsectors[k], r)) r.whole = false;
+	};
+	zx::jobs::Pool().ParallelFor((int)used, lift);
+	int lifted = 0;
+	for (size_t i = 0; i < used; i++)
+	{
+		const AheadRun &r = runs[i];
+		ComputeNoteLifts(g_lifts, r.slots);
+		lifted += r.lifted;
+		g_flatOwn += r.seen;
+		if (!r.whole) whole[ahead[r.sector].at] = 0;
+	}
+	ZX_COUNT("mesh/flats_lifted", "flats", lifted);
 }
 
 

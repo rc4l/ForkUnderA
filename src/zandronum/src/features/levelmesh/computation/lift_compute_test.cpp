@@ -77,6 +77,31 @@ TEST(LiftCompute, TheTableListsOnlyWhatChangedAndSendsWholeWhenOwed)
 	EXPECT_EQ(ComputeAllocLift(t), -1);
 }
 
+// [Doruk-Aksoy] Entries put by lanes and listed after leave the table and its list as setting them one by one does.
+TEST(LiftCompute, EntriesPutAndThenNotedMatchThoseSet)
+{
+	LiftTable set, put;
+	for (int i = 0; i < 4; i++) { ComputeAllocLift(set); ComputeAllocLift(put); }
+	ComputeLiftsSent(set);
+	ComputeLiftsSent(put);
+	std::vector<unsigned> changed;
+	for (int slot : { 2, 0, 2, 9, -1 })
+	{
+		const LiftEntry e = ComputeFlatLift(1.f, 5.f);
+		ComputeSetLift(set, slot, e);
+		if (ComputePutLift(put, slot, e)) changed.push_back((unsigned)slot);
+	}
+	EXPECT_TRUE(put.writes.empty());   // [Doruk-Aksoy] nothing is listed until it is noted
+	ComputeNoteLifts(put, changed);
+	EXPECT_EQ(put.writes, (std::vector<unsigned>{ 2u, 0u }));
+	EXPECT_EQ(put.writes, set.writes);
+	EXPECT_EQ(put.values, set.values);
+	put.writes.assign(kMaxLiftWrites, 0u);
+	ComputeNoteLifts(put, changed);
+	EXPECT_TRUE(put.whole);
+	EXPECT_TRUE(put.writes.empty());
+}
+
 // [Doruk-Aksoy] An entry is away while it moves its vertices or their v, and back once its spans meet again.
 TEST(LiftCompute, AnEntryIsAwayUntilItsSpansMeetAgain)
 {
