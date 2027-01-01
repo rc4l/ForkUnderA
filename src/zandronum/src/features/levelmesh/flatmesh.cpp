@@ -254,7 +254,7 @@ static FlatChange StoredFlatChange(const FlatKey &k, const FlatStamp &now, bool 
 
 static LiftEntry StoredFlatLift(const FlatKey &k, const FlatStamp &now) { return ComputeFlatLift(0.f, (float)ComputeFlatShift(k.stamp, now)); }
 
-static void StoreFlat(const FlatSource &flat, subsector_t *sub, bool ceiling)
+static void StoreFlat(const FlatSource &flat, const FlatStamp &now, subsector_t *sub, bool ceiling)
 {
 	if (sub == NULL || sub->numlines < 3) return;
 	if (flat.gltexture == NULL) return;
@@ -301,7 +301,6 @@ static void StoreFlat(const FlatSource &flat, subsector_t *sub, bool ceiling)
 	// a triangle fan staged and copied into the mesh, then a piece rebuilt and re-registered. A floor
 	// changes when it moves, when its texture animates, or when the light on it changes -- and the
 	// rest of the time all of that arrives at the bytes already sitting in the buffer.
-	const FlatStamp now = StampOf(flat);
 	const bool liftsNow = FlatMayLift(flat);
 	bool lifted = false;
 	FlatChange change = StoredFlatChange(*slot, now, liftsNow, lifted);
@@ -532,7 +531,7 @@ void ApplyFullbright(zx::materials::MaterialRef mat, FColormap &cm, int &lightLe
 }
 
 // One face of a 3D floor, by GLFlat::SetFrom3DFloor's rule with the viewer test taken out.
-static void Bake3DFace(subsector_t *sub, sector_t *real, F3DFloor *rover, bool top, bool ceiling)
+static void SlabFaceSource(sector_t *real, F3DFloor *rover, bool top, bool ceiling, FlatSource &f)
 {
 	F3DFloor::planeref &pr = top ? rover->top : rover->bottom;
 	if (pr.copied) return;
@@ -560,9 +559,7 @@ static void Bake3DFace(subsector_t *sub, sector_t *real, F3DFloor *rover, bool t
 		cm.fogDensity = real->rc.FogDensity;   // [Doruk-Aksoy] a 3D floor's colormap keeps the fog density of the sector it is in, as UZDoom's
 	}
 
-	FlatSource f;
 	PlaneSource(pr.model, pr.isceiling, lightlevel, cm, alpha, style, f);
-	StoreFlat(f, sub, ceiling);
 }
 
 // [Doruk-Aksoy] Which faces of sec's 3D floors are drawn, read at its middle.
@@ -591,23 +588,17 @@ static void SectorSlabFaces(const sector_t *sec, TArray<SlabFaces> &out)
 	ComputeSlabFaces(sec->rc.floorplane.ZatPoint(x, y).Raw(), sec->rc.ceilingplane.ZatPoint(x, y).Raw(), &slabs[0], (int)ff.Size(), &out[0]);
 }
 
+static bool OwnPlane(const sector_t *real, const F3DFloor::planeref &pr, bool ceiling) { return pr.model == real && (pr.isceiling == sector_t::ceiling) == ceiling; }
+
 // [Doruk-Aksoy] Collapse sub's flat of one slab plane, for one a move has hidden, unless it is the sector's own floor or ceiling, as a flooding or gap-filling slab's can be.
 static void SquashSlabFace(const subsector_t *sub, const sector_t *real, const F3DFloor::planeref &pr, bool ceiling)
 {
-	if (pr.model == real && (pr.isceiling == sector_t::ceiling) == ceiling) return;
+	if (OwnPlane(real, pr, ceiling)) return;
 	const unsigned at = (unsigned)(sub - subsectors);
 	if (at >= g_flatHead.Size()) return;
 	for (int i = g_flatHead[at]; i >= 0; i = g_flats[i].next)
 		if (g_flats[i].ceiling == ceiling && g_flats[i].model == pr.model && g_flats[i].whichPlane == pr.isceiling && g_flats[i].stamped)
 			{ MeshSquash(g_flats[i].range); g_flats[i].stamped = false; }
-}
-
-// [Doruk-Aksoy] One face of a slab baked when it draws, else collapsed unless `shared`, another drawn face being the same flat; how many it baked.
-static int PutSlabFace(subsector_t *sub, sector_t *real, F3DFloor *rover, bool top, bool ceiling, bool draws, bool shared)
-{
-	if (draws) Bake3DFace(sub, real, rover, top, ceiling);
-	else if (!shared) SquashSlabFace(sub, real, top ? rover->top : rover->bottom, ceiling);
-	return draws ? 1 : 0;
 }
 
 // [rc4l] A sector's own floor or ceiling as ProcessSector lights it; 0 for one that is not drawn.
@@ -651,8 +642,30 @@ static int BakeSectorPlane(subsector_t *sub, sector_t *real, bool ceiling, bool 
 {
 	FlatSource f;
 	const int made = SectorPlaneSource(real, ceiling, fake, f);
-	StoreFlat(f, sub, ceiling);
+	if (f.gltexture != NULL) StoreFlat(f, StampOf(f), sub, ceiling);
 	return made;
+}
+
+// [Doruk-Aksoy] One face a sector draws over each of its subsectors, or one of a slab a move has hidden, whose old flat goes.
+struct SectorFace
+{
+	FlatSource source;
+	FlatStamp stamp;
+	bool ceiling = false, draws = false;
+	const F3DFloor::planeref *hidden = NULL;   // [Doruk-Aksoy] the slab plane of one that no longer draws
+};
+
+// [Doruk-Aksoy] One slab face added: drawn, or hidden unless `shared`, another drawn face being the same flat.
+static void AddSlabFace(sector_t *real, F3DFloor *rover, bool top, bool ceiling, bool draws, bool shared, std::vector<SectorFace> &out)
+{
+	if (!draws && shared) return;
+	out.emplace_back();
+	SectorFace &face = out.back();
+	face.ceiling = ceiling;
+	face.draws = draws;
+	if (!draws) face.hidden = top ? &rover->top : &rover->bottom;
+	else SlabFaceSource(real, rover, top, ceiling, face.source);
+	if (face.source.gltexture != NULL) face.stamp = StampOf(face.source);
 }
 
 void RefreshTransferArea()
@@ -676,51 +689,81 @@ static sector_t *FlatSectorOf(const subsector_t *sub)
 	return &sectors[ComputeFlatSector(sub->render_sector != NULL ? sub->render_sector->sectornum : -1, sub->sector->sectornum)];
 }
 
-static int BakeFlatsForSubsector(subsector_t *sub)
+// [Doruk-Aksoy] Every face real draws, worked out once for all its subsectors: its own floor and ceiling first, then every face of every 3D floor in it.
+static void SectorFacesOf(sector_t *real, std::vector<SectorFace> &out)
+{
+	out.clear();
+	if (real->e == NULL) return;
+	// [rc4l] The sector's own floor and ceiling.
+	for (int c = 0; c < 2; c++)
+	{
+		out.emplace_back();
+		SectorFace &face = out.back();
+		face.ceiling = c != 0;
+		face.draws = SectorPlaneSource(real, c != 0, false, face.source) != 0;
+		if (face.source.gltexture != NULL) face.stamp = StampOf(face.source);
+	}
+	// ---- every face of every 3D floor in it ----
+	//
+	// The four cases are ProcessSector's, which runs two loops -- one for the faces seen from
+	// below and one for those seen from above -- and each loop has an ordinary arm and an
+	// inverted one.
+	// [Doruk-Aksoy] Its overlap trim needs no viewer, and says which of the four draw (slabfaces_compute).
+	const TArray<F3DFloor *> &ffloors = real->e->rcXFloor.ffloors;
+	static TArray<SlabFaces> faces;
+	SectorSlabFaces(real, faces);
+	for (unsigned k = 0; k < ffloors.Size(); k++)
+	{
+		F3DFloor *rover = ffloors[k];
+		if ((rover->flags & (FF_EXISTS | FF_RENDERPLANES | FF_THISINSIDE))
+			!= (FF_EXISTS | FF_RENDERPLANES)) continue;
+		// A fog face draws no texture at all -- GLFlat::Process nulls the material for it -- so
+		// there is nothing for the mesh to hold.
+		if (rover->flags & FF_FOG) continue;
+
+		// [Doruk-Aksoy] A thin slab's planes are one, so a face hidden for one of them is still the other's.
+		const SlabFaces &f = faces[k];
+		const bool thin = rover->top.model == rover->bottom.model && rover->top.isceiling == rover->bottom.isceiling;
+		AddSlabFace(real, rover, true, false, f.topUp, thin && f.bottomUp, out);        // [rc4l] walkable top, seen from above
+		AddSlabFace(real, rover, false, true, f.bottomDown, thin && f.topDown, out);    // [rc4l] underside, seen from below
+		AddSlabFace(real, rover, true, true, f.topDown, thin && f.bottomDown, out);     // [rc4l] the top, seen from below
+		AddSlabFace(real, rover, false, false, f.bottomUp, thin && f.topUp, out);       // [rc4l] the bottom, seen from above
+	}
+}
+
+// [Doruk-Aksoy] Its sector's faces laid over sub, with the fake planes of other sectors it copies; how many it draws.
+static int BakeFacesOver(subsector_t *sub, sector_t *real, const std::vector<SectorFace> &faces)
 {
 	int made = 0;
+	for (size_t i = 0; i < faces.size(); i++)
 	{
-		if (sub == NULL || sub->sector == NULL || sub->numlines < 3) return 0;
-		sector_t *real = FlatSectorOf(sub);
-		if (real->e == NULL) return 0;
-		extsector_t::xfloorcopy &x = real->e->rcXFloor;
-
-		// [rc4l] The sector's own floor and ceiling.
-		made += BakeSectorPlane(sub, real, false, false);
-		made += BakeSectorPlane(sub, real, true, false);
-
+		const SectorFace &face = faces[i];
+		if (face.hidden != NULL) SquashSlabFace(sub, real, *face.hidden, face.ceiling);
+		else if (face.source.gltexture != NULL) StoreFlat(face.source, face.stamp, sub, face.ceiling);
+		if (face.draws) made++;
+		if (i != 1) continue;
 		// [rc4l] ...and another sector's plane wherever GL's missing-texture fill draws one over this subsector.
 		int fakes = 0;
 		const FakePlane *fp = FakePlanesFor(int(sub - subsectors), fakes);
-		for (int i = 0; i < fakes; i++) made += BakeSectorPlane(sub, &sectors[fp[i].model], fp[i].upper, true);
-
-		// ---- every face of every 3D floor in it ----
-		//
-		// The four cases are ProcessSector's, which runs two loops -- one for the faces seen from
-		// below and one for those seen from above -- and each loop has an ordinary arm and an
-		// inverted one.
-		// [Doruk-Aksoy] Its overlap trim needs no viewer, and says which of the four draw (slabfaces_compute).
-		static TArray<SlabFaces> faces;
-		SectorSlabFaces(real, faces);
-		for (unsigned k = 0; k < x.ffloors.Size(); k++)
-		{
-			F3DFloor *rover = x.ffloors[k];
-			if ((rover->flags & (FF_EXISTS | FF_RENDERPLANES | FF_THISINSIDE))
-				!= (FF_EXISTS | FF_RENDERPLANES)) continue;
-			// A fog face draws no texture at all -- GLFlat::Process nulls the material for it -- so
-			// there is nothing for the mesh to hold.
-			if (rover->flags & FF_FOG) continue;
-
-			// [Doruk-Aksoy] A thin slab's planes are one, so a face hidden for one of them is still the other's.
-			const SlabFaces &f = faces[k];
-			const bool thin = rover->top.model == rover->bottom.model && rover->top.isceiling == rover->bottom.isceiling;
-			made += PutSlabFace(sub, real, rover, true, false, f.topUp, thin && f.bottomUp);        // [rc4l] walkable top, seen from above
-			made += PutSlabFace(sub, real, rover, false, true, f.bottomDown, thin && f.topDown);    // [rc4l] underside, seen from below
-			made += PutSlabFace(sub, real, rover, true, true, f.topDown, thin && f.bottomDown);     // [rc4l] the top, seen from below
-			made += PutSlabFace(sub, real, rover, false, false, f.bottomUp, thin && f.topUp);       // [rc4l] the bottom, seen from above
-		}
+		for (int k = 0; k < fakes; k++) made += BakeSectorPlane(sub, &sectors[fp[k].model], fp[k].upper, true);
 	}
 	return made;
+}
+
+// [Doruk-Aksoy] sub's flats, with the faces of `worked` kept from the last subsector when it takes the same sector's.
+static int BakeFlatsForSubsector(subsector_t *sub, std::vector<SectorFace> &faces, const sector_t *&worked)
+{
+	if (sub == NULL || sub->sector == NULL || sub->numlines < 3) return 0;
+	sector_t *real = FlatSectorOf(sub);
+	if (real != worked) { SectorFacesOf(real, faces); worked = real; }
+	return BakeFacesOver(sub, real, faces);
+}
+
+static int BakeFlatsForSubsector(subsector_t *sub)
+{
+	static std::vector<SectorFace> faces;
+	const sector_t *worked = NULL;
+	return BakeFlatsForSubsector(sub, faces, worked);
 }
 
 // [rc4l] Collapse a subsector's fake planes, so a fill that has moved away stops drawing; the ones still there are baked again over them.
@@ -782,16 +825,17 @@ int BakeFlatsForSector(int sectorIndex)
 	if (sectors == NULL || sectorIndex < 0 || sectorIndex >= numsectors) return 0;
 	sector_t &sec = sectors[sectorIndex];
 	int made = 0;
-	for (int i = 0; i < sec.subsectorcount; i++) made += BakeFlatsForSubsector(sec.subsectors[i]);
+	static std::vector<SectorFace> faces;
+	const sector_t *worked = NULL;
+	for (int i = 0; i < sec.subsectorcount; i++) made += BakeFlatsForSubsector(sec.subsectors[i], faces, worked);
 	return made;
 }
 
-// [Doruk-Aksoy] One sector of LiftFlatsAhead: its floor and ceiling, which are the same over each of its subsectors.
+// [Doruk-Aksoy] One sector of LiftFlatsAhead: its faces, which are the same over each of its subsectors.
 struct AheadSector
 {
-	int at, sector;   // [Doruk-Aksoy] its place in the caller's list, and the sector
-	FlatSource source[2];
-	FlatStamp stamp[2];
+	int at = 0, sector = 0;   // [Doruk-Aksoy] its place in the caller's list, and the sector
+	std::vector<SectorFace> faces;
 };
 
 // [Doruk-Aksoy] A run of one AheadSector's subsectors for a lane, and what the lane made of it.
@@ -799,30 +843,37 @@ struct AheadRun
 {
 	int sector = 0, lo = 0, hi = 0;
 	bool whole = false;
-	int lifted = 0, seen = 0;
+	int lifted = 0, own = 0, slabs = 0;
 	std::vector<unsigned> slots;   // [Doruk-Aksoy] the lift entries it changed
 };
 
 const int kAheadSubs = 24;   // [Doruk-Aksoy] subsectors to a lane's run
 
-// [Doruk-Aksoy] One subsector's floor and ceiling stood at the sector's heights now by their lift entries; false when one needs more, or the subsector takes another sector's planes.
+// [Doruk-Aksoy] One subsector's faces stood at the sector's heights now by their lift entries; false when one needs more, a hidden one is still drawn, or the subsector takes another sector's planes.
 static bool LiftSubsector(const AheadSector &a, const subsector_t *sub, AheadRun &run)
 {
 	if (sub == NULL || sub->sector == NULL || sub->numlines < 3) return true;
 	int fakes = 0;
 	FakePlanesFor(int(sub - subsectors), fakes);
-	if (fakes > 0 || FlatSectorOf(sub) != &sectors[a.sector]) return false;
-	for (int c = 0; c < 2; c++)
+	const sector_t *real = &sectors[a.sector];
+	if (fakes > 0 || FlatSectorOf(sub) != real) return false;
+	for (const SectorFace &face : a.faces)
 	{
-		const FlatSource &f = a.source[c];
+		if (face.hidden != NULL)
+		{
+			const FlatKey *k = FindFlat(int(sub - subsectors), face.ceiling, face.hidden->model, face.hidden->isceiling);
+			if (k != NULL && k->stamped && !OwnPlane(real, *face.hidden, face.ceiling)) return false;
+			continue;
+		}
+		const FlatSource &f = face.source;
 		if (f.gltexture == NULL) continue;
-		const FlatKey *k = FindFlat(int(sub - subsectors), c != 0, f.mMeshModel, f.mMeshWhichPlane);
+		const FlatKey *k = FindFlat(int(sub - subsectors), face.ceiling, f.mMeshModel, f.mMeshWhichPlane);
 		bool lifted = false;
-		if (k == NULL || StoredFlatChange(*k, a.stamp[c], FlatMayLift(f), lifted) != kFlatSame) return false;
-		run.seen++;
+		if (k == NULL || StoredFlatChange(*k, face.stamp, FlatMayLift(f), lifted) != kFlatSame) return false;
+		if (f.mMeshModel == real) run.own++; else run.slabs++;
 		if (!lifted) continue;
 		run.lifted++;
-		if (ComputePutLift(g_lifts, k->liftSlot, StoredFlatLift(*k, a.stamp[c]))) run.slots.push_back((unsigned)k->liftSlot);
+		if (ComputePutLift(g_lifts, k->liftSlot, StoredFlatLift(*k, face.stamp))) run.slots.push_back((unsigned)k->liftSlot);
 	}
 	return true;
 }
@@ -831,32 +882,27 @@ void LiftFlatsAhead(const TArray<int> &sectorList, TArray<unsigned char> &whole)
 {
 	static std::vector<AheadSector> ahead;
 	static std::vector<AheadRun> runs;
-	ahead.clear();
-	size_t used = 0;
+	size_t used = 0, filled = 0;
 	whole.Resize(sectorList.Size());
 	for (unsigned i = 0; i < sectorList.Size(); i++)
 	{
 		sector_t *real = &sectors[sectorList[i]];
-		whole[i] = real->e != NULL && real->e->rcXFloor.ffloors.Size() == 0;
+		whole[i] = real->e != NULL;
 		if (!whole[i]) continue;
-		ahead.emplace_back();
-		AheadSector &a = ahead.back();
+		if (filled == ahead.size()) ahead.emplace_back();
+		AheadSector &a = ahead[filled++];
 		a.at = (int)i;
 		a.sector = sectorList[i];
-		for (int c = 0; c < 2; c++)
-		{
-			SectorPlaneSource(real, c != 0, false, a.source[c]);
-			if (a.source[c].gltexture != NULL) a.stamp[c] = StampOf(a.source[c]);
-		}
+		SectorFacesOf(real, a.faces);
 		for (int lo = 0; lo < real->subsectorcount; lo += kAheadSubs)
 		{
 			if (used == runs.size()) runs.emplace_back();
 			AheadRun &r = runs[used++];
-			r.sector = (int)ahead.size() - 1;
+			r.sector = (int)filled - 1;
 			r.lo = lo;
-			r.hi = MIN(lo + kAheadSubs, real->subsectorcount);
+			r.hi = lo + kAheadSubs < real->subsectorcount ? lo + kAheadSubs : real->subsectorcount;
 			r.whole = true;
-			r.lifted = r.seen = 0;
+			r.lifted = r.own = r.slabs = 0;
 			r.slots.clear();
 		}
 	}
@@ -874,10 +920,12 @@ void LiftFlatsAhead(const TArray<int> &sectorList, TArray<unsigned char> &whole)
 		const AheadRun &r = runs[i];
 		ComputeNoteLifts(g_lifts, r.slots);
 		lifted += r.lifted;
-		g_flatOwn += r.seen;
+		g_flatOwn += r.own;
+		g_flat3D += r.slabs;
 		if (!r.whole) whole[ahead[r.sector].at] = 0;
 	}
 	ZX_COUNT("mesh/flats_lifted", "flats", lifted);
+	ZX_COUNT("mesh/flats_on_lanes", "flats", lifted);
 }
 
 

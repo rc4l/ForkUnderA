@@ -57,7 +57,7 @@ the start health a `health` factor gave it, and kills a thing placed dead again;
   and the start health.
 - `udmfcolors.h` the sector and sidedef colour tables, filled by `p_udmf.cpp` and cleared by `p_setup.cpp` `P_FreeLevelData`;
   `r_defs.h` `SECF_TRANSFERCOLORS`; `features/fakeflat` `CopyColors`; `features/levelmesh` `BakeWallColors`
-  (`wallcache.cpp`), `BakeOnePlane` (`flatmesh.cpp`), the wall decal colour (`walldecals.cpp`) and `CaptureSurfaceColors`/
+  (`wallcache.cpp`), `PlaneSource` (`flatmesh.cpp`), the wall decal colour (`walldecals.cpp`) and `CaptureSurfaceColors`/
   `CaptureSpriteColors` (`captureshading.cpp`); `features/sprites` `spritebuild.cpp` (sprites, models, particles, the tic stream's
   `SpriteSectorColored`) and `pspritebuild.cpp` (weapon layers and HUD models); the scene vertex shader's per-corner
   gradient fraction (`vGlowDist.z`, as UZDoom's `gradientdist.z`, from the flood terms), its `fuaTexMode` and the 2D shader through
