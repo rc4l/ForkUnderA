@@ -1374,8 +1374,13 @@ public:
 	bool intersects(AActor *other) const
 	{
 		fixed_t blockdist = radius + other->radius;
-		const fixedvec3 o = other->PosRelative (this);	// [Doruk-Aksoy] features/portals
-		return ( abs(x - o.x) < blockdist && abs(y - o.y) < blockdist);
+		// [Doruk-Aksoy] features/portals: PosRelative, its z left unread in a test every move makes.
+		if (portalGroupsActive)
+		{
+			const fixedvec3 o = portals_PosRelative (other, this);
+			return abs(x - o.x) < blockdist && abs(y - o.y) < blockdist;
+		}
+		return ( abs(x - other->x) < blockdist && abs(y - other->y) < blockdist);
 	}
 
 	PalEntry GetBloodColor() const
