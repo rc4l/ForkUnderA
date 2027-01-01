@@ -48,6 +48,7 @@
 #include "features/level-geometry/levelgeometry.h"
 #include "features/level-patch/spareslots.h"
 #include "features/net-session/netrole.h"
+#include "features/portals/portals.h"
 #include "features/smart-chase/smartchase.h"
 #include "features/telemetry/telemetry.h"
 
@@ -69,7 +70,7 @@ namespace zx { namespace leveledit {
 
 namespace {
 
-const int kEditSaveVersion = 4586;
+const int kEditSaveVersion = 4587;
 const int kMostFloors = 1 << 20;   // [Doruk-Aksoy] more 3D floors than any map has, so a damaged save's count is not made room for
 
 struct Edits
@@ -822,7 +823,8 @@ bool ResetVertex(int vertex)
 
 int SplitLine(int line, int32_t fraction)
 {
-	if (!Allowed() || !g_edits.model.Live(line))
+	// [Doruk-Aksoy] A line portal shows its far side from its line's ends, so a part of one would show it shifted.
+	if (!Allowed() || !g_edits.model.Live(line) || P_IsLinePortalEnd(&lines[line]))
 		return -1;
 	const size_t from = g_edits.model.changes.size();
 	const int vertex = g_edits.model.Split(line, Units(fraction));

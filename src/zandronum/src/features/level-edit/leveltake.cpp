@@ -22,6 +22,7 @@
 #include "s_sound.h"
 #include "r_data/r_interpolate.h"
 #include "features/level-edit/levelunits.h"
+#include "features/portals/portals.h"
 
 namespace zx { namespace leveledit {
 
@@ -100,6 +101,7 @@ line_t *MakeWall(int slot, sector_t *front, sector_t *back, const side_t *look, 
 {
 	line_t *const l = LineSlot(slot);
 	*l = line_t();
+	P_ClearLinePortal(l);
 	l->flags = l->SavedFlags = back != NULL ? ML_TWOSIDED : ML_BLOCKING;
 	l->Alpha = l->SavedAlpha = FRACUNIT;
 	l->frontsector = front;
@@ -270,7 +272,7 @@ void DropLine(int line)
 	l.v2 = l.v1;
 	l.special = l.SavedSpecial = 0;
 	l.flags = l.SavedFlags = (l.flags & ML_TWOSIDED) | ML_DONTDRAW;
-	l.portalindex = 0;
+	P_ClearLinePortal(&l);
 	l.NoteChanged();
 	tagManager.RemoveLineIDs(line);
 }
