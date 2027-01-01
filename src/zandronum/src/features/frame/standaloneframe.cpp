@@ -181,6 +181,13 @@ void SweepActors(bool ticStream, bool newTic, bool swept, bool ticBuilt)
 	zx::levelmesh::RecordSpriteSweep(count, verdicts[kSweepNoSector], verdicts[kSweepBehind], verdicts[kSweepOffScreen], verdicts[kSweepKept]);
 }
 
+// [Doruk-Aksoy] Walked sides or sectors a lane reads for camera textures at a time.
+const int kCameraChunk = 512;
+void MeetCamera(const CamerasSeen &seen, FTextureID texture, std::vector<int> &into)
+{
+	if (seen.Asks(texture.GetIndex())) into.push_back(texture.GetIndex());
+}
+
 // [rc4l] The camera textures on what the player's walk saw, drawn again next frame, as GL's binding one marks it; the rest keep their last picture, as GL's do.
 void MarkSeenCameraTextures(const zx::levelmesh::WalkedThisFrame &walked)
 {
@@ -194,22 +201,37 @@ void MarkSeenCameraTextures(const zx::levelmesh::WalkedThisFrame &walked)
 		if (c.texture != NULL) { canvases.push_back(c.texture); cameras.push_back(c.picnum.GetIndex()); }
 	if (cameras.empty()) return;
 	seen.Begin(cameras);
-	for (int i = 0; i < walked.sideCount; i++)
+	// [Doruk-Aksoy] Across the lanes, each chunk listing the cameras it met, since reading every walked surface took 0.2 ms of each Ar Luminae frame.
+	static std::vector<zx::jobs::Part<int>> met;
+	zx::jobs::ComputeEmptyParts(met, zx::jobs::ComputeChunkCount(walked.sideCount, kCameraChunk) + zx::jobs::ComputeChunkCount(walked.sectorCount, kCameraChunk));
+	auto readSides = [&walked](int lo, int hi, int)
 	{
-		zx::actorlayout::PrefetchAhead(i, walked.sideCount, sizeof(sides[0].rc.textures), [&walked](int k) { return &sides[walked.sides[k]].rc.textures; });
-		for (int part = side_t::top; part <= side_t::bottom; part++) seen.Note(sides[walked.sides[i]].rc.GetTexture(part).GetIndex());
-	}
-	for (int i = 0; i < walked.sectorCount; i++)
+		std::vector<int> &into = met[lo / kCameraChunk].items;
+		for (int i = lo; i < hi; i++)
+		{
+			zx::actorlayout::PrefetchAhead(i, hi, sizeof(sides[0].rc.textures), [&walked](int k) { return &sides[walked.sides[k]].rc.textures; });
+			for (int part = side_t::top; part <= side_t::bottom; part++) MeetCamera(seen, sides[walked.sides[i]].rc.GetTexture(part), into);
+		}
+	};
+	const int sectorParts = zx::jobs::ComputeChunkCount(walked.sideCount, kCameraChunk);
+	auto readSectors = [&walked, sectorParts](int lo, int hi, int)
 	{
-		zx::actorlayout::PrefetchAhead(i, walked.sectorCount, sizeof(sectors[0].rc.planes), [&walked](int k) { return &sectors[walked.sectors[k]].rc.planes; });
-		const sector_t &s = sectors[walked.sectors[i]];
-		seen.Note(s.rc.GetTexture(sector_t::floor).GetIndex());
-		seen.Note(s.rc.GetTexture(sector_t::ceiling).GetIndex());
-		// [MGOOOOOO] And the control lines' sides its 3D floors show, which no walk reaches.
-		if (s.e == NULL) continue;
-		for (unsigned k = 0; k < s.e->rcXFloor.ffloors.Size(); k++)
-			if (const side_t *side = zx::levelmesh::FFControlSide(s.e->rcXFloor.ffloors[k])) seen.Note(side->rc.GetTexture(side_t::mid).GetIndex());
-	}
+		std::vector<int> &into = met[sectorParts + lo / kCameraChunk].items;
+		for (int i = lo; i < hi; i++)
+		{
+			zx::actorlayout::PrefetchAhead(i, hi, sizeof(sectors[0].rc.planes), [&walked](int k) { return &sectors[walked.sectors[k]].rc.planes; });
+			const sector_t &s = sectors[walked.sectors[i]];
+			MeetCamera(seen, s.rc.GetTexture(sector_t::floor), into);
+			MeetCamera(seen, s.rc.GetTexture(sector_t::ceiling), into);
+			// [MGOOOOOO] And the control lines' sides its 3D floors show, which no walk reaches.
+			if (s.e == NULL) continue;
+			for (unsigned k = 0; k < s.e->rcXFloor.ffloors.Size(); k++)
+				if (const side_t *side = zx::levelmesh::FFControlSide(s.e->rcXFloor.ffloors[k])) MeetCamera(seen, side->rc.GetTexture(side_t::mid), into);
+		}
+	};
+	zx::jobs::Pool().ParallelChunks(walked.sideCount, kCameraChunk, readSides);
+	zx::jobs::Pool().ParallelChunks(walked.sectorCount, kCameraChunk, readSectors);
+	for (const zx::jobs::Part<int> &part : met) for (int t : part.items) seen.Note(t);
 	for (size_t i = 0; i < canvases.size(); i++)
 		if (seen.Seen(cameras[i])) canvases[i]->NeedUpdate();
 }

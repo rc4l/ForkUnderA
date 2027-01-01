@@ -10,7 +10,7 @@
 #include <string.h>   // [rc4l] memcmp
 #include "features/hwrender/computation/dynlayout_compute.h"   // [rc4l] ComputeDynWordsBound
 #include "features/hwrender/computation/sectorlitrecord_compute.h"   // [rc4l] ComputeSectorLitRecord
-#include "features/hwrender/computation/uploadguard_compute.h"   // [rc4l] ComputeChangedRuns
+#include "features/hwrender/computation/uploadguard_compute.h"   // [Doruk-Aksoy] ComputeTakeChangedBlocks, ComputeSpanRuns
 #include "features/levelmesh/captureshading.h"   // [rc4l] SectorLightEntryOf
 #include "features/levelmesh/flatmesh.h"   // [Doruk-Aksoy] LevelLifts, the table the level's vertex shader lifts flats and walls by
 #include "features/levelmesh/computation/lift_compute.h"
@@ -23,6 +23,7 @@
 #include "features/hwrender/computation/texflags_compute.h"   // [rc4l] kTexFlagSectorLit
 #include "features/hwrender/computation/slotrecycle_compute.h"   // [Doruk-Aksoy] ComputeReserveSlots
 #include "features/view-fog/computation/viewfog_compute.h"   // [Doruk-Aksoy] ComputeFogBlendStyle
+#include <algorithm>   // [Doruk-Aksoy] std::sort
 #include <cstddef>   // [Doruk-Aksoy] size_t
 #include <vector>
 
@@ -124,29 +125,27 @@ void ReserveDynamicSlots()
 	}
 	const int first = ticHeld ? nTic : 0;
 	const int count = npieces - first;
-	static ComputePassMemo<char> brightOf;
-	static ComputePassMemo<int> foundSlot;
-	// [Doruk-Aksoy] Two keys a piece, its colour and, when its material has a brightmap, its brightmap, so key k is piece first + k / 2's.
-	static std::vector<char> bright;
-	bright.resize(npieces);
-	for (int i = first; i < npieces; i++)
+	// [Doruk-Aksoy] Each look (material and translation) worked out once and its pieces given its answer, as 5,000 pieces share a few hundred and asking by the piece took 0.3 ms of an Ar Luminae tic; a memo miss only lists a look twice.
+	static ComputePassMemo<int> lookOf;
+	static std::vector<int> looks, pieceLook;   // [Doruk-Aksoy] each look's first piece, and each piece's look
+	looks.clear();
+	pieceLook.resize(count);
+	for (int i = 0; i < count; i++)
 	{
-		const void *m = pieceAt(i).material;
-		bright[i] = brightOf.Get(m, 0, reservation, [m] { return (char)zx::materials::MaterialHasBrightmap(m); });
+		const zx::levelmesh::MeshPiece &p = pieceAt(first + i);
+		pieceLook[i] = lookOf.Get(p.material, p.translation, reservation, [&] { looks.push_back(first + i); return (int)looks.size() - 1; });
 	}
-	auto translationOf = [&](int k) { return k % 2 == 0 ? pieceAt(first + k / 2).translation : kBrightmapTranslation; };
+	// [Doruk-Aksoy] Two keys a look, its colour and, when its material has a brightmap, its brightmap, so key k is look k / 2's.
+	static std::vector<char> bright;
+	bright.resize(looks.size());
+	for (size_t l = 0; l < looks.size(); l++) bright[l] = (char)zx::materials::MaterialHasBrightmap(pieceAt(looks[l]).material);
+	auto translationOf = [&](int k) { return k % 2 == 0 ? pieceAt(looks[k / 2]).translation : kBrightmapTranslation; };
 	static std::vector<int> slots;
-	// [Doruk-Aksoy] A key's find read once a reservation, which is exact as no slot is made until every key has been looked for.
-	zx::hwrender::ComputeReserveSlots(count * 2,
-		[&](int k) {
-			if (k % 2 != 0 && !bright[first + k / 2]) return 0;
-			const void *m = pieceAt(first + k / 2).material;
-			const int t = translationOf(k);
-			return foundSlot.Get(m, t, reservation, [m, t] { return FindReservedSlot(m, t); });
-		},
-		[&](int k) { return MaterialSlotFor(pieceAt(first + k / 2).material, translationOf(k), false); }, slots);
+	zx::hwrender::ComputeReserveSlots((int)looks.size() * 2,
+		[&](int k) { return k % 2 != 0 && !bright[k / 2] ? 0 : FindReservedSlot(pieceAt(looks[k / 2]).material, translationOf(k)); },
+		[&](int k) { return MaterialSlotFor(pieceAt(looks[k / 2]).material, translationOf(k), false); }, slots);
 	g_keptSlots.resize(npieces);
-	// [Doruk-Aksoy] The reservation each colour and brightmap slot was noted in, so the pieces sharing a slot, and so its material, note it and fill its layer row once.
+	// [Doruk-Aksoy] The reservation each colour and brightmap slot was noted in, so the looks sharing a slot, and so its material, note it and fill its layer row once.
 	static std::vector<unsigned int> rowFilled, brightNoted;
 	if (!ticHeld) { g_ticKeys.clear(); g_ticActorLayers.clear(); }
 	for (int i = first; i < npieces; i++)
@@ -154,11 +153,15 @@ void ReserveDynamicSlots()
 		// [Doruk-Aksoy] A fua_Material's Texture lines take their slots in the same reservation as its pieces' own.
 		const int actorLayers = PieceActorLayers(pieceAt(i));
 		if (fillActor(actorLayers) && i < nTic) g_ticActorLayers.push_back(actorLayers);
-		const int colourSlot = slots[2 * (i - first)], brightSlot = slots[2 * (i - first) + 1];
-		g_keptSlots[i] = PieceSlotSet{ (float)colourSlot, (float)brightSlot, false };
+		const int look = pieceLook[i - first];
+		g_keptSlots[i] = PieceSlotSet{ (float)slots[2 * look], (float)slots[2 * look + 1], false };
+	}
+	for (size_t l = 0; l < looks.size(); l++)
+	{
+		const int i = looks[l], colourSlot = slots[2 * l], brightSlot = slots[2 * l + 1];
 		const bool firstColour = ComputeFirstInReservation(rowFilled, colourSlot, reservation);
 		if (firstColour) NoteDynamicSlotUse(colourSlot, pieceAt(i).material, pieceAt(i).translation);
-		const bool firstBright = bright[i] && ComputeFirstInReservation(brightNoted, brightSlot, reservation);
+		const bool firstBright = bright[l] && ComputeFirstInReservation(brightNoted, brightSlot, reservation);
 		if (firstBright) NoteDynamicSlotUse(brightSlot, pieceAt(i).material, kBrightmapTranslation);
 		// [Doruk-Aksoy] Its GLDEFS layers take their slots in the same reservation, so none gives way while it draws.
 		if (firstColour) FillLayerRow(colourSlot, pieceAt(i).material, false);
@@ -266,37 +269,31 @@ void UpdateSectorLightTable(Diligent::IDeviceContext *ctx)
 {
 	ZX_ZONE("scene/sectorlight");   // [rc4l] the sector light table read from the render copy and its changes sent
 	if (!g_scene.sectorLightBuf || ctx == NULL || numsectors <= 0 || (unsigned)numsectors > g_scene.sectorLightCapacity) return;
-	static TArray<unsigned> now;   // [Doruk-Aksoy] the table as sent, between calls, once its changes are
-	const unsigned words = (unsigned)numsectors * zx::levelmesh::kSectorLightWords;
-	const unsigned stride = zx::levelmesh::kSectorLightWords;
-	// [Doruk-Aksoy] The table is read from the render copy, which changes only where a fill takes a sector, so only those entries are read again; a client fills on almost every frame.
+	static std::vector<unsigned> now;   // [Doruk-Aksoy] the table as sent, between calls, once its changes are
+	const unsigned stride = zx::levelmesh::kSectorLightWords, words = (unsigned)numsectors * stride;
+	// [Doruk-Aksoy] The table is read from the render copy, which changes only where a fill takes a sector, so only those entries are read again and compared; a client fills on almost every frame, and comparing all 25,634 of Ar Luminae's took 0.2 ms of a tic.
 	static zx::hwrender::CopyTableKey made;
 	static std::vector<int> taken;
+	static std::vector<unsigned> touched;
 	zx::hwrender::CopyTableKey key;
 	key.sectors = sectors;
 	key.count = numsectors;
 	const bool listed = zx::gamecopy::DrainTakenSectors(taken);
-	TArray<unsigned> &was = g_scene.sectorLightWords;
-	if (zx::hwrender::ComputeCopyTableWhole(made, key, was.Size() == words, listed))
+	std::vector<unsigned> &was = g_scene.sectorLightWords;
+	if (zx::hwrender::ComputeCopyTableWhole(made, key, was.size() == words, listed))
 	{
 		made = key;
-		now.Resize(words);
+		now.resize(words);
 		for (int i = 0; i < numsectors; i++) zx::levelmesh::ComputeSectorLightWords(zx::levelmesh::SectorLightEntryOf(i), &now[(unsigned)i * stride]);
+		was.clear();
 	}
 	else if (taken.empty()) return;
 	else for (int i : taken) zx::levelmesh::ComputeSectorLightWords(zx::levelmesh::SectorLightEntryOf(i), &now[(unsigned)i * stride]);
-	if (was.Size() != words)
-	{
-		was = now;
-		UpdateBufferInPages(ctx, g_scene.sectorLightBuf, 0, (size_t)words * sizeof(unsigned), &now[0]);
-		return;
-	}
-	for (const zx::hwrender::UploadRun &run : zx::hwrender::ComputeChangedRuns(&was[0], &now[0], (unsigned)numsectors, stride, 64))
-	{
-		memcpy(&was[run.first * stride], &now[run.first * stride], (size_t)run.count * stride * sizeof(unsigned));
-		UpdateBufferInPages(ctx, g_scene.sectorLightBuf, (unsigned long long)run.first * stride * sizeof(unsigned),
-			(size_t)run.count * stride * sizeof(unsigned), &now[run.first * stride]);
-	}
+	// [Doruk-Aksoy] In order, as more than one fill can have taken sectors since.
+	touched.assign(taken.begin(), taken.end());
+	std::sort(touched.begin(), touched.end());
+	for (const zx::hwrender::UploadRun &run : zx::hwrender::ComputeSpanRuns(zx::hwrender::ComputeTakeChangedBlocks(was, now.data(), words, stride, touched), 64 * stride))
+		UpdateBufferInPages(ctx, g_scene.sectorLightBuf, (unsigned long long)run.first * sizeof(unsigned), (size_t)run.count * sizeof(unsigned), &now[run.first]);
 }
 
 void UpdateLifts(Diligent::IDeviceContext *ctx)

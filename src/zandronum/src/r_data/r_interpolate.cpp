@@ -41,6 +41,7 @@
 #include "po_man.h"
 #include "farchive.h"
 #include "features/gamecopy/gamecopy.h"   // [rc4l] CopyForRender
+#include <utility>   // [Doruk-Aksoy] std::move
 #include "features/interpolation/computation/retire_compute.h"   // [Doruk-Aksoy] when an interpolation no thinker holds is retired
 #include "features/net-session/netrole.h"   // [Doruk-Aksoy] zx::net::IsServer, since a server retires one on release
 
@@ -892,7 +893,7 @@ void DPolyobjInterpolation::CopyForRender() const
 	blend.oldCY = oldcy;
 	blend.curCX = poly->CenterSpot.x;
 	blend.curCY = poly->CenterSpot.y;
-	zx::gamecopy::GatheringBlends().polys.push_back(blend);
+	zx::gamecopy::GatheringBlends().polys.push_back(std::move(blend));
 }
 
 void DPolyobjInterpolation::Serialize(FArchive &arc)

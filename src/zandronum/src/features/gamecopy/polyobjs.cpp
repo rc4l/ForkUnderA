@@ -36,18 +36,20 @@ struct Split
 	unsigned serial = 0;
 };
 
-// [Doruk-Aksoy] What a frame needs of a polyobject: its sides, the subsector it all goes to under COMPATF_POLYOBJ, its split where the tic left it with the linking that made it, and its split where the frame draws it when away from there.
+// [Doruk-Aksoy] What a frame needs of a polyobject: its sides, the subsector it all goes to under COMPATF_POLYOBJ, its split where the tic left it at cx, cy, made only once a frame draws it there, and its split where the frame draws it when away from there.
 struct PolyAt
 {
 	std::vector<side_t *> walls;
 	subsector_t *whole = NULL;
-	unsigned linkSerial = 0;
+	fixed_t cx = 0, cy = 0;
+	unsigned moveSerial = 0;
 	Split tic, blended;
-	bool away = false;
+	bool away = false, ticStale = true;
 	const Split &Shown() const { return away ? blended : tic; }
 };
 std::vector<PolyAt> g_polys;
 bool g_anyAway = false;
+bool g_partsStale = true;   // [Doruk-Aksoy] whether a fill since the last arranging may have moved a polyobject
 unsigned g_splitSerial = 0;
 
 PolyParts g_parts;
@@ -85,16 +87,18 @@ void SplitAlong(TArray<FPolySeg> &segs, fixed_t cx, fixed_t cy, void *node, std:
 // [Doruk-Aksoy] Polyobjects a lane splits at a time.
 const int kSplitChunk = 1;
 
-// [Doruk-Aksoy] A polyobject split where the frame draws it.
-void SplitBlended(const PolyAway &a)
+// [Doruk-Aksoy] A polyobject to split where the copy's vertices stand, its center at cx, cy, into its blended split or its tic's.
+struct SplitWork { int poly; fixed_t cx, cy; bool away; };
+void SplitShown(const SplitWork &w)
 {
-	PolyAt &at = g_polys[a.poly];
-	at.blended.pieces.clear();
+	PolyAt &at = g_polys[w.poly];
+	std::vector<Piece> &pieces = (w.away ? at.blended : at.tic).pieces;
+	pieces.clear();
 	TArray<FPolySeg> segs;
 	for (side_t *wall : at.walls) segs.Push(PO_RenderSeg(wall));
 	if (segs.Size() == 0) return;
-	if (at.whole != NULL) at.blended.pieces.push_back({ int(at.whole - subsectors), segs });
-	else SplitAlong(segs, a.cx, a.cy, numnodes > 0 ? (void *)(nodes + numnodes - 1) : (void *)((BYTE *)subsectors + 1), at.blended.pieces);
+	if (at.whole != NULL) pieces.push_back({ int(at.whole - subsectors), segs });
+	else SplitAlong(segs, w.cx, w.cy, numnodes > 0 ? (void *)(nodes + numnodes - 1) : (void *)((BYTE *)subsectors + 1), pieces);
 }
 
 // [Doruk-Aksoy] The BSP of the subsector of `parts`, all in one, built from its own segs and them, as AddPolyobjs builds it before walking it.
@@ -165,6 +169,7 @@ void InitPolyBSPs()
 {
 	g_polys.clear();
 	g_anyAway = false;
+	g_partsStale = true;
 	g_parts.Reset(0);
 	g_partsFor = -1;
 	g_built.clear();
@@ -172,56 +177,63 @@ void InitPolyBSPs()
 
 void FillPolyBSPs()
 {
-	ZX_ZONE("copy/poly_fill");   // [rc4l] polyobjects linked and their parts copied
+	ZX_ZONE("copy/poly_fill");   // [Doruk-Aksoy] polyobjects that moved found
 	if (g_partsFor != numsubsectors)
 	{
 		InitPolyBSPs();
 		g_parts.Reset(numsubsectors);
 		g_partsFor = numsubsectors;
 	}
-	PO_LinkToSubsectors();
 	g_polys.resize(po_NumPolyobjs);
-	g_anyAway = false;
-	int relinked = 0;
+	int moved = 0;
 	for (int i = 0; i < po_NumPolyobjs; i++)
 	{
 		const FPolyObj &po = polyobjs[i];
 		PolyAt &at = g_polys[i];
-		at.away = false;
 		at.whole = (i_compatflags & COMPATF_POLYOBJ) ? po.CenterSubsector : NULL;
-		if (at.linkSerial == po.linkSerial) continue;
-		relinked++;
-		at.linkSerial = po.linkSerial;
+		at.cx = po.CenterSpot.x;
+		at.cy = po.CenterSpot.y;
+		if (at.moveSerial == po.moveSerial && !at.walls.empty()) continue;
+		moved++;
+		at.moveSerial = po.moveSerial;
+		at.ticStale = true;
 		at.walls.assign(po.Sidedefs.Size() ? &po.Sidedefs[0] : NULL, po.Sidedefs.Size() ? &po.Sidedefs[0] + po.Sidedefs.Size() : NULL);
-		at.tic.serial = ++g_splitSerial;
-		at.tic.pieces.clear();
-		for (FPolyNode *pn = po.subsectorlinks; pn != NULL; pn = pn->snext)
-			at.tic.pieces.push_back({ int(pn->subsector - subsectors), pn->segs });
 	}
-	Arrange();
-	ZX_COUNT("copy/poly_relinked", "polyobjects", relinked);
-	ZX_COUNT("copy/poly_subsectors", "subsectors", g_parts.Subsectors().size());
+	g_partsStale |= moved > 0;
+	ZX_COUNT("copy/poly_moved", "polyobjects", moved);
 }
 
 void BlendPolyBSPs(const std::vector<PolyAway> &away)
 {
-	if (away.empty() && !g_anyAway) return;
-	ZX_ZONE("copy/poly_blend");   // [Doruk-Aksoy] polyobjects drawn away from the tic's end split there
+	if (away.empty() && !g_anyAway && !g_partsStale) return;
+	ZX_ZONE("copy/poly_blend");   // [Doruk-Aksoy] polyobjects split where the frame draws them
 	for (PolyAt &at : g_polys) at.away = false;
 	g_anyAway = !away.empty();
-	static std::vector<const PolyAway *> moved;
-	moved.clear();
+	g_partsStale = false;
+	static std::vector<SplitWork> work;
+	work.clear();
 	for (const PolyAway &a : away)
 	{
 		if (a.poly < 0 || a.poly >= (int)g_polys.size() || g_polys[a.poly].away) continue;
 		g_polys[a.poly].away = true;
 		g_polys[a.poly].blended.serial = ++g_splitSerial;
-		moved.push_back(&a);
+		work.push_back({ a.poly, a.cx, a.cy, true });
+	}
+	// [Doruk-Aksoy] The tic's own split only for a polyobject this frame draws there, since one turning is drawn away from it in nearly every frame.
+	for (int i = 0; i < (int)g_polys.size(); i++)
+	{
+		PolyAt &at = g_polys[i];
+		if (at.away || !at.ticStale) continue;
+		at.ticStale = false;
+		at.tic.serial = ++g_splitSerial;
+		work.push_back({ i, at.cx, at.cy, false });
 	}
 	// [Doruk-Aksoy] Each polyobject's split is its own, so the frame's lanes share them; one by one they took 0.34 ms of an Ar Luminae frame.
-	const auto split = [](int lo, int hi, int) { for (int i = lo; i < hi; i++) SplitBlended(*moved[i]); };
-	zx::jobs::Pool().ParallelChunks((int)moved.size(), kSplitChunk, split);
+	const auto split = [](int lo, int hi, int) { for (int i = lo; i < hi; i++) SplitShown(work[i]); };
+	zx::jobs::Pool().ParallelChunks((int)work.size(), kSplitChunk, split);
 	Arrange();
+	ZX_COUNT("copy/poly_split", "polyobjects", work.size());
+	ZX_COUNT("copy/poly_subsectors", "subsectors", g_parts.Subsectors().size());
 }
 
 }} // namespace zx::gamecopy

@@ -66,7 +66,7 @@ struct FPolyObj
 	int			seqType;
 	fixed_t		size;			// polyobj size (area of POLY_AREAUNIT == size of FRACUNIT)
 	FPolyNode	*subsectorlinks;
-	unsigned	linkSerial = 0;	// [Doruk-Aksoy] numbers the linking that made subsectorlinks, no two alike
+	unsigned	moveSerial = 0;	// [Doruk-Aksoy] another number each time its links are dropped, as where it stands changes
 	DPolyAction	*specialdata;	// pointer to a thinker, if the poly is moving
 	// [Kaori-Chani] features/net-snapshot: this polyobject's actions in creation order, which
 	// specialdata cannot give, holding only the newest. Defaulted so every polyobject starts

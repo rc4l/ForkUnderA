@@ -38,6 +38,7 @@
 #include "templates.h"
 #include "p_local.h"
 #include "p_lnspec.h"
+#include "features/gamecopy/computation/mixcolormap_compute.h"
 #include "w_wad.h"
 #include "sc_man.h"
 #include "g_level.h"
@@ -61,7 +62,7 @@ EXTERN_CVAR(Int, vid_renderer)
 FDynamicColormap *F3DFloor::GetColormap()
 {
 	// If there's no fog in either model or target sector this is easy and fast.
-	if ((target->ColorMap->Fade == 0 && model->ColorMap->Fade == 0) || (flags & (FF_FADEWALLS|FF_FOG)))
+	if (!zx::gamecopy::ComputeMixesColormaps(target->ColorMap->Fade, model->ColorMap->Fade, (flags & (FF_FADEWALLS|FF_FOG)) != 0))
 	{
 		return model->ColorMap;
 	}

@@ -388,7 +388,7 @@ TEST(JobPool, ABegunJobRunsBesideTheCallerUntilItsFinish)
 	EXPECT_EQ(1, t.runs[0].load());
 }
 
-// [Doruk-Aksoy] On a pool of no workers, or for one index, nothing runs before Finish, which runs it all on the caller in order.
+// [Doruk-Aksoy] On a pool of no workers nothing runs before Finish, which runs it all on the caller in order.
 TEST(JobPool, ABegunJobWithoutWorkersRunsAtItsFinish)
 {
 	JobPool none(0);
@@ -397,12 +397,22 @@ TEST(JobPool, ABegunJobWithoutWorkersRunsAtItsFinish)
 	EXPECT_EQ(0, t.runs[0].load());
 	none.Finish();
 	for (int i = 0; i < 3; i++) { EXPECT_EQ(1, t.runs[i].load()); EXPECT_EQ(0, t.lanes[i].load()); }
+}
+
+// [Doruk-Aksoy] One begun index goes to a worker too, since its caller goes on beside it, where a ParallelFor of one is the caller's own.
+TEST(JobPool, OneBegunIndexRunsBesideTheCaller)
+{
 	JobPool pool(2, 100000);
 	Tally one(1);
 	pool.Begin(1, Count, &one);
-	EXPECT_EQ(0, one.runs[0].load());
+	while (one.runs[0].load() == 0) std::this_thread::yield();
 	pool.Finish();
 	EXPECT_EQ(1, one.runs[0].load());
+	EXPECT_NE(0, one.lanes[0].load());
+	Tally own(1);
+	pool.ParallelFor(1, Count, &own);
+	EXPECT_EQ(1, own.runs[0].load());
+	EXPECT_EQ(0, own.lanes[0].load());
 }
 
 // [Doruk-Aksoy] A begun job's wait is heard at its Finish, as a ParallelFor's is.

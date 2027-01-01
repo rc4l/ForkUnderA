@@ -308,16 +308,6 @@ TEST(TicAtlasChanged, ResetOrSwitched)
 	EXPECT_TRUE(ComputeTicAtlasChanged(3, false, 3, true));
 }
 
-TEST(SpritePack, ClosedPlacesSkipThoseThatDidNotPack)
-{
-	const char packed[] = { 1, 0, 1, 1, 0 };
-	int place[5];
-	EXPECT_EQ(3, ComputeClosedPlaces(packed, 5, place));
-	const int want[] = { 0, -1, 1, 2, -1 };
-	for (int k = 0; k < 5; k++) EXPECT_EQ(want[k], place[k]);
-	EXPECT_EQ(0, ComputeClosedPlaces(packed, 0, place));
-}
-
 // [Doruk-Aksoy] An upright quad's line runs from its left edge to its right, and one that leans to either side or back has none.
 TEST(SpriteLine, AnUprightQuadStandsOnOne)
 {

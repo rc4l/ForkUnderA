@@ -482,9 +482,10 @@ template <class Changed> static void ListChanges(int count, std::vector<int> &ou
 ChangeLog g_sectorsTaken;
 
 // [rc4l] Sector i taken if it changed, and the state its copy is in now kept for the next scan; true when taken.
+// [Doruk-Aksoy] From any lane, as it writes that sector's copy alone; the caller notes those taken for the backend (g_sectorsTaken).
 bool FillSector(int i, int change)
 {
-	if (change != 0) { TakeSector(sectors[i]); Bump(sectors[i], change); ComputeLogNote(g_sectorsTaken, i); }
+	if (change != 0) { TakeSector(sectors[i]); Bump(sectors[i], change); }
 	g_sectorTaken[i] = sectors[i].rc;
 	return change != 0;
 }
@@ -519,9 +520,27 @@ bool FillLine(int i, int change)
 }
 
 // [Doruk-Aksoy] The items of one kind that changed taken, of the candidates alone when they were listed and else of all count, the candidates' kept states refreshed either way since a blended copy can match the game untaken; taken gets those taken.
-template <class Change, class Fill> static void FillChanged(int count, const std::vector<int> &candidates, bool listed, Change change, Fill fill, std::vector<int> &taken)
+// [Doruk-Aksoy] onLanes says fill may run on any lane, each item by one.
+const int kFillChunk = 64;   // [Doruk-Aksoy] candidates a lane takes at a time
+template <class Change, class Fill> static void FillChanged(int count, const std::vector<int> &candidates, bool listed, Change change, Fill fill, std::vector<int> &taken, bool onLanes)
 {
 	taken.clear();
+	if (listed && onLanes)
+	{
+		// [Doruk-Aksoy] Every candidate is listed once, so each lane takes its own; one by one Ar Luminae's moving sectors took 0.23 ms of a tic.
+		static std::vector<zx::jobs::Part<int>> parts;
+		static std::vector<int> starts;
+		const int candidateCount = (int)candidates.size(), chunk = zx::jobs::ComputeChunkFor(candidateCount, kFillChunk, zx::jobs::Pool().Workers());
+		zx::jobs::ComputeEmptyParts(parts, zx::jobs::ComputeChunkCount(candidateCount, chunk));
+		auto take = [&](int lo, int hi, int)
+		{
+			std::vector<int> &into = parts[lo / chunk].items;
+			for (int k = lo; k < hi; k++) if (fill(candidates[k], change(candidates[k]))) into.push_back(candidates[k]);
+		};
+		zx::jobs::Pool().ParallelChunks(candidateCount, chunk, take);
+		zx::jobs::ComputeJoinParts(parts, taken, starts);
+		return;
+	}
 	if (listed)
 	{
 		for (int i : candidates) if (fill(i, change(i))) taken.push_back(i);
@@ -573,6 +592,8 @@ std::vector<unsigned> g_planeSlots;   // [Doruk-Aksoy] each sector's floor and c
 std::vector<PortalHorizon> g_slotHorizons;   // [Doruk-Aksoy] each sector portal slot as an EE plane or horizon portal
 int g_defaultSkyBox = -1;
 std::vector<const AActor *> g_skyViewpoints;   // [Doruk-Aksoy] each sector's floor and ceiling sky viewpoints, kept until the sector is noted
+std::vector<KeyRun<const AActor *>> g_skyRuns;   // [Doruk-Aksoy] the runs of sectors sharing one, and whether any has changed since they were made
+bool g_skyRunsStale = true;
 const AActor *g_defaultViewpoint = NULL;   // [Doruk-Aksoy] the level's default one they were looked up under
 unsigned int g_lastSerial = kNoId;   // [rc4l] the last id given
 std::unordered_map<unsigned int, int> g_byId;   // [rc4l] each id's record, built by the first lookup after a fill
@@ -972,7 +993,8 @@ void TakeSkyViewpoints(int i)
 {
 	for (int pos = 0; pos < 2; pos++)
 	{
-		g_skyViewpoints[i * 2 + pos] = sectors[i].GetSkyBox(pos);
+		const AActor *const sky = sectors[i].GetSkyBox(pos);
+		if (g_skyViewpoints[i * 2 + pos] != sky) { g_skyViewpoints[i * 2 + pos] = sky; g_skyRunsStale = true; }
 		g_planeSlots[i * 2 + pos] = sectors[i].Portals[pos];
 	}
 }
@@ -1004,9 +1026,11 @@ void FillSkyBoxes(const std::vector<int> &sectorsTaken)
 		for (int i : sectorsTaken) TakeSkyViewpoints(i);
 	}
 	g_defaultViewpoint = standard;
-	// [Doruk-Aksoy] Each run of sectors sharing one looked up once.
+	// [Doruk-Aksoy] Each run of sectors sharing one looked up once, and written only where its record moved.
 	g_skyBoxes.resize(g_skyViewpoints.size());
-	if (!g_skyBoxes.empty()) ComputeIndexRuns(&g_skyViewpoints[0], (int)g_skyViewpoints.size(), RecordIndexOf, &g_skyBoxes[0]);
+	if (whole || g_skyRunsStale) ComputeKeyRuns(g_skyViewpoints.data(), (int)g_skyViewpoints.size(), g_skyRuns);
+	g_skyRunsStale = false;
+	ComputeRunIndices(g_skyRuns, (int)g_skyBoxes.size(), RecordIndexOf, g_skyBoxes.data());
 	g_defaultSkyBox = RecordIndexOf(standard);
 	// [Doruk-Aksoy] Every portal slot's skybox for the walls copying it, the table being a handful of slots.
 	g_slotSkyBoxes.resize(sectorPortals.Size());
@@ -1924,6 +1948,30 @@ void NoteShownPlayers(fixed_t frac)
 	}
 }
 
+// [Doruk-Aksoy] What the frames after this fill blend, read off the live interpolations, which no step of the fill writes.
+static void GatherBlends()
+{
+	g_gathering.Clear();
+	interpolator.CopyForRender();
+	// [Doruk-Aksoy] By sector, so BlendMap's lanes can each take whole ones; a sector's floor and ceiling blend alike in either order.
+	std::sort(g_gathering.planes.begin(), g_gathering.planes.end(), [](const PlaneBlend &a, const PlaneBlend &b) { return a.sector < b.sector; });
+}
+
+// [Doruk-Aksoy] Gathered on a lane beside the fill's other steps, as 900 interpolations took 0.22 ms of an Ar Luminae tic's; or at the end where that pool has a job already.
+static bool g_gatherBeside = false;
+static void BeginBlendGather()
+{
+	zx::jobs::JobPool &pool = zx::jobs::BesidePool();
+	g_gatherBeside = !pool.Begun();
+	static auto gather = [](int, int) { ZX_ZONE("copy/interp_gather"); GatherBlends(); };
+	if (g_gatherBeside) pool.Begin(1, gather);
+}
+static void FinishBlendGather()
+{
+	if (g_gatherBeside) zx::jobs::BesidePool().Finish();
+	else GatherBlends();
+}
+
 void FillNow()
 {
 	// [rc4l] Between a level's data being freed and the next set up, as at the full console endgame leaves, there is nothing to copy.
@@ -1944,6 +1992,7 @@ void FillNow()
 	const bool kept = !listed && ComputeActorListKept(g_heldMade, ListStampNow());
 	g_prescan.stamp.found = false;
 	g_fills++;
+	BeginBlendGather();
 	ZX_COUNT("copy/prescanned", "fills", scanned ? 1 : 0);
 	if (g_sectorTaken.size() != (size_t)numsectors || g_sideTaken.size() != (size_t)numsides || g_lineTaken.size() != (size_t)numlines) KeepAllTaken();
 	static std::vector<int> seenSectors, seenLines, blendedSectors, blendedSides, loggedSectors, loggedSides, loggedLines, sectorCandidates, sideCandidates, lineCandidates;
@@ -1967,7 +2016,8 @@ void FillNow()
 	ComputeTakeCandidates(scanned ? g_prescan.lines : logged ? loggedLines : kNoneScanned, kNoneScanned, seenLines, numlines, lineCandidates);
 	if (fua_copy_prescan_check)
 		CheckFill(mapListed ? &sectorCandidates : NULL, mapListed ? &sideCandidates : NULL, mapListed ? &lineCandidates : NULL, mapListed, listed, kept);
-	{ ZX_ZONE("copy/sector_fill"); FillChanged(numsectors, sectorCandidates, mapListed, [](int i) { return SectorChange(sectors[i]); }, FillSector, sectorsTaken); }
+	{ ZX_ZONE("copy/sector_fill"); FillChanged(numsectors, sectorCandidates, mapListed, [](int i) { return SectorChange(sectors[i]); }, FillSector, sectorsTaken, true); }
+	for (int i : sectorsTaken) ComputeLogNote(g_sectorsTaken, i);
 	{
 		ZX_ZONE("copy/xfloor_fill");
 		// [Doruk-Aksoy] The sectors taken, and those the frames blended, which the fill put back to their tic's planes.
@@ -1980,10 +2030,10 @@ void FillNow()
 	}
 	{
 		ZX_ZONE("copy/side_fill");
-		FillChanged(numsides, sideCandidates, mapListed, [](int i) { return SideChange(sides[i]); }, FillSide, sidesTaken);
+		FillChanged(numsides, sideCandidates, mapListed, [](int i) { return SideChange(sides[i]); }, FillSide, sidesTaken, true);
 		ZX_COUNT("copy/sides_taken", "sides", sidesTaken.size());
 	}
-	{ ZX_ZONE("copy/line_fill"); FillChanged(numlines, lineCandidates, mapListed, [](int i) { return LineChange(lines[i]); }, FillLine, linesTaken); }
+	{ ZX_ZONE("copy/line_fill"); FillChanged(numlines, lineCandidates, mapListed, [](int i) { return LineChange(lines[i]); }, FillLine, linesTaken, false); }   // [Doruk-Aksoy] not on the lanes, as two lines can share a side
 	// [Doruk-Aksoy] A whole compare found every sector and line whose seen bit changed, so only those bits are read again.
 	if (seenLeft) { ZX_ZONE("copy/seen_take"); TakeChangedSeen(sectorsTaken, linesTaken); }
 	if (fua_copy_prescan_check) CheckSeen();
@@ -2006,11 +2056,8 @@ void FillNow()
 	g_viewFogCentre = g_viewFogCentreSource != NULL ? RecordIndexOf(g_viewFogCentreSource(consoleplayer)) : -1;
 	if (fua_copy_prescan_check) CheckKept();
 	if (fua_copy_prescan_check && g_lastFillPreTaken) CheckPreTakenMarks();
-	g_gathering.Clear();
-	{ ZX_ZONE("copy/interp_fill"); interpolator.CopyForRender(); }
+	{ ZX_ZONE("copy/interp_fill"); FinishBlendGather(); }
 	g_blends.planes.swap(g_gathering.planes);
-	// [Doruk-Aksoy] By sector, so BlendMap's lanes can each take whole ones; a sector's floor and ceiling blend alike in either order.
-	std::sort(g_blends.planes.begin(), g_blends.planes.end(), [](const PlaneBlend &a, const PlaneBlend &b) { return a.sector < b.sector; });
 	g_blends.scrolls.swap(g_gathering.scrolls);
 	g_blends.walls.swap(g_gathering.walls);
 	g_blends.polys.swap(g_gathering.polys);

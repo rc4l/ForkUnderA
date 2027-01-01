@@ -6,6 +6,7 @@
 
 #include "features/levelmesh/levelmesh.h"
 #include <climits>
+#include "features/gamecopy/polyobjs.h"   // [Doruk-Aksoy] PolyCellOf, for fua_look
 #include "features/gamecopy/xfloors.h"   // [rc4l] the copied light lists
 #include "features/levelmesh/computation/flatmesh_compute.h"
 #include "features/levelmesh/computation/linequery_compute.h"   // [rc4l] fua_find_lines' key=value and texture-prefix matching
@@ -649,7 +650,7 @@ DIAG_ONLY_CCMD( fua_look )
 				Printf( "          subsector %d: %u segs, sector %d, render sector %d, hacked %d%s\n",
 						(int)( ss - subsectors ), (unsigned)ss->numlines, ss->sector ? ss->sector->sectornum : -1,
 						ss->render_sector ? ss->render_sector->sectornum : -1, (int)ss->hacked,
-						ss->polys != NULL ? ", holds a polyobject" : "" );
+						zx::gamecopy::PolyCellOf( (int)( ss - subsectors ) ) >= 0 ? ", holds a polyobject" : "" );
 				if ( const sector_t *rs = ss->render_sector ? ss->render_sector : ss->sector )
 				{
 					FTexture *ft = TexMan[rs->rc.GetTexture( sector_t::floor )], *ct = TexMan[rs->rc.GetTexture( sector_t::ceiling )];

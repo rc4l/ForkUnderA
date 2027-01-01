@@ -41,7 +41,8 @@ The engine's one pool of worker threads, for work a frame splits across cores.
   `BesidePool()` is a second pool for the main thread, as large as `Pool()`, for a job it opens with `Begin` and
   joins with `Finish` (`ParallelFor`'s two halves) while its own jobs run on `Pool()` meanwhile; it times
   `jobs/beside_run` and `jobs/beside_wait` and names its workers "beside job N". With no workers, `Finish`
-  runs the whole job on the caller.
+  runs the whole job on the caller. A job of one index goes to a worker too (a `ParallelFor` of one is the caller's),
+  and a worker is told the generation it starts at, so one starting late still joins a job opened before it ran.
 - Spin and priority (2026-12-01): `fua_jobs_spin_us` is 0 by default, so an idle worker sleeps at once, and
   `fua_jobs_raise_priority` (on) runs every worker, the frame's thread and the game thread above normal priority
   (`threadpriority.h`: Windows only; Linux and macOS allow no unprivileged raise). Each worker raises itself
@@ -64,7 +65,9 @@ The engine's one pool of worker threads, for work a frame splits across cores.
 
 None: features call `zx::jobs::Pool()` from the main thread. `features/visibility` splits the player's
 walk across it, and scans its marks into lists and walk bits on it; `features/sprites` derives the swept
-actors' sprites on it, and a new tic's stream on `BesidePool()` while the player's view is walked.
+actors' sprites on it, and a new tic's stream on `BesidePool()` while the player's view is walked. There too
+`features/gamecopy` gathers what a fill's frames blend, and `features/hwrender` works out the player's view's runs of
+the scene buffer (`g_reachAhead`) while the rest of the frame is prepared.
 `features/gamecopy`'s scan at a tic's end calls `TicPool()` from the game thread.
 `computation/joinparts_compute` joins the parts a job's chunks gathered into the list one thread makes, each part
 padded to two cache lines so lanes growing neighbouring parts never share one; `ComputeChunkFor` takes a job whole on

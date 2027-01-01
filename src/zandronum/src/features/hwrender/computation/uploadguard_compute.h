@@ -29,9 +29,6 @@ bool ComputeKeptDiffers(float *last, const float *now, int count);
 // [rc4l] A run of entries to send, the first and how many.
 struct UploadRun { unsigned first, count; };
 
-// [rc4l] The runs of entries (stride words each, `entries` of them) where now differs from was, two runs fewer than bridge unchanged entries apart joined, so a handful of writes carries every change.
-std::vector<UploadRun> ComputeChangedRuns(const unsigned *was, const unsigned *now, unsigned entries, unsigned stride, unsigned bridge);
-
 // [Doruk-Aksoy] The runs of words that changed since `was`, which takes them, among the `touched` blocks (ascending, `block` words each, the last short), the only ones written since; the whole when `was` is another size.
 std::vector<UploadRun> ComputeTakeChangedBlocks(std::vector<unsigned> &was, const unsigned *now, unsigned words, unsigned block, const std::vector<unsigned> &touched);
 

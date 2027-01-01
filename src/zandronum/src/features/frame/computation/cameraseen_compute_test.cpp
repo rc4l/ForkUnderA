@@ -20,6 +20,18 @@ TEST(CamerasSeen, ACameraIsSeenWhenAnyWalkedSurfaceShowsIt)
 	EXPECT_FALSE(seen.Seen(-1));
 }
 
+TEST(CamerasSeen, ACameraIsAskedForUntilItIsSeen)
+{
+	CamerasSeen seen;
+	seen.Begin({ 40 });
+	EXPECT_TRUE(seen.Asks(40));
+	EXPECT_FALSE(seen.Asks(12));
+	EXPECT_FALSE(seen.Asks(-1));
+	EXPECT_FALSE(seen.Asks(5000));
+	seen.Note(40);
+	EXPECT_FALSE(seen.Asks(40));
+}
+
 // [Doruk-Aksoy] The table is kept from frame to frame, so what one saw must not read as the next's.
 TEST(CamerasSeen, AFrameStartsWithNothingSeen)
 {

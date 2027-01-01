@@ -18,7 +18,9 @@ public:
 	// [Doruk-Aksoy] A new frame's cameras by texture number, none seen; a number below zero is no texture.
 	void Begin(const std::vector<int> &cameras);
 	// [Doruk-Aksoy] A walked surface's texture.
-	void Note(int texture) { if (texture >= 0 && (size_t)texture < m_state.size() && m_state[texture] == kAsked) m_state[texture] = kFound; }
+	void Note(int texture) { if (Asks(texture)) m_state[texture] = kFound; }
+	// [Doruk-Aksoy] Whether `texture` is a camera's and unseen so far, which lanes may ask together.
+	bool Asks(int texture) const { return texture >= 0 && (size_t)texture < m_state.size() && m_state[texture] == kAsked; }
 	// [rc4l] Whether camera texture `texture` was on a surface the walk saw.
 	bool Seen(int texture) const { return texture >= 0 && (size_t)texture < m_state.size() && m_state[texture] == kFound; }
 

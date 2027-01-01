@@ -1679,6 +1679,24 @@ void PhaseReport(FString &out)
 }
 
 // [rc4l] The jobs every pass shares, once a frame: moved geometry, the light list, the bindless table, animated materials and the sprite stream, sorted from the player's eye rather than the first pass's.
+// [Doruk-Aksoy] The player's view's runs of the scene buffer, worked out on a lane beside the rest of PrepareFrame, which took 0.25 ms of each Ar Luminae frame; ready for the frame they were made in.
+struct ReachAhead
+{
+	std::vector<DrawRun> runs;
+	const int *ids;
+	int count;
+	bool ready;
+	void operator()(int, int);
+};
+static ReachAhead g_reachAhead = { {}, NULL, 0, false };
+// [Doruk-Aksoy] How far apart two reached runs may lie and still go as one, the vertices between costing less than another draw.
+static const unsigned kReachBridge = 128;
+void ReachAhead::operator()(int, int)
+{
+	ZX_ZONE("draw/reach_ahead");
+	g_scene.reach.ComputeRuns(ids, count, kReachBridge, runs);
+}
+
 static void PrepareFrame(Diligent::IDeviceContext *ctx)
 {
 	if (fua_dg_frameprep && g_preparedSerial == g_frame.serial) return;
@@ -1691,6 +1709,13 @@ static void PrepareFrame(Diligent::IDeviceContext *ctx)
 		g_phase.geometry.Clock();  RefreshMovedGeometry(ctx);   g_phase.geometry.Unclock();
 		// [Doruk-Aksoy] SKYDEFS' fire skies step with the level's clock, each that burned on written into its texture before anything draws it.
 		zx::skydefs::StepFires(zx::gamecopy::Level().maptime, RefreshTexturePixels);
+	}
+	// [Doruk-Aksoy] Once the refresh above has filed every piece under what reaches it, which nothing later this frame changes.
+	g_reachAhead.ready = fua_dg_reachdraws && g_scene.stackVisReady && zx::levelmesh::MainVisibility();
+	if (g_reachAhead.ready)
+	{
+		g_reachAhead.ids = zx::levelmesh::SlotMarkedIds(zx::levelmesh::kMainWalkSlot, g_reachAhead.count);
+		zx::jobs::BesidePool().Begin(1, g_reachAhead);
 	}
 	{
 		const zx::framephase::Scope lightsPhase(zx::framephase::kPhaseLights);
@@ -1746,6 +1771,7 @@ static void PrepareFrame(Diligent::IDeviceContext *ctx)
 		}
 	}
 	BuildDynamic(ctx);
+	if (g_reachAhead.ready) { ZX_ZONE("draw/reach_wait"); zx::jobs::BesidePool().Finish(); }
 	g_phase.animation.Unclock();
 	g_framePhase[0] += g_phase.geometry.TimeMS();
 	g_framePhase[1] += g_phase.lights.TimeMS();
@@ -1761,19 +1787,18 @@ static void BindWorldTargets(Diligent::IDeviceContext *ctx, bool normal)
 	ApplyPassViewport(ctx);
 }
 
-// [Doruk-Aksoy] How far apart two reached runs may lie and still go as one, the vertices between costing less than another draw.
-static const unsigned kReachBridge = 128;
-
-// [Doruk-Aksoy] The runs of the scene buffer this pass's walk reached, or false when it has none and draws the level whole.
-static bool PassReachedRuns(std::vector<DrawRun> &runs)
+// [Doruk-Aksoy] The runs of the scene buffer this pass's walk reached, or NULL when it has none and draws the level whole.
+static const std::vector<DrawRun> *PassReachedRuns()
 {
 	const int slot = fua_dg_reachdraws ? PassWalkSlot() : -1;
-	if (slot < 0) return false;
+	if (slot < 0) return NULL;
+	if (slot == zx::levelmesh::kMainWalkSlot && g_reachAhead.ready) return &g_reachAhead.runs;
+	static std::vector<DrawRun> runs;
 	ZX_ZONE("draw/reach");
 	int count = 0;
 	const int *ids = zx::levelmesh::SlotMarkedIds(slot, count);
 	g_scene.reach.ComputeRuns(ids, count, kReachBridge, runs);
-	return true;
+	return &runs;
 }
 
 // [Doruk-Aksoy] Vertices [first, first + count) under the state bound, only what `reached` holds of them when given.
@@ -1882,8 +1907,7 @@ void DrawWorld(Diligent::IDeviceContext *ctx)
 	// one, a culled one -- so this is exactly the old loop with the boundaries removed, and it stays
 	// correct when batch culling is on.
 	zx::hwrender::LoopCommits commits = zx::hwrender::ComputeLoopCommitsStart();
-	static std::vector<DrawRun> reachedRuns;
-	const std::vector<DrawRun> *const reached = PassReachedRuns(reachedRuns) ? &reachedRuns : NULL;
+	const std::vector<DrawRun> *const reached = PassReachedRuns();
 	for (int rep = 0; rep < g_frame.drawRepeat; rep++)
 	{
 		Diligent::IShaderResourceBinding *bound = NULL;

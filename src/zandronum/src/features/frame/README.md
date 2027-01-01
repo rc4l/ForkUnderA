@@ -20,7 +20,7 @@ keeps the offscreen picture already painted.
 - the visibility walks (`features/visibility`), with the particles, the actors in stacked views and
   mirrors, and the decals each view saw;
 - the re-bake of what moved or relit among what the walks reached (`InvalidateMovedSectors`);
-- the camera textures a walk saw (`MarkSeenCameraTextures`, with `computation/cameraseen_compute`);
+- the camera textures a walk saw (`MarkSeenCameraTextures`, with `computation/cameraseen_compute`, its surfaces read across the lanes);
 - the sweep of the actors in view (`features/sprites`).
 
 `computation/actorcull_compute` is the sweep's frustum test, padded by the actor's size since a sprite

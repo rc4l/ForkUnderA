@@ -2385,6 +2385,7 @@ bool PO_Busy (int polyobj)
 
 void FPolyObj::ClearSubsectorLinks()
 {
+	moveSerial++;
 	while (subsectorlinks != NULL)
 	{
 		assert(subsectorlinks->state == 1337);
@@ -2699,8 +2700,6 @@ static void SplitPoly(FPolyNode *pnode, void *node, fixed_t bbox[4], const zx::g
 
 void FPolyObj::CreateSubsectorLinks()
 {
-	static unsigned lastSerial = 0;
-	linkSerial = ++lastSerial;
 	FPolyNode *node = NewPolyNode();
 	// Even though we don't care about it, we need to initialize this
 	// bounding box to something so that Valgrind won't complain about it

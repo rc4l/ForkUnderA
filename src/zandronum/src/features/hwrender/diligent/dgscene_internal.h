@@ -314,7 +314,7 @@ struct SceneGeometry
 	// [rc4l] The sector light table (fuaSectorLit), kSectorLightWords a sector, bound statically like the piece buffer, and what it holds.
 	Diligent::RefCntAutoPtr<Diligent::IBuffer> sectorLightBuf;
 	unsigned int sectorLightCapacity = 0;           // [rc4l] in sectors
-	TArray<unsigned> sectorLightWords;
+	std::vector<unsigned> sectorLightWords;
 	// [Doruk-Aksoy] The lift table (Lifts), which the level's vertex shader moves lifted flats' and walls' baked vertices by, its capacity in entries and whether it holds the table yet.
 	Diligent::RefCntAutoPtr<Diligent::IBuffer> liftBuf;
 	unsigned int liftCapacity = 0;

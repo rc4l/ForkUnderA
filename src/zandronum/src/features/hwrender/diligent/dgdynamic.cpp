@@ -284,8 +284,9 @@ struct TicRegion
 {
 	unsigned int gen = 0, table = 0, atlasGen = 0;
 	bool premul = false, built = false, atlas = false;   // [Doruk-Aksoy] atlas: whether its sprites were packed with atlas page coordinates
-	unsigned int words = 0, refs = 0;   // [Doruk-Aksoy] its packed sprites' words and refs
-	TArray<DynRun> runs;                // [Doruk-Aksoy] one a packed sprite, ticPiece naming its piece
+	unsigned int words = 0, refs = 0;   // [Doruk-Aksoy] its pieces' words and refs
+	int packed = 0;                     // [Doruk-Aksoy] how many of its pieces packed
+	TArray<DynRun> runs;                // [Doruk-Aksoy] one a tic piece, of no vertices for one that did not pack, which every pass leaves out
 	std::vector<char> unpacked;         // [Doruk-Aksoy] a tic piece no packed sprite could carry, drawn each frame from a moved copy
 	std::vector<PieceSlotSet> slots;    // [Doruk-Aksoy] the slots each piece was packed with, which each reservation must still give it
 	unsigned int slotFinds = 0;         // [Doruk-Aksoy] ...and TicSlotFinds when they were last found to be
@@ -377,14 +378,14 @@ static bool TicSlotsMoved(const zx::levelmesh::MeshPiece *pieces, int count)
 	return false;
 }
 
-// [Doruk-Aksoy] Packed tic sprite j's refs, run and sort centre, drawing piece k with its atlas entry (NULL for none) and record.
-static void LayTicRun(const zx::levelmesh::MeshPiece &p, int k, unsigned j, const AtlasEntry *atlased, const ScenePieceData &filled)
+// [Doruk-Aksoy] Tic piece k's refs, run and sort centre, with its atlas entry (NULL for none) and record, the run drawing nothing when it did not pack.
+static void LayTicRun(const zx::levelmesh::MeshPiece &p, int k, const AtlasEntry *atlased, const ScenePieceData &filled, bool packs)
 {
 	static const int kQuadOrder[6] = { 0, 1, 2, 2, 1, 3 };
-	const unsigned at = j * zx::hwrender::kSpriteWords;
-	for (unsigned v = 0; v < 6; v++) g_dynRefs[j * 6 + v] = zx::hwrender::ComputeSpriteRef(at, kQuadOrder[v]);
-	DynRun &r = g_tic.runs[j];
-	r.material = p.material; r.first = j * 6; r.count = 6; r.blend = p.blendMode;
+	const unsigned at = (unsigned)k * zx::hwrender::kSpriteWords;
+	for (unsigned v = 0; v < 6; v++) g_dynRefs[(unsigned)k * 6 + v] = zx::hwrender::ComputeSpriteRef(at, kQuadOrder[v]);
+	DynRun &r = g_tic.runs[k];
+	r.material = p.material; r.first = (unsigned)k * 6; r.count = packs ? 6 : 0; r.blend = p.blendMode;
 	r.translation = p.translation; r.depthBias = p.depthBias; r.redAlpha = p.redToAlpha; r.solid = p.solid;
 	r.flatPlane = false; r.hud = p.hud; r.mirrorView = p.mirrorView; r.stackSlot = p.stackSlot; r.skyView = p.skyView; r.onMirror = p.onMirror;
 	r.cx = p.sortX; r.cy = p.sortY; r.cz = p.sortZ;
@@ -392,23 +393,20 @@ static void LayTicRun(const zx::levelmesh::MeshPiece &p, int k, unsigned j, cons
 	r.atlasPage = atlased != NULL ? atlased->page : -1; r.general = -1;
 	r.userShader = zx::hwshaders::ComputeUserShaderOf((int)(filled.warpStyle + 0.5f));
 	r.ticPiece = k; r.hidden = false; r.eligible = true; r.sortWho = p.sortWho;
-	g_tic.sort[j] = { p.sortX, p.sortY, p.sortZ };
+	g_tic.sort[k] = { p.sortX, p.sortY, p.sortZ };
 }
 
 // [Doruk-Aksoy] The tic stream packed into the front of the words and refs, one run a sprite.
 static void BuildTicRegion(const zx::levelmesh::MeshVertex *src, const zx::levelmesh::MeshPiece *pieces, int count)
 {
 	ZX_ZONE("scene/tic_region");   // [Doruk-Aksoy] the tic stream packed, once a tic
-	static std::vector<char> ok;
-	static std::vector<ScenePieceData> filled;
-	static std::vector<int> unfilled, place;
+	static std::vector<int> unfilled, packed;
 	static std::vector<const AtlasEntry *> atlased;
-	ok.assign(count, 0);
-	filled.resize(count);
-	TicLookups(pieces, count, g_tic.slots, atlased);
+	g_tic.unpacked.assign(count, 0);
+	{ ZX_ZONE("scene/tic_lookups"); TicLookups(pieces, count, g_tic.slots, atlased); }   // [Doruk-Aksoy] each tic piece's slots and atlas entry
 	g_tic.slotFinds = TicSlotFinds();
 	const bool bindless = BindlessActive();
-	// [Doruk-Aksoy] Each sprite packed straight at its piece's index, as nearly all pack, where packing aside and copying each into place took a third of the region on Complex Doom's tic frames.
+	// [Doruk-Aksoy] Each sprite packed straight at its piece's index, as nearly all pack, and one that does not leaves its place empty, since closing 4,580 up past 4 took 0.26 ms of an Ar Luminae tic.
 	g_dynWords.Resize((unsigned)count * zx::hwrender::kSpriteWords);
 	g_dynRefs.Resize((unsigned)count * 6);
 	g_tic.runs.Resize((unsigned)count);
@@ -417,48 +415,36 @@ static void BuildTicRegion(const zx::levelmesh::MeshVertex *src, const zx::level
 	g_tic.sort.resize(count);
 	const int chunks = (count + kDynChunk - 1) / kDynChunk;
 	unfilled.assign(chunks, 0);
+	packed.assign(chunks, 0);
 	auto pack = [&](int chunk, int)
 	{
-		int missed = 0;
+		int missed = 0, fit = 0;
 		for (int k = chunk * kDynChunk; k < count && k < (chunk + 1) * kDynChunk; k++)
 		{
 			const zx::levelmesh::MeshPiece &p = pieces[k];
-			FillPieceDataWith(p, g_tic.slots[k], filled[k], false);
-			if (bindless) missed += MaterialSlotsUnfilled((int)filled[k].matSlot, (int)filled[k].brightSlot);
+			ScenePieceData filled = {};
+			FillPieceDataWith(p, g_tic.slots[k], filled, false);
+			if (bindless) missed += MaterialSlotsUnfilled((int)filled.matSlot, (int)filled.brightSlot);
 			TicPieceCorners(src, p, g_tic.corners[k].data(), g_tic.motion[k]);
 			zx::hwrender::SpriteCorner corners[4] = { g_tic.corners[k][0], g_tic.corners[k][1], g_tic.corners[k][2], g_tic.corners[k][3] };
 			AtlasCorners(atlased[k], corners);
-			ok[k] = p.quad && p.range.count == 4 &&
-				zx::hwrender::ComputeSpritePack(filled[k], corners, &g_dynWords[(unsigned)k * zx::hwrender::kSpriteWords], &g_tic.motion[k]) ? 1 : 0;
-			if (ok[k]) LayTicRun(p, k, (unsigned)k, atlased[k], filled[k]);
+			const bool packs = p.quad && p.range.count == 4 &&
+				zx::hwrender::ComputeSpritePack(filled, corners, &g_dynWords[(unsigned)k * zx::hwrender::kSpriteWords], &g_tic.motion[k]);
+			LayTicRun(p, k, atlased[k], filled, packs);
+			g_tic.unpacked[k] = packs ? 0 : 1;
+			fit += packs ? 1 : 0;
 		}
 		unfilled[chunk] = missed;
+		packed[chunk] = fit;
 	};
 	zx::jobs::Pool().ParallelFor(chunks, pack);
 	for (int c = 0; c < chunks; c++) { g_stats.dynSlotUnfilled += unfilled[c]; g_stats.dynSlotUnfilledTotal += unfilled[c]; }
-	ZX_ZONE("scene/tic_compact");   // [Doruk-Aksoy] the packed sprites closed up past those that did not pack, each at its place among the packed
-	place.resize(count);
-	const unsigned sprites = (unsigned)zx::hwrender::ComputeClosedPlaces(ok.empty() ? NULL : &ok[0], count, place.empty() ? NULL : &place[0]);
-	g_tic.unpacked.assign(count, 0);
-	for (int k = 0; k < count; k++)
-	{
-		const int j = place[k];
-		if (j < 0) { g_tic.unpacked[k] = 1; ZX_COUNT("ticstream/tic_unpacked", "sprites", 1); continue; }
-		if (j == k) continue;
-		memmove(&g_dynWords[(unsigned)j * zx::hwrender::kSpriteWords], &g_dynWords[(unsigned)k * zx::hwrender::kSpriteWords], zx::hwrender::kSpriteWords * sizeof(unsigned));
-		g_tic.corners[j] = g_tic.corners[k];
-		g_tic.motion[j] = g_tic.motion[k];
-		LayTicRun(pieces[k], k, (unsigned)j, atlased[k], filled[k]);
-	}
-	g_dynWords.Resize(sprites * zx::hwrender::kSpriteWords);
-	g_dynRefs.Resize(sprites * 6);
-	g_tic.runs.Resize(sprites);
-	g_tic.corners.resize(sprites);
-	g_tic.motion.resize(sprites);
-	g_tic.sort.resize(sprites);
-	g_tic.words = sprites * zx::hwrender::kSpriteWords;
-	g_tic.refs = sprites * 6;
-	ZX_COUNT("ticstream/tic_packed", "sprites", sprites);
+	g_tic.packed = 0;
+	for (int fit : packed) g_tic.packed += fit;
+	g_tic.words = (unsigned)count * zx::hwrender::kSpriteWords;
+	g_tic.refs = (unsigned)count * 6;
+	ZX_COUNT("ticstream/tic_packed", "sprites", g_tic.packed);
+	ZX_COUNT("ticstream/tic_unpacked", "sprites", count - g_tic.packed);
 }
 
 // [Doruk-Aksoy] A tic piece drawn by the CPU where the shader would draw it this frame, an ordinary piece of the frame's.
@@ -503,7 +489,7 @@ static void ApplyTicFrame(const std::vector<char> &forced)
 		r.hidden = (pick == 1 && !r.eligible) || (pick == 2 && r.eligible);
 		const int k = r.ticPiece;
 		if ((k < hiddenCount && hidden[k]) || (k < (int)forced.size() && forced[k])) r.hidden = true;
-		if (r.hidden) continue;
+		if (r.hidden || r.count == 0) continue;
 		zx::hwrender::SpriteCorner out[4];
 		const zx::hwrender::SpriteMotion &m = g_tic.motion[i];
 		zx::hwrender::ComputeSpriteMotionCorners(g_tic.corners[i].data(), m, view, out);
@@ -531,9 +517,8 @@ DIAG_ONLY_CCMD(fua_dg_ticstats)
 	int hiddenNow = 0;
 	for (int i = 0; i < hiddenCount; i++) hiddenNow += hidden[i] ? 1 : 0;
 	zx::sprites::LastTicSplit(shown, frameDerived);
-	int unpacked = 0;
-	for (char u : zx::hwrender::g_tic.unpacked) unpacked += u ? 1 : 0;
-	Printf("ticstats pieces %d packed %u unpacked %d hidden %d shown %d framederived %d cameraticdraws %u builds %u fill %u\n", pieces, zx::hwrender::g_tic.runs.Size(), unpacked, hiddenNow, shown, frameDerived, zx::hwrender::g_cameraTicDraws,
+	const int packed = zx::hwrender::g_tic.packed, unpacked = (int)zx::hwrender::g_tic.unpacked.size() - packed;
+	Printf("ticstats pieces %d packed %d unpacked %d hidden %d shown %d framederived %d cameraticdraws %u builds %u fill %u\n", pieces, packed, unpacked, hiddenNow, shown, frameDerived, zx::hwrender::g_cameraTicDraws,
 		zx::sprites::TakeTicBuilds(), zx::gamecopy::FillCount());
 	zx::hwrender::g_cameraTicDraws = 0;
 	int why[zx::sprites::kTicWhyReasons];
