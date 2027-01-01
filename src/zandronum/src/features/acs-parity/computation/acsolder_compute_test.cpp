@@ -191,3 +191,24 @@ TEST(AcsOlderCompute, CeilingOverTakesTheSolidFloorNearerTheHead)
 }
 
 } // namespace
+
+// [Doruk-Aksoy] UZDoom's `Floor_Stop(5031)` in the compact format: five arguments stacked, then 275 as a whole word.
+TEST(AcsWideSpecial, FiveArgumentsAndASpecialPastAByteIsUZDooms)
+{
+	EXPECT_TRUE(ComputeIsWideSpecial(275, 5));
+	EXPECT_TRUE(ComputeIsWideSpecial(276, 9));
+	EXPECT_TRUE(ComputeIsWideSpecial(kFirstWideSpecial, 5));
+	EXPECT_TRUE(ComputeIsWideSpecial(kLastWideSpecial, 5));
+}
+
+// [Doruk-Aksoy] GetTeamPlayerCount has one argument and another p-code after it, a small word or, in the compact format, several p-codes' bytes.
+TEST(AcsWideSpecial, AnythingElseIsZandronumsTeamCount)
+{
+	EXPECT_FALSE(ComputeIsWideSpecial(275, 1));
+	EXPECT_FALSE(ComputeIsWideSpecial(275, 4));
+	EXPECT_FALSE(ComputeIsWideSpecial(88, 5));
+	EXPECT_FALSE(ComputeIsWideSpecial(kFirstWideSpecial - 1, 5));
+	EXPECT_FALSE(ComputeIsWideSpecial(kLastWideSpecial + 1, 5));
+	EXPECT_FALSE(ComputeIsWideSpecial(0x010300A7, 6));
+	EXPECT_FALSE(ComputeIsWideSpecial(-1, 5));
+}

@@ -1016,7 +1016,7 @@ public:
 		// [CW] Begin team additions.
 		PCD_GETTEAMPLAYERCOUNT,
 		// [CW] End team additions.
-		// [Doruk-Aksoy] UZDoom's LSPEC5EXRESULT at its 382; its LSPEC5EX, 381 there, is ours at 385, since 381 is Zandronum's GetTeamPlayerCount.
+		// [Doruk-Aksoy] UZDoom's LSPEC5EXRESULT at its 382; its LSPEC5EX, 381 there, runs at GetTeamPlayerCount's 381 (ComputeIsWideSpecial) and as ours at 385.
 /*382*/	PCD_LSPEC5EXRESULT,
 		// [Doruk-Aksoy] features/acs-parity: UZDoom's colourise and tint ranges at UZDoom's numbers.
 /*383*/	PCD_TRANSLATIONRANGE4 = 383,
