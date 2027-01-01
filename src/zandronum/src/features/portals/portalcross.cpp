@@ -13,6 +13,7 @@
 #include "r_defs.h"
 #include "r_utility.h"
 #include "features/handoff/effects.h"
+#include "features/portals/linkedgroups.h"
 #include "features/portals/portals.h"
 #include "features/portals/computation/portalcross_compute.h"
 #include "features/portals/computation/portalshot_compute.h"
@@ -38,7 +39,7 @@ FPortalPos P_ThroughPortal(const PortalMove &move, const FPortalPos &pos)
 	return out;
 }
 
-static bool portals_Straddles(const FBoundingBox &box, const line_t *ld)
+bool P_BoxStraddles(const FBoundingBox &box, const line_t *ld)
 {
 	return box.Right() > ld->bbox[BOXLEFT] && box.Left() < ld->bbox[BOXRIGHT] && box.Top() > ld->bbox[BOXBOTTOM] && box.Bottom() < ld->bbox[BOXTOP] &&
 		box.BoxOnLineSide(ld) == -1;
@@ -46,15 +47,18 @@ static bool portals_Straddles(const FBoundingBox &box, const line_t *ld)
 
 void P_NoteStraddledPortal(line_t *ld, const FBoundingBox &box)
 {
-	if (P_LinePortalPassable(ld) && portals_Straddles(box, ld)) portalhit.Push(ld);
+	if (P_LinePortalPassable(ld) && P_BoxStraddles(box, ld)) portalhit.Push(ld);
 }
 
 // [Doruk-Aksoy] One portal's far side, true if it narrowed the move's opening.
 static bool portals_CheckPast(FCheckPosition &tm, const line_t *origin)
 {
 	const FLinePortal &p = *P_GetLinePortal(origin);
+	// [Doruk-Aksoy] The walk over the groups went through the linked ones itself.
+	if (p.mType == kPorttLinked) return false;
 	const PortalMove move = P_LinePortalMove(p);
-	const FPortalPos at = P_ThroughPortal(move, { tm.x, tm.y, tm.thing->z, tm.thing->angle });
+	const fixedvec2 seen = P_GroupOffset(tm.sector->PortalGroup, origin->frontsector->PortalGroup);
+	const FPortalPos at = P_ThroughPortal(move, { tm.x + seen.x, tm.y + seen.y, tm.thing->z, tm.thing->angle });
 	const fixed_t dz = at.z - tm.thing->z;
 	const FBoundingBox box(at.x, at.y, tm.thing->radius);
 	bool narrowed = false;
@@ -63,7 +67,7 @@ static bool portals_CheckPast(FCheckPosition &tm, const line_t *origin)
 	FBlockLinesIterator it(box);
 	while (const line_t *ld = it.Next())
 	{
-		if (!portals_Straddles(box, ld)) continue;
+		if (!P_BoxStraddles(box, ld)) continue;
 		line_t opened;
 		if (ld->backsector == NULL)
 		{
@@ -113,20 +117,67 @@ static void portals_NoteCameraCrossing(const AActor *thing, const PortalMove &mo
 	zx::handoff::RunOrQueueFor([id, crossing]() { R_AddViewCrossing(id, crossing); });
 }
 
-PortalCrossing P_CrossLinePortal(AActor *thing, fixed_t x, fixed_t y, FCheckPosition &tm)
+// [Doruk-Aksoy] The noted portal a move through its thing's group enters first, -1 for none, and how far along that is.
+static int portals_FirstEntered(const AActor *thing, fixed_t x, fixed_t y, double &nearest)
 {
-	const line_t *into = NULL;
-	double nearest = 0;
+	int into = -1;
 	for (unsigned i = 0; i < portalhit.Size(); i++)
 	{
 		const line_t *ld = portalhit[i];
+		if (ld->frontsector->PortalGroup != thing->Sector->PortalGroup) continue;
 		if (!ComputeEntersPortal(P_PointOnLineSide(thing->x, thing->y, ld), P_PointOnLineSide(x, y, ld))) continue;
 		const double frac = ComputeCrossingFraction(P_LineEnds(ld), FIXED2DBL(thing->x), FIXED2DBL(thing->y), FIXED2DBL(x), FIXED2DBL(y));
-		if (into != NULL && frac >= nearest) continue;
-		into = ld;
+		if (into >= 0 && frac >= nearest) continue;
+		into = int(i);
 		nearest = frac;
 	}
-	if (into == NULL) return PortalCrossing::kNone;
+	return into;
+}
+
+// [Doruk-Aksoy] uzdoom P_TryMove: a move taken through a linked line, into the same space told from elsewhere, so nothing turns and its lines stay noted.
+static void portals_CrossLinked(AActor *thing, fixed_t &x, fixed_t &y, double at, const FLinePortal &p, FCheckPosition &tm)
+{
+	const PortalMove move = P_LinePortalMove(p);
+	portals_NoteCameraCrossing(thing, move, FIXED2DBL(thing->x) + at * FIXED2DBL(x - thing->x), FIXED2DBL(thing->y) + at * FIXED2DBL(y - thing->y));
+	thing->UnlinkFromWorld();
+	x += p.mXDisplacement;
+	y += p.mYDisplacement;
+	portals_Displace(thing, p.mXDisplacement, p.mYDisplacement);
+	thing->x = x;
+	thing->y = y;
+	thing->LinkToWorld();
+	P_FindFloorCeiling(thing);
+	tm.portalstep = false;
+	tm.portalcrossed = true;
+	tm.portalmove = move;
+}
+
+PortalCrossing P_CrossLinePortal(AActor *thing, fixed_t x, fixed_t y, FCheckPosition &tm)
+{
+	double nearest = 0;
+	int hit = portals_FirstEntered(thing, x, y, nearest);
+	if (hit < 0) return PortalCrossing::kNone;
+	const line_t *into = portalhit[hit];
+	if (P_GetLinePortal(into)->mType == kPorttLinked)
+	{
+		// [Doruk-Aksoy] Each linked portal is taken from where the move came in, then whatever linked ones the rest of it enters.
+		fixed_t fromx = thing->x, fromy = thing->y;
+		do
+		{
+			const FLinePortal &p = *P_GetLinePortal(into);
+			portalhit.Delete(hit);
+			portals_CrossLinked(thing, x, y, nearest, p, tm);
+			fromx += p.mXDisplacement;
+			fromy += p.mYDisplacement;
+			thing->x = fromx;
+			thing->y = fromy;
+			hit = portals_FirstEntered(thing, x, y, nearest);
+			thing->x = x;
+			thing->y = y;
+			into = hit < 0 ? NULL : portalhit[hit];
+		} while (into != NULL && P_GetLinePortal(into)->mType == kPorttLinked);
+		return PortalCrossing::kCrossed;
+	}
 
 	const FLinePortal &p = *P_GetLinePortal(into);
 	const PortalMove move = P_LinePortalMove(p);

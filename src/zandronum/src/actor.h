@@ -898,12 +898,13 @@ struct FBlockNode
 {
 	AActor *Me;						// actor this node references
 	int BlockIndex;					// index into blocklinks for the block this node is in
+	int Group;						// [Doruk-Aksoy] features/portals: the portal group that block is in, the actor's own but for a thing reaching into another
 	FBlockNode **PrevActor;			// previous actor in this block
 	FBlockNode *NextActor;			// next actor in this block
 	FBlockNode **PrevBlock;			// previous block this actor is in
 	FBlockNode *NextBlock;			// next block this actor is in
 
-	static FBlockNode *Create (AActor *who, int x, int y);
+	static FBlockNode *Create (AActor *who, int x, int y, int group);
 	void Release ();
 
 	static FBlockNode *FreeBlocks;
@@ -1145,6 +1146,13 @@ angle_t R_PointToAngle2 (fixed_t x1, fixed_t y1, fixed_t x2, fixed_t y2);
 struct fixedvec2 { fixed_t x, y; };
 struct fixedvec3 { fixed_t x, y, z; };
 
+// [Doruk-Aksoy] features/portals: whether linked portals join parts of this level, the one thing a relative position reads on a level without any.
+extern bool portalGroupsActive;
+fixedvec3 portals_PosInGroup (const AActor *actor, int group);
+fixedvec3 portals_PosRelative (const AActor *actor, const AActor *other);
+fixedvec3 portals_PosRelative (const AActor *actor, const sector_t *sec);
+fixedvec3 portals_PosRelative (const AActor *actor, const line_t *line);
+
 // Map Object definition.
 class AActor : public DThinker
 {
@@ -1366,7 +1374,8 @@ public:
 	bool intersects(AActor *other) const
 	{
 		fixed_t blockdist = radius + other->radius;
-		return ( abs(x - other->x) < blockdist && abs(y - other->y) < blockdist);
+		const fixedvec3 o = other->PosRelative (this);	// [Doruk-Aksoy] features/portals
+		return ( abs(x - o.x) < blockdist && abs(y - o.y) < blockdist);
 	}
 
 	PalEntry GetBloodColor() const
@@ -1690,6 +1699,8 @@ public:
 	void LinkToWorld (bool buggy=false);
 	void LinkToWorld (sector_t *sector);
 	void UnlinkFromWorld ();
+	void LinkToBlocks (fixed_t atx, fixed_t aty, fixed_t linkradius, int group, bool elsewhere, FBlockNode **&alink);	// [Doruk-Aksoy] features/portals
+	void LinkToGroups (fixed_t linkradius, FBlockNode **&alink);
 	void RelinkInPlace ();		// [Doruk-Aksoy] features/relink-in-place: what unlinking and linking again where the last link was would do
 	// [ZandroX] Change radius/height at runtime (relinks to the world so blockmap
 	// and sector-touch lists stay valid). If testpos is true, reverts and returns
@@ -1702,8 +1713,17 @@ public:
 	// [MGOOOOOO] features/hitshape: changes its attack hitbox's side count, server-authoritative like the extent and needing no relink.
 	void SetHitSides (int hitsides);
 	void AdjustFloorClip ();
-	// [Doruk-Aksoy] uzdoom@1e2ce9a622: where this actor is as other sees it, which linked portals will offset by the portals between them (uzdoom@eafd2519b4).
-	fixedvec3 PosRelative (const AActor *other) const { fixedvec3 ret = { x, y, z }; return ret; }
+	// [Doruk-Aksoy] uzdoom@1e2ce9a622, uzdoom@eafd2519b4: where this actor is as another actor, a sector or a line sees it, offset by the linked portals between them.
+	template<class Seer>
+	fixedvec3 PosRelative (const Seer *other) const
+	{
+		if (portalGroupsActive) return portals_PosRelative (this, other);
+		const fixedvec3 ret = { x, y, z };
+		return ret;
+	}
+	// [Doruk-Aksoy] uzdoom CheckPortalTransition: past a linked ceiling or floor, moved into the space beyond; `linked` when it is in the world's lists now.
+	void CheckPortalTransition (bool linked) { if (portalGroupsActive) ThroughLinkedPlane (linked); }
+	void ThroughLinkedPlane (bool linked);
 	// [Doruk-Aksoy] The distance, angle and offset to another actor, each through PosRelative.
 	fixed_t AproxDistance (const AActor *other) const { const fixedvec3 o = other->PosRelative (this); return P_AproxDistance (x - o.x, y - o.y); }
 	fixed_t AproxDistance3D (const AActor *other) const { return P_AproxDistance (AproxDistance (other), z - other->PosRelative (this).z); }

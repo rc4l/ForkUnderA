@@ -732,6 +732,10 @@ struct sector_t : SectorReads<sector_t>
 	void SetPortal(int which, unsigned index);
 	// [Doruk-Aksoy] SetPortal only over a skybox, as upstream's SetPortal and SkyPicker leave a stack in place; whether it was set.
 	bool SetSkyPortal(int which, unsigned index);
+	// [Doruk-Aksoy] uzdoom's tests of a linked portal plane: closed unless features/portals linked it and nothing shuts that use of it.
+	bool PortalBlocksMovement(int plane) const { return (planes[plane].Flags & zx::portaltable::kPlaneMoveMask) != PLANEF_LINKED; }
+	bool PortalBlocksSight(int plane) const { return (planes[plane].Flags & zx::portaltable::kPlaneSightMask) != PLANEF_LINKED; }
+	bool PortalBlocksSound(int plane) const { return (planes[plane].Flags & zx::portaltable::kPlaneSoundMask) != PLANEF_LINKED; }
 
 	enum
 	{
@@ -974,6 +978,8 @@ struct sector_t : SectorReads<sector_t>
 
 	// [Doruk-Aksoy] features/portals: each plane's slot in sectorPortals, 0 the default skybox, 1 the plain sky; the renderer's stack views are `portals` below.
 	unsigned Portals[2];
+	// [Doruk-Aksoy] features/portals: the group of sectors linked portals join this one to, 0 none.
+	int PortalGroup;
 
 	short						secretsector;		//jff 2/16/98 remembers if sector WAS secret (automap)
 	int							sectornum;			// for comparing sector copies
