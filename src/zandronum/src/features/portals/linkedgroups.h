@@ -49,7 +49,7 @@ void P_LinkedPortalsMoved(const FPolyObj &poly);
 // [Doruk-Aksoy] The actors already in the level that touch a linked line, linked again so the groups past it hold them too.
 void P_RelinkAcrossGroups();
 
-// [Doruk-Aksoy] The link table as world.portalgroups gives it.
+// [Doruk-Aksoy] The link table as world.portals gives it.
 std::string P_PortalGroupsJson();
 
 // [Doruk-Aksoy] A linked plane's height, the group past it, and its displacement there.

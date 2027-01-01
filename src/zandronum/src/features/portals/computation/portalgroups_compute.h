@@ -77,7 +77,7 @@ struct GroupDoor
 // [Doruk-Aksoy] The groups a box reaches from its own through the portals it straddles, in the order UZDoom's CollectConnectedGroups finds them: from the last portal back, again until none adds one.
 std::vector<int> ComputeReachedGroups(int start, std::vector<GroupDoor> doors);
 
-// [Doruk-Aksoy] One row of the link table as world.portalgroups lists it, in map units.
+// [Doruk-Aksoy] One row of the link table as world.portals lists it, in map units.
 std::string ComputeGroupTableJson(const GroupTable &table);
 
 } }
