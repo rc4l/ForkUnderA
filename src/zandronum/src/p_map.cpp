@@ -381,7 +381,7 @@ static void P_FindThroughLines(FCheckPosition &tmf, int flags)
 	FBoundingBox box(tmf.x, tmf.y, tmf.thing->radius);
 	FBlockLinesIterator it(box);
 	line_t *ld;
-	if (!portalGroupsActive)
+	if (!P_LinkedNear(tmf.sector, box))
 	{
 		while ((ld = it.Next())) PIT_FindFloorCeiling<false>(ld, box, tmf, flags);
 		return;
@@ -1979,9 +1979,10 @@ bool P_CheckPosition(AActor *thing, fixed_t x, fixed_t y, FCheckPosition &tm, bo
 	tm.stepthing = NULL;
 	FBoundingBox box(x, y, thing->radius);
 
-	// [Doruk-Aksoy] features/portals: the groups past linked portals this spot reaches, none on a level without them.
+	// [Doruk-Aksoy] features/portals: the groups past linked portals this spot reaches, none where no such portal is near.
 	FPortalGroupArray groups;
-	if (portalGroupsActive) P_CollectGroups(groups, newsec, x, y, thing->z, thing->z + thing->height, thing->radius);
+	const bool linked = P_LinkedNear(newsec, box);
+	if (linked) P_CollectGroups(groups, newsec, x, y, thing->z, thing->z + thing->height, thing->radius);
 
 	// [Doruk-Aksoy] features/thing-walks: a THRUACTORS mover clips against no thing, so the walk that would pass each one is skipped.
 	// [Doruk-Aksoy] features/bounce: so does a client's copy of a server's bouncing missile, which froze against a monster the server's copy missed.
@@ -2034,15 +2035,30 @@ bool P_CheckPosition(AActor *thing, fixed_t x, fixed_t y, FCheckPosition &tm, bo
 			}
 			return false;
 		};
+		// [Doruk-Aksoy] features/portals: the move checked against a thing where that thing's group sees it, false when it stops there.
+		auto meets = [&](AActor *other, const fixedvec2 &o) -> bool
+		{
+			tm.x = x + o.x;
+			tm.y = y + o.y;
+			const bool stops = !PIT_CheckThing(other, tm) && stopsMove();
+			tm.x = x;
+			tm.y = y;
+			return !stops;
+		};
 		AActor *th;
-		if (!portalGroupsActive)
+		if (!linked)
 		{
 			FBlockThingsIterator it2(box);
 			// [Doruk-Aksoy] features/blockmap-filter: the candidates come from the cells' arrays, less those too far to touch.
 			it2.FuaCompactFor(thing, tm.x, tm.y);
 			while ((th = it2.Next()))
 			{
-				if (!PIT_CheckThing(th, tm) && stopsMove()) return false;
+				// [Doruk-Aksoy] features/portals: a large thing may reach here from another group with no portal near the mover.
+				if (portalGroupsActive && th->Sector->PortalGroup != newsec->PortalGroup)
+				{
+					if (!meets(th, P_GroupOffset(newsec->PortalGroup, th->Sector->PortalGroup))) return false;
+				}
+				else if (!PIT_CheckThing(th, tm) && stopsMove()) return false;
 			}
 		}
 		else
@@ -2051,13 +2067,7 @@ bool P_CheckPosition(AActor *thing, fixed_t x, fixed_t y, FCheckPosition &tm, bo
 			it2.CompactFor(thing);
 			while ((th = it2.Next()))
 			{
-				const fixedvec2 at = it2.At(th);
-				tm.x = at.x;
-				tm.y = at.y;
-				const bool stops = !PIT_CheckThing(th, tm) && stopsMove();
-				tm.x = x;
-				tm.y = y;
-				if (stops) return false;
+				if (!meets(th, P_GroupOffset(newsec->PortalGroup, th->Sector->PortalGroup))) return false;
 			}
 		}
 	}
@@ -2116,7 +2126,7 @@ bool P_CheckPosition(AActor *thing, fixed_t x, fixed_t y, FCheckPosition &tm, bo
 				return;
 			}
 
-			good &= portalGroupsActive ? PIT_CheckLine<true>(ld, box, tm) : PIT_CheckLine<false>(ld, box, tm);
+			good &= linked ? PIT_CheckLine<true>(ld, box, tm) : PIT_CheckLine<false>(ld, box, tm);
 		};
 		// [Doruk-Aksoy] features/blockmap-filter: on a map without polyobjects the lines come from the cells' arrays, less those whose box misses this one, which PIT_CheckLine and the secnode replay pass by.
 		if (!specUnrestricted && po_NumPolyobjs == 0)
@@ -2130,7 +2140,7 @@ bool P_CheckPosition(AActor *thing, fixed_t x, fixed_t y, FCheckPosition &tm, bo
 			while ((ld = it.Next())) visit(ld);
 		}
 		// [Doruk-Aksoy] features/portals: then the lines of the groups past it, and up and down to the floor and ceiling its planes leave open.
-		if (portalGroupsActive && !specUnrestricted)
+		if (linked && !specUnrestricted)
 		{
 			FGroupLinesIterator past(groups, newsec, x, y, thing->radius);
 			FGroupLinesIterator::CheckResult met;

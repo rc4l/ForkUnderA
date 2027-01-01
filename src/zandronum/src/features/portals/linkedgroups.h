@@ -22,8 +22,7 @@ void P_LinkPortalGroups(bool supported);
 // [Doruk-Aksoy] Forgets the last level's groups.
 void P_ClearPortalGroups();
 
-// [Doruk-Aksoy] Whether any plane is linked, not lines alone, and the sectors that have one.
-extern bool g_linkedPlanes;
+// [Doruk-Aksoy] The sectors that have a linked plane (g_linkedPlanes, actor.h, tells whether any does).
 const std::vector<int> &P_LinkedPlaneSectors();
 
 // [Doruk-Aksoy] What takes a point of one group to where it stands seen from another's.
@@ -96,6 +95,15 @@ inline bool P_HasOpenPlane(const sector_t *sec)
 // [Doruk-Aksoy] Whether a linked line passes a blockmap cell, or a polyobject may carry one there.
 bool P_CellHasPortal(int cell);
 
+// [Doruk-Aksoy] What may pass the blockmap cells a box touches: a linked line, or `planes` a line beside a linked plane too.
+bool P_PortalsInBox(const FBoundingBox &box, bool planes);
+
+// [Doruk-Aksoy] Whether a thing with this box in this sector can meet anything of a linked portal, so that all the rest of a level with some goes by the plain checks.
+inline bool P_LinkedNear(const sector_t *sec, const FBoundingBox &box)
+{
+	return portalGroupsActive && (P_HasOpenPlane(sec) || P_PortalsInBox(box, true));
+}
+
 // [Doruk-Aksoy] uzdoom AActor::GetPortalTransition and p_trace.cpp's: a point that high carried through the linked planes it is past, its sector moved along; a point right on a plane is above it with `onplane`, as an actor's is, and below for a trace.
 void P_ThroughLinkedPlanes(fixed_t &x, fixed_t &y, fixed_t z, sector_t *&sec, bool onplane);
 
@@ -111,7 +119,7 @@ void P_ThroughLinkedPlanesAt(fixed_t &x, fixed_t &y, fixed_t z);
 inline fixedvec2 P_MiddleOf(const AActor *actor)
 {
 	fixedvec2 p = { actor->x, actor->y };
-	if (portalGroupsActive)
+	if (g_linkedPlanes)
 	{
 		sector_t *sec = actor->Sector;
 		P_ThroughLinkedPlanes(p.x, p.y, actor->z + (actor->height >> 1), sec, true);

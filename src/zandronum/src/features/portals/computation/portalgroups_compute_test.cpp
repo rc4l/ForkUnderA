@@ -194,6 +194,34 @@ TEST(PortalGroups, TheMasksLeaveAPlainLinkedPlaneOpen)
 	}
 }
 
+TEST(PortalGroups, ABoxOfCellsHoldsAMarkOnlyWhereOneIs)
+{
+	// a 4 by 3 grid: mark 1 at (2, 1), mark 2 at (0, 2)
+	std::vector<uint8_t> cells(12, 0);
+	cells[1 * 4 + 2] = 1;
+	cells[2 * 4 + 0] = 2;
+	const std::vector<int> ones = ComputeMarkedSums(cells, 4, 3, 1), both = ComputeMarkedSums(cells, 4, 3, 3);
+	for (int y1 = 0; y1 < 3; y1++) for (int y2 = y1; y2 < 3; y2++)
+	for (int x1 = 0; x1 < 4; x1++) for (int x2 = x1; x2 < 4; x2++)
+	{
+		const bool one = x1 <= 2 && x2 >= 2 && y1 <= 1 && y2 >= 1, two = x1 == 0 && y2 == 2;
+		EXPECT_EQ(one, ComputeAnyMarked(ones, 4, 3, x1, y1, x2, y2));
+		EXPECT_EQ(one || two, ComputeAnyMarked(both, 4, 3, x1, y1, x2, y2));
+	}
+}
+
+TEST(PortalGroups, ABoxOfCellsIsCutToTheGrid)
+{
+	std::vector<uint8_t> cells(4, 1);
+	const std::vector<int> sums = ComputeMarkedSums(cells, 2, 2, 1);
+	EXPECT_TRUE(ComputeAnyMarked(sums, 2, 2, -5, -5, 9, 9));
+	EXPECT_FALSE(ComputeAnyMarked(sums, 2, 2, -5, 0, -1, 1));
+	EXPECT_FALSE(ComputeAnyMarked(sums, 2, 2, 2, 0, 5, 1));
+	EXPECT_FALSE(ComputeAnyMarked(sums, 2, 2, 0, -3, 1, -1));
+	EXPECT_FALSE(ComputeAnyMarked(sums, 2, 2, 0, 2, 1, 5));
+	EXPECT_FALSE(ComputeAnyMarked(std::vector<int>(), 2, 2, 0, 0, 1, 1));
+}
+
 TEST(PortalGroups, TheTableIsListedRowByRow)
 {
 	GroupTable t;

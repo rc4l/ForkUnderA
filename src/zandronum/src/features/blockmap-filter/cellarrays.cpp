@@ -36,7 +36,7 @@ void BuildFromBlockmap(std::vector<std::vector<Entry> > &out, Make make)
 // [Doruk-Aksoy] features/portals: an actor as its node's cell sees it, offset when the cell is in another portal group.
 fixedvec3 PosInCell(const AActor *who, const FBlockNode *node)
 {
-	if (portalGroupsActive) return portals_PosInGroup(who, node->Group);
+	if (node->Group >= 0) return portals_PosInGroup(who, node->Group);
 	const fixedvec3 at = { who->x, who->y, who->z };
 	return at;
 }

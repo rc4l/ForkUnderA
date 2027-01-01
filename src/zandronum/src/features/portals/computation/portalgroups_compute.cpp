@@ -122,6 +122,33 @@ std::vector<int> ComputeReachedGroups(int start, std::vector<GroupDoor> doors)
 	return reached;
 }
 
+std::vector<int> ComputeMarkedSums(const std::vector<uint8_t> &cells, int width, int height, uint8_t mark)
+{
+	const size_t across = size_t(width) + 1;
+	std::vector<int> sums(across * (size_t(height) + 1), 0);
+	for (size_t y = 0; y < size_t(height); y++)
+	{
+		int row = 0;
+		for (size_t x = 0; x < size_t(width); x++)
+		{
+			row += (cells[y * size_t(width) + x] & mark) != 0;
+			sums[(y + 1) * across + x + 1] = sums[y * across + x + 1] + row;
+		}
+	}
+	return sums;
+}
+
+bool ComputeAnyMarked(const std::vector<int> &sums, int width, int height, int x1, int y1, int x2, int y2)
+{
+	x1 = std::max(x1, 0);
+	y1 = std::max(y1, 0);
+	x2 = std::min(x2, width - 1) + 1;
+	y2 = std::min(y2, height - 1) + 1;
+	if (sums.empty() || x1 >= x2 || y1 >= y2) return false;
+	const int *const top = &sums[size_t(y1) * (size_t(width) + 1)], *const bottom = &sums[size_t(y2) * (size_t(width) + 1)];
+	return bottom[x2] - bottom[x1] != top[x2] - top[x1];
+}
+
 std::string ComputeGroupTableJson(const GroupTable &table)
 {
 	std::string out = "[";

@@ -127,6 +127,8 @@ shows a linked plane as its flat.
   would stand in two places at once, is turned back into an interactive line or a closed plane. `world.portals` lists the links.
 - `portalGroupsActive` is false on a level without them, and every hook below is that one test before any call, so monsters,
   missiles and sight pay nothing there. `p_sight.cpp`, `p_trace.cpp` and `p_maputl.cpp` build their hot loops twice (`kLinked`).
+- On a level with them, moves and looks away from any portal take the plain loops too: `P_LinkedNear` tests the sector's planes
+  and whether the blockmap cells under the box hold a linked line or a line beside a linked plane (`ComputeAnyMarked`, four reads).
 - **Position.** `PosRelative` adds the step between the two actors' groups, so the distances and angles below go through.
   `P_SeenFrom` is the same for a bare point and a sector or line.
 - **Movement.** `P_CollectGroups` gives the groups a box reaches, and `FGroupLinesIterator` and `FMultiThingsIterator` walk

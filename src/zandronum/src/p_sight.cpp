@@ -62,15 +62,14 @@ struct SightTask
 static TArray<SightTask> sightTasks;
 static const unsigned MAX_SIGHT_TASKS = 64;	// planes that lead back into each other would go on for ever
 
-// [Doruk-Aksoy] Whether either side of a line has a linked plane looked through.
+// [Doruk-Aksoy] Whether a sector, or either side of a line, has a linked plane looked through.
+static bool P_HasSightPlane (const sector_t *sec)
+{
+	return !sec->PortalBlocksSight (sector_t::floor) || !sec->PortalBlocksSight (sector_t::ceiling);
+}
 static bool P_LineHasSightPlane (const line_t *li)
 {
-	const sector_t *const sides[2] = { li->frontsector, li->backsector };
-	for (const sector_t *sec : sides)
-	{
-		if (sec != NULL && (!sec->PortalBlocksSight (sector_t::floor) || !sec->PortalBlocksSight (sector_t::ceiling))) return true;
-	}
-	return false;
+	return P_HasSightPlane (li->frontsector) || (li->backsector != NULL && P_HasSightPlane (li->backsector));
 }
 
 // [Doruk-Aksoy] uzdoom P_SightOpening: a line's opening with no top or bottom where a linked plane is looked through; a one-sided line has none.
@@ -788,6 +787,20 @@ sightcounts[2]++;
 static bool P_SightThroughGroups (const AActor *t1, const AActor *t2, int flags)
 {
 	if (!P_GroupsJoined (t1->Sector->PortalGroup, t2->Sector->PortalGroup)) return false;	// no portal leads there, so no look does
+	// [Doruk-Aksoy] The straight look meets no portal outside the cells between the two, so where those hold none the plain look says it all, and nothing of another group is seen.
+	const bool same = t1->Sector->PortalGroup == t2->Sector->PortalGroup;
+	const fixedvec3 at = t2->PosRelative (t1);
+	FBoundingBox between (t1->x, t1->y, 0);
+	between.AddToBox (at.x, at.y);
+	if (!P_PortalsInBox (between, false))
+	{
+		if (same)
+		{
+			SightCheck<false> plain (t1, t2, flags);
+			if (plain.P_SightPathTraverse (t1->x, t1->y, t2->x, t2->y)) return true;	// linked planes only open the way further
+		}
+		if (!P_HasSightPlane (t1->Sector) && !P_PortalsInBox (between, true)) return false;
+	}
 	const fixed_t eye = zx::reversegravity::SightZ (t1);
 	fixed_t x = t1->x, y = t1->y;
 	sector_t *sec = t1->Sector;

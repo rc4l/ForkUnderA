@@ -898,7 +898,7 @@ struct FBlockNode
 {
 	AActor *Me;						// actor this node references
 	int BlockIndex;					// index into blocklinks for the block this node is in
-	int Group;						// [Doruk-Aksoy] features/portals: the portal group that block is in, the actor's own but for a thing reaching into another
+	int Group;						// [Doruk-Aksoy] features/portals: the portal group that block is in for a thing reaching into it from another, -1 for its own
 	FBlockNode **PrevActor;			// previous actor in this block
 	FBlockNode *NextActor;			// next actor in this block
 	FBlockNode **PrevBlock;			// previous block this actor is in
@@ -1147,7 +1147,7 @@ struct fixedvec2 { fixed_t x, y; };
 struct fixedvec3 { fixed_t x, y, z; };
 
 // [Doruk-Aksoy] features/portals: whether linked portals join parts of this level, the one thing a relative position reads on a level without any.
-extern bool portalGroupsActive;
+extern bool portalGroupsActive, g_linkedPlanes;
 fixedvec3 portals_PosInGroup (const AActor *actor, int group);
 fixedvec3 portals_PosRelative (const AActor *actor, const AActor *other);
 fixedvec3 portals_PosRelative (const AActor *actor, const sector_t *sec);
@@ -1722,7 +1722,7 @@ public:
 		return ret;
 	}
 	// [Doruk-Aksoy] uzdoom CheckPortalTransition: past a linked ceiling or floor, moved into the space beyond; `linked` when it is in the world's lists now.
-	void CheckPortalTransition (bool linked) { if (portalGroupsActive) ThroughLinkedPlane (linked); }
+	void CheckPortalTransition (bool linked) { if (g_linkedPlanes) ThroughLinkedPlane (linked); }
 	void ThroughLinkedPlane (bool linked);
 	// [Doruk-Aksoy] The distance, angle and offset to another actor, each through PosRelative.
 	fixed_t AproxDistance (const AActor *other) const { const fixedvec3 o = other->PosRelative (this); return P_AproxDistance (x - o.x, y - o.y); }

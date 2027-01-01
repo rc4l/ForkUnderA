@@ -433,7 +433,7 @@ void AActor::LinkToGroups (fixed_t linkradius, FBlockNode **&alink)
 {
 	FPortalGroupArray reached;
 	P_CollectGroups (reached, Sector, x, y, z, z + height, linkradius);
-	LinkToBlocks (x, y, linkradius, Sector->PortalGroup, reached.Size() > 0, alink);
+	LinkToBlocks (x, y, linkradius, -1, reached.Size() > 0, alink);
 	for (size_t i = 0; i < reached.Size(); i++)
 	{
 		const fixedvec3 at = portals_PosInGroup (this, reached.Group(i));
@@ -507,7 +507,7 @@ void AActor::LinkToWorld (sector_t *sec)
 		fixed_t linkradius = MAX(radius, GetAttackRadius());
 		FBlockNode **alink = &this->BlockNode;
 		*alink = NULL;	// a thing off the map keeps none
-		if (!portalGroupsActive) LinkToBlocks (x, y, linkradius, 0, false, alink);
+		if (!portalGroupsActive) LinkToBlocks (x, y, linkradius, -1, false, alink);
 		else LinkToGroups (linkradius, alink);
 	}
 	FuaLinkedAt = ZxLinkedAt{ x.Raw(), y.Raw(), radius.Raw(), false, (flags & MF_NOSECTOR) != 0, Sector, subsector };

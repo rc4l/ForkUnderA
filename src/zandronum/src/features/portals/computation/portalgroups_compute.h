@@ -77,6 +77,11 @@ struct GroupDoor
 // [Doruk-Aksoy] The groups a box reaches from its own through the portals it straddles, in the order UZDoom's CollectConnectedGroups finds them: from the last portal back, again until none adds one.
 std::vector<int> ComputeReachedGroups(int start, std::vector<GroupDoor> doors);
 
+// [Doruk-Aksoy] How many marked cells of a grid lie before each corner (width + 1 by height + 1), so whether a box of cells holds any is four reads however big it is.
+std::vector<int> ComputeMarkedSums(const std::vector<uint8_t> &cells, int width, int height, uint8_t mark);
+// [Doruk-Aksoy] Whether any cell from (x1, y1) to (x2, y2) is marked, the box cut to the grid.
+bool ComputeAnyMarked(const std::vector<int> &sums, int width, int height, int x1, int y1, int x2, int y2);
+
 // [Doruk-Aksoy] One row of the link table as world.portals lists it, in map units.
 std::string ComputeGroupTableJson(const GroupTable &table);
 

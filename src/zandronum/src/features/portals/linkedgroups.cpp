@@ -32,6 +32,7 @@ static bool g_groupsChanged = true;
 static std::vector<int> g_linkedLines;		// the slots in linePortals of the linked ones
 static std::vector<uint8_t> g_linkedCells;	// what each blockmap cell holds, so a box in none of them is done
 enum { CELL_LINKEDLINE = 1, CELL_LINKEDPLANE = 2 };	// a linked line, a line beside a linked plane
+static std::vector<int> g_lineSums, g_portalSums;	// ComputeMarkedSums of the cells with a linked line, and of those with either
 bool g_linkedPlanes;
 static std::vector<int> g_planeSectors;		// the sectors with a linked plane
 static bool g_linkedPolys = false;			// a polyobject carries a linked line, which leaves its cells
@@ -48,6 +49,8 @@ void P_ClearPortalGroups()
 	g_groupsChanged = true;
 	g_linkedLines.clear();
 	g_linkedCells.clear();
+	g_lineSums.clear();
+	g_portalSums.clear();
 	g_linkedPlanes = false;
 	g_planeSectors.clear();
 	g_linkedPolys = false;
@@ -61,7 +64,8 @@ static fixedvec2 portals_Offset(const GroupTable &table, int from, int to)
 
 fixedvec2 P_GroupOffset(int from, int to)
 {
-	return portals_Offset(g_groups, from, to);
+	const fixedvec2 none = { 0, 0 };
+	return from == to ? none : portals_Offset(g_groups, from, to);
 }
 
 bool P_GroupsJoined(int a, int b)
@@ -71,7 +75,9 @@ bool P_GroupsJoined(int a, int b)
 
 fixedvec3 portals_PosInGroup(const AActor *actor, int group)
 {
-	const fixedvec2 o = P_GroupOffset(actor->Sector->PortalGroup, group);
+	const int own = actor->Sector->PortalGroup;
+	if (own == group) return { actor->x, actor->y, actor->z };
+	const fixedvec2 o = P_GroupOffset(own, group);
 	return { actor->x + o.x, actor->y + o.y, actor->z };
 }
 
@@ -232,6 +238,8 @@ static void portals_MarkCells()
 			if (lines[*list].flags & ML_PORTALCONNECT) g_linkedCells[cell] |= CELL_LINKEDPLANE;
 		}
 	}
+	g_lineSums = ComputeMarkedSums(g_linkedCells, bmapwidth, bmapheight, CELL_LINKEDLINE);
+	g_portalSums = ComputeMarkedSums(g_linkedCells, bmapwidth, bmapheight, CELL_LINKEDLINE | CELL_LINKEDPLANE);
 	for (int slot : g_linkedLines)
 	{
 		const line_t *line = linePortals[slot].mOrigin;
@@ -414,24 +422,15 @@ bool P_CellHasPortal(int cell)
 	return g_linkedPolys || (!g_linkedCells.empty() && g_linkedCells[size_t(cell)]);
 }
 
-static bool portals_InLinkedCell(const FBoundingBox &box)
+bool P_PortalsInBox(const FBoundingBox &box, bool planes)
 {
-	if (g_linkedPolys) return true;
-	const int x1 = MAX(0, GetSafeBlockX(box.Left() - bmaporgx)), x2 = MIN(bmapwidth - 1, GetSafeBlockX(box.Right() - bmaporgx));
-	const int y1 = MAX(0, GetSafeBlockY(box.Bottom() - bmaporgy)), y2 = MIN(bmapheight - 1, GetSafeBlockY(box.Top() - bmaporgy));
-	for (int y = y1; y <= y2; y++)
-	{
-		for (int x = x1; x <= x2; x++)
-		{
-			if (g_linkedCells[size_t(y) * size_t(bmapwidth) + size_t(x)] & CELL_LINKEDLINE) return true;
-		}
-	}
-	return false;
+	return g_linkedPolys || ComputeAnyMarked(planes ? g_portalSums : g_lineSums, bmapwidth, bmapheight,
+		GetSafeBlockX(box.Left() - bmaporgx), GetSafeBlockY(box.Bottom() - bmaporgy), GetSafeBlockX(box.Right() - bmaporgx), GetSafeBlockY(box.Top() - bmaporgy));
 }
 
 static void portals_CollectThroughLines(FPortalGroupArray &out, int start, fixed_t x, fixed_t y, fixed_t radius)
 {
-	if (g_linkedLines.empty() || !portals_InLinkedCell(FBoundingBox(x, y, radius))) return;
+	if (g_linkedLines.empty() || !P_PortalsInBox(FBoundingBox(x, y, radius), false)) return;
 	std::vector<GroupDoor> doors;
 	for (int slot : g_linkedLines)
 	{
