@@ -168,6 +168,8 @@ walker that goes into one comes out of the other on the opposite side, its headi
   or through a mouth as if it were not there, and nobody wakes, sees or attacks through one.
 - **Waiting:** one stays within the mouth while somebody stands where it comes out, with the same patience as at a teleport line.
 - **Moving mouths:** their ways go along each tic (`ComputeWaysMoved`). Each look that ends in other cells spreads the maps anew.
+- **Fast mouths:** one that moves faster than a monster walks is followed from behind, so the last of a group may take long.
+- **Infighting:** a monster angry at another one that went through gets the plain chase, as anybody whose target is no player does.
 - Flyers do not use them yet.
 
 ## What moves

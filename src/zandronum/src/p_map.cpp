@@ -502,6 +502,14 @@ void P_FindFloorCeiling(AActor *actor, int flags)
 	}
 }
 
+// [Doruk-Aksoy] features/smart-chase, fine-chase and smooth-steps: one put elsewhere looks at the map afresh and isn't drawn sliding there.
+static void ForgetWay(AActor *thing)
+{
+	thing->FuaRoute = 0;
+	if (thing->FuaCourse.awake) zx::finechase::Moved(thing);
+	zx::smoothsteps::Forget(thing);
+}
+
 //==========================================================================
 //
 // TELEPORT MOVE
@@ -617,9 +625,7 @@ bool P_TeleportMove(AActor *thing, fixed_t x, fixed_t y, fixed_t z, bool telefra
 
 	// the move is ok, so link the thing into its new position
 	thing->SetOrigin(x, y, z);
-	thing->FuaRoute = 0;	// [Doruk-Aksoy] features/smart-chase: it looks at the map afresh from here
-	if (thing->FuaCourse.awake) zx::finechase::Moved(thing);	// [Doruk-Aksoy] features/fine-chase
-	zx::smoothsteps::Forget(thing);
+	ForgetWay(thing);
 	thing->floorz = tmf.floorz;
 	thing->ceilingz = tmf.ceilingz;
 	thing->floorsector = tmf.floorsector;
@@ -2790,6 +2796,7 @@ bool P_TryMove(AActor *thing, fixed_t x, fixed_t y,
 	{
 		x = thing->x;
 		y = thing->y;
+		ForgetWay(thing);
 	}
 	else
 	{

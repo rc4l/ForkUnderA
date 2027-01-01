@@ -1033,7 +1033,8 @@ Each site carries a `[Kaori-Chani]` line. Twenty-nine stock files call this head
 - `p_teleport.cpp`: `TeleportFogs` for a teleport's pair, and `NoteTeleport` in `P_Teleport` and
   `EV_SilentLineTeleport`; it is called too in `p_things.cpp`'s `P_MoveThing`, `p_mobj.cpp`'s
   `P_SpawnPlayer` and the mikoportal's wrap, `thingdef_codeptr.cpp`'s `A_Teleport`, `p_acs.cpp`'s
-  `fua_SetActorOrigin` and `sv_main.cpp`'s warp cheat; `p_acs.cpp`'s `Warp` and
+  `fua_SetActorOrigin`, `features/smart-chase/follow.cpp`'s `GoThrough` for a monster through a
+  mouth, and `sv_main.cpp`'s warp cheat; `p_acs.cpp`'s `Warp` and
   `thingdef_codeptr.cpp`'s `A_Warp`: `NoteWarp`.
 - `a_pickups.cpp`, `p_things.cpp`, `p_map.cpp`, `invasion.cpp`, `a_morph.cpp`, `a_bossbrain.cpp`,
   `a_dsparil.cpp`, `a_rebels.cpp`, `thingdef_codeptr.cpp`: `ClientEffect` for an effect the clients
