@@ -4,6 +4,7 @@
 #include "d_player.h"
 #include "farchive.h"
 #include "medal.h"
+#include "features/reverse-gravity/reversegravity.h"	// [MGOOOOOO] where a body's head is
 
 IMPLEMENT_CLASS( AFloatyIcon )
 
@@ -31,7 +32,7 @@ void AFloatyIcon::Tick( )
 	}
 
 	// Make the icon float directly above the player's head.
-	SetOrigin( tracer->x, tracer->y, tracer->z + tracer->height + ( 4 * FRACUNIT ));
+	StandOver( tracer );
 
 	this->alpha = OPAQUE;
 	this->RenderStyle = STYLE_Normal;
@@ -67,8 +68,13 @@ void AFloatyIcon::SetTracer( AActor *pTracer )
 		return;
 
 	// Make the icon float directly above the tracer's head.
-	SetOrigin( tracer->x, tracer->y, tracer->z + tracer->height + ( 4 * FRACUNIT ));
+	StandOver( tracer );
 	CopyTracerTranslucency( );
+}
+
+void AFloatyIcon::StandOver( const AActor *body )
+{
+	SetOrigin( body->x, body->y, body->z + zx::reversegravity::SpawnRise( body, body->height + ( 4 * FRACUNIT ), GetClass( )));
 }
 
 void AFloatyIcon::CopyTracerTranslucency( )

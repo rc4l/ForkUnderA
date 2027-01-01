@@ -1907,11 +1907,15 @@ add_executable( zdoom WIN32
 	features/net-session/syncedcvars.cpp
 	features/net-replication/mapstate.cpp
 	features/net-replication/actorstate.cpp
+	features/net-replication/statechange.cpp
+	features/net-replication/stateprints.cpp
+	features/net-replication/statesounds.cpp
 	features/net-replication/playerstate.cpp
 	features/net-replication/rotation.cpp
 	features/net-replication/translations.cpp
 	features/net-replication/effects.cpp
 	features/net-client/netclient.cpp
+	features/net-client/ownstops.cpp
 	features/net-client/rejoin.cpp
 	features/dev-mode/devmode.cpp
 	features/latency/latency.cpp

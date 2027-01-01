@@ -37,12 +37,17 @@ static const int SNAP_FLIGHT_TICS = 32;
 // [Kaori-Chani] The spawns step apart along an advance, carry past the last one, where an advance
 // longer than one tic more than the elapsed tics' travel is a correction and spawns none.
 SnapTrailPoints ComputeTrailPoints(bool flying, double length, double step, double carry,
-	int elapsedTics, int most = SNAP_TRAIL_TICS);
+	int elapsedTics, int most = SNAP_TRAIL_TICS, bool straightOn = false);
 
 // [Kaori-Chani] Whether an advance is a correction, not travel: past its tics' travel at eight
 // steps a tic and one tic more, where neither the trail nor the smoke places anything.
+// [MGOOOOOO] One straight on is travel up to SNAP_TRAIL_TICS_ON tics, as a far mirror's is, moved one frame in eight, or one after a late frame.
+static const int SNAP_TRAIL_TICS_ON = 16;
 bool ComputeTrailCorrection(double length, double step, int elapsedTics,
-	int most = SNAP_TRAIL_TICS);
+	int most = SNAP_TRAIL_TICS, bool straightOn = false);
+
+// [MGOOOOOO] Whether an advance goes on along the velocity, within a sixteenth to either side.
+bool ComputeTrailStraightOn(double dx, double dy, double velX, double velY);
 
 // [Kaori-Chani] Whether a machine makes rocket and grenade smoke in its actors' Tick: never a
 // server, as each client makes its own, hidden or shown by its own cl_rockettrails.

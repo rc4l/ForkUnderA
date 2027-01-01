@@ -169,6 +169,12 @@ Command SetThingTarget
 	Actor target
 EndCommand
 
+Command FuaSetThingMaster
+	ExtendedCommand
+	Actor actor
+	Actor master with NullAllowed
+EndCommand
+
 Command DestroyThing
 	Actor actor
 EndCommand

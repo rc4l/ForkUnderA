@@ -561,16 +561,6 @@ void zx::netsnapshot::MoverCountStallPlane( unsigned int off )
 		g_moverStallWorst = off;
 }
 
-void zx::netsnapshot::MoverCountPlaneSuppressed()
-{
-	++g_moverPlaneSuppressed;
-}
-
-void zx::netsnapshot::MoverCountLinkSuppressed()
-{
-	++g_moverLinkSuppressed;
-}
-
 bool zx::netsnapshot::MoverSkipsPlaneWrite( sector_t *sec, bool bCeiling, fixed_t height )
 {
 	if ( MoverOwnsPlane( sec, bCeiling ))
@@ -615,12 +605,13 @@ bool zx::netsnapshot::MoverClientDerivesReversal( BYTE cls, bool bSeen )
 	return true;
 }
 
-bool zx::netsnapshot::MoverClientSkipsWait( BYTE cls, bool bSeen )
+bool zx::netsnapshot::MoverClientSkipsWait( BYTE cls, bool bSeen, int count )
 {
 	// Left to the server unless records own the class here and one has reached this mover.
 	if ( NETWORK_InClientMode( ) == false )
 		return false;
-	return ( bSeen == false ) || ( MoverSuppressesLegacy( cls ) == false );
+	// [MGOOOOOO] And while the wait told is the longest a record can say, which stands for any longer one.
+	return ( bSeen == false ) || ( MoverSuppressesLegacy( cls ) == false ) || ComputeWaitUntold( count );
 }
 
 void zx::netsnapshot::MoverCountDoorWait( bool bExpired )
@@ -642,11 +633,6 @@ void zx::netsnapshot::MoverCountDoorWaitEnded( int left )
 	++g_moverDoorWaitEarly;
 	if ( (unsigned int)left > g_moverDoorWaitEarlyWorst )
 		g_moverDoorWaitEarlyWorst = (unsigned int)left;
-}
-
-void zx::netsnapshot::MoverCountMidtexSuppressed()
-{
-	++g_moverMidtexSuppressed;
 }
 
 // As MoverFloorOwnsPlane, for a plat: its pastdest, stop and reactivate
@@ -678,6 +664,8 @@ void zx::netsnapshot::MoverMoveAttached( sector_t * pSec, fixed_t move, bool bCe
 {
 	if ( move == 0 )
 		return;
+	// [MGOOOOOO] The things in the sector and its 3D floors' light first, as the old plane commands do, since a move told whole is ticked by no mover of this client's.
+	P_ChangeSector( pSec, false, (int)move, bCeiling ? 1 : 0, false );
 	P_Scroll3dMidtex( pSec, 0, move, bCeiling );
 	P_MoveLinkedSectors( pSec, false, move, bCeiling, who );
 }
@@ -725,16 +713,6 @@ void zx::netsnapshot::MoverCountRestPlane( BYTE cls, unsigned int off )
 	++g_moverRestPlane[cls];
 	if ( off > g_moverRestWorst[cls] )
 		g_moverRestWorst[cls] = off;
-}
-
-void zx::netsnapshot::MoverCountNoBlock()
-{
-	++g_moverNoBlock;
-}
-
-void zx::netsnapshot::MoverCountAttachedVeto()
-{
-	++g_moverAttached;
 }
 
 // Only while records drive the movers: a gate-off client keeps stock's veto, its legacy
@@ -892,20 +870,6 @@ void DPlat::SnapApply( const SnapMoverPlat & s, BYTE flags )
 	// the client's run had reached when the flag arrived.
 	if ((( m_SnapSeen == false ) || bAtRest || m_SnapBlocked ) && ( m_Sector != NULL ))
 	{
-		// The join check, once per plat: the local plane and texz+d before the
-		// write, against the wire's.
-		if (( m_SnapSeen == false ) && NETWORK_InClientMode( ))
-			Printf( "[mover] join sec %d: wire d %d local d %d | texz+d %d"
-				" vbo %d %s | status %d count %d wait %d | blocked %d"
-				" | srv tic %d\n",
-				(int)( m_Sector - sectors ), (int)s.planeD,
-				(int)m_Sector->floorplane.d,
-				(int)( m_Sector->GetPlaneTexZ( sector_t::floor )
-					+ m_Sector->floorplane.d ),
-				(int)m_Sector->vboheight[sector_t::floor],
-				m_Sector->VBOHeightcheck( sector_t::floor ) ? "VALID" : "stale",
-				(int)s.status, (int)s.count, (int)s.wait,
-				m_SnapBlocked ? 1 : 0, NewestGameTic( ));
 		const fixed_t lastpos = m_Sector->floorplane.d;
 		if (( lastpos != s.planeD ) && m_SnapSeen )
 		{
@@ -1833,9 +1797,9 @@ void DPlat::SnapCapture( bool bGone )
 	// floorplane: a plat moves the floor through MoveFloor, and Tick's
 	// floorOrCeiling test picks which plane to VERIFY, not which one it drives.
 	s.planeD	= m_Sector->floorplane.d;
-	s.wait		= (SWORD)m_Wait;
+	s.wait		= ComputeToldWait( m_Wait );
 	// 0 outside `waiting`, where it may be uninitialised.
-	s.count		= ( m_Status == waiting ) ? (SWORD)m_Count : 0;
+	s.count		= ( m_Status == waiting ) ? ComputeToldWait( m_Count ) : 0;
 	s.tag		= (SWORD)m_Tag;
 	s.platID	= (SWORD)m_PlatID;
 	s.crush		= (SWORD)m_Crush;
@@ -1906,7 +1870,9 @@ void DFloor::SnapApply( const SnapMoverFloor & s, BYTE flags )
 
 	// The plane on the first record, at rest (EV_FloorCrushStop's included)
 	// or stalled, never while moving.
-	if ((( m_SnapSeen == false ) || ( s.direction == 0 ) || m_SnapBlocked )
+	// [MGOOOOOO] A stair waiting to go back down is at rest too, its direction still the way it went.
+	const bool bAtRest = ( s.direction == 0 ) || ( m_Type == waitStair );
+	if ((( m_SnapSeen == false ) || bAtRest || m_SnapBlocked )
 		&& ( m_Sector != NULL ))
 	{
 		const fixed_t lastpos = m_Sector->floorplane.d;
@@ -1914,7 +1880,7 @@ void DFloor::SnapApply( const SnapMoverFloor & s, BYTE flags )
 		if (( move != 0 ) && m_SnapSeen )
 		{
 			const unsigned int off = (unsigned int)(( move < 0 ) ? -move : move );
-			if ( s.direction == 0 )
+			if ( bAtRest )
 				MoverCountRestPlane( SNAPMV_FLOOR, off );
 			else
 				MoverCountStallPlane( off );
@@ -2057,6 +2023,9 @@ void DCeiling::SnapCapture( bool bGone )
 // Apply one record.
 void DCeiling::SnapApply( const SnapMoverCeiling & s, BYTE flags )
 {
+	// [MGOOOOOO] A speed or a way this client hadn't changed itself changed at the plane the record carries, as a crusher runs far slower from where it met something.
+	const bool bTurned = m_SnapSeen && (( m_Speed != s.speed ) || ( m_Direction != s.direction ));
+
 	m_Speed			= s.speed;
 	m_Speed1		= s.speed1;
 	m_Speed2		= s.speed2;
@@ -2075,9 +2044,9 @@ void DCeiling::SnapApply( const SnapMoverCeiling & s, BYTE flags )
 	if ( m_SnapBlocked && NETWORK_InClientMode( ))
 		MoverCountBlockedRecv( );
 
-	// The plane on the first record, in stasis (Ceiling_Stop's included) or
-	// stalled, never while moving.
-	if ((( m_SnapSeen == false ) || ( s.direction == 0 ) || m_SnapBlocked )
+	// The plane on the first record, in stasis (Ceiling_Stop's included),
+	// stalled or turned, never while moving on as it was.
+	if ((( m_SnapSeen == false ) || ( s.direction == 0 ) || m_SnapBlocked || bTurned )
 		&& ( m_Sector != NULL ))
 	{
 		const fixed_t lastpos = m_Sector->ceilingplane.d;
@@ -2085,7 +2054,7 @@ void DCeiling::SnapApply( const SnapMoverCeiling & s, BYTE flags )
 		if (( move != 0 ) && m_SnapSeen )
 		{
 			const unsigned int off = (unsigned int)(( move < 0 ) ? -move : move );
-			if ( s.direction == 0 )
+			if (( s.direction == 0 ) || ( bTurned && ( m_SnapBlocked == false )))
 				MoverCountRestPlane( SNAPMV_CEILING, off );
 			else
 				MoverCountStallPlane( off );

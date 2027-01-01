@@ -199,6 +199,33 @@ TEST(WallCache, OnlyAMoveAloneLetsTheWallsLift)
 	EXPECT_FALSE(ComputeSectorOnlyMoved(was, now));
 	now = was; now.light = 96;
 	EXPECT_FALSE(ComputeSectorOnlyMoved(was, now));
+	now = was; now.floorD = 90; now.eachPlane[1].glowColor = 0xff0000;   // [MGOOOOOO] a glow given as the floor moves
+	EXPECT_FALSE(ComputeSectorOnlyMoved(was, now));
+}
+
+// [MGOOOOOO] Sector_SetPlaneReflection, Sector_SetTranslucent and SetSectorGlow after the first bake read as nothing changed, so none of them showed until the sector moved.
+TEST(WallCache, EachPartOfAPlanesLookAsksForItsBake)
+{
+	int mapA = 0;
+	const SectorLook was = { 160, 100, 200, 7, 8, &mapA, 0 };
+	for (int p = 0; p < 2; p++)
+	{
+		SectorLook now = was;
+		now.eachPlane[p].reflection = 0.5f;
+		EXPECT_EQ(kSectorRelit, ComputeSectorRebake(was, now));
+		now = was; now.eachPlane[p].alpha = 32768;
+		EXPECT_EQ(kSectorRelit, ComputeSectorRebake(was, now));
+		now = was; now.eachPlane[p].light = -32;
+		EXPECT_EQ(kSectorRelit, ComputeSectorRebake(was, now));
+		now = was; now.eachPlane[p].flags = 1;
+		EXPECT_EQ(kSectorRelit, ComputeSectorRebake(was, now));
+		now = was; now.eachPlane[p].glowColor = 0xff0000;
+		EXPECT_EQ(kSectorRetextured, ComputeSectorRebake(was, now));
+		now = was; now.eachPlane[p].glowHeight = 64.f;
+		EXPECT_EQ(kSectorRetextured, ComputeSectorRebake(was, now));
+		now.floorD = 90;
+		EXPECT_EQ(kSectorMoved, ComputeSectorRebake(was, now));
+	}
 }
 
 // [rc4l] WDI19's pool: a script tinted the water's control sector blue after the bake, and no change the sweep compared showed it, so the floor under the water stayed grey.

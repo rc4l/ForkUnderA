@@ -33,6 +33,9 @@ namespace zx
 // Start a server from `config`. False if it could not even be spawned; the reason is in HostReason.
 bool HostStart( const HostConfig &config );
 
+// [MGOOOOOO] The whole path of a file, so one loaded as ../mods/x.pk3 can be handed over too.
+std::string HostWholePath( const char *path );
+
 // Stop whatever we are hosting. Safe when nothing is.
 void HostStop( void );
 
@@ -74,6 +77,9 @@ bool HostIsActive( void );
 // Zero means we have never hosted.
 unsigned HostGeneration( void );
 
+// [MGOOOOOO] Whether that server of ours was ended from here, by a stop or by another in its place, rather than by itself.
+bool HostEndedByUs( unsigned generation );
+
 // True once the server is listening and the client may connect.
 bool HostIsReady( void );
 
@@ -81,6 +87,9 @@ bool HostIsReady( void );
 // because the caller's job is to join -- and a level would have it trying to join again on every
 // frame after that, on a connection it already has.
 bool HostTakeReadyEdge( void );
+
+// [MGOOOOOO] The player went somewhere else, so the server we are starting or have just started pulls nobody onto it.
+void HostDropReadyEdge( void );
 
 // The address to connect to, once ready.
 FString HostConnectAddress( void );
@@ -130,9 +139,13 @@ void HostChildAnnounceReachable( void );
 // Say once, up the same pipe, that this server is listening.
 void HostChildAnnounceReady( void );
 
+// [MGOOOOOO] Tell this server's players and end it, once the game that started it asks for that.
+void HostChildHeedStop( void );
+
 } // namespace zx
 
 // Same thing under the engine's own naming, for the server tick to call.
 void SERVER_FUA_AnnounceReadyOnce( void );
+void SERVER_FUA_HeedHostStop( void );
 
 #endif // ZX_HOSTING_H

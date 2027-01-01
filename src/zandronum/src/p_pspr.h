@@ -232,6 +232,7 @@ struct FState;
 
 void P_NewPspriteTick(player_t *player = NULL); // [EP] Add player parameter.
 void P_SetPsprite (player_t *player, int position, FState *state, bool nofunction=false);
+void P_SetPspriteLook (pspdef_t *psp, const FState *state);	// [MGOOOOOO] what a layer shows of a state it comes to
 void P_CalcSwing (player_t *player);
 void P_BringUpWeapon (player_t *player);
 void P_FireWeapon (player_t *player);

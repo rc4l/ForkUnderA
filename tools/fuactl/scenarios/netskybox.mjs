@@ -8,7 +8,7 @@ import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
 import { THING } from "../src/doomnums.mjs";
 import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
 import * as cap from "../src/capture.mjs";
-import { addPlayerStarts, actorRows, who, result } from "../src/netacs.mjs";
+import { addPlayerStarts, actorRows, drawnRows, who, result } from "../src/netacs.mjs";
 import { SNAP_SERVER_CVARS } from "../src/netplay.mjs";
 
 export const VIEWPOINT = "SkyViewpoint", LIGHT = "PointLight";
@@ -53,7 +53,7 @@ export function buildSkyboxMap(name) {
 export const buildSkyboxPk3 = () => pk3(Object.keys(MAPS).map((name) =>
   ({ name: `maps/${name}.wad`, data: wad(mapLumps(name, buildSkyboxMap(name))) })));
 
-// [Kaori-Chani] How many rows of a class one machine lists at a spot, its own copy and any mirror.
+// [Kaori-Chani] How many rows of a class one machine lists at a spot.
 export const rowsAt = (rows, cls, spot) => (rows || []).filter((r) => (r.c === cls)
   && (Math.abs(r.x - spot[0]) < 1) && (Math.abs(r.y - spot[1]) < 1)).length;
 
@@ -121,7 +121,8 @@ export async function judgeNetplay(set, label, { map }) {
       .map((f) => `read ${k} ${who(set.server)}: ${f}`));
     for (const m of [set.server, ...set.clients]) {
       const reply = await m.c.rpc("world.skybox", { sector: SKY_SECTOR });
-      const rows = await actorRows(m.c, { all: true, mirrors: true });
+      // [MGOOOOOO] A hidden copy beside its mirror is no second viewpoint.
+      const rows = drawnRows(await actorRows(m.c, { all: true, mirrors: true }));
       faults.push(...skyboxFaults(map, { skybox: reply?.default, serverSkybox,
         sector: reply?.sector, serverSector, rows }).map((f) => `read ${k} ${who(m)}: ${f}`));
     }

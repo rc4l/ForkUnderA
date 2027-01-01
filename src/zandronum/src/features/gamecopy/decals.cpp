@@ -145,8 +145,9 @@ void ResetDecalSides()
 int DecalSidesMissed()
 {
 	int missed = 0;
+	// [MGOOOOOO] A mark a packet told of after the tic's end stands past the sorted ones, and the fill takes it all the same.
 	for (int i = 0; i < numsides; i++)
-		if (sides[i].AttachedDecals != NULL && !std::binary_search(g_decalSides.list.begin(), g_decalSides.list.end(), i)) missed++;
+		if (sides[i].AttachedDecals != NULL && !ComputeLogHolds(g_decalSides, i)) missed++;
 	return missed;
 }
 

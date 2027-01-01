@@ -17,6 +17,7 @@
 #include "doomtype.h"
 #include "c_console.h"
 #include "c_dispatch.h"		// [rc4l] CCMD, for fua_punchtest at the foot of this file
+#include "i_system.h"
 #include "network.h"
 #include "networkshared.h"
 
@@ -26,21 +27,12 @@ namespace zx
 namespace
 {
 
-// [rc4l] The servers whose first legs are out, oldest first. A queue rather than the single
-// target it used to be: the browser's punch-on-query path can find several unanswered servers in
-// one refresh, and with one global the second cookie overwrote the first target -- every punch but
-// the last went to the wrong server. The registry answers each first leg with exactly one cookie,
-// so matching cookies to targets oldest-first is exact up to UDP reordering, which over one path
-// costs at most a punch aimed at the wrong queued server -- a wasted packet, not a wrong action.
-TArray<FString> g_AwaitingCookie;
+// [MGOOOOOO] The servers whose first legs are out; ComputePunchTargets says which of them a cookie serves.
+std::vector<PunchWait> g_AwaitingCookie;
 
 // Second legs out, verdicts not yet back. Only so a verdict with nothing in flight is ignored
 // rather than reported.
 int g_AwaitingResults;
-
-// One refresh can queue a handful; anything past that is a sign something is looping, not a
-// bigger browser. Drop, don't grow.
-const unsigned int kMaxAwaitingCookie = 8;
 
 // [rc4l] Whether the address is on this machine or this network.
 //
@@ -110,21 +102,32 @@ bool RegistryFor( const FString &target, NETADDRESS_s &out )
 	}
 }
 
-void Send( const FString &cookie, const FString &target )
+void Send( const NETADDRESS_s &registry, const char *cookie, const char *target )
 {
-	NETADDRESS_s registry;
-	if ( RegistryFor( target, registry ) == false )
-		return;
-
 	NETBUFFER_s buffer;
 	buffer.Init( MAX_UDP_PACKET, BUFFERTYPE_WRITE );
 	buffer.Clear( );
 	buffer.ByteStream.WriteLong( CLIENT_SERVERREGISTRY_PUNCH );
-	buffer.ByteStream.WriteString( cookie.GetChars( ));
-	buffer.ByteStream.WriteString( target.GetChars( ));
+	buffer.ByteStream.WriteString( cookie );
+	buffer.ByteStream.WriteString( target );
 
 	NETWORK_LaunchPacket( &buffer, registry );
 	buffer.Free( );
+}
+
+// [MGOOOOOO] The first leg, which carries no cookie and so asks for one; false when there is nobody to ask or too much is asked already.
+bool AskFor( const NETADDRESS_s &server )
+{
+	const FString target = server.ToString( );
+	NETADDRESS_s registry;
+	if ( RegistryFor( target, registry ) == false )
+		return false;
+
+	if ( ComputePunchWait( g_AwaitingCookie, { target.GetChars( ), registry.ToString( ), static_cast<int>( I_MSTime( )) } ) == false )
+		return false;
+
+	Send( registry, "", target.GetChars( ));
+	return true;
 }
 
 } // namespace
@@ -137,29 +140,22 @@ bool PunchRequestFor( const NETADDRESS_s &server, bool bFromList )
 	if ( DecidePunchIntent( bFromList, IsLocalAddress( server ), bRegistryKnown ) != PunchIntent::Ask )
 		return false;
 
-	if ( g_AwaitingCookie.Size( ) >= kMaxAwaitingCookie )
-		return false;
-
-	g_AwaitingCookie.Push( server.ToString( ));
-
-	// First leg carries no cookie, which is what asks for one.
-	Send( FString( ), g_AwaitingCookie.Last( ));
-	return true;
+	return AskFor( server );
 }
 
-void PunchCookieArrived( const char *pszCookie )
+void PunchCookieArrived( const NETADDRESS_s &registry, const char *pszCookie )
 {
-	if (( pszCookie == NULL ) || ( pszCookie[0] == 0 ) || ( g_AwaitingCookie.Size( ) == 0 ))
+	if (( pszCookie == NULL ) || ( pszCookie[0] == 0 ))
 		return;
 
-	// Oldest first: the registry answers each first leg with one cookie, in order.
-	const FString target = g_AwaitingCookie[0];
-	g_AwaitingCookie.Delete( 0 );
-	++g_AwaitingResults;
+	for ( const std::string &target : ComputePunchTargets( g_AwaitingCookie, registry.ToString( ), I_MSTime( )))
+	{
+		++g_AwaitingResults;
 
-	// Second leg. Echoing the cookie proves we are really at the address the registry saw, which is
-	// the only thing that will make it instruct anybody.
-	Send( FString( pszCookie ), target );
+		// Second leg. Echoing the cookie proves we are really at the address the registry saw, which is
+		// the only thing that will make it instruct anybody.
+		Send( registry, pszCookie, target.c_str( ));
+	}
 }
 
 void PunchResultArrived( int verdict )
@@ -197,11 +193,7 @@ void PunchResultArrived( int verdict )
 
 void PunchRequestForced( const NETADDRESS_s &server )
 {
-	if ( g_AwaitingCookie.Size( ) >= kMaxAwaitingCookie )
-		return;
-
-	g_AwaitingCookie.Push( server.ToString( ));
-	Send( FString( ), g_AwaitingCookie.Last( ));
+	AskFor( server );
 }
 
 } // namespace zx

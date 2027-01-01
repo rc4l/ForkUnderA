@@ -114,7 +114,7 @@ export function leftoverStock(rows, reskins = RESKINS) {
 // [Doruk-Aksoy] What is wrong with the engine log: lights.pk3 unread, so nothing was checked, or a light on a class that does not exist.
 export function judgeLog(log) {
   const faults = [];
-  if (!/adding \S*lights\.pk3/i.test(String(log))) faults.push("lights.pk3 was not loaded, so its lights went unchecked");
+  if (!/adding .*lights\.pk3/i.test(String(log))) faults.push("lights.pk3 was not loaded, so its lights went unchecked");
   for (const m of String(log).matchAll(/dynamic lights? attached to non-existent actor (\S+)/gi)) faults.push(`lights.pk3 lights ${m[1]}, which does not exist`);
   return faults;
 }

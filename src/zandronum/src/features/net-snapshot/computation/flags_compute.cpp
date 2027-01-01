@@ -101,7 +101,9 @@ uint32_t zx::netsnapshot::ComputeFlagApply(int word, uint32_t mirror, uint32_t c
 
 uint32_t zx::netsnapshot::ComputeFlagServerWord(int word, uint32_t cls, uint32_t carriedXor)
 {
-	return cls ^ (carriedXor & ComputeFlagCarried(word));
+	const uint32_t server = cls ^ (carriedXor & ComputeFlagCarried(word));
+	const bool bDied = (word == SNAPFW_FLAGS) && ((server & ~cls & SNAP_MF_CORPSE) != 0);
+	return bDied ? (server & ~SNAP_MF_SHOOTABLE) : server;
 }
 
 uint32_t zx::netsnapshot::ComputeStopWord(int word, uint32_t mirror, uint32_t cls,
@@ -109,5 +111,11 @@ uint32_t zx::netsnapshot::ComputeStopWord(int word, uint32_t mirror, uint32_t cl
 {
 	const uint32_t own = ComputeFlagCarried(word) & ~ComputeFlagForced(word);
 	return (mirror & own) | (ComputeFlagServerWord(word, cls, carriedXor) & ~own);
+}
+
+uint32_t zx::netsnapshot::ComputeFlagFollowed(int word)
+{
+	const uint32_t taken = ComputeFlagCarried(word) & ~ComputeFlagForced(word);
+	return (word == SNAPFW_FLAGS) ? ((taken | SNAP_MF_FRIENDLY) & ~(SNAP_MF_NOSECTOR | SNAP_MF_MISSILE)) : taken;
 }
 

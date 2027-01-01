@@ -57,6 +57,8 @@
 #include "features/music-cache/musiccache.h"   // [Doruk-Aksoy] let go of with the sound data
 #include "features/telemetry/telemetry.h"   // [Doruk-Aksoy] startup step timing
 #include "features/net-snapshot/computation/sound_compute.h"   // [Kaori-Chani] ambient distances
+#include "features/net-snapshot/capture.h"   // [MGOOOOOO] SuppressesLegacy
+#include "features/net-session/netrole.h"   // [MGOOOOOO] zx::net::IsServer
 #include "features/zmusic/computation/zmusic_compute.h"   // [Doruk-Aksoy] $mididevice names
 
 // MACROS ------------------------------------------------------------------
@@ -1893,12 +1895,12 @@ int S_FindSkinnedSound (AActor *actor, FSoundID refid)
 
 //==========================================================================
 //
-// S_FindSkinnedSoundEx
+// S_FindUnskinnedSoundEx
 //
 // Tries looking for both "name-extendedname" and "name" in that order.
 //==========================================================================
 
-int S_FindSkinnedSoundEx (AActor *actor, const char *name, const char *extendedname)
+int S_FindUnskinnedSoundEx (AActor *actor, const char *name, const char *extendedname)
 {
 	FString fullname;
 	FSoundID id;
@@ -1913,7 +1915,7 @@ int S_FindSkinnedSoundEx (AActor *actor, const char *name, const char *extendedn
 	{ // Look for "name"
 		id = name;
 	}
-	return S_FindSkinnedSound (actor, id);
+	return S_FindSkinnedSound (actor, id) != 0 ? int(id) : 0;
 }
 
 //==========================================================================
@@ -2249,11 +2251,14 @@ void AAmbientSound::Tick ()
 		// use the standard rolloff.
 		// [Kaori-Chani] features/net-snapshot: a positive fifth scales both, as a client derives.
 		float min, max;
-		if (zx::netsnapshot::ComputeAmbientDistances(args[2], args[3], args[4], min, max) == false)
+		// [MGOOOOOO] Below level 3 each client's own ambient sound ticks and plays this, as stock's does, so a server's would be heard twice.
+		const bool bPlays = !zx::net::IsServer() || zx::netsnapshot::SuppressesLegacy(this, SNAPLEGACY_EXISTENCE);
+		const bool bMinMax = zx::netsnapshot::ComputeAmbientDistances(args[2], args[3], args[4], min, max);
+		if (bPlays && !bMinMax)
 		{
 			S_Sound(this, CHAN_BODY | loop, ambient->sound, usevol, ambient->attenuation);
 		}
-		else
+		else if (bPlays)
 		{
 			S_SoundMinMaxDist(this, CHAN_BODY | loop, ambient->sound, usevol, min, max);
 		}
@@ -2456,6 +2461,8 @@ class AMusicChanger : public ASectorAction
 {
 	DECLARE_CLASS (AMusicChanger, ASectorAction)
 public:
+	// [MGOOOOOO] A player who starts in its sector is found by its PostBeginPlay, and a server plays no music.
+	bool ActsOnClient () const override { return true; }
 	// [rc4l] Overrides DoTriggerAction, not TriggerAction: uzdoom@e49e926bd made the latter a
 	// non-virtual wrapper on ASectorAction. Left as an override of TriggerAction it would merely
 	// SHADOW the base -- so a music changer fired through the sector-action list would run the

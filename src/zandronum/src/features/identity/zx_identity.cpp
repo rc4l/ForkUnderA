@@ -65,13 +65,14 @@ bool ClaimInstance( const std::string &keyPath )
 	// Deny-read-write is the whole mechanism: a second copy asking for the same file is refused
 	// by the OS rather than by a check we could lose a race on.
 	int fd = -1;
-	if ( _sopen_s( &fd, lockPath.c_str( ), _O_RDWR | _O_CREAT, _SH_DENYRW, _S_IREAD | _S_IWRITE ) != 0 )
+	// [MGOOOOOO] And not handed on to a server this game starts, which would keep it after we let go.
+	if ( _sopen_s( &fd, lockPath.c_str( ), _O_RDWR | _O_CREAT | _O_NOINHERIT, _SH_DENYRW, _S_IREAD | _S_IWRITE ) != 0 )
 		return false;
 
 	if ( fd < 0 )
 		return false;
 #else
-	const int fd = open( lockPath.c_str( ), O_RDWR | O_CREAT, 0600 );
+	const int fd = open( lockPath.c_str( ), O_RDWR | O_CREAT | O_CLOEXEC, 0600 );
 	if ( fd < 0 )
 		return false;
 

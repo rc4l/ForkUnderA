@@ -31,7 +31,7 @@ test("the configs are level 3, judged", () => {
   assert.deepEqual(CONFIGS.map((c) => c.serverCvars.fua_snap_nolegacy), [3]);
   assert.deepEqual(CONFIGS.map(isJudged), [true]);
   assert.equal(isJudged({ serverCvars: { fua_snap_nolegacy: "3" } }), true, "--matrix's string");
-  assert.equal(isJudged({ serverCvars: { fua_snap_nolegacy: "2" } }), false, "--matrix's level 2");
+  assert.equal(isJudged({ serverCvars: { fua_snap_nolegacy: "1" } }), false, "--matrix's level 1");
 });
 
 test("a machine's marine sprite is its row's four letters, null without one", () => {

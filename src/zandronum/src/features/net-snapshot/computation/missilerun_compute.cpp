@@ -72,6 +72,30 @@ int ComputeFlightTics(int fired, int now, int ended, int most)
 	return ((ended >= 0) ? std::min(ended, now) : now) - fired + 1;
 }
 
+// [MGOOOOOO] The tics of a flight's byte, which SNAP_SPAWNAGE_HORIZON keeps under it.
+static const int FLIGHT_TICS_MASK = 63;
+static const int FLIGHT_CUT_SHIFT = 6;
+
+int ComputeFlightCut(int stateTics, int stateRange, int tics)
+{
+	return (stateRange != 0) ? 0 : std::min(std::max(stateTics - tics, 0), 3);
+}
+
+unsigned char ComputeFlightPack(int tics, int cut)
+{
+	return (unsigned char)((tics & FLIGHT_TICS_MASK) | (cut << FLIGHT_CUT_SHIFT));
+}
+
+int ComputeFlightPackedTics(unsigned char packed)
+{
+	return packed & FLIGHT_TICS_MASK;
+}
+
+int ComputeFlightPackedCut(unsigned char packed)
+{
+	return packed >> FLIGHT_CUT_SHIFT;
+}
+
 double ComputeFlightAt(double muzzle, double told, int at, int tics)
 {
 	if ((tics <= 0) || (at >= tics))

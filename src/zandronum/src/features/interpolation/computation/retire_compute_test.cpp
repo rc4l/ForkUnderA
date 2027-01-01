@@ -2,6 +2,8 @@
 // Copyright (C) 2026 Doruk-Aksoy
 #include "features/interpolation/computation/retire_compute.h"
 
+#include <cstdint>
+
 #include <gtest/gtest.h>
 
 using namespace zx::interpolation;
@@ -36,4 +38,27 @@ TEST(InterpolationRetire, AnInstantMoverRetiresItsOwnButNeverOneAnotherHolds)
 {
 	EXPECT_TRUE(ComputeRetiresOnRelease(0, false, true));
 	EXPECT_FALSE(ComputeRetiresOnRelease(1, false, true));
+}
+
+// [MGOOOOOO] A floor's plane distance is its height negated, so a rising floor's falls.
+TEST(InterpolationRetire, AFloorIsInstantWhereOneTicTakesItToItsEnd)
+{
+	EXPECT_TRUE(ComputeFloorInstant<int64_t>(1, 384, 0, -192));
+	EXPECT_TRUE(ComputeFloorInstant<int64_t>(-1, 192, -192, 0));
+	EXPECT_FALSE(ComputeFloorInstant<int64_t>(1, 191, 0, -192));
+	EXPECT_FALSE(ComputeFloorInstant<int64_t>(-1, 8, -192, 0));
+}
+
+TEST(InterpolationRetire, AFloorSentTheWayThatLeadsFromItsEndIsInstant)
+{
+	EXPECT_TRUE(ComputeFloorInstant<int64_t>(1, 8, 0, 192));
+	EXPECT_TRUE(ComputeFloorInstant<int64_t>(-1, 8, 0, -192));
+}
+
+TEST(InterpolationRetire, ACeilingIsInstantByTheEndItsWayLeadsTo)
+{
+	EXPECT_TRUE(ComputeCeilingInstant<int64_t>(-1, 384, 256, 64, 256));
+	EXPECT_FALSE(ComputeCeilingInstant<int64_t>(-1, 191, 256, 64, 256));
+	EXPECT_TRUE(ComputeCeilingInstant<int64_t>(1, 192, 64, 64, 256));
+	EXPECT_FALSE(ComputeCeilingInstant<int64_t>(1, 8, 64, 64, 256));
 }

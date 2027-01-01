@@ -968,6 +968,9 @@ public:
 	// [BC] Make this public so clients can use it.
 	void PlayCeilingSound ();
 
+	// [MGOOOOOO] Lets go of its drawing between tics where it gets to its end in one, and says whether it did.
+	bool StopInterpolationIfInstant ();
+
 	// [BC] Access function(s).
 	LONG	GetID( void );
 	void	SetID( LONG lID );
@@ -1111,6 +1114,9 @@ public:
 	// [BC] Make these public so clients can use them.
 	void StartFloorSound ();
 	void SetFloorChangeType (sector_t *sec, int change);
+
+	// [MGOOOOOO] Lets go of its drawing between tics where it gets to its end in one, and says whether it did.
+	bool StopInterpolationIfInstant ();
 
 	// [BC] Access function(s).
 	LONG	GetID( void );

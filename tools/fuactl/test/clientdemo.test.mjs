@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { travel, judgeTravel, judgeAfterSkip, SKIP_PACE_MAX, secondsLeft, judgeCountdown, buildClientDemoPk3, CONFIGS, DEMO, MAPINFO } from "../scenarios/clientdemo.mjs";
+import { travel, judgeTravel, judgeAfterSkip, SKIP_PACE_MAX, secondsLeft, judgeCountdown, judgeFlashes, buildClientDemoPk3, CONFIGS, DECORATE, DEMO, FLASH, MAPINFO, RUNNER, SHOTS } from "../scenarios/clientdemo.mjs";
 
 const at = (tic, y) => ({ tic, actors: [{ player: 1, x: 96, y }, { player: 2, x: 160, y: 0 }] });
 
@@ -20,9 +20,9 @@ test("the playback passes a running player and names a still or missing one", ()
 
 test("the observer records to the demo path, and the pk3 holds the map", () => {
   for (const config of CONFIGS) assert.deepEqual(config.clientExtraArgs, [[], ["-record", DEMO]]);
-  assert.deepEqual(CONFIGS.map((c) => c.skipTics), [undefined, 35]);
+  assert.deepEqual(CONFIGS.map((c) => [c.name, c.skipTics, c.shots]), [["playback", undefined, undefined], ["skip", 35, undefined], ["flash", undefined, SHOTS]]);
   assert.match(MAPINFO, /next = "MAP02"/);
-  for (const name of ["maps/MAP01.wad", "maps/MAP02.wad", "mapinfo.txt"]) assert.ok(buildClientDemoPk3().toString("latin1").includes(name), name);
+  for (const name of ["maps/MAP01.wad", "maps/MAP02.wad", "mapinfo.txt", "decorate.txt"]) assert.ok(buildClientDemoPk3().toString("latin1").includes(name), name);
 });
 
 test("the countdown is read from the board's line, and must hold while paused", () => {
@@ -32,6 +32,13 @@ test("the countdown is read from the board's line, and must hold while paused", 
   assert.deepEqual(judgeCountdown(7, 7), []);
   assert.deepEqual(judgeCountdown(7, 5), ["the paused playback's countdown went from 7 to 5 seconds"]);
   assert.deepEqual(judgeCountdown(null, 5), ["the playback's intermission showed no countdown"]);
+});
+
+test("each shot shows one flash of the runner's class, live and in the playback", () => {
+  assert.ok(MAPINFO.includes(`playerclasses = "${RUNNER}"`) && DECORATE.includes(`actor ${RUNNER} : DoomPlayer`) && DECORATE.includes(`A_SpawnItemEx("${FLASH}"`));
+  assert.deepEqual(judgeFlashes(SHOTS, SHOTS), []);
+  assert.deepEqual(judgeFlashes(SHOTS, 2 * SHOTS), ["the playback showed 6 flashes for 3 shots, not 3"]);
+  assert.deepEqual(judgeFlashes(0, SHOTS), ["the recorder showed 0 flashes for 3 shots, not 3"]);
 });
 
 test("after a skip the runner must go at a runner's pace, not a backlog's", () => {

@@ -36,6 +36,9 @@ enum class BrowserPhase
 // than a spinner, because the first server usually arrives long before the last one gives up.
 BrowserPhase ComputeBrowserPhase( bool waitingForRegistry, const BrowserCounts &counts );
 
+// [MGOOOOOO] Whether a server turns the next player away, by everyone on it as its own door counts them, bots too; never where it told no limit.
+bool ComputeServerFull( int players, int slots );
+
 // Spinner frame for a given tic. frameCount and ticsPerFrame must be positive; nonsense input pins
 // to frame 0 rather than dividing by zero, because a spinner is never worth a crash.
 int ComputeSpinnerFrame( int tic, int frameCount, int ticsPerFrame );
@@ -78,8 +81,16 @@ int ComputeRestoredScroll( int remembered, int total, int perPage );
 // Keep a selection valid as the list grows and shrinks under it. Returns -1 for an empty list.
 int ComputeClampedSelection( int selected, int total );
 
+// [MGOOOOOO] The row the server the player picked stands on in a list sorted again, or `row` made valid where none is picked or the list doesn't hold it.
+int ComputeKeptSelection( const int *servers, int total, int picked, int row );
+
+// [MGOOOOOO] The ping of a reply that echoes the time its question was sent, or counts from the last question where that is no time we can have sent one.
+int ComputeReplyPing( int nowMs, int echoedMs, int lastSentMs );
+
 // [Doruk-Aksoy] The footer's server count, where "server" agrees with the number right before it.
 std::string ComputeServerCountText( int shown, int total, bool filtered );
+// [MGOOOOOO] The footer where the open tab lists none and the one named `tab` does, its words typed so that a label's number can't be taken for them.
+std::string ComputeOtherTabText( int listed, const std::string &tab );
 
 } // namespace zx
 

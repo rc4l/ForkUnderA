@@ -271,6 +271,12 @@ void A_WraithFX4 (AActor *self)
 
 DEFINE_ACTION_FUNCTION(AActor, A_WraithChase)
 {
+	// [MGOOOOOO] features/net-snapshot: a mirror only trails its sparks, as its server chases for it.
+	if ((self->NetworkFlags & NETFL_MIRROR) != 0)
+	{
+		A_WraithFX4 (self);
+		return;
+	}
 	int weaveindex = self->special1;
 	self->z += finesine[weaveindex << BOBTOFINESHIFT] * 8;
 	self->special1 = (weaveindex + 2) & 63;

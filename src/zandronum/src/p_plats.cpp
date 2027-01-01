@@ -346,7 +346,7 @@ void DPlat::Tick ()
 
 		// [Kaori-Chani] features/net-snapshot: a plat records own on this client and that one
 		// has reached counts its own wait down; every other client breaks here.
-		if ( zx::netsnapshot::MoverClientSkipsWait( SNAPMV_PLAT, m_SnapSeen ))
+		if ( zx::netsnapshot::MoverClientSkipsWait( SNAPMV_PLAT, m_SnapSeen, m_Count ))
 			break;
 
 		// [Kaori-Chani] features/net-snapshot: the tic spent waiting, whoever ends it. Below

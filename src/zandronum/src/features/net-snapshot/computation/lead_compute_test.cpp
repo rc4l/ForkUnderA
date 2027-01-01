@@ -19,6 +19,17 @@
 
 using namespace zx::netsnapshot;
 
+// [MGOOOOOO] By a tic of 50 ms.
+TEST(SnapLead, TheShareOfTheNextStepIsTheTimePastTheLanding)
+{
+	EXPECT_DOUBLE_EQ(0.0, ComputeLeadShare(1000, 990, 20)) << "still on its way";
+	EXPECT_DOUBLE_EQ(0.0, ComputeLeadShare(1000, 1000, 20));
+	EXPECT_DOUBLE_EQ(0.5, ComputeLeadShare(1000, 1025, 20));
+	EXPECT_DOUBLE_EQ(1.0, ComputeLeadShare(1000, 1050, 20));
+	EXPECT_DOUBLE_EQ(1.0, ComputeLeadShare(1000, 5000, 20)) << "a late record has nobody run on";
+	EXPECT_DOUBLE_EQ(0.5, ComputeLeadShare(4294967290u, 19, 20)) << "over the clock's turn";
+}
+
 static fixed_t ld_U(double units)
 {
 	return (fixed_t)(long long)(units * 65536.0);

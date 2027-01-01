@@ -11,9 +11,9 @@
 
 #include "features/net-snapshot/computation/detour_compute.h"
 
-bool zx::netsnapshot::ComputeDetourNoted(bool bLegacySuppressed, bool bNotedThisTic, bool bZeroTicEntry)
+bool zx::netsnapshot::ComputeDetourNoted(bool bMirrorsRun, bool bNotedThisTic, bool bZeroTicEntry)
 {
-	return bLegacySuppressed && (bNotedThisTic == false) && bZeroTicEntry;
+	return bMirrorsRun && (bNotedThisTic == false) && bZeroTicEntry;
 }
 
 bool zx::netsnapshot::ComputeDetourSends(bool bNoted, bool bPresent, bool bInRange)

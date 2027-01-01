@@ -231,12 +231,3 @@ TEST(ArgSlotCount, AFixedListFillsOneSlotALetterAndAVariadicOneItsCountAndArgume
 	EXPECT_EQ(0, ComputeArgSlotCount("", 3));
 	EXPECT_EQ(0, ComputeArgSlotCount(NULL, 3));
 }
-
-using zx::netsnapshot::ComputeEntryFollowsJumps;
-
-TEST(EntryFollowsJumps, ACopyAlwaysAndAMirrorOnlyWhereNoLegacyFrameGoes)
-{
-	EXPECT_TRUE(ComputeEntryFollowsJumps(true, 2, 3));
-	EXPECT_TRUE(ComputeEntryFollowsJumps(false, 3, 3));
-	EXPECT_FALSE(ComputeEntryFollowsJumps(false, 2, 3)) << "the legacy copy runs the frame the server's jump sends";
-}

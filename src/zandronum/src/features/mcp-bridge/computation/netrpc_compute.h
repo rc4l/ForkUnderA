@@ -137,6 +137,7 @@ struct SectorStateRow
 	unsigned glowFloorColor = 0, glowCeilingColor = 0;
 	double glowFloorHeight = 0, glowCeilingHeight = 0;
 	int fogDensity = 0;	// [Doruk-Aksoy] features/fog-density: the sector's own, halved
+	int reverb = 0;	// [MGOOOOOO] its zone's, by the number a SoundEnvironment thing names it with
 	int healthFloor = 0, healthCeiling = 0, health3d = 0;	// [Doruk-Aksoy] features/destructible: each part's health
 	// [rc4l] Each light list entry's plane height at the sector's centre, which the list copies and only a recalculation renews.
 	std::vector<double> lightTops;

@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Doruk-Aksoy
 
 #include "features/net-replication/effects.h"
+#include "features/net-replication/actorstate.h"	// [MGOOOOOO] SendFadedAlpha, SendThingProperty
 #include "features/net-session/netrole.h"
 #include "features/acs-parity/computation/acsparity_compute.h"
 #include "features/decorate-uzdoom/computation/actionparams_compute.h"	// [Doruk-Aksoy] ComputeSetsMugShot
@@ -9,6 +10,7 @@
 
 #include "d_player.h"
 #include "doomstat.h"
+#include "p_acs.h"	// [MGOOOOOO] APROP_RenderStyle
 #include "sv_commands.h"
 #include "sv_main.h"
 #include "s_sound.h"
@@ -64,6 +66,20 @@ void SendCopiedLook(AActor *actor, bool ontoCaller)
 	if (ontoCaller)
 		SERVERCOMMANDS_SetThingFrame(actor, actor->state, MAXPLAYERS, 0, false);
 	SERVERCOMMANDS_SetThingSpriteFrame(actor);
+}
+
+void SendTakenLook(AActor *actor, bool picture, bool alpha, bool style, bool roll)
+{
+	if (!SendsActor(actor))
+		return;
+	if (picture)
+		SERVERCOMMANDS_SetThingSpriteFrame(actor);
+	if (alpha)
+		SendFadedAlpha(actor);
+	if (style)
+		SendThingProperty(actor, APROP_RenderStyle);
+	if (roll)
+		SERVERCOMMANDS_SetThingSpriteOrientation(actor, SPRITEORIENT_ROLL);
 }
 
 void SendSpriteOffset(AActor *actor)

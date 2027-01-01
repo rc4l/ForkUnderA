@@ -14,15 +14,16 @@ const map = () => { const m = buildSkyboxWallMap(); addPlayerStarts(m, [[384, 96
 export const WALL_LINE = map().lines.findIndex((l) => l.special === 57 && l.arg1 === 5);
 
 // [Doruk-Aksoy] One machine's faults against the server's slot: its wall names another, or the slot shows no SkyCamCompat.
-export function wallFaults({ transferred, serverTransferred, row }) {
+// [MGOOOOOO] Not a client's below level 3 (ownSlots), whose hidden copy of the skybox takes a slot of its own beside its mirror's, as no slot's number is ever sent.
+export function wallFaults({ transferred, serverTransferred, row, ownSlots = false }) {
   const faults = [];
   if (!(transferred >= 0)) faults.push(`its wall copies no portal (slot ${transferred})`);
-  else if (transferred !== serverTransferred) faults.push(`its wall copies slot ${transferred}, not the server's ${serverTransferred}`);
+  else if (!ownSlots && transferred !== serverTransferred) faults.push(`its wall copies slot ${transferred}, not the server's ${serverTransferred}`);
   if (row?.skybox?.class !== SKYBOX_CLASS) faults.push(`its wall's slot shows ${JSON.stringify(row?.skybox ?? null)}, not the ${SKYBOX_CLASS}`);
   return faults;
 }
 
-export async function judgeNetplay(set, label) {
+export async function judgeNetplay(set, label, { config } = {}) {
   await cap.waitTics(set.server.c, 70);
   const read = async (c) => {
     const transferred = (await c.rpc("world.portals", { line: WALL_LINE }))?.lineportal?.transferred;
@@ -31,9 +32,10 @@ export async function judgeNetplay(set, label) {
   };
   const server = await read(set.server.c);
   const faults = [];
+  const ownSlots = config?.serverCvars?.fua_snap_nolegacy !== 3;
   for (const m of [set.server, ...set.clients]) {
     const got = await read(m.c);
-    faults.push(...wallFaults({ ...got, serverTransferred: server.transferred }).map((f) => `${who(m)}: ${f}`));
+    faults.push(...wallFaults({ ...got, serverTransferred: server.transferred, ownSlots: ownSlots && m !== set.server }).map((f) => `${who(m)}: ${f}`));
   }
   return result(label, faults, "every machine's copied wall shows the server's skybox");
 }

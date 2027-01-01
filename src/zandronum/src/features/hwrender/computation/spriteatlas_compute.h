@@ -23,6 +23,9 @@ bool ComputeAtlasPlace(std::vector<AtlasPage> &pages, int maxPages, int pageW, i
 // [rc4l] Texture coordinate u, v of a w by h image at x, y of a pageW by pageH page, as the page's own coordinates.
 void ComputeAtlasUV(int x, int y, int w, int h, int pageW, int pageH, float &u, float &v);
 
+// [MGOOOOOO] A span of texture V, such as a damage tint's, on a h high image at y of a pageH high page, as the page's own V.
+void ComputeAtlasSpan(int y, int h, int pageH, float &top, float &bottom);
+
 // [rc4l] What decides whether a dynamic piece draws from the atlas.
 struct AtlasCandidate
 {

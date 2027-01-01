@@ -120,10 +120,29 @@ bool zx::netsnapshot::ComputeMsReplayPlaced(bool bMissile, bool bMoving)
 }
 
 bool zx::netsnapshot::ComputeMsSeedRuns(bool fresh, bool seededThisTic, int ageTics,
-	bool bSpawnLands)
+	bool bFirstTic)
 {
 	return fresh && seededThisTic && (ageTics >= 0) && (ageTics <= SNAP_MS_SLACK)
-		&& (bSpawnLands == false);
+		&& (bFirstTic == false);
+}
+
+zx::netsnapshot::SnapLeadIn zx::netsnapshot::ComputeLeadIn(const SnapLeadInFacts &facts, int window)
+{
+	const int last = facts.newestTic - 1;
+	SnapLeadIn lead = { false, last, 0, SNAP_MS_NORUN };
+	if (facts.bLands == false)
+		return lead;
+	const bool bRecent = (facts.spawnAge > 0) && (facts.spawnAge <= window);
+	if (bRecent)
+	{
+		const int spawned = facts.newestTic - facts.spawnAge;
+		lead.tic = (facts.bNamed && (facts.bLaps == false) && (facts.bSpawn == false) && (facts.entryTic == spawned + 1)) ? spawned + 1 : spawned;
+		lead.owed = (unsigned int)(last - lead.tic);
+	}
+	if (bRecent || facts.bNamed)
+		lead.lastEntry = lead.tic;
+	lead.bRuns = (facts.bSeen == false) && (facts.bCopyTicked == false) && (bRecent || (facts.bMoves == false));
+	return lead;
 }
 
 bool zx::netsnapshot::ComputeMsSeedDies(bool bNamesChain, bool bInChain, int ageTics,
@@ -176,6 +195,16 @@ int zx::netsnapshot::ComputeMsBehindTicsLeft(bool bJumps, int ticsLeft)
 int zx::netsnapshot::ComputeMsEntryPlace(bool recordRests, int entered)
 {
 	return recordRests ? SNAP_MS_NOPOS : entered;
+}
+
+bool zx::netsnapshot::ComputeMsPastEnd(int overTic, int tic)
+{
+	return (overTic > 0) && (tic > overTic);
+}
+
+bool zx::netsnapshot::ComputeMsStepRan(bool bHeld, int overTic, int tic)
+{
+	return (bHeld == false) && (ComputeMsPastEnd(overTic, tic) == false);
 }
 
 int zx::netsnapshot::ComputeMsRunSlack(int shortest)
@@ -417,4 +446,22 @@ LookKeeps ComputeLookKeeps(bool keepsBoth, bool keepsSprite, bool keepsFrame)
 StateLook ComputeShownLook(const StateLook &own, const LookKeeps &keeps, const StateLook &held)
 {
 	return { keeps.sprite ? held.sprite : own.sprite, keeps.frame ? held.frame : own.frame };
+}
+
+bool ComputeLookKept(const StateLook &own, const LookKeeps &keeps, const StateLook &shown)
+{
+	return (keeps.sprite || keeps.frame) && (keeps.sprite || (shown.sprite == own.sprite))
+		&& (keeps.frame || (shown.frame == own.frame));
+}
+
+bool ComputeSkinKept(int stateSprite, int spawnSprite, int emptySprite, bool noSkin, bool playerBody)
+{
+	return (stateSprite == spawnSprite) && (stateSprite != emptySprite) && !noSkin && !playerBody;
+}
+
+unsigned char ComputeKeptRest(unsigned char rested, const StateLook &shown, const StateLook &fresh)
+{
+	if ((shown.sprite == fresh.sprite) && (shown.frame == fresh.frame))
+		return 0;
+	return (rested < SNAP_KEPT_REST) ? (unsigned char)(rested + 1) : (unsigned char)SNAP_KEPT_REST;
 }
