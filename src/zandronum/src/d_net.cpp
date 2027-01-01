@@ -49,6 +49,7 @@
 #include "m_cheat.h"
 #include "p_effect.h"
 #include "p_local.h"
+#include "features/portals/portalcross.h"	// [Doruk-Aksoy] things made and put beside an actor through an interactive portal
 #include "c_dispatch.h"
 #include "sbar.h"
 #include "gi.h"
@@ -2310,7 +2311,7 @@ void Net_DoCommand (int type, BYTE **stream, int player)
 							INVASION_SetIncreaseNumMonstersOnSpawn( false );
 						}
 
-						AActor *spawned = Spawn (typeinfo,
+						AActor *spawned = P_SpawnBeside (source, typeinfo,
 							source->x + FixedMul (def->radius * 2 + source->radius, finecosine[source->angle>>ANGLETOFINESHIFT]),
 							source->y + FixedMul (def->radius * 2 + source->radius, finesine[source->angle>>ANGLETOFINESHIFT]),
 							source->z + 8 * FRACUNIT, ALLOW_REPLACE);

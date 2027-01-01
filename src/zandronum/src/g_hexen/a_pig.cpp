@@ -65,7 +65,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_SnoutAttack)
 	int slope;
 	player_t *player;
 	AActor *puff;
-	AActor *linetarget;
+	FTranslatedLineTarget linetarget;
 
 	if (NULL == (player = self->player))
 	{

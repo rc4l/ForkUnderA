@@ -1198,14 +1198,16 @@ void FPathTraverse::AddThingIntercepts (int bx, int by, FBlockThingsIterator &it
 		// [MGOOOOOO] features/hitshape: an attack trace meets a polygon hit shape at its faces, or with compatible where it passes level with its centre.
 		const int hitsides = usePassWidth ? thing->GetAttackSides() : zx::hitshape::kHitSidesBox;
 		// [Doruk-Aksoy] features/acs-traces: a thick trace meets the shape grown by its pad, where it is first entered across the ground.
-		if (padRadius > 0)
+		// [Doruk-Aksoy] features/portals: so does one past a portal, at the portal when that is inside the shape.
+		if (padRadius > 0 || (startfrac > 0 && !compatible))
 		{
 			const zx::acstraces::PadSpan span = zx::acstraces::ComputePaddedSpan(double((trace.x - thing->x).Raw()), double((trace.y - thing->y).Raw()),
 				double(trace.dx.Raw()), double(trace.dy.Raw()), double(thingradius.Raw()), hitsides, double(padRadius.Raw()));
-			if (span.hit && span.exit >= 0.0 && span.enter <= 1.0)
+			const double begin = FIXED2DBL(startfrac);
+			if (span.hit && span.exit >= begin && span.enter <= 1.0)
 			{
 				intercept_t newintercept;
-				newintercept.frac = FLOAT2FIXED(span.enter > 0.0 ? span.enter : 0.0);
+				newintercept.frac = FLOAT2FIXED(span.enter > begin ? span.enter : begin);
 				newintercept.isaline = false;
 				newintercept.done = false;
 				newintercept.d.thing = thing;
@@ -1217,7 +1219,7 @@ void FPathTraverse::AddThingIntercepts (int bx, int by, FBlockThingsIterator &it
 		{
 			const zx::hitshape::HitMeet meet = zx::hitshape::ComputeHitTraceMeet(double((trace.x - thing->x).Raw()), double((trace.y - thing->y).Raw()),
 				double(trace.dx.Raw()), double(trace.dy.Raw()), double(thingradius.Raw()), hitsides, compatible);
-			if (meet.hit)
+			if (meet.hit && FLOAT2FIXED(meet.frac) >= startfrac)
 			{
 				intercept_t newintercept;
 				newintercept.frac = FLOAT2FIXED(meet.frac);

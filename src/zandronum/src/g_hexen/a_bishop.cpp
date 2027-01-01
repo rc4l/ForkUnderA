@@ -2,6 +2,7 @@
 #include "actor.h"
 #include "info.h"
 #include "p_local.h"
+#include "features/portals/portalcross.h"	// [Doruk-Aksoy] things made and put beside an actor through an interactive portal
 #include "s_sound.h"
 #include "a_action.h"
 #include "m_random.h"
@@ -282,7 +283,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_BishopPainBlur)
 	fixed_t x = self->x + (pr_pain.Random2()<<12);
 	fixed_t y = self->y + (pr_pain.Random2()<<12);
 	fixed_t z = self->z + (pr_pain.Random2()<<11);
-	mo = Spawn ("BishopPainBlur", x, y, z, ALLOW_REPLACE);
+	mo = P_SpawnBeside (self, "BishopPainBlur", x, y, z, ALLOW_REPLACE);
 	if (mo)
 	{
 		mo->angle = self->angle;

@@ -39,6 +39,7 @@
 #include "templates.h"
 #include "m_random.h"
 #include "p_local.h"
+#include "features/portals/portalcross.h"	// [Doruk-Aksoy] things made and put beside an actor through an interactive portal
 #include "c_dispatch.h"
 #include "g_level.h"
 #include "thingdef/thingdef.h"
@@ -372,8 +373,11 @@ void ADynamicLight::UpdateLocation()
 		if (target)
 		{
 			angle_t angle = target->angle>>ANGLETOFINESHIFT;
-			PrevX = x = target->x + FixedMul(m_offX, finecosine[angle]) + FixedMul(m_offZ, finesine[angle]);
-			PrevY = y = target->y + FixedMul(m_offX, finesine[angle]) - FixedMul(m_offZ, finecosine[angle]);
+			fixed_t besideX = target->x + FixedMul(m_offX, finecosine[angle]) + FixedMul(m_offZ, finesine[angle]);
+			fixed_t besideY = target->y + FixedMul(m_offX, finesine[angle]) - FixedMul(m_offZ, finecosine[angle]);
+			P_PortalOffset(target->x, target->y, besideX, besideY);
+			PrevX = x = besideX;
+			PrevY = y = besideY;
 			z = target->z + m_offY + target->GetBobOffset();
 			// [Doruk-Aksoy] uzdoom@7ab7fc9a: kept 5 off its carrier's floor and ceiling, where an attenuated light would light neither.
 			PrevZ = z = fixed_t::FromRaw(zx::dynlights::ComputeLightZ(z.Raw(), target->floorz.Raw(), target->ceilingz.Raw(),

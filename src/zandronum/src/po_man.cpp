@@ -16,6 +16,7 @@
 #include "features/smart-chase/smartchase.h"	// [Doruk-Aksoy]
 #include "doomdef.h"
 #include "p_local.h"
+#include "features/portals/portalcross.h"	// [Doruk-Aksoy] things made and put beside an actor through an interactive portal
 #include "features/portals/portals.h"	// [Doruk-Aksoy] P_LinePortalPassable
 #include "features/fixed64/computation/fixed64_scale_compute.h"
 #include "i_system.h"
@@ -1421,7 +1422,9 @@ void FPolyObj::ThrustMobj (AActor *actor, side_t *side)
 	actor->vely += thrustY;
 	if (crush && ( NETWORK_InClientMode() == false ))
 	{
-		if (bHurtOnTouch || !P_CheckMove (actor, actor->x + thrustX, actor->y + thrustY))
+		fixed_t x = actor->x + thrustX, y = actor->y + thrustY;
+		P_PortalOffset (actor->x, actor->y, x, y);
+		if (bHurtOnTouch || !P_CheckMove (actor, x, y))
 		{
 			int newdam = P_DamageMobj (actor, NULL, NULL, crush, NAME_Crush);
 			P_TraceBleed (newdam > 0 ? newdam : crush, actor);

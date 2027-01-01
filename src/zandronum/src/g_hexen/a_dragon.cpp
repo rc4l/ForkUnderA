@@ -3,6 +3,7 @@
 #include "info.h"
 #include "p_enemy.h"
 #include "p_local.h"
+#include "features/portals/portalcross.h"	// [Doruk-Aksoy] things made and put beside an actor through an interactive portal
 #include "a_action.h"
 #include "m_random.h"
 #include "s_sound.h"
@@ -302,7 +303,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_DragonFX2)
 		fixed_t y = self->y+((pr_dragonfx2()-128)<<14);
 		fixed_t z = self->z+((pr_dragonfx2()-128)<<12);
 
-		mo = Spawn ("DragonExplosion", x, y, z, ALLOW_REPLACE);
+		mo = P_SpawnBeside (self, "DragonExplosion", x, y, z, ALLOW_REPLACE);
 		if (mo)
 		{
 			mo->tics = delay+(pr_dragonfx2()&3)*i*2;

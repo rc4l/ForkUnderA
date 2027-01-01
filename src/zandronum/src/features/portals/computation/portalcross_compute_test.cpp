@@ -17,7 +17,7 @@ const PortalLineEnds kWall = { 0, 0, 0, 128 };
 TEST(PortalCross, ANetgameOnlyLooksThrough)
 {
 	EXPECT_EQ(ComputeLinePortalTypeSupported(true), kPorttVisual);
-	EXPECT_EQ(ComputeLinePortalTypeSupported(false), kPorttTeleport);
+	EXPECT_EQ(ComputeLinePortalTypeSupported(false), kPorttInteractive);
 }
 
 TEST(PortalCross, PassableNeedsTheFlagAndADestination)

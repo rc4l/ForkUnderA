@@ -119,6 +119,8 @@ static bool NoInterpolateView;
 // [Doruk-Aksoy] features/portals: the line portals the camera named by id went through since its last view.
 static zx::portaltable::PortalViewPath g_viewPath;
 static unsigned int g_viewPathId;
+// [Doruk-Aksoy] features/portals: the portal the last frame's chase view stood past, NULL none.
+static const line_t *g_chasePortal;
 static bool g_viewCrossing;
 
 // PUBLIC DATA DEFINITIONS -------------------------------------------------
@@ -901,6 +903,7 @@ void R_SetupFrameFromRecord (int record, bool interpolateLive)
 	unsigned int newblend;
 	InterpolationViewer *iview;
 	bool usingFreeChasecam = false; // [AK]
+	angle_t chaseTurn = 0;	// [Doruk-Aksoy] features/portals: what a chase view past a portal is turned by
 
 	// [RH] Use camera instead of viewplayer; the fill gave a player without one its body.
 	const int camIndex = (player != NULL && zx::gamecopy::Record(player->mo) == actorRec) ? player->camera : zx::gamecopy::IndexOf(actorRec);
@@ -947,6 +950,10 @@ void R_SetupFrameFromRecord (int record, bool interpolateLive)
 		r_showviewer = true;
 		// [Doruk-Aksoy] features/portals: a chase view does not follow its actor's path, so one through a portal is not interpolated.
 		if (iview->ViewId == g_viewPathId && !g_viewPath.Show ().empty ()) NoInterpolateView = true;
+		// [Doruk-Aksoy] Nor is one that came to stand past another portal than the last frame's.
+		if (source->chasePortal != g_chasePortal) NoInterpolateView = true;
+		g_chasePortal = source->chasePortal;
+		chaseTurn = source->chaseTurn;
 
 		// [AK] Check if we're supposed to be using the free chasecam.
 		usingFreeChasecam = FreeChasecam::IsBeingUsed();
@@ -994,7 +1001,7 @@ void R_SetupFrameFromRecord (int record, bool interpolateLive)
 	}
 
 	// [AK] If we're using the free chasecam, use our own angle instead of the actor's who we're spying.
-	iview->nviewangle = usingFreeChasecam ? FreeChasecam::cameraAngle : base.yaw;
+	iview->nviewangle = (usingFreeChasecam ? FreeChasecam::cameraAngle : base.yaw) + chaseTurn;
 
 	// [Doruk-Aksoy] uzdoom@a1a916a823: a +CAMFOLLOWSPLAYER camera takes the player's last main view, or their body's view, uninterpolated, its own view angles still on top.
 	const zx::gamecopy::ActorRecord *const body = me != NULL ? zx::gamecopy::Record(me->mo) : NULL;

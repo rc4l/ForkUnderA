@@ -7,6 +7,7 @@
 #include "s_sound.h"
 #include "d_player.h"
 #include "p_local.h"
+#include "features/portals/portalcross.h"	// [Doruk-Aksoy] things made and put beside an actor through an interactive portal
 #include "p_terrain.h"
 #include "p_enemy.h"
 #include "statnums.h"
@@ -297,7 +298,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_FreezeDeathChunks)
 	const bool bServers = zx::netsnapshot::ServerPlaysPlayerStates(self);
 	for (i = bServers ? -1 : MAX (24, numChunks + i); i >= 0; i--)
 	{
-		mo = Spawn("IceChunk", 
+		mo = P_SpawnBeside(self, "IceChunk",
 			self->x + (((pr_freeze()-128)*self->radius)>>7), 
 			self->y + (((pr_freeze()-128)*self->radius)>>7), 
 			self->z + (pr_freeze()*self->height/255), ALLOW_REPLACE);

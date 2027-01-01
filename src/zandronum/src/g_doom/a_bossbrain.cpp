@@ -3,6 +3,7 @@
 #include "info.h"
 #include "m_random.h"
 #include "p_local.h"
+#include "features/portals/portalcross.h"	// [Doruk-Aksoy] things made and put beside an actor through an interactive portal
 #include "p_enemy.h"
 #include "s_sound.h"
 #include "statnums.h"
@@ -27,9 +28,9 @@ DEFINE_ACTION_FUNCTION(AActor, A_BrainPain)
 	S_Sound (self, CHAN_VOICE, "brain/pain", 1, ATTN_NONE);
 }
 
-static void BrainishExplosion (fixed_t x, fixed_t y, fixed_t z)
+static void BrainishExplosion (AActor *self, fixed_t x, fixed_t y, fixed_t z)
 {
-	AActor *boom = Spawn("Rocket", x, y, z, NO_REPLACE);
+	AActor *boom = P_SpawnBeside(self, "Rocket", x, y, z, NO_REPLACE);
 	if (boom != NULL)
 	{
 		// [BB] Clients spawn these on their own.
@@ -61,7 +62,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_BrainScream)
 		
 	for (x = self->x - 196*FRACUNIT; x < self->x + 320*FRACUNIT; x += 8*FRACUNIT)
 	{
-		BrainishExplosion (x, self->y - 320*FRACUNIT,
+		BrainishExplosion (self, x, self->y - 320*FRACUNIT,
 			128 + (pr_brainscream() << (FRACBITS + 1)));
 	}
 	S_Sound (self, CHAN_VOICE, "brain/death", 1, ATTN_NONE);
@@ -71,7 +72,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_BrainExplode)
 {
 	fixed_t x = self->x + pr_brainexplode.Random2()*2048;
 	fixed_t z = 128 + pr_brainexplode()*2*FRACUNIT;
-	BrainishExplosion (x, self->y, z);
+	BrainishExplosion (self, x, self->y, z);
 }
 
 DEFINE_ACTION_FUNCTION(AActor, A_BrainDie)
