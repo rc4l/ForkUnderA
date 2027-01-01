@@ -85,6 +85,9 @@ struct GroupSpan
 	bool Holds(int64_t bottom, int64_t top) const { return bottom >= floor && top <= ceiling; }
 };
 
+// [Doruk-Aksoy] Each cell of a grid with the marks of the cells round it as well, so a box no wider than a cell each way from its middle is asked of with one read.
+std::vector<uint8_t> ComputeSpreadMarks(const std::vector<uint8_t> &cells, int width, int height);
+
 // [Doruk-Aksoy] How many marked cells of a grid lie before each corner (width + 1 by height + 1), so whether a box of cells holds any is four reads however big it is.
 std::vector<int> ComputeMarkedSums(const std::vector<uint8_t> &cells, int width, int height, uint8_t mark);
 // [Doruk-Aksoy] Whether any cell from (x1, y1) to (x2, y2) is marked, the box cut to the grid.

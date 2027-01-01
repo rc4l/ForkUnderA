@@ -129,6 +129,24 @@ void GroupSpan::Narrow(bool isCeiling, int64_t planeZ)
 	else floor = std::max(floor, planeZ);
 }
 
+std::vector<uint8_t> ComputeSpreadMarks(const std::vector<uint8_t> &cells, int width, int height)
+{
+	std::vector<uint8_t> out(cells.size(), 0);
+	for (int y = 0; y < height; y++)
+	{
+		for (int x = 0; x < width; x++)
+		{
+			const uint8_t mark = cells[size_t(y) * size_t(width) + size_t(x)];
+			if (mark == 0) continue;
+			for (int ny = std::max(y - 1, 0); ny <= std::min(y + 1, height - 1); ny++)
+			{
+				for (int nx = std::max(x - 1, 0); nx <= std::min(x + 1, width - 1); nx++) out[size_t(ny) * size_t(width) + size_t(nx)] |= mark;
+			}
+		}
+	}
+	return out;
+}
+
 std::vector<int> ComputeMarkedSums(const std::vector<uint8_t> &cells, int width, int height, uint8_t mark)
 {
 	const size_t across = size_t(width) + 1;

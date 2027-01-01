@@ -381,7 +381,7 @@ static void P_FindThroughLines(FCheckPosition &tmf, int flags)
 	FBoundingBox box(tmf.x, tmf.y, tmf.thing->radius);
 	FBlockLinesIterator it(box);
 	line_t *ld;
-	if (!P_LinkedNear(tmf.sector, box))
+	if (!P_LinkedNear(tmf.sector, tmf.x, tmf.y, tmf.thing->radius))
 	{
 		while ((ld = it.Next())) PIT_FindFloorCeiling<false>(ld, box, tmf, flags);
 		return;
@@ -1914,7 +1914,13 @@ bool P_CheckPosition(AActor *thing, fixed_t x, fixed_t y, FCheckPosition &tm, bo
 
 	//Added by MC: Fill the tmsector.
 	tm.sector = newsec;
-	if (portalGroupsActive) P_StartLinkedPosition(tm);	// [Doruk-Aksoy] features/portals
+	// [Doruk-Aksoy] features/portals
+	if (portalGroupsActive)
+	{
+		tm.z = thing->z;
+		tm.dropoffisportal = tm.portalstep = false;
+		if (P_HasOpenPlane(newsec)) P_StartLinkedPosition(tm);
+	}
 	sector_t *const above = tm.ceilingsector, *const below = tm.floorsector;
 
 #ifdef _3DFLOORS
@@ -1982,7 +1988,7 @@ bool P_CheckPosition(AActor *thing, fixed_t x, fixed_t y, FCheckPosition &tm, bo
 
 	// [Doruk-Aksoy] features/portals: the groups past linked portals this spot reaches, none where no such portal is near.
 	FPortalGroupArray groups;
-	const bool linked = P_LinkedNear(newsec, box);
+	const bool linked = P_LinkedNear(newsec, x, y, thing->radius);
 	if (linked) P_CollectGroups(groups, newsec, x, y, thing->z, thing->z + thing->height, thing->radius);
 
 	// [Doruk-Aksoy] features/thing-walks: a THRUACTORS mover clips against no thing, so the walk that would pass each one is skipped.

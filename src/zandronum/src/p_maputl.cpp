@@ -507,7 +507,7 @@ void AActor::LinkToWorld (sector_t *sec)
 		fixed_t linkradius = MAX(radius, GetAttackRadius());
 		FBlockNode **alink = &this->BlockNode;
 		*alink = NULL;	// a thing off the map keeps none
-		if (!portalGroupsActive) LinkToBlocks (x, y, linkradius, -1, false, alink);
+		if (!P_LinkedNear(Sector, x, y, linkradius)) LinkToBlocks (x, y, linkradius, -1, false, alink);
 		else LinkToGroups (linkradius, alink);
 	}
 	FuaLinkedAt = ZxLinkedAt{ x.Raw(), y.Raw(), radius.Raw(), false, (flags & MF_NOSECTOR) != 0, Sector, subsector };

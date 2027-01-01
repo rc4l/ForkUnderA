@@ -32,6 +32,7 @@ static bool g_groupsChanged = true;
 static std::vector<int> g_linkedLines;		// the slots in linePortals of the linked ones
 static std::vector<uint8_t> g_linkedCells;	// what each blockmap cell holds, so a box in none of them is done
 enum { CELL_LINKEDLINE = 1, CELL_LINKEDPLANE = 2 };	// a linked line, a line beside a linked plane
+std::vector<uint8_t> g_nearPortalCells;
 static std::vector<GroupSpan> g_groupSpans;	// each group's heights between its linked planes
 static std::vector<int> g_lineSums, g_portalSums;	// ComputeMarkedSums of the cells with a linked line, and of those with either
 bool g_linkedPlanes;
@@ -51,6 +52,7 @@ void P_ClearPortalGroups()
 	g_linkedLines.clear();
 	g_linkedCells.clear();
 	g_lineSums.clear();
+	g_nearPortalCells.clear();
 	g_groupSpans.clear();
 	g_portalSums.clear();
 	g_linkedPlanes = false;
@@ -85,6 +87,7 @@ fixedvec3 portals_PosInGroup(const AActor *actor, int group)
 
 fixedvec3 portals_PosRelative(const AActor *actor, const AActor *other)
 {
+	if (actor->Sector->PortalGroup == other->Sector->PortalGroup) return { actor->x, actor->y, actor->z };
 	return portals_PosInGroup(actor, other->Sector->PortalGroup);
 }
 
@@ -249,6 +252,8 @@ static void portals_MarkCells()
 		const line_t *line = linePortals[slot].mOrigin;
 		if (line->sidedef[0]->Flags & WALLF_POLYOBJ) g_linkedPolys = true;
 	}
+	if (g_linkedPolys) g_nearPortalCells.assign(g_linkedCells.size(), CELL_LINKEDLINE);
+	else g_nearPortalCells = ComputeSpreadMarks(g_linkedCells, bmapwidth, bmapheight);
 }
 
 // [Doruk-Aksoy] A netgame links no planes, so the stack views of those its map shuts off go here.
@@ -440,7 +445,7 @@ bool P_PortalsInBox(const FBoundingBox &box, bool planes)
 
 static void portals_CollectThroughLines(FPortalGroupArray &out, int start, fixed_t x, fixed_t y, fixed_t radius)
 {
-	if (g_linkedLines.empty() || !P_PortalsInBox(FBoundingBox(x, y, radius), false)) return;
+	if (g_linkedLines.empty() || !P_PortalsRound(x, y, radius, false)) return;
 	std::vector<GroupDoor> doors;
 	for (int slot : g_linkedLines)
 	{
@@ -740,10 +745,7 @@ AActor *FMultiThingsIterator::NextGroup()
 
 void P_StartLinkedPosition(FCheckPosition &tm)
 {
-	tm.z = tm.thing->z;
-	tm.dropoffisportal = tm.portalstep = false;
 	sector_t *const sec = tm.sector;
-	if (!P_HasOpenPlane(sec)) return;
 	if (!tm.thing->IsNoClip2())
 	{
 		P_GetLinkedFloorCeilingZ(tm, sec, 0);

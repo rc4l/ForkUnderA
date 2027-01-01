@@ -223,6 +223,15 @@ TEST(PortalGroups, ABoxOfCellsHoldsAMarkOnlyWhereOneIs)
 	}
 }
 
+TEST(PortalGroups, MarksSpreadToTheCellsRoundThem)
+{
+	// a 4 by 3 grid: mark 1 in a corner, mark 2 in the middle of the far side
+	std::vector<uint8_t> cells(12, 0);
+	cells[0] = 1;
+	cells[1 * 4 + 3] = 2;
+	EXPECT_EQ(ComputeSpreadMarks(cells, 4, 3), (std::vector<uint8_t>{ 1, 1, 2, 2, 1, 1, 2, 2, 0, 0, 2, 2 }));
+}
+
 TEST(PortalGroups, ABoxOfCellsIsCutToTheGrid)
 {
 	std::vector<uint8_t> cells(4, 1);

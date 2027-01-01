@@ -651,6 +651,8 @@ void NoteWayOn(fixed_t x, fixed_t y, int group)
 }
 }
 
+static bool g_lookOn = false;	// [Doruk-Aksoy] whether the light being linked may reach a linked portal
+
 // [Doruk-Aksoy] The linked lines and planes of a subsector the light reaches through.
 void ADynamicLight::CollectWaysOn(const subsector_t *subSec, const fixedvec2 &at, float radius)
 {
@@ -729,7 +731,7 @@ void ADynamicLight::CollectWithinRadius(subsector_t *subSec, const fixedvec2 &at
 			}
 		}
 	}
-	if (portalGroupsActive) CollectWaysOn(subSec, at, radius);
+	if (g_lookOn) CollectWaysOn(subSec, at, radius);
 }
 
 //==========================================================================
@@ -757,6 +759,7 @@ void ADynamicLight::LinkLight()
 			ZX_ZONE("lights/link_walk");
 			const fixedvec2 here = { x, y };
 			rcGroup = subSec->sector->PortalGroup;
+			g_lookOn = P_LinkedNear(subSec->sector, x, y, radius);
 			CollectWithinRadius(subSec, here, fradius*fradius);
 			// [Doruk-Aksoy] Each group past a linked portal from where it sees the light, more ways found as they go.
 			for (size_t i = 0; i < g_waysOn.size(); i++)

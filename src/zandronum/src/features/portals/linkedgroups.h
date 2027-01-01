@@ -7,6 +7,7 @@
 #define ZX_LINKEDGROUPS_H
 
 #include <cstddef>
+#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -101,10 +102,21 @@ bool P_PortalsInBox(const FBoundingBox &box, bool planes);
 // [Doruk-Aksoy] Whether two things of one group both stand between all of its linked planes, so no look from one to the other goes through any.
 bool P_BetweenLinkedPlanes(const AActor *a, const AActor *b);
 
-// [Doruk-Aksoy] Whether a thing with this box in this sector can meet anything of a linked portal, so that all the rest of a level with some goes by the plain checks.
-inline bool P_LinkedNear(const sector_t *sec, const FBoundingBox &box)
+// [Doruk-Aksoy] By blockmap cell, whether it or one beside it holds a linked line or a line beside a linked plane; every cell where a polyobject carries a linked line.
+extern std::vector<uint8_t> g_nearPortalCells;
+
+// [Doruk-Aksoy] P_PortalsInBox round a point, answered by one read where no portal is near.
+inline bool P_PortalsRound(fixed_t x, fixed_t y, fixed_t radius, bool planes)
 {
-	return portalGroupsActive && (P_HasOpenPlane(sec) || P_PortalsInBox(box, true));
+	const unsigned cellx = unsigned(GetSafeBlockX(x - bmaporgx)), celly = unsigned(GetSafeBlockY(y - bmaporgy));
+	if (radius <= MAPBLOCKSIZE && cellx < unsigned(bmapwidth) && celly < unsigned(bmapheight) && g_nearPortalCells[size_t(celly) * size_t(bmapwidth) + cellx] == 0) return false;
+	return P_PortalsInBox(FBoundingBox(x, y, radius), planes);
+}
+
+// [Doruk-Aksoy] Whether a thing this wide at a spot in this sector can meet anything of a linked portal, so that all the rest of a level with some goes by the plain checks.
+inline bool P_LinkedNear(const sector_t *sec, fixed_t x, fixed_t y, fixed_t radius)
+{
+	return portalGroupsActive && (P_HasOpenPlane(sec) || P_PortalsRound(x, y, radius, true));
 }
 
 // [Doruk-Aksoy] uzdoom AActor::GetPortalTransition and p_trace.cpp's: a point that high carried through the linked planes it is past, its sector moved along; a point right on a plane is above it with `onplane`, as an actor's is, and below for a trace.
