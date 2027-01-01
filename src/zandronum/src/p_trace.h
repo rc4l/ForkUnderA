@@ -36,6 +36,7 @@
 
 #include <stddef.h>
 #include "textures/textures.h"
+#include "actor.h"	// [Doruk-Aksoy] fixedvec3
 
 struct sector_t;
 struct line_t;
@@ -48,7 +49,8 @@ enum ETraceResult
 	TRACE_HitFloor,
 	TRACE_HitCeiling,
 	TRACE_HitWall,
-	TRACE_HitActor
+	TRACE_HitActor,
+	TRACE_CrossingPortal	// [Doruk-Aksoy] features/portals: told to the callback of a TRACE_ReportPortals trace alone, never a result
 };
 
 enum
@@ -82,6 +84,15 @@ struct FTraceResults
 
 	// [Doruk-Aksoy] features/acs-traces: how far an actor a thick trace met was from its centre line across the ground and up or down, 0 when the line enters it.
 	fixed_t HitOffset, HitOffsetZ;
+
+	// [Doruk-Aksoy] features/portals: the trace's ray as the hit's side of the portals it went through sees it, the one asked for when it met none.
+	fixed_t SrcX, SrcY, SrcZ;
+	fixed_t Vx, Vy, Vz;
+	angle_t PortalTurn;	// how far those portals turned it
+	bool unlinked;		// it went through a portal
+	const line_t *Portal;	// the last one it went through
+	bool WaterNoted;	// the water it crossed was on a near side of one, at WaterSpot
+	fixedvec3 WaterSpot;
 };
 
 enum
@@ -90,6 +101,8 @@ enum
 	TRACE_PCross		= 2,	// Trigger SPAC_PCROSS lines
 	TRACE_Impact		= 4,	// Trigger SPAC_IMPACT lines
 	TRACE_NoPassWidth	= 8,	// [MGOOOOOO] Opt out of attack-extent testing: use the actors' physical movement extents instead of their HitRadius/HitHeight
+	TRACE_PortalRestrict	= 16,	// [Doruk-Aksoy] features/portals: line portals are ordinary lines
+	TRACE_ReportPortals		= 32,	// [Doruk-Aksoy] tells the callback of each portal: X, Y, Z where it went in, the ray already turned
 };
 
 // return values from callback
@@ -108,5 +121,8 @@ bool Trace (fixed_t x, fixed_t y, fixed_t z, sector_t *sector,
 			DWORD traceFlags=0,
 			ETraceStatus (*callback)(FTraceResults &res, void *)=NULL, void *callbackdata=NULL,
 			fixed_t padRadius=0, fixed_t padHeight=0);	// [Doruk-Aksoy] features/acs-traces: a thick trace's pad across the ground and up and down
+
+// [Doruk-Aksoy] Where the trace crossed the surface of the water it noted, false if it noted none or never met that plane.
+bool P_TraceWaterSpot (const FTraceResults &res, fixedvec3 &spot);
 
 #endif //__P_TRACE_H__

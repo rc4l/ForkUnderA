@@ -2,6 +2,7 @@
 #include "actor.h"
 #include "info.h"
 #include "p_local.h"
+#include "features/portals/portalcross.h"	// [Doruk-Aksoy] things made and put beside an actor through an interactive portal
 #include "s_sound.h"
 #include "a_action.h"
 #include "m_random.h"
@@ -480,6 +481,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_SorcBallOrbit)
 	actor->special1 = angle;		// Set previous angle
 	x = (int)(parent->x + FixedMul(dist, finecosine[angle]));
 	y = (int)(parent->y + FixedMul(dist, finesine[angle]));
+	P_PortalOffset (parent->x, parent->y, x, y);
 	actor->SetOrigin (x, y, parent->z - parent->floorclip + parent->height);
 	actor->floorz = parent->floorz;
 	actor->ceilingz = parent->ceilingz;
@@ -898,7 +900,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_SpawnFizzle)
 	z = self->z - self->floorclip + (self->height>>1);
 	for (ix=0; ix<5; ix++)
 	{
-		mo = Spawn("SorcSpark1", x, y, z, ALLOW_REPLACE);
+		mo = P_SpawnBeside(self, "SorcSpark1", x, y, z, ALLOW_REPLACE);
 		if (mo)
 		{
 			rangle = angle + ((pr_heresiarch()%5) << 1);
@@ -1068,7 +1070,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_SorcFX2Orbit)
 		z = parent->z - parent->floorclip + SORC_DEFENSE_HEIGHT*FRACUNIT;
 		z += FixedMul(15*FRACUNIT,finecosine[angle]);
 		// Spawn trailer
-		Spawn("SorcFX2T1", x, y, z, ALLOW_REPLACE);
+		P_SpawnBeside(parent, "SorcFX2T1", x, y, z, ALLOW_REPLACE);
 	}
 	else							// Clock wise
 	{
@@ -1079,7 +1081,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_SorcFX2Orbit)
 		z = parent->z - parent->floorclip + SORC_DEFENSE_HEIGHT*FRACUNIT;
 		z += FixedMul(20*FRACUNIT,finesine[angle]);
 		// Spawn trailer
-		Spawn("SorcFX2T1", x, y, z, ALLOW_REPLACE);
+		P_SpawnBeside(parent, "SorcFX2T1", x, y, z, ALLOW_REPLACE);
 	}
 
 	self->SetOrigin (x, y, z);

@@ -38,6 +38,7 @@
 #include "i_system.h"
 #include "doomdef.h"
 #include "p_local.h"
+#include "features/portals/portalcross.h"	// [Doruk-Aksoy] things made and put beside an actor through an interactive portal
 #include "m_bbox.h"
 #include "p_lnspec.h"
 #include "s_sound.h"
@@ -211,6 +212,12 @@ static void P_RecursiveSound(sector_t *sec, AActor *soundtarget, bool splash, AA
 	for (int i = 0; i < sec->linecount; i++)
 	{
 		line_t *check = sec->lines[i];
+		// [Doruk-Aksoy] features/portals: the noise also goes on where a portal leads, as in UZDoom.
+		if (sector_t *const beyond = P_PortalSoundSector(check))
+		{
+			NoiseMarkSector(beyond, soundtarget, splash, emitter, soundblocks, maxdist);
+		}
+
 		if (check->sidedef[1] == NULL ||
 			!(check->flags & ML_TWOSIDED))
 		{
@@ -483,7 +490,7 @@ bool AActor::SuggestMissileAttack (fixed_t dist)
 
 bool P_HitFriend(AActor * self)
 {
-	AActor *linetarget;
+	FTranslatedLineTarget linetarget;
 
 	if (self->flags&MF_FRIENDLY && self->target != NULL)
 	{
@@ -3207,6 +3214,7 @@ bool P_CheckForResurrection(AActor *self, bool usevilestates, FState *customstat
 		const fixed_t absSpeed = abs (self->Speed);
 		fixed_t viletryx = self->x + FixedMul (absSpeed, xspeed[self->movedir]);
 		fixed_t viletryy = self->y + FixedMul (absSpeed, yspeed[self->movedir]);
+		P_PortalOffset (self->x, self->y, viletryx, viletryy);
 		AActor *corpsehit;
 
 		FBlockThingsIterator it(FBoundingBox(viletryx, viletryy, 32*FRACUNIT));
@@ -3695,7 +3703,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_MonsterRail)
 		return;
 
 	fixed_t saved_pitch = self->pitch;
-	AActor *linetarget;
+	FTranslatedLineTarget linetarget;
 
 	// [RH] Andy Baker's stealth monsters
 	if (self->flags & MF_STEALTH)

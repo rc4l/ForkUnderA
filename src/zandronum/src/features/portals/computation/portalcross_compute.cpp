@@ -11,7 +11,7 @@ namespace zx { namespace portaltable {
 
 int ComputeLinePortalTypeSupported(bool netgame)
 {
-	return netgame ? kPorttVisual : kPorttTeleport;
+	return netgame ? kPorttVisual : kPorttInteractive;
 }
 
 bool ComputeLinePortalPassable(int flags, bool hasDestination)

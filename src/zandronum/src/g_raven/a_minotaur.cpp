@@ -3,6 +3,7 @@
 #include "m_random.h"
 #include "s_sound.h"
 #include "p_local.h"
+#include "features/portals/portalcross.h"	// [Doruk-Aksoy] things made and put beside an actor through an interactive portal
 #include "p_enemy.h"
 #include "ravenshared.h"
 #include "a_action.h"
@@ -487,7 +488,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_MntrFloorFire)
 	self->z = self->floorz;
 	x = self->x + (pr_fire.Random2 () << 10);
 	y = self->y + (pr_fire.Random2 () << 10);
-	mo = Spawn("MinotaurFX3", x, y, self->floorz, ALLOW_REPLACE);
+	mo = P_SpawnBeside(self, "MinotaurFX3", x, y, self->floorz, ALLOW_REPLACE);
 	mo->target = self->target;
 	mo->velx = 1; // Force block checking
 

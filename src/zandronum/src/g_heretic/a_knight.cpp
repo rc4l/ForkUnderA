@@ -4,6 +4,7 @@
 #include "m_random.h"
 #include "s_sound.h"
 #include "p_local.h"
+#include "features/portals/portalcross.h"	// [Doruk-Aksoy] things made and put beside an actor through an interactive portal
 #include "a_action.h"
 #include "a_sharedglobal.h"
 #include "gstrings.h"
@@ -26,7 +27,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_DripBlood)
 
 	x = self->x + (pr_dripblood.Random2 () << 11);
 	y = self->y + (pr_dripblood.Random2 () << 11);
-	mo = Spawn ("Blood", x, y, self->z, ALLOW_REPLACE);
+	mo = P_SpawnBeside (self, "Blood", x, y, self->z, ALLOW_REPLACE);
 	mo->velx = pr_dripblood.Random2 () << 10;
 	mo->vely = pr_dripblood.Random2 () << 10;
 	mo->gravity = FRACUNIT/8;

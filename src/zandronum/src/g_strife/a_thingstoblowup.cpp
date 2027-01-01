@@ -2,6 +2,7 @@
 #include "actor.h"
 #include "m_random.h"
 #include "p_local.h"
+#include "features/portals/portalcross.h"	// [Doruk-Aksoy] things made and put beside an actor through an interactive portal
 #include "c_console.h"
 #include "p_enemy.h"
 #include "a_action.h"
@@ -23,7 +24,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_Bang4Cloud)
 	spawnx = self->x + (pr_bang4cloud.Random2() & 3) * 10240;
 	spawny = self->y + (pr_bang4cloud.Random2() & 3) * 10240;
 
-	Spawn("Bang4Cloud", spawnx, spawny, self->z, ALLOW_REPLACE);
+	P_SpawnBeside(self, "Bang4Cloud", spawnx, spawny, self->z, ALLOW_REPLACE);
 }
 
 // -------------------------------------------------------------------

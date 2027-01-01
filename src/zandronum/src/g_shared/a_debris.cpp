@@ -5,6 +5,7 @@
 #include "network.h" // [RK] Added include
 #include "features/net-replication/actorstate.h"
 #include "features/net-snapshot/capture.h"	// [MGOOOOOO] SuppressesLegacyAnim
+#include "features/portals/portalcross.h"	// [Doruk-Aksoy] things made and put beside an actor through an interactive portal
 
 static FRandom pr_dirt ("SpawnDirt");
 
@@ -52,7 +53,7 @@ AActor *P_SpawnDirt (AActor *actor, fixed_t radius, bool sends)
 	dtype = PClass::FindClass(fmt);
 	if (dtype)
 	{
-		mo = Spawn (dtype, x, y, z, ALLOW_REPLACE);
+		mo = P_SpawnBeside (actor, dtype, x, y, z, ALLOW_REPLACE);
 		if (mo)
 		{
 			// [RK] Clients spawn these on their own. In order to prevent the 

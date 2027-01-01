@@ -53,7 +53,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_CStaffCheck)
 	int slope;
 	int i;
 	player_t *player;
-	AActor *linetarget;
+	FTranslatedLineTarget linetarget;
 
 	if (NULL == (player = self->player))
 	{
@@ -75,7 +75,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_CStaffCheck)
 			// be guarded; it was dereferenced unconditionally.
 			if (linetarget != NULL)
 			{
-				pmo->angle = pmo->AngleTo(linetarget);
+				pmo->angle = linetarget.AngleFrom(pmo);
 				if (((linetarget->player && (!linetarget->IsTeammate (pmo) || level.teamdamage != 0))|| linetarget->flags3&MF3_ISMONSTER)
 					&& (!(linetarget->flags2&(MF2_DORMANT+MF2_INVULNERABLE))))
 				{
@@ -116,7 +116,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_CStaffCheck)
 			// [rc4l] uzdoom@19ab774dc -- P_LineAttack can clear linetarget.
 			if (linetarget != NULL)
 			{
-				pmo->angle = pmo->AngleTo(linetarget);
+				pmo->angle = linetarget.AngleFrom(pmo);
 				if ((linetarget->player && (!linetarget->IsTeammate (pmo) || level.teamdamage != 0)) || linetarget->flags3&MF3_ISMONSTER)
 				{
 					// [CW] Clients should not set their own health.
