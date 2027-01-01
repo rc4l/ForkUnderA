@@ -21,8 +21,8 @@ export const FREEZE_TICS = 200, WATCH_TICS = 640, AFTER_TICS = FREEZE_TICS + 230
 // [Kaori-Chani] How far a mark may be off: a client's clock steps past or waits on a late packet
 // and a freeze's blink. A rest paid wrong is off by all it slept.
 export const SLACK = 8;
-// [Kaori-Chani] The slowest clock's cycle, run before any mark counts, as a client that joined in a
-// double-speed frame has its phase only from its next one.
+// [Kaori-Chani] The slowest clock's cycle, run before any mark counts, as a joining client's first
+// tics are the last of its load.
 export const WARM_TICS = 2 * PERIOD + 20;
 // [Kaori-Chani] At double speed its frames are twice as long, so it stands as long as the plain.
 const clock = (name, speed) => ({ name, speed, times: Math.max(1, speed),

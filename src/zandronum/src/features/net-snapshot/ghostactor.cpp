@@ -13378,9 +13378,13 @@ void zx::netsnapshot::GhostFrame()
 						pose.tics, -1));
 				// [Kaori-Chani] Or by frame alone, where the mirror's walk leaves the record's
 				// state over a tic off its told tics, as the server derives what follows from them.
+				// [Kaori-Chani] And a new one in its spawn state that can't reach it by then.
+				const int mirrorLeaves = ms_MirrorLeaves(pActor, pWireState, pose.appearAgeTics);
+				const bool bNewSets = (pWireState != NULL) && (pFlight == NULL)
+					&& ComputeNewMirrorSets(bCreated, pActor->state == pActor->SpawnState,
+						pActor->state == pWireState, mirrorLeaves);
 				if (bAgreed && (bEvent == false) && (bHoldTerminal == false)
-					&& ComputeAgreedRecordSets(ms_MirrorLeaves(pActor, pWireState,
-						pose.appearAgeTics), toldLeaves))
+					&& (ComputeAgreedRecordSets(mirrorLeaves, toldLeaves) || bNewSets))
 					ms_RecordSet(pRing, pActor, pWireState, true, false, wantSprite, wantFrame,
 						pose.tics, pose.appearAgeTics, pose.appearToldTics,
 						SNAPPROBE_ROUTE_RECORD);

@@ -930,6 +930,11 @@ int ComputeRecordLeaves(int entryTic, int wireTics, int stateTics);
 // walk leaves the record's state over a tic from when the record's does, both known.
 bool ComputeAgreedRecordSets(int mirrorLeaves, int recordLeaves);
 
+// [Kaori-Chani] Whether a record that agrees with a mirror by frame alone sets one made this visit
+// (bNew) and still in its spawn state, as its walk doesn't come to the record's in time. One that
+// left it, in a replay or before, may be past an old record.
+bool ComputeNewMirrorSets(bool bNew, bool bInSpawn, bool bOnState, int mirrorLeaves);
+
 // [Kaori-Chani] Whether a stale wire's state ended by the mirror's clock, so a mirror past it on
 // its chain walked on as the server derives and takes no hard set.
 bool ComputeWireEnded(int recordLeaves, int clock);

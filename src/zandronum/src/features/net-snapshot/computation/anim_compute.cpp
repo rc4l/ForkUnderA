@@ -415,6 +415,12 @@ bool zx::netsnapshot::ComputeAgreedRecordSets(int mirrorLeaves, int recordLeaves
 	return (off > 1) || (off < -1);
 }
 
+bool zx::netsnapshot::ComputeNewMirrorSets(bool bNew, bool bInSpawn, bool bOnState,
+	int mirrorLeaves)
+{
+	return bNew && bInSpawn && (bOnState == false) && (mirrorLeaves < 0);
+}
+
 bool zx::netsnapshot::ComputeWireEnded(int recordLeaves, int clock)
 {
 	return (recordLeaves >= 0) && (recordLeaves <= clock);

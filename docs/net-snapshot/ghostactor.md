@@ -425,7 +425,10 @@ resyncs it only when the wire's state index changed or a branch event arrived (`
 only if the mirror's frame disagrees or the two states are on chains that do not meet; an event that
 agrees on the frame still sets the phase, as does a record where the mirror's own walk leaves its
 state over a tic from the told tics (`ComputeMirrorLeaves`, `ComputeAgreedRecordSets`), since the
-server withholds what follows from those. The state the wire names is preferred over one a frame
+server withholds what follows from those, and one where a new mirror, in a spawn state that draws
+the same, wouldn't come to the state in time (`ComputeNewMirrorSets`), or a joining client's monster
+stood that frame out and looped as late from then on. The state the wire names is preferred over
+one a frame
 search finds, its remaining tics come from the wire, and the record's age in tics is run forward.
 Two exceptions hold the mirror: a state whose chain dead-ends in destruction is shown frame-only and
 held (`ghost_SetStateSafe`), and a mirror resting in a final state the wire's state leads to is not

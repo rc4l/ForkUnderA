@@ -2591,3 +2591,14 @@ TEST(SnapshotAnim, AStallPastASecondIsWalkedWholeWithItsRingsKept)
 	EXPECT_EQ(42, ComputeAnimCatchUp(clock - 100));
 	EXPECT_EQ(146, ComputeMirrorClock(clock, 8, newest)) << "the client's last 8";
 }
+
+// [Kaori-Chani] A joining client's new mirror in a 200-tic spawn frame, told of a loop's state 38
+// tics in that draws the same, is set there, as by its own walk it would loop 200 tics late.
+TEST(SnapshotAnim, ANewMirrorThatCantReachItsFirstRecordsStateInTimeIsSetThere)
+{
+	EXPECT_TRUE(ComputeNewMirrorSets(true, true, false, -1));
+	EXPECT_FALSE(ComputeNewMirrorSets(true, true, false, 260)) << "its walk says when";
+	EXPECT_FALSE(ComputeNewMirrorSets(true, true, true, -1)) << "in the state told, its tics taken";
+	EXPECT_FALSE(ComputeNewMirrorSets(true, false, false, -1)) << "a replay walked it on";
+	EXPECT_FALSE(ComputeNewMirrorSets(false, true, false, -1)) << "one that walked before";
+}
