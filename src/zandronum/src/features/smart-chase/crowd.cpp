@@ -127,7 +127,8 @@ bool OnRoute(AActor *actor)
 
 Sight SightOf(AActor *actor, const Jam &jam, unsigned dirs)
 {
-	const int64_t dx = (actor->target->x - actor->x).Raw(), dy = (actor->target->y - actor->y).Raw();
+	const fixedvec2 to = actor->Vec2To(actor->target);
+	const int64_t dx = to.x.Raw(), dy = to.y.Raw();
 	Sight sight = { actor->x.Raw(), actor->y.Raw(), 0, (AActor *)actor->target, actor->health, dirs,
 		zx::chasetrim::ComputeAproxDistance(dx, dy) < (int64_t)kNearTarget << 16 };
 	for (const Noted &by : jam.by)
@@ -177,7 +178,8 @@ bool Shuffle(AActor *actor, int dir, int64_t far)
 			return true;
 		if (AActor *const by = actor->BlockingMobj)
 		{
-			const int64_t room = std::min(step, ComputeRoomTo(dir, Sixteenths(by->x - actor->x), Sixteenths(by->y - actor->y), Sixteenths(by->radius + actor->radius)));
+			const fixedvec2 to = actor->Vec2To(by);
+			const int64_t room = std::min(step, ComputeRoomTo(dir, Sixteenths(to.x), Sixteenths(to.y), Sixteenths(by->radius + actor->radius)));
 			return room >= kUnit && room < part && WalkTo(actor, kDirX[dir] * room, kDirY[dir] * room) == kMoved;
 		}
 	}
@@ -236,7 +238,8 @@ bool GivesWay(AActor *actor, Jam &jam)
 			StepAside(actor, jam, *to, radii);
 			return true;
 		}
-		if (ComputeBeside(Sixteenths(actor->x - other->x), Sixteenths(actor->y - other->y), radii, kCell))
+		const fixedvec2 off = other->Vec2To(actor);
+		if (ComputeBeside(Sixteenths(off.x), Sixteenths(off.y), radii, kCell))
 			return true;
 	}
 	jam.to = Noted();

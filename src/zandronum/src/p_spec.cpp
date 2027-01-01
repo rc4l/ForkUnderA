@@ -51,6 +51,7 @@
 #include "w_wad.h"
 
 #include "p_local.h"
+#include "features/portals/linkedgroups.h"	// [Doruk-Aksoy] linked portals
 #include "features/fixed64/computation/dist_compute.h"
 #include "p_lnspec.h"
 #include "p_terrain.h"
@@ -2518,7 +2519,7 @@ void DPusher::Tick ()
 		// Seek out all pushable things within the force radius of this
 		// point pusher. Crosses sectors, so use blockmap.
 
-		FBlockThingsIterator it(FBoundingBox(m_X, m_Y, m_Radius));
+		FMultiThingsIterator it(m_Source->Sector, m_X, m_Y, m_Source->z, m_Source->z, m_Radius);	// [Doruk-Aksoy] features/portals
 		AActor *thing;
 
 		while ((thing = it.Next()))
@@ -2536,8 +2537,9 @@ void DPusher::Tick ()
 			// [Doruk-Aksoy] The level's compat flags, as UZDoom reads them, so MAPINFO's compat_mbfmonstermove counts.
 			if (P_PusherMoves(thing, false))
 			{
-				fixed_t sx = m_X;
-				fixed_t sy = m_Y;
+				const fixedvec2 from = it.At(thing);
+				fixed_t sx = from.x;
+				fixed_t sy = from.y;
 				// [rc4l] Keep the distance full-width: `int dist` truncated P_AproxDistance's now-
 				// 64-bit result once things were >~32k units apart (reachable on a normal map),
 				// flipping its sign and spuriously pushing. See features/fixed64/computation/dist_compute.h.

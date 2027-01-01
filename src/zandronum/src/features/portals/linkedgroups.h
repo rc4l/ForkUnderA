@@ -87,6 +87,18 @@ bool P_CellHasPortal(int cell);
 // [Doruk-Aksoy] uzdoom AActor::GetPortalTransition and p_trace.cpp's: a point that high carried through the linked planes it is past, its sector moved along; a point right on a plane is above it with `onplane`, as an actor's is, and below for a trace.
 void P_ThroughLinkedPlanes(fixed_t &x, fixed_t &y, fixed_t z, sector_t *&sec, bool onplane);
 
+// [Doruk-Aksoy] uzdoom GetPortalTransition at half its height: where an actor's middle is, which it uses things and lines from.
+inline fixedvec2 P_MiddleOf(const AActor *actor)
+{
+	fixedvec2 p = { actor->x, actor->y };
+	if (portalGroupsActive)
+	{
+		sector_t *sec = actor->Sector;
+		P_ThroughLinkedPlanes(p.x, p.y, actor->z + (actor->height >> 1), sec, true);
+	}
+	return p;
+}
+
 // [Doruk-Aksoy] The groups a thing at a point reaches beside its own, UZDoom's FPortalGroupArray; Full3d adds nothing there, so it has no mode here.
 struct FPortalGroupArray
 {
@@ -147,6 +159,12 @@ public:
 	// [Doruk-Aksoy] `found` holds the groups if the caller has looked for them.
 	FMultiThingsIterator(const sector_t *sec_, fixed_t x_, fixed_t y_, fixed_t z_, fixed_t top_, fixed_t radius_, const FPortalGroupArray *found = NULL)
 		: sec(sec_), x(x_), y(y_), z(z_), top(top_), radius(radius_), groups(found), things(FBoundingBox(x_, y_, radius_))
+	{
+	}
+
+	// [Doruk-Aksoy] Round an actor, `up` above and below it too.
+	FMultiThingsIterator(const AActor *origin, fixed_t radius_, fixed_t up = 0)
+		: FMultiThingsIterator(origin->Sector, origin->x, origin->y, origin->z - up, origin->z + origin->height + up, radius_)
 	{
 	}
 

@@ -140,7 +140,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_ThrustLower)
 DEFINE_ACTION_FUNCTION(AActor, A_ThrustImpale)
 {
 	AActor *thing;
-	FBlockThingsIterator it(FBoundingBox(self->x, self->y, self->radius));
+	FMultiThingsIterator it(self, self->radius);	// [Doruk-Aksoy] features/portals
 	while ((thing = it.Next()))
 	{
 		if (!thing->intersects(self))

@@ -102,6 +102,13 @@ void LookAlong(AActor *actor, const int *cells, int count)
 	course.aheadCeiling = (int32_t)ceiling;
 }
 
+// [Doruk-Aksoy] How far across the ground a target is, seen from the actor.
+static int64_t AwayFrom(const AActor *actor, const AActor *target)
+{
+	const fixedvec2 to = actor->Vec2To(target);
+	return ComputeAway(Sixteenths(to.x), Sixteenths(to.y));
+}
+
 bool PickHeight(AActor *actor, angle_t heading, int64_t distance)
 {
 	const AActor *target = actor->target;
@@ -117,7 +124,7 @@ bool PickHeight(AActor *actor, angle_t heading, int64_t distance)
 	int due = ComputeClimbTics(distance, pace);
 	if (cruise > 0)
 	{
-		const int64_t off = ComputeAway(Sixteenths(target->x - actor->x), Sixteenths(target->y - actor->y)), touch = Sixteenths(actor->radius + target->radius) + 24 * kUnit;
+		const int64_t off = AwayFrom(actor, target), touch = Sixteenths(actor->radius + target->radius) + 24 * kUnit;
 		if (course.diving && (now >= course.diveUntil || now < course.diveUntil - kMostDiveTics || off <= touch))
 		{
 			course.diving = false;
@@ -175,7 +182,7 @@ bool PeelsOff(AActor *actor)
 		return false;
 	const int left = course.diveUntil - level.maptime;
 	const AActor *target = actor->target;
-	if (!ComputePeels(ComputeAway(Sixteenths(target->x - actor->x), Sixteenths(target->y - actor->y)), cruise, left > 0 && left <= kClimbTics + kClimbMore))
+	if (!ComputePeels(AwayFrom(actor, target), cruise, left > 0 && left <= kClimbTics + kClimbMore))
 		return false;
 	if (!peeled)
 	{

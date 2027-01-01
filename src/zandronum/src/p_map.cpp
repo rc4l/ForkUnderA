@@ -6432,12 +6432,12 @@ bool P_TalkFacing(AActor *player)
 //
 //==========================================================================
 
-bool P_UseTraverse(AActor *usething, fixed_t endx, fixed_t endy, bool &foundline)
+bool P_UseTraverse(AActor *usething, const fixedvec2 &start, const fixedvec2 &end, bool &foundline)
 {
-	FPathTraverse it(usething->x, usething->y, endx, endy, PT_ADDLINES | PT_ADDTHINGS);
+	FPathTraverse it(start.x, start.y, end.x, end.y, PT_ADDLINES | PT_ADDTHINGS);
 	intercept_t *in;
 	// [Doruk-Aksoy] features/portals: the user as the trace sees them, past each portal it goes through.
-	FPortalPos user = { usething->x, usething->y, usething->z, usething->angle };
+	FPortalPos user = { start.x, start.y, usething->z, usething->angle };
 
 	while ((in = it.Next()))
 	{
@@ -6575,9 +6575,9 @@ bool P_UseTraverse(AActor *usething, fixed_t endx, fixed_t endy, bool &foundline
 //
 //==========================================================================
 
-bool P_NoWayTraverse(AActor *usething, fixed_t endx, fixed_t endy)
+bool P_NoWayTraverse(AActor *usething, const fixedvec2 &start, const fixedvec2 &end)
 {
-	FPathTraverse it(usething->x, usething->y, endx, endy, PT_ADDLINES);
+	FPathTraverse it(start.x, start.y, end.x, end.y, PT_ADDLINES);
 	intercept_t *in;
 
 	while ((in = it.Next()))
@@ -6612,7 +6612,7 @@ bool P_NoWayTraverse(AActor *usething, fixed_t endx, fixed_t endy)
 void P_UseLines(player_t *player)
 {
 	angle_t angle;
-	fixed_t x1, y1, usedist;
+	fixed_t usedist;
 	bool foundline;
 
 	foundline = false;
@@ -6621,8 +6621,8 @@ void P_UseLines(player_t *player)
 	usedist = player->mo->UseRange;
 
 	// [NS] Now queries the Player's UseRange.
-	x1 = player->mo->x + FixedMul(usedist, finecosine[angle]);
-	y1 = player->mo->y + FixedMul(usedist, finesine[angle]);
+	const fixedvec2 start = P_MiddleOf(player->mo);	// [Doruk-Aksoy] features/portals
+	const fixedvec2 end = { start.x + FixedMul(usedist, finecosine[angle]), start.y + FixedMul(usedist, finesine[angle]) };
 
 	// old code:
 	//
@@ -6630,7 +6630,7 @@ void P_UseLines(player_t *player)
 	//
 	// This added test makes the "oof" sound work on 2s lines -- killough:
 
-	if (!P_UseTraverse(player->mo, x1, y1, foundline))
+	if (!P_UseTraverse(player->mo, start, end, foundline))
 	{ // [RH] Give sector a chance to eat the use
 		sector_t *sec = player->mo->Sector;
 		int spac = SECSPAC_Use;
@@ -6638,7 +6638,7 @@ void P_UseLines(player_t *player)
 		// [BC] Don't try to trigger sector actions in client mode.
 		if (( NETWORK_InClientMode() ||
 			!sec->SecActTarget || !sec->SecActTarget->TriggerAction(player->mo, spac)) &&
-			P_NoWayTraverse(player->mo, x1, y1))
+			P_NoWayTraverse(player->mo, start, end))
 		{
 			S_Sound(player->mo, CHAN_VOICE, "*usefail", 1, ATTN_IDLE);
 
@@ -6722,8 +6722,9 @@ bool P_UsePuzzleItem(AActor *PuzzleItemUser, int PuzzleItemType)
 	fixed_t x1, y1, x2, y2, usedist;
 
 	angle = PuzzleItemUser->angle >> ANGLETOFINESHIFT;
-	x1 = PuzzleItemUser->x;
-	y1 = PuzzleItemUser->y;
+	const fixedvec2 start = P_MiddleOf(PuzzleItemUser);	// [Doruk-Aksoy] features/portals
+	x1 = start.x;
+	y1 = start.y;
 
 	// [NS] If it's a Player, get their UseRange.
 	if (PuzzleItemUser->player)
@@ -6754,7 +6755,7 @@ bool P_UsePuzzleItem(AActor *PuzzleItemUser, int PuzzleItemType)
 				}
 				continue;
 			}
-			if (P_PointOnLineSide(PuzzleItemUser->x, PuzzleItemUser->y, in->d.line) == 1)
+			if (P_PointOnLineSide(x1, y1, in->d.line) == 1)
 			{ // Don't use back sides
 				return false;
 			}
@@ -6856,7 +6857,7 @@ void P_RadiusAttack(AActor *bombspot, AActor *bombsource, int bombdamage, double
 	double bombdistancefloat = 1.f / (bombdistance - fulldamagedistance);
 	double bombdamagefloat = (double)bombdamage;
 
-	FBlockThingsIterator it(FBoundingBox(bombspot->x, bombspot->y, FLOAT2FIXED(bombdistance)));
+	FMultiThingsIterator it(bombspot, FLOAT2FIXED(bombdistance), FLOAT2FIXED(bombdistance));	// [Doruk-Aksoy] features/portals
 	AActor *thing;
 
 	if (flags & RADF_SOURCEISSPOT)
@@ -7253,7 +7254,7 @@ void P_FindAboveIntersectors(AActor *actor)
 		return;
 
 	AActor *thing;
-	FBlockThingsIterator it(FBoundingBox(actor->x, actor->y, actor->radius));
+	FMultiThingsIterator it(actor, actor->radius);
 	while ((thing = it.Next()))
 	{
 		// [Kaori-Chani] features/net-snapshot: a mirror is placed by the snapshot, never pushed.
@@ -7310,7 +7311,7 @@ void P_FindBelowIntersectors(AActor *actor)
 		return;
 
 	AActor *thing;
-	FBlockThingsIterator it(FBoundingBox(actor->x, actor->y, actor->radius));
+	FMultiThingsIterator it(actor, actor->radius);
 	while ((thing = it.Next()))
 	{
 		// [Kaori-Chani] features/net-snapshot: a mirror is placed by the snapshot, never pushed.

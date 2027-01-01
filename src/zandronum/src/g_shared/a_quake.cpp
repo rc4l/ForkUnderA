@@ -2,6 +2,7 @@
 #include "doomtype.h"
 #include "doomstat.h"
 #include "p_local.h"
+#include "features/portals/linkedgroups.h"	// [Doruk-Aksoy] linked portals
 #include "actor.h"
 #include "m_bbox.h"
 #include "m_random.h"
@@ -188,7 +189,7 @@ void DEarthquake::Tick ()
 		{
 			// [Doruk-Aksoy] Gathered before any is hit, since a death can unlink others; one destroyed meanwhile reads NULL.
 			TArray<TObjPtr<AActor> > victims;
-			FBlockThingsIterator it(FBoundingBox(m_Spot->x, m_Spot->y, FLOAT2FIXED(m_DamageRadius)));
+			FMultiThingsIterator it(m_Spot, FLOAT2FIXED(m_DamageRadius), FLOAT2FIXED(m_DamageRadius));
 			AActor *mo;
 			while ((mo = it.Next()) != NULL)
 			{
