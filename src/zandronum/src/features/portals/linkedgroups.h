@@ -81,6 +81,9 @@ inline bool P_HasOpenPlane(const sector_t *sec)
 	return !sec->PortalBlocksMovement(sector_t::floor) || !sec->PortalBlocksMovement(sector_t::ceiling);
 }
 
+// [Doruk-Aksoy] Whether a linked line passes a blockmap cell, or a polyobject may carry one there.
+bool P_CellHasPortal(int cell);
+
 // [Doruk-Aksoy] uzdoom AActor::GetPortalTransition and p_trace.cpp's: a point that high carried through the linked planes it is past, its sector moved along; a point right on a plane is above it with `onplane`, as an actor's is, and below for a trace.
 void P_ThroughLinkedPlanes(fixed_t &x, fixed_t &y, fixed_t z, sector_t *&sec, bool onplane);
 

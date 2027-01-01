@@ -4015,7 +4015,8 @@ const secplane_t * P_CheckSlopeWalk(AActor *actor, fixed_t &xmove, fixed_t &ymov
 	const secplane_t *glueplane = &zx::reversegravity::GroundPlaneOf(rev, groundsector);
 	secplane_core_t plane = P_GroundPlane(rev, *glueplane);
 	const fixed_t feetz = fixed_t::FromRaw(zx::reversegravity::ComputeGroundFeetZ(rev, actor->z.Raw(), actor->height.Raw()));
-	fixed_t planezhere = P_GroundZatPoint(rev, *glueplane, actor->x, actor->y);
+	fixedvec3 at = actor->PosRelative(groundsector);	// [Doruk-Aksoy] features/portals: as the ground's own group sees it
+	fixed_t planezhere = P_GroundZatPoint(rev, *glueplane, at.x, at.y);
 
 #ifdef _3DFLOORS
 	// [MGOOOOOO] A 3D floor within a step of the feet takes over, its bottom for a reversed walker.
@@ -4024,7 +4025,7 @@ const secplane_t * P_CheckSlopeWalk(AActor *actor, fixed_t &xmove, fixed_t &ymov
 		if (!(rover->flags & FF_SOLID) || !(rover->flags & FF_EXISTS)) return;
 
 		const secplane_t *roverplane = rev ? rover->bottom.plane : rover->top.plane;
-		fixed_t thisplanez = P_GroundZatPoint(rev, *roverplane, actor->x, actor->y);
+		fixed_t thisplanez = P_GroundZatPoint(rev, *roverplane, at.x, at.y);
 
 		if (thisplanez>planezhere && thisplanez <= feetz + actor->MaxStepHeight)
 		{
@@ -4043,6 +4044,7 @@ const secplane_t * P_CheckSlopeWalk(AActor *actor, fixed_t &xmove, fixed_t &ymov
 
 	if (groundsector != actor->Sector)
 	{
+		at = actor->PosRelative(actor->Sector);
 		for (unsigned int i = 0; i<actor->Sector->e->XFloor.ffloors.Size(); i++)
 		{
 			takeRover(actor->Sector->e->XFloor.ffloors[i]);

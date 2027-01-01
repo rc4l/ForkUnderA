@@ -24,7 +24,8 @@ bool portalGroupsActive = false;
 
 static GroupTable g_groups;
 static std::vector<int> g_linkedLines;		// the slots in linePortals of the linked ones
-static std::vector<uint8_t> g_linkedCells;	// the blockmap cells a linked line passes, so a box in none of them is done
+static std::vector<uint8_t> g_linkedCells;	// what each blockmap cell holds, so a box in none of them is done
+enum { CELL_LINKEDLINE = 1, CELL_LINKEDPLANE = 2 };	// a linked line, a line beside a linked plane
 static bool g_linkedPolys = false;			// a polyobject carries a linked line, which leaves its cells
 
 static GroupOffset portals_Raw(fixed_t x, fixed_t y)
@@ -194,16 +195,17 @@ static void portals_OpenPlanes()
 	}
 }
 
-// [Doruk-Aksoy] The cells linked lines pass, which a polyobject's line may leave.
+// [Doruk-Aksoy] uzdoom BuildBlockmap: the cells linked lines and linked planes' lines pass, which a polyobject's line may leave.
 static void portals_MarkCells()
 {
-	g_linkedCells.assign(g_linkedLines.empty() ? 0 : size_t(bmapwidth) * size_t(bmapheight), 0);
+	g_linkedCells.assign(size_t(bmapwidth) * size_t(bmapheight), 0);
 	for (size_t cell = 0; cell < g_linkedCells.size(); cell++)
 	{
 		for (const int *list = blockmaplump + blockmap[cell] + 1; *list != -1; list++)
 		{
 			const FLinePortal *p = P_GetLinePortal(&lines[*list]);
-			if (p != NULL && p->mType == kPorttLinked) g_linkedCells[cell] = 1;
+			if (p != NULL && p->mType == kPorttLinked) g_linkedCells[cell] |= CELL_LINKEDLINE;
+			if (lines[*list].flags & ML_PORTALCONNECT) g_linkedCells[cell] |= CELL_LINKEDPLANE;
 		}
 	}
 	for (int slot : g_linkedLines)
@@ -295,8 +297,8 @@ void P_LinkPortalGroups(bool supported)
 	{
 		if (linePortals[i].mType == kPorttLinked) g_linkedLines.push_back(int(i));
 	}
-	portals_MarkCells();
 	portals_OpenPlanes();
+	portals_MarkCells();
 	portalGroupsActive = true;
 	// [Doruk-Aksoy] uzdoom: REJECT knows nothing of the ways through a portal.
 	delete[] rejectmatrix;
@@ -320,6 +322,11 @@ void P_RelinkAcrossGroups()
 
 // ---- What a box reaches -------------------------------------------------------
 
+bool P_CellHasPortal(int cell)
+{
+	return g_linkedPolys || (!g_linkedCells.empty() && g_linkedCells[size_t(cell)]);
+}
+
 static bool portals_InLinkedCell(const FBoundingBox &box)
 {
 	if (g_linkedPolys) return true;
@@ -329,7 +336,7 @@ static bool portals_InLinkedCell(const FBoundingBox &box)
 	{
 		for (int x = x1; x <= x2; x++)
 		{
-			if (g_linkedCells[size_t(y) * size_t(bmapwidth) + size_t(x)]) return true;
+			if (g_linkedCells[size_t(y) * size_t(bmapwidth) + size_t(x)] & CELL_LINKEDLINE) return true;
 		}
 	}
 	return false;
