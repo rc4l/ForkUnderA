@@ -43,6 +43,8 @@
 #include <vector>
 #include <cstdint>
 #include "features/blockmap-filter/computation/cellarrays_compute.h" // [Doruk-Aksoy] zx::cells::ThingEntry
+#include "features/portals/computation/portaleye_compute.h" // [Doruk-Aksoy] the portal a move crossed
+#include "features/portals/portalcross.h" // [Doruk-Aksoy] FPortalPos
 #include "features/compat-rules/computation/compatrules_compute.h" // [Doruk-Aksoy] ComputeVanillaPointOnLineSide
 
 #define STEEPSLOPE		46342	// [RH] Minimum floorplane.c value for walking
@@ -431,6 +433,8 @@ class FPathTraverse
 	unsigned int intercept_count;
 	fixed_t maxfrac;
 	unsigned int count;
+	fixed_t startfrac;	// [Doruk-Aksoy] features/portals: where on the trace it starts, past what a portal's near side covered
+	const line_t *skipline;	// [Doruk-Aksoy] the line such a trace comes out of, NULL none
 	// [MGOOOOOO] When true, thing intercepts are generated against each actor's attack radius
 	// (ProjectilePassRadius) instead of its movement radius. Only attack traces set this.
 	bool usePassWidth;
@@ -440,6 +444,7 @@ class FPathTraverse
 	void AddLineIntercepts(int bx, int by);
 	void AddThingIntercepts(int bx, int by, FBlockThingsIterator &it, bool compatible);
 	void AddPaddedThingIntercepts(FBlockThingsIterator &it);
+	void Walk(int flags);	// [Doruk-Aksoy] collects the trace's intercepts from startfrac on
 public:
 
 	intercept_t *Next();
@@ -447,6 +452,8 @@ public:
 	FPathTraverse(fixed_t x1, fixed_t y1, fixed_t x2, fixed_t y2, int flags, bool usePassWidth = false, fixed_t padRadius = 0);
 	~FPathTraverse();
 	const divline_t &Trace() const { return trace; }
+	// [Doruk-Aksoy] features/portals: goes on past a passable portal line met from its front, `pos` carried along; false for any other intercept.
+	bool PortalRelocate(const intercept_t *in, int flags, FPortalPos &pos);
 };
 
 
@@ -511,6 +518,9 @@ struct FCheckPosition
 	// blockmap iterator that is currently walking it is exactly the hazard the RIP_EXPLODE
 	// path avoids. The mover applies it once, after the move (features/ripper).
 	bool			RipStatePending;
+	// [Doruk-Aksoy] features/portals: the last P_TryMove went through a line portal, and what it did to the move.
+	bool			portalcrossed;
+	zx::portaltable::PortalMove	portalmove;
 
 	FCheckPosition(bool rip=false)
 	{
@@ -519,6 +529,7 @@ struct FCheckPosition
 		PushTime = 0;
 		FromPMove = false;
 		RipStatePending = false;
+		portalcrossed = false;
 		hardblocker = NULL;
 		ceilingline = floorline = refusedline = NULL;
 		refusedheadon = 0;

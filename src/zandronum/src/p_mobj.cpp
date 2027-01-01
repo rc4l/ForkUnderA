@@ -3076,6 +3076,13 @@ explode:
 		}
 		else
 		{
+			// [Doruk-Aksoy] features/portals: the steps left go on past the portal, turned with the mover, off the slope it walked before.
+			if (tm.portalcrossed)
+			{
+				P_TurnPastPortal(tm, xmove, ymove);
+				P_TurnPastPortal(tm, onestepx, onestepy);
+				walkplane = NULL;
+			}
 			if (mo->x != ptryx || mo->y != ptryy)
 			{
 				// If the new position does not match the desired position, the player

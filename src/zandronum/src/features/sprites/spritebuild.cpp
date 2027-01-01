@@ -233,6 +233,8 @@ static bool ViewRejects(const ActorRecord *thing, int spritenum, fixed_t x, fixe
 	if (!g_ticDerive && !(currentmapsection[thing->subsector->mapsection >> 3] & (1 << (thing->subsector->mapsection & 7))) &&
 	    !zx::modelreach::FootprintReached(zx::gamecopy::IndexOf(thing))) return true;
 	if (!view.PortalIsMirror() && thing->cameraIcon) return true;
+	// [Doruk-Aksoy] features/portals: the body of a view on its way through a line portal is already past it, so it is left out of every view, as uzdoom's crossingPortal does.
+	if (!g_ticDerive && R_CrossingViewer() != 0 && thing->id == R_CrossingViewer()) return true;
 	// [Doruk-Aksoy] The mirror flags, a mirror being the view GL portals through or the backend's mirror walk, whose innermost view a line portal's is not.
 	if (ComputeMirrorHidesSprite(view.PortalIsMirror() || (CaptureMirrorView() >= 0 && zx::levelmesh::MirrorWalkIsMirror()), (thing->renderflags2 & RF2_INVISIBLEINMIRRORS) != 0,
 		(thing->renderflags2 & RF2_ONLYVISIBLEINMIRRORS) != 0)) return true;
