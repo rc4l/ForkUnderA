@@ -1444,11 +1444,11 @@ intercept_t *FPathTraverse::Next()
 //
 //===========================================================================
 
-FPathTraverse::FPathTraverse (fixed_t x1, fixed_t y1, fixed_t x2, fixed_t y2, int flags, bool usePassWidth, fixed_t padRadius)
+FPathTraverse::FPathTraverse (fixed_t x1, fixed_t y1, fixed_t x2, fixed_t y2, int flags, bool usePassWidth, fixed_t padRadius, fixed_t startfrac)
 {
 	this->usePassWidth = usePassWidth;
 	this->padRadius = padRadius;
-	startfrac = 0;
+	this->startfrac = startfrac;
 	skipline = NULL;
 	intercept_index = intercepts.Size();
 		
@@ -1488,11 +1488,23 @@ bool FPathTraverse::PortalRelocate(const intercept_t *in, int flags, FPortalPos 
 	trace.y = start.y;
 	trace.dx = end.x - start.x;
 	trace.dy = end.y - start.y;
-	startfrac = in->frac;
-	skipline = portal.mDestination;
+	WalkOn(flags, in->frac, portal.mDestination);
+	return true;
+}
+
+void FPathTraverse::PortalRelocate(const fixedvec2 &displacement, int flags, fixed_t frac)
+{
+	trace.x += displacement.x;
+	trace.y += displacement.y;
+	WalkOn(flags, frac, NULL);
+}
+
+void FPathTraverse::WalkOn(int flags, fixed_t frac, const line_t *line)
+{
+	startfrac = frac;
+	skipline = line;
 	intercepts.Resize(intercept_index);
 	Walk(flags);
-	return true;
 }
 
 void FPathTraverse::Walk(int flags)

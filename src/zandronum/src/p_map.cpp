@@ -4484,18 +4484,29 @@ bool P_BounceActor(AActor *mo, AActor *BlockingMobj, bool ontop)
 
 struct aim_t
 {
-	fixed_t			aimpitch;
+	// [Doruk-Aksoy] What an aim found and how far along, so the nearest of what lies past each linked plane is taken.
+	struct Found
+	{
+		FTranslatedLineTarget target;
+		int pitch;
+		fixed_t frac;
+	};
+	enum { aim_up = 1, aim_down = 2 };
+
 	fixed_t			attackrange;
 	fixed_t			shootz;			// Height if not aiming up or down
 	AActor*			shootthing;
 	AActor*			friender;		// actor to check friendliness again
 
 	fixed_t			toppitch, bottompitch;
-	FTranslatedLineTarget	linetarget;
-	FTranslatedLineTarget	thing_friend, thing_other;
+	AActor *		only;			// what alone it looks for, NULL for anything
+	Found			linetarget, thing_friend, thing_other;
 	FPortalPos		ray;			// [Doruk-Aksoy] features/portals: where the aim starts as what it meets sees it, and the portals' turn
-	bool			unlinked;		// it went through a portal
-	angle_t			pitch_friend, pitch_other;
+	fixed_t			dx, dy;			// its whole way from there
+	fixed_t			startfrac;		// how far along that it begins, past a linked plane
+	fixed_t			limitz;			// the last linked plane it went through
+	int				aimdir;			// the planes it may go through, as it goes on the way it went through the last
+	bool			unlinked;		// it went through a portal that is not linked
 	int				flags;
 #ifdef _3DFLOORS
 	sector_t *		lastsector;
@@ -4507,9 +4518,13 @@ struct aim_t
 	bool AimTraverse3DFloors(const divline_t &trace, intercept_t * in);
 #endif
 
-	FTranslatedLineTarget Found(AActor *thing) const;
-	void EnterLinePortal(const FLinePortal &portal);
-	void AimTraverse(fixed_t startx, fixed_t starty, fixed_t endx, fixed_t endy, AActor *target = NULL);
+	void Take(Found &found, AActor *thing, int pitch, fixed_t frac) const;
+	void TakeNearest(Found &found, const Found &past) const;
+	void Note3DFloors(fixed_t x, fixed_t y, fixed_t bottom, fixed_t top);
+	void EnterLinePortal(const FLinePortal &portal, const divline_t &trace, fixed_t z, fixed_t frac);
+	void EnterPlanes(const sector_t *sec, fixed_t frac, bool up, bool down);
+	void EnterPlane(const sector_t *sec, int plane, fixed_t frac, fixed_t top, fixed_t bottom);
+	void AimTraverse();
 
 };
 
@@ -4539,8 +4554,6 @@ bool aim_t::AimTraverse3DFloors(const divline_t &trace, intercept_t * in)
 		fixed_t trY = trace.y + FixedMul(trace.dy, in->frac);
 		fixed_t dist = FixedMul(attackrange, in->frac);
 
-
-		int dir = aimpitch < 0 ? 1 : aimpitch > 0 ? -1 : 0;
 
 		frontflag = P_PointOnLineSidePrecise(ray.x, ray.y, li);
 
@@ -4620,25 +4633,84 @@ bool aim_t::AimTraverse3DFloors(const divline_t &trace, intercept_t * in)
 }
 #endif
 
-FTranslatedLineTarget aim_t::Found(AActor *thing) const
+void aim_t::Take(Found &found, AActor *thing, int pitch, fixed_t frac) const
 {
+	// [Doruk-Aksoy] uzdoom: one past a linked plane stays when it is the nearer.
+	if (portalGroupsActive && found.target != NULL && found.frac <= frac) return;
 	FTranslatedLineTarget t(thing);
 	t.x = ray.x;
 	t.y = ray.y;
 	t.turn = ray.angle;
 	t.unlinked = unlinked;
-	return t;
+	found.target = t;
+	found.pitch = pitch;
+	found.frac = frac;
+}
+
+void aim_t::TakeNearest(Found &found, const Found &past) const
+{
+	if (past.target != NULL && (found.target == NULL || past.frac < found.frac)) found = past;
+}
+
+// [Doruk-Aksoy] The 3D floors over and under what stands at a point of the sector the aim begins in.
+void aim_t::Note3DFloors(fixed_t x, fixed_t y, fixed_t bottom, fixed_t top)
+{
+	lastfloorplane = lastceilingplane = NULL;
+#ifdef _3DFLOORS
+	crossedffloors = lastsector->e->XFloor.ffloors.Size() != 0;
+	for (unsigned i = 0; i < lastsector->e->XFloor.ffloors.Size(); i++)
+	{
+		F3DFloor *const rover = lastsector->e->XFloor.ffloors[i];
+		if (rover->bottom.plane->ZatPoint(x, y) >= top) lastceilingplane = rover->bottom.plane;
+		if (rover->top.plane->ZatPoint(x, y) <= bottom) lastfloorplane = rover->top.plane;
+	}
+#endif
 }
 
 // [Doruk-Aksoy] features/portals: the rest of the aim is measured from the portal's far side, as uzdoom aim_t::EnterLinePortal.
-void aim_t::EnterLinePortal(const FLinePortal &portal)
+void aim_t::EnterLinePortal(const FLinePortal &portal, const divline_t &trace, fixed_t z, fixed_t frac)
 {
+	limitz += ray.z - z;
+	dx = trace.dx;
+	dy = trace.dy;
 	shootz = ray.z;
-	unlinked = true;
-#ifdef _3DFLOORS
+	if (portal.mType != zx::portaltable::kPorttLinked) unlinked = true;
 	lastsector = portal.mDestination->frontsector;
 	lastfloorplane = lastceilingplane = NULL;
-#endif
+	if (portalGroupsActive) EnterPlanes(lastsector, frac, true, true);
+}
+
+// [Doruk-Aksoy] uzdoom aim_t::EnterSectorPortal: aims on through a sector's linked plane, between two pitches.
+void aim_t::EnterPlane(const sector_t *sec, int plane, fixed_t frac, fixed_t top, fixed_t bottom)
+{
+	const fixed_t portz = P_PortalPlaneZ(sec, plane);
+	if (plane == sector_t::ceiling ? portz < limitz : portz > limitz) return;
+	const fixedvec2 move = P_PlaneDisplacement(sec, plane);
+	aim_t past = *this;
+	past.linetarget.target = past.thing_friend.target = past.thing_other.target = NULL;
+	past.toppitch = top;
+	past.bottompitch = bottom;
+	past.aimdir = plane == sector_t::ceiling ? aim_up : aim_down;
+	past.ray.x += move.x;
+	past.ray.y += move.y;
+	past.startfrac = frac + FixedDiv(FRACUNIT, attackrange);	// past the line the plane begins at, whose opening means nothing there
+	past.limitz = portz;
+	const fixed_t x = past.ray.x + FixedMul(dx, past.startfrac), y = past.ray.y + FixedMul(dy, past.startfrac);
+	past.lastsector = P_PointInSector(x, y);
+	past.Note3DFloors(x, y, portz, portz);
+	past.AimTraverse();
+	TakeNearest(linetarget, past.linetarget);
+	TakeNearest(thing_friend, past.thing_friend);
+	TakeNearest(thing_other, past.thing_other);
+}
+
+// [Doruk-Aksoy] The linked planes of a sector the aim comes into, each looked through as far as the aim reaches past the horizontal and no 3D floor is before it.
+void aim_t::EnterPlanes(const sector_t *sec, fixed_t frac, bool up, bool down)
+{
+	if (up && (aimdir & aim_up) && lastceilingplane == NULL && toppitch < 0 && !sec->PortalBlocksMovement(sector_t::ceiling))
+		EnterPlane(sec, sector_t::ceiling, frac, toppitch, MIN<fixed_t>(0, bottompitch));
+	if (down && (aimdir & aim_down) && lastfloorplane == NULL && bottompitch > 0 && !sec->PortalBlocksMovement(sector_t::floor))
+		EnterPlane(sec, sector_t::floor, frac, MAX<fixed_t>(0, toppitch), bottompitch);
 }
 
 //============================================================================
@@ -4648,15 +4720,19 @@ void aim_t::EnterLinePortal(const FLinePortal &portal)
 //
 //============================================================================
 
-void aim_t::AimTraverse(fixed_t startx, fixed_t starty, fixed_t endx, fixed_t endy, AActor *target)
+void aim_t::AimTraverse()
 {
+	if (portalGroupsActive) EnterPlanes(lastsector, startfrac, true, true);
+
 	// [MGOOOOOO] Autoaim selects actors by their attack radius (ProjectilePassRadius) for parity with
 	// the damage trace, so a widened/narrowed attack box also governs what can be aimed at.
-	FPathTraverse it(startx, starty, endx, endy, PT_ADDLINES | PT_ADDTHINGS | PT_COMPATIBLE, true);
+	FPathTraverse it(ray.x, ray.y, ray.x + dx, ray.y + dy, PT_ADDLINES | PT_ADDTHINGS | PT_COMPATIBLE, true, 0, startfrac);
 	intercept_t *in;
 
 	while ((in = it.Next()))
 	{
+		const fixed_t frac = in->frac;	// [Doruk-Aksoy] kept, since an aim past a portal refills the intercepts
+		if (linetarget.target != NULL && frac > linetarget.frac) return;	// what it found past a linked plane is nearer
 		line_t* 			li;
 		AActor* 			th;
 		fixed_t 			pitch;
@@ -4670,10 +4746,13 @@ void aim_t::AimTraverse(fixed_t startx, fixed_t starty, fixed_t endx, fixed_t en
 			li = in->d.line;
 
 			// [Doruk-Aksoy] features/portals: a shot goes through a portal line whatever its flags, between the floor and ceiling behind it.
-			const bool portal = !(flags & ALF_PORTALRESTRICT) && P_LinePortalPassable(li) && P_PointOnLineSide(ray.x, ray.y, li) == 0;
+			const int frontflag = P_PointOnLineSide(ray.x, ray.y, li);
+			const bool portal = P_LinePortalPassable(li) && frontflag == 0 &&
+				(!(flags & ALF_PORTALRESTRICT) || P_GetLinePortal(li)->mType == zx::portaltable::kPorttLinked);
+			const fixed_t z = ray.z;
 			if (portal && li->backsector == NULL && it.PortalRelocate(in, PT_ADDLINES | PT_ADDTHINGS | PT_COMPATIBLE, ray))
 			{
-				EnterLinePortal(*P_GetLinePortal(li));
+				EnterLinePortal(*P_GetLinePortal(li), it.Trace(), z, frac);
 				continue;
 			}
 
@@ -4691,26 +4770,38 @@ void aim_t::AimTraverse(fixed_t startx, fixed_t starty, fixed_t endx, fixed_t en
 
 			dist = FixedMul(attackrange, in->frac);
 
-			pitch = -(int)R_PointToAngle2(0, shootz, dist, open.bottom);
-			if (pitch < bottompitch)
-				bottompitch = pitch;
+			if (open.bottom != LINEOPEN_MIN)
+			{
+				pitch = -(int)R_PointToAngle2(0, shootz, dist, open.bottom);
+				if (pitch < bottompitch)
+					bottompitch = pitch;
+			}
 
-			pitch = -(int)R_PointToAngle2(0, shootz, dist, open.top);
-			if (pitch > toppitch)
-				toppitch = pitch;
+			if (open.top != LINEOPEN_MAX)
+			{
+				pitch = -(int)R_PointToAngle2(0, shootz, dist, open.top);
+				if (pitch > toppitch)
+					toppitch = pitch;
+			}
 
 			if (toppitch >= bottompitch)
 				return;				// stop
 
 			if (portal && it.PortalRelocate(in, PT_ADDLINES | PT_ADDTHINGS | PT_COMPATIBLE, ray))
 			{
-				EnterLinePortal(*P_GetLinePortal(li));
+				EnterLinePortal(*P_GetLinePortal(li), it.Trace(), z, frac);
 				continue;
 			}
 
 #ifdef _3DFLOORS
 			if (!AimTraverse3DFloors(it.Trace(), in)) return;
 #endif
+			// [Doruk-Aksoy] uzdoom: a linked plane open on both sides of the line was looked through before it.
+			if (portalGroupsActive && (li->flags & ML_PORTALCONNECT))
+			{
+				lastsector = frontflag ? li->frontsector : li->backsector;
+				EnterPlanes(lastsector, frac, open.top != LINEOPEN_MAX, open.bottom != LINEOPEN_MIN);
+			}
 			continue;					// shot continues
 		}
 
@@ -4720,7 +4811,7 @@ void aim_t::AimTraverse(fixed_t startx, fixed_t starty, fixed_t endx, fixed_t en
 		if (th == shootthing || zx::sticky::OneBody(th, shootthing))
 			continue;					// can't shoot self
 
-		if (target != NULL && th != target)
+		if (only != NULL && th != only)
 			continue;					// only care about target, and you're not it
 
 		// If we want to start a conversation anything that has one should be
@@ -4863,8 +4954,7 @@ void aim_t::AimTraverse(fixed_t startx, fixed_t starty, fixed_t endx, fixed_t en
 				if (sv_smartaim < 2)
 				{
 					// friends don't aim at friends (except players), at least not first
-					thing_friend = Found(th);
-					pitch_friend = thingpitch;
+					Take(thing_friend, th, thingpitch, frac);
 				}
 			}
 			else if (!(th->flags3 & MF3_ISMONSTER) && th->player == NULL)
@@ -4872,21 +4962,18 @@ void aim_t::AimTraverse(fixed_t startx, fixed_t starty, fixed_t endx, fixed_t en
 				if (sv_smartaim < 3)
 				{
 					// don't autoaim at barrels and other shootable stuff unless no monsters have been found
-					thing_other = Found(th);
-					pitch_other = thingpitch;
+					Take(thing_other, th, thingpitch, frac);
 				}
 			}
 			else
 			{
-				linetarget = Found(th);
-				aimpitch = thingpitch;
+				Take(linetarget, th, thingpitch, frac);
 				return;
 			}
 		}
 		else
 		{
-			linetarget = Found(th);
-			aimpitch = thingpitch;
+			Take(linetarget, th, thingpitch, frac);
 			return;
 		}
 	}
@@ -4901,8 +4988,6 @@ void aim_t::AimTraverse(fixed_t startx, fixed_t starty, fixed_t endx, fixed_t en
 fixed_t P_AimLineAttack(AActor *t1, angle_t angle, fixed_t distance, FTranslatedLineTarget *pLineTarget, fixed_t vrange,
 	int flags, AActor *target, AActor *friender)
 {
-	fixed_t x2;
-	fixed_t y2;
 	aim_t aim;
 
 	// [Spleen]
@@ -4916,11 +5001,15 @@ fixed_t P_AimLineAttack(AActor *t1, angle_t angle, fixed_t distance, FTranslated
 	aim.shootthing = t1;
 	aim.friender = (friender == NULL) ? t1 : friender;
 
-	x2 = t1->x + (int)(distance >> FRACBITS)*finecosine[angle];
-	y2 = t1->y + (int)(distance >> FRACBITS)*finesine[angle];
+	aim.only = target;
+	aim.dx = (int)(distance >> FRACBITS)*finecosine[angle];
+	aim.dy = (int)(distance >> FRACBITS)*finesine[angle];
 	// [MGOOOOOO] The height every attack fires from, P_RailShootZ's, which features/reverse-gravity mirrors.
 	aim.shootz = P_RailShootZ(t1, 0, 0);
 	aim.ray = { t1->x, t1->y, aim.shootz, 0 };
+	aim.startfrac = 0;
+	aim.limitz = aim.shootz;
+	aim.aimdir = aim_t::aim_up | aim_t::aim_down;
 	aim.unlinked = false;
 
 	// can't shoot outside view angles
@@ -4952,50 +5041,22 @@ fixed_t P_AimLineAttack(AActor *t1, angle_t angle, fixed_t distance, FTranslated
 	aim.bottompitch = t1->pitch + vrange;
 
 	aim.attackrange = distance;
-	aim.linetarget = NULL;
+	aim.linetarget.target = aim.thing_friend.target = aim.thing_other.target = NULL;
 
-	// for smart aiming
-	aim.thing_friend = aim.thing_other = NULL;
-
-	// Information for tracking crossed 3D floors
-	aim.aimpitch = t1->pitch;
-
-#ifdef _3DFLOORS
-	aim.crossedffloors = t1->Sector->e->XFloor.ffloors.Size() != 0;
 	aim.lastsector = t1->Sector;
-	aim.lastfloorplane = aim.lastceilingplane = NULL;
+	aim.Note3DFloors(t1->x, t1->y, t1->z, t1->z + t1->height);
+	// [Doruk-Aksoy] features/portals: what fires from past a linked plane of its sector aims from the space there.
+	if (portalGroupsActive) P_ThroughLinkedPlanes(aim.ray.x, aim.ray.y, aim.shootz, aim.lastsector, true);
 
-	// set initial 3d-floor info
-	for (unsigned i = 0; i<t1->Sector->e->XFloor.ffloors.Size(); i++)
-	{
-		F3DFloor * rover = t1->Sector->e->XFloor.ffloors[i];
-		fixed_t bottomz = rover->bottom.plane->ZatPoint(t1->x, t1->y);
+	aim.AimTraverse();
 
-		if (bottomz >= t1->z + t1->height) aim.lastceilingplane = rover->bottom.plane;
-
-		bottomz = rover->top.plane->ZatPoint(t1->x, t1->y);
-		if (bottomz <= t1->z) aim.lastfloorplane = rover->top.plane;
-	}
-#endif
-
-	aim.AimTraverse(t1->x, t1->y, x2, y2, target);
-
-	if (!aim.linetarget)
-	{
-		if (aim.thing_other)
-		{
-			aim.linetarget = aim.thing_other;
-			aim.aimpitch = fixed_t::FromUnsignedBits(aim.pitch_other);
-		}
-		else if (aim.thing_friend)
-		{
-			aim.linetarget = aim.thing_friend;
-			aim.aimpitch = fixed_t::FromUnsignedBits(aim.pitch_friend);
-		}
-	}
+	const FTranslatedLineTarget found = aim.linetarget.target ? aim.linetarget.target : aim.thing_other.target ? aim.thing_other.target : aim.thing_friend.target;
+	// [Doruk-Aksoy] The pitch of a second choice has always gone out with its sign bit as a number, which every caller's int takes back.
+	fixed_t aimpitch = aim.linetarget.target ? fixed_t(aim.linetarget.pitch) :
+		fixed_t::FromUnsignedBits(aim.thing_other.target ? aim.thing_other.pitch : aim.thing_friend.pitch);
 	if (pLineTarget)
 	{
-		*pLineTarget = aim.linetarget;
+		*pLineTarget = found;
 	}
 
 	// [Spleen]
@@ -5007,16 +5068,16 @@ fixed_t P_AimLineAttack(AActor *t1, angle_t angle, fixed_t distance, FTranslated
 	// [Doruk-Aksoy] uzdoom@814c6f21: a SHADOWAIMVERT monster's aim at a shadow takes a random pitch, roughly the SSG's spread.
 	fixed_t shadowPenalty;
 	if (t1->player == NULL && (t1->flags9 & MF9_SHADOWAIMVERT) &&
-		zx::decorateuzdoom::PerformShadowChecks(t1, target != NULL ? target : aim.linetarget, t1->x, t1->y, aim.shootz, shadowPenalty))
+		zx::decorateuzdoom::PerformShadowChecks(t1, target != NULL ? target : found.linetarget, t1->x, t1->y, aim.shootz, shadowPenalty))
 	{
 		const fixed_t pitch = fixed_t::FromSignedBits(zx::decorateuzdoom::ShadowSpread(t1, pr_shadowaimz.Random2(), zx::decorateuzdoom::SHADOW_STEP_AIMVERT, shadowPenalty));
-		if (aim.linetarget != NULL)
-			aim.aimpitch = pitch;
+		if (found)
+			aimpitch = pitch;
 		else
 			t1->pitch = pitch;
 	}
 
-	return aim.linetarget ? aim.aimpitch : t1->pitch;
+	return found ? aimpitch : t1->pitch;
 }
 
 angle_t FTranslatedLineTarget::AttackAngle(const AActor *source) const
@@ -5050,7 +5111,7 @@ struct Origin
 static fixedvec3 ShotPoint(const FTraceResults &trace, fixed_t dist)
 {
 	fixedvec3 p = { trace.SrcX + FixedMul(trace.Vx, dist), trace.SrcY + FixedMul(trace.Vy, dist), trace.SrcZ + FixedMul(trace.Vz, dist) };
-	if (trace.unlinked) P_PortalOffset(trace.X, trace.Y, p.x, p.y);
+	if (trace.relocated) P_PortalOffset(trace.X, trace.Y, p.x, p.y);
 	return p;
 }
 
@@ -6045,7 +6106,7 @@ void P_RailAttack(const FRailParams &railParams)
 		// the surface instead of embedded in it -- otherwise a wall/ledge hit leaves the puff stuck in the
 		// geometry. UZDoom spawns at the exact hit point and has no equivalent nudge.
 		fixedvec3 at = { trace.X - FixedMul(trace.Vx, 4 * FRACUNIT), trace.Y - FixedMul(trace.Vy, 4 * FRACUNIT), trace.Z - FixedMul(trace.Vz, 4 * FRACUNIT) };
-		if (trace.unlinked) P_PortalOffset(trace.X, trace.Y, at.x, at.y);
+		if (trace.relocated) P_PortalOffset(trace.X, trace.Y, at.x, at.y);
 		// [rc4l] Ported from zandronum@7d12f80d364050901f782f5e013f780956202611: clients hear of the puff only once it survived the sky, below.
 		endPuff = P_SpawnPuff(source, puffclass, at.x, at.y, at.z, (source->angle + p.angleoffset + trace.PortalTurn) - ANG90, 1, basePuffFlags, NULL, false);
 	}

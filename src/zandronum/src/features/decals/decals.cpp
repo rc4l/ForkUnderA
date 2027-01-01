@@ -293,7 +293,7 @@ void MarkShot (AActor *shooter, const FTraceResults &trace, int source, AActor *
 	Hit h;
 	// [rc4l] The travel is the shooter's, since a puff's default actor, a client's stand-in for the puff it never spawned, stands at the map's origin.
 	// [Doruk-Aksoy] features/portals: past a portal it is the shot's own way, turned as the portal turned it.
-	const fixedvec3 from = trace.unlinked ? fixedvec3{ trace.SrcX, trace.SrcY, trace.SrcZ } : fixedvec3{ shooter->x, shooter->y, shooter->z + (shooter->height >> 1) };
+	const fixedvec3 from = trace.relocated ? fixedvec3{ trace.SrcX, trace.SrcY, trace.SrcZ } : fixedvec3{ shooter->x, shooter->y, shooter->z + (shooter->height >> 1) };
 	const float tx = FIXED2FLOAT (trace.X - from.x), ty = FIXED2FLOAT (trace.Y - from.y);
 	const float tz = FIXED2FLOAT (trace.Z - from.z);
 	if (!HitFromTrace (trace, tx, ty, tz, h)) return;

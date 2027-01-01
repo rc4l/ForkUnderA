@@ -45,6 +45,7 @@
 #include "features/reverse-gravity/reversegravity.h"	// [MGOOOOOO] HitZ
 #include "features/acs-traces/computation/tracesize_compute.h"	// [Doruk-Aksoy] thick traces
 #include "features/portals/portalcross.h"	// [Doruk-Aksoy] traces through line portals
+#include "features/portals/linkedgroups.h"	// [Doruk-Aksoy] and through linked planes
 #include "features/portals/computation/portalshot_compute.h"
 #include <cmath>
 #include <cstdint>
@@ -59,6 +60,7 @@ struct FTraceInfo
 	sector_t *CurSector;
 	fixed_t MaxDist;
 	fixed_t EnterDist;
+	fixed_t LimitZ;	// [Doruk-Aksoy] uzdoom: the last linked plane it went through, so planes set too close never catch it twice
 	ETraceStatus (*TraceCallback)(FTraceResults &res, void *data);
 	void *TraceCallbackData;
 	DWORD TraceFlags;
@@ -77,6 +79,9 @@ struct FTraceInfo
 	void NoteRay();
 	bool OpensIntoPortal(const line_t *line, fixed_t x, fixed_t y, fixed_t z) const;
 	bool EnterLinePortal(FPathTraverse &it, const intercept_t *in, int ptflags, fixed_t x, fixed_t y, fixed_t z, fixed_t dist);
+	bool EnterPlanePortal(FPathTraverse &it, int ptflags, fixed_t dist);
+	void LeaveSide(fixed_t dist);
+	void EnterSide(const FPortalPos &start, sector_t *sec, fixed_t dist, const fixedvec3 &left);
 	bool CheckPlane(const secplane_t &plane);
 	bool CheckSectorPlane (const sector_t *sector, bool checkFloor);
 	bool Check3DFloorPlane(const F3DFloor *ffloor, bool checkBottom);
@@ -127,6 +132,15 @@ bool Trace (fixed_t x, fixed_t y, fixed_t z, sector_t *sector,
 	res.Crossed3DWater = NULL;
 	*/
 
+	// [Doruk-Aksoy] uzdoom: it may start past a linked plane of the sector it was asked from.
+	if (portalGroupsActive)
+	{
+		P_ThroughLinkedPlanes(inf.StartX, inf.StartY, z, inf.CurSector, false);
+		inf.LimitZ = vz < 0 ? FIXED_MAX : FIXED_MIN;
+		res.relocated = inf.StartX != x || inf.StartY != y;
+		x = inf.StartX;
+		y = inf.StartY;
+	}
 	inf.NoteRay();
 	inf.Setup3DFloors(x, y, z);
 
@@ -159,7 +173,7 @@ bool Trace (fixed_t x, fixed_t y, fixed_t z, sector_t *sector,
 	{ // check for intersection with floor/ceiling
 		res.Sector = &sectors[inf.CurSector->sectornum];
 
-		if (inf.CheckSectorPlane (inf.CurSector, true))
+		if (inf.CurSector->PortalBlocksMovement (sector_t::floor) && inf.CheckSectorPlane (inf.CurSector, true))
 		{
 			res.HitType = TRACE_HitFloor;
 			res.HitTexture = inf.CurSector->GetTexture(sector_t::floor);
@@ -170,7 +184,7 @@ bool Trace (fixed_t x, fixed_t y, fixed_t z, sector_t *sector,
 				res.CrossedWater = &sectors[inf.CurSector->sectornum];
 			}
 		}
-		else if (inf.CheckSectorPlane (inf.CurSector, false))
+		else if (inf.CurSector->PortalBlocksMovement (sector_t::ceiling) && inf.CheckSectorPlane (inf.CurSector, false))
 		{
 			res.HitType = TRACE_HitCeiling;
 			res.HitTexture = inf.CurSector->GetTexture(sector_t::ceiling);
@@ -202,6 +216,16 @@ bool Trace (fixed_t x, fixed_t y, fixed_t z, sector_t *sector,
 		return false;
 	}
 }
+
+#ifdef _3DFLOORS
+// [Doruk-Aksoy] A 3D floor's plane stands in for the clipped sector's own, and for the linked portal that one had.
+static void ClipToPlane(sector_t *sector, int pos, const secplane_t &plane, FTextureID texture)
+{
+	(pos == sector_t::floor ? sector->floorplane : sector->ceilingplane) = plane;
+	sector->SetTexture(pos, texture, false);
+	sector->planes[pos].Flags &= ~PLANEF_LINKED;
+}
+#endif
 
 // [Doruk-Aksoy] Clips the sector the trace is in to the part between its 3D floors a point stands in, at the start and past each portal.
 void FTraceInfo::Setup3DFloors(fixed_t x, fixed_t y, fixed_t z)
@@ -239,8 +263,7 @@ void FTraceInfo::Setup3DFloors(fixed_t x, fixed_t y, fixed_t z)
 				// above
 				if (bf<ff_top)
 				{
-					sector->floorplane=*rover->top.plane;
-					sector->SetTexture(sector_t::floor, *rover->top.texture, false);
+					ClipToPlane(sector, sector_t::floor, *rover->top.plane, *rover->top.texture);
 					bf=ff_top;
 				}
 			}
@@ -249,8 +272,7 @@ void FTraceInfo::Setup3DFloors(fixed_t x, fixed_t y, fixed_t z)
 				//below
 				if (bc>ff_bottom)
 				{
-					sector->ceilingplane=*rover->bottom.plane;
-					sector->SetTexture(sector_t::ceiling, *rover->bottom.texture, false);
+					ClipToPlane(sector, sector_t::ceiling, *rover->bottom.plane, *rover->bottom.texture);
 					bc=ff_bottom;
 				}
 			}
@@ -259,15 +281,13 @@ void FTraceInfo::Setup3DFloors(fixed_t x, fixed_t y, fixed_t z)
 				// inside
 				if (bf<ff_bottom)
 				{
-					sector->floorplane=*rover->bottom.plane;
-					sector->SetTexture(sector_t::floor, *rover->bottom.texture, false);
+					ClipToPlane(sector, sector_t::floor, *rover->bottom.plane, *rover->bottom.texture);
 					bf=ff_bottom;
 				}
 
 				if (bc>ff_top)
 				{
-					sector->ceilingplane=*rover->top.plane;
-					sector->SetTexture(sector_t::ceiling, *rover->top.texture, false);
+					ClipToPlane(sector, sector_t::ceiling, *rover->top.plane, *rover->top.texture);
 					bc=ff_top;
 				}
 				inshootthrough = false;
@@ -290,45 +310,77 @@ void FTraceInfo::NoteRay()
 // [Doruk-Aksoy] Whether the trace meets a line at its portal: from the front, over no floor or ceiling of this side, and between those of the sector behind.
 bool FTraceInfo::OpensIntoPortal(const line_t *line, fixed_t x, fixed_t y, fixed_t z) const
 {
-	if ((TraceFlags & TRACE_PortalRestrict) || !P_LinePortalPassable(line) || P_PointOnLineSide(StartX, StartY, line) == 1) return false;
+	if (!P_LinePortalPassable(line) || P_PointOnLineSide(StartX, StartY, line) == 1) return false;
+	if ((TraceFlags & TRACE_PortalRestrict) && P_GetLinePortal(line)->mType != zx::portaltable::kPorttLinked) return false;
 	const sector_t *back = line->backsector;
 	return zx::portaltable::ComputeShotOpensPortal(z.Raw(), CurSector->floorplane.ZatPoint(x, y).Raw(), CurSector->ceilingplane.ZatPoint(x, y).Raw(),
 		back != NULL, back != NULL ? back->floorplane.ZatPoint(x, y).Raw() : 0, back != NULL ? back->ceilingplane.ZatPoint(x, y).Raw() : 0);
 }
 
-// [Doruk-Aksoy] Goes on from the portal's far side, the whole trace turned as if it had started there, false if the path walk meets the line from behind.
+// [Doruk-Aksoy] Water crossed on this side of a portal is on this side's ray, so its splash is found as the trace leaves.
+void FTraceInfo::LeaveSide(fixed_t dist)
+{
+	Results->Distance = dist;
+	if (!Results->WaterNoted) Results->WaterNoted = P_TraceWaterSpot(*Results, Results->WaterSpot);
+}
+
+// [Doruk-Aksoy] Goes on past a portal it met at `left`, the whole trace as if it had begun at `start` on that side.
+void FTraceInfo::EnterSide(const FPortalPos &start, sector_t *sec, fixed_t dist, const fixedvec3 &left)
+{
+	StartX = start.x;
+	StartY = start.y;
+	StartZ = start.z;
+	EnterDist = dist;
+	CurSector = sec;
+	inshootthrough = true;
+	NoteRay();
+	Results->PortalTurn = start.angle;
+	Results->relocated = true;
+	if ((TraceFlags & TRACE_ReportPortals) && TraceCallback != NULL)
+	{
+		Results->HitType = TRACE_CrossingPortal;
+		Results->X = left.x;
+		Results->Y = left.y;
+		Results->Z = left.z;
+		TraceCallback(*Results, TraceCallbackData);
+		Results->HitType = TRACE_HitNone;
+	}
+	Setup3DFloors(StartX + FixedMul(Vx, dist), StartY + FixedMul(Vy, dist), StartZ + FixedMul(Vz, dist));
+}
+
+// [Doruk-Aksoy] Through a line portal, false if the path walk meets the line from behind.
 bool FTraceInfo::EnterLinePortal(FPathTraverse &it, const intercept_t *in, int ptflags, fixed_t x, fixed_t y, fixed_t z, fixed_t dist)
 {
 	// [Doruk-Aksoy] Kept, since the walk past the portal refills the intercepts.
 	const line_t *const entered = in->d.line;
 	const FLinePortal &portal = *P_GetLinePortal(entered);
-	const zx::portaltable::PortalMove move = P_LinePortalMove(portal);
 	FPortalPos start = { StartX, StartY, StartZ, Results->PortalTurn };
 	if (!it.PortalRelocate(in, ptflags, start)) return false;
-	// [Doruk-Aksoy] Water crossed on this side is on this side's ray, so its splash is found now.
-	Results->Distance = dist;
-	if (!Results->WaterNoted) Results->WaterNoted = P_TraceWaterSpot(*Results, Results->WaterSpot);
-	StartX = start.x;
-	StartY = start.y;
-	StartZ = start.z;
-	P_TurnByPortal(move, Vx, Vy);
-	EnterDist = dist;
-	CurSector = portal.mDestination->frontsector;
-	inshootthrough = true;
-	NoteRay();
-	Results->PortalTurn = start.angle;
-	Results->unlinked = true;
+	LeaveSide(dist);
+	P_TurnByPortal(P_LinePortalMove(portal), Vx, Vy);
+	if (portalGroupsActive) LimitZ += start.z - StartZ;
+	if (portal.mType != zx::portaltable::kPorttLinked) Results->unlinked = true;
 	Results->Portal = entered;
-	if ((TraceFlags & TRACE_ReportPortals) && TraceCallback != NULL)
-	{
-		Results->HitType = TRACE_CrossingPortal;
-		Results->X = x;
-		Results->Y = y;
-		Results->Z = z;
-		TraceCallback(*Results, TraceCallbackData);
-		Results->HitType = TRACE_HitNone;
-	}
-	Setup3DFloors(StartX + FixedMul(Vx, dist), StartY + FixedMul(Vy, dist), StartZ + FixedMul(Vz, dist));
+	const fixedvec3 left = { x, y, z };
+	EnterSide(start, portal.mDestination->frontsector, dist, left);
+	return true;
+}
+
+// [Doruk-Aksoy] uzdoom EnterSectorPortal: through the linked plane the trace is past by `dist`, if any; here also past the last line it meets, where upstream's ends.
+bool FTraceInfo::EnterPlanePortal(FPathTraverse &it, int ptflags, fixed_t dist)
+{
+	const int plane = Vz < 0 ? sector_t::floor : sector_t::ceiling;
+	if (Vz == 0 || CurSector->PortalBlocksMovement(plane)) return false;
+	const fixed_t portz = P_PortalPlaneZ(CurSector, plane);
+	if (!zx::portaltable::ComputeTracePastPlane(Vz < 0, (StartZ + FixedMul(Vz, dist)).Raw(), portz.Raw(), LimitZ.Raw())) return false;
+	const fixed_t at = clamp(FixedDiv(portz - StartZ, Vz), EnterDist, dist);
+	const fixedvec2 move = P_PlaneDisplacement(CurSector, plane);
+	const fixedvec3 left = { StartX + FixedMul(Vx, at), StartY + FixedMul(Vy, at), portz };
+	LimitZ = portz;
+	LeaveSide(at);
+	it.PortalRelocate(move, ptflags, FixedDiv(at, MaxDist));
+	const FPortalPos start = { StartX + move.x, StartY + move.y, StartZ, Results->PortalTurn };
+	EnterSide(start, P_PointInSector(left.x + move.x, left.y + move.y), at, left);
 	return true;
 }
 
@@ -343,10 +395,14 @@ bool FTraceInfo::TraceTraverse (int ptflags)
 	const bool padded = PadRadius > 0 || PadHeight > 0;
 	intercept_t *in;
 
-	while ((in = it.Next()))
+	for (;;)
 	{
 		fixed_t hitx, hity, hitz;
 		fixed_t dist;
+
+		in = it.Next();
+		if (portalGroupsActive && EnterPlanePortal(it, ptflags, in != NULL ? FixedMul (MaxDist, in->frac) : MaxDist)) continue;
+		if (in == NULL) break;
 
 		// Deal with splashes in 3D floors
 #ifdef _3DFLOORS
@@ -501,8 +557,7 @@ bool FTraceInfo::TraceTraverse (int ptflags)
 								// above
 								if (bf<ff_top)
 								{
-									entersector->floorplane=*rover->top.plane;
-									entersector->SetTexture(sector_t::floor, *rover->top.texture, false);
+									ClipToPlane(entersector, sector_t::floor, *rover->top.plane, *rover->top.texture);
 									bf=ff_top;
 								}
 							}
@@ -511,8 +566,7 @@ bool FTraceInfo::TraceTraverse (int ptflags)
 								//below
 								if (bc>ff_bottom)
 								{
-									entersector->ceilingplane=*rover->bottom.plane;
-									entersector->SetTexture(sector_t::ceiling, *rover->bottom.texture, false);
+									ClipToPlane(entersector, sector_t::ceiling, *rover->bottom.plane, *rover->bottom.texture);
 									bc=ff_bottom;
 								}
 							}
@@ -695,7 +749,7 @@ cont:
 		// sticking past a wall/window. Physical-size (or smaller) boxes cannot bleed and skip this.
 		// [Doruk-Aksoy] features/portals: past a portal the shooter has no sight of it, so the line from where the trace meets it stands in.
 		if (usePassWidth && IgnoreThis != NULL && thing->AttackHitboxEnlarged() &&
-			!(Results->unlinked ? PadReaches(hitx, hity, hitz, thing, thingz, thingtopz) :
+			!(Results->relocated ? PadReaches(hitx, hity, hitz, thing, thingz, thingtopz) :
 				P_CheckSight(thing, IgnoreThis, SF_IGNOREVISIBILITY | SF_IGNOREWATERBOUNDARY)))
 		{
 			continue;
@@ -707,12 +761,12 @@ cont:
 			fixed_t ff_floor=CurSector->floorplane.ZatPoint(hitx, hity);
 			fixed_t ff_ceiling=CurSector->ceilingplane.ZatPoint(hitx, hity);
 
-			if (hitz>ff_ceiling)	// actor is hit above the current ceiling
+			if (hitz>ff_ceiling && CurSector->PortalBlocksMovement(sector_t::ceiling))	// actor is hit above the current ceiling
 			{
 				Results->HitType=TRACE_HitCeiling;
 				Results->HitTexture = CurSector->GetTexture(sector_t::ceiling);
 			}
-			else if (hitz<ff_floor)	// actor is hit below the current floor
+			else if (hitz<ff_floor && CurSector->PortalBlocksMovement(sector_t::floor))	// actor is hit below the current floor
 			{
 				Results->HitType=TRACE_HitFloor;
 				Results->HitTexture = CurSector->GetTexture(sector_t::floor);

@@ -454,15 +454,18 @@ class FPathTraverse
 	void AddThingIntercepts(int bx, int by, FBlockThingsIterator &it, bool compatible);
 	void AddPaddedThingIntercepts(FBlockThingsIterator &it);
 	void Walk(int flags);	// [Doruk-Aksoy] collects the trace's intercepts from startfrac on
+	void WalkOn(int flags, fixed_t frac, const line_t *line);	// [Doruk-Aksoy] again from a portal, `line` the one it comes out of
 public:
 
 	intercept_t *Next();
 
-	FPathTraverse(fixed_t x1, fixed_t y1, fixed_t x2, fixed_t y2, int flags, bool usePassWidth = false, fixed_t padRadius = 0);
+	FPathTraverse(fixed_t x1, fixed_t y1, fixed_t x2, fixed_t y2, int flags, bool usePassWidth = false, fixed_t padRadius = 0, fixed_t startfrac = 0);
 	~FPathTraverse();
 	const divline_t &Trace() const { return trace; }
 	// [Doruk-Aksoy] features/portals: goes on past a passable portal line met from its front, `pos` carried along; false for any other intercept.
 	bool PortalRelocate(const intercept_t *in, int flags, FPortalPos &pos);
+	// [Doruk-Aksoy] And past a linked plane met `frac` along, everything moved by its displacement.
+	void PortalRelocate(const fixedvec2 &displacement, int flags, fixed_t frac);
 };
 
 
