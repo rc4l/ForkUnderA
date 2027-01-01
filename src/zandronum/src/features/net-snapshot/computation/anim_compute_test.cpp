@@ -2641,13 +2641,16 @@ TEST(SnapshotAnim, ANewMirrorThatCantReachItsFirstRecordsStateInTimeIsSetThere)
 
 namespace {
 // [Kaori-Chani] 1 to 4, each acting but 1, where 4 rests; 11 to 14 whose last loops on 13; and 21
-// to 25, 22 of which may jump to 24 or back to 21, where 25 rests. 31 to 33 end in a jump to 32.
+// to 25, 22 of which may jump to 24 or back to 21, where 25 rests. 31 to 33 end in a jump to 32,
+// and 1000 goes on through more states than are followed.
 struct AnimLeftOps
 {
 	int Next(int s) const
 	{
 		if (s == 14)
 			return 13;
+		if (s >= 1000)
+			return (s < 1000 + 2 * SNAP_MS_LEFT_REACH) ? s + 1 : 0;
 		return ((s % 10 == 0) || (s == 4) || (s == 25) || (s == 33) || (s > 33)) ? 0 : s + 1;
 	}
 	int Targets(int s, int* pOut, int) const
@@ -2699,4 +2702,11 @@ TEST(SnapshotAnim, AFrameAJumpMayHaveSkippedIsntRunLate)
 	EXPECT_EQ(std::vector<int>(), animtest_Left(1, 13));
 	EXPECT_EQ(std::vector<int>(), animtest_Left(4, 1));
 	EXPECT_EQ(std::vector<int>(), animtest_Left(0, 0));
+}
+
+// [Kaori-Chani] Nor where none of them acts, or the state told leads on through too many to follow.
+TEST(SnapshotAnim, NoFrameIsLeftForGoodWhereNoneActsOrTheWayOnIsTooLong)
+{
+	EXPECT_EQ(std::vector<int>(), animtest_Left(1, 1));
+	EXPECT_EQ(std::vector<int>(), animtest_Left(1000, 1002));
 }
