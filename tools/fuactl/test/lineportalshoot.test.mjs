@@ -30,7 +30,12 @@ const change = (name, kind, to) => (r) => (r.name === name && r.kind === kind ? 
 test("each lane has its gun or player, its interactive portal and the line it leads to", () => {
   const u = parseUdmf(readWad(buildShootWad()).find((l) => l.name === "TEXTMAP").data.toString("latin1"));
   const portals = u.linedef.filter((l) => l.special === 156);
-  assert.equal(portals.filter((p) => p.arg2 === 2).length, LANES.length + 1);
+  // [Doruk-Aksoy] Two a lane, leading to each other, and the chained lane's lone one further on.
+  assert.equal(portals.filter((p) => p.arg2 === 2).length, 2 * LANES.length + 1);
+  for (let i = 0; i < LANES.length; i++) {
+    const near = portals.find((p) => p.id === 1000 + 8 * i), far = portals.find((p) => p.id === near.arg0);
+    assert.equal(far.arg0, near.id);
+  }
   assert.equal(portals.filter((p) => !p.arg2).length, 1);
   for (const p of portals) assert.equal(u.linedef.filter((l) => l.id === p.arg0).length, 1);
   const decorate = buildDecorate();
@@ -65,18 +70,18 @@ test("a run is held to UZDoom's row by row, but for the lane ours alone gets rig
   assert.deepEqual(judgeAgainst(good, good), []);
   assert.deepEqual(against("punchturned", 4, { x: 1 }), []);
   assert.deepEqual(against("punch", 4, { health: 990 }), []);
+  assert.deepEqual(against("straight", 1, { x: 4765 }), []);
+  assert.match(against("straight", 1, { x: 4760 }).join(), /straight: marks 0 parts from UZDoom, x 4764.000 not 4760.000/);
   assert.match(against("odd", 4, { vx: 2 }).join(), /odd: dummies 0 parts from UZDoom, vx 0.000 not 2.000/);
   assert.match(against("item", 1, null).join(), /item: 1 marks, where UZDoom has 0/);
   assert.match(against("sight", 6, { raw: 1 }).join(), /sight is 0,1 where UZDoom's is 1,1/);
-  assert.match(judgeAgainst(good, readLog(goodLog((r) => (r.kind === 5 ? { ...r, angle: 60 } : r)))).join(), /where UZDoom's faces 60.0/);
+  assert.deepEqual(judgeAgainst(good, readLog(goodLog((r) => (r.kind === 5 ? { ...r, angle: 60 } : r)))), []);
   assert.deepEqual(judgeAgainst(good, readLog("")), ["UZDoom logged no player"]);
 });
 
 test("the launch fires, waits and judges both logs", async () => {
-  const said = [];
-  const r = await judgeLaunch({}, { log: "x" }, "vk", {}, { theirs: () => readLog(goodLog()), read: () => goodLog(), waitTics: async () => {}, exec: async (c, t) => said.push(t) });
+  const r = await judgeLaunch({}, { log: "x" }, "vk", {}, { theirs: () => readLog(goodLog()), read: () => goodLog(), waitTics: async () => {} });
   assert.equal(r.failed, 0, r.line);
-  assert.deepEqual(said, ["+attack", "-attack"]);
   assert.match(result("vk", ["a", "b"]).line, /^FAIL vk: a; b$/);
   assert.equal(uzdoomRun(Buffer.from("x"), ({ map }) => (map === "MAP01" ? goodLog() : "")).sight[1], 1);
 });

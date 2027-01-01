@@ -5291,6 +5291,9 @@ AActor *P_LineAttack(AActor *t1, angle_t angle, fixed_t distance,
 		victim->unlinked = trace.unlinked;
 	}
 
+	const fixedvec2 shotstart = { trace.SrcX, trace.SrcY };
+	const fixedvec2 *const shotfrom = trace.relocated ? &shotstart : NULL;	// [Doruk-Aksoy] features/portals: what its puff faces
+
 	// [Doruk-Aksoy] uzdoom@10fabc3ab7: the stand-in puff alone, where the shot lands, never sent to clients.
 	if (nointeract)
 	{
@@ -5301,7 +5304,7 @@ AActor *P_LineAttack(AActor *t1, angle_t angle, fixed_t distance,
 		const fixedvec3 at = ShotPoint(trace, fixed_t::FromRaw(spot.distance));
 		return P_SpawnPuff(t1, pufftype, at.x, at.y, at.z,
 			angle - (spot.facesShooterSide ? ANG90 : ANG180), spot.updown, puffFlags | (spot.hitThing ? PF_HITTHING : 0),
-			spot.hitThing ? trace.Actor : NULL, false);
+			spot.hitThing ? trace.Actor : NULL, false, shotfrom);
 	}
 
 	if (!hitSomething)
@@ -5324,7 +5327,7 @@ AActor *P_LineAttack(AActor *t1, angle_t angle, fixed_t distance,
 		}
 		if (puffDefaults != NULL && puffDefaults->flags3 & MF3_ALWAYSPUFF)
 		{ // Spawn the puff anyway
-			puff = P_SpawnPuff(t1, pufftype, trace.X, trace.Y, trace.Z, angle - ANG180, 2, puffFlags);
+			puff = P_SpawnPuff(t1, pufftype, trace.X, trace.Y, trace.Z, angle - ANG180, 2, puffFlags, NULL, true, shotfrom);
 
 			// [CK] We don't want this function returning an actor if it's a
 			// client predicting. The client would be done regardless.
@@ -5353,7 +5356,7 @@ AActor *P_LineAttack(AActor *t1, angle_t angle, fixed_t distance,
 				if (trace.HitType != TRACE_HitWall || trace.Line->special != Line_Horizon)
 				{
 					const fixedvec3 closer = ShotPoint(trace, trace.Distance - 4 * FRACUNIT);
-					puff = P_SpawnPuff(t1, pufftype, closer.x, closer.y, closer.z, angle - ANG90, 0, puffFlags);
+					puff = P_SpawnPuff(t1, pufftype, closer.x, closer.y, closer.z, angle - ANG90, 0, puffFlags, NULL, true, shotfrom);
 				}
 			}
 
@@ -5465,7 +5468,7 @@ AActor *P_LineAttack(AActor *t1, angle_t angle, fixed_t distance,
 					puffFlags |= PF_HITTHINGBLEED;
 
 				// We must pass the unreplaced puff type here 
-				puff = P_SpawnPuff(t1, pufftype, hitx, hity, hitz, angle - ANG180, 2, puffFlags | PF_HITTHING, trace.Actor);
+				puff = P_SpawnPuff(t1, pufftype, hitx, hity, hitz, angle - ANG180, 2, puffFlags | PF_HITTHING, trace.Actor, true, shotfrom);
 			}
 
 			// [CK] The client by this point has predicted their desired
@@ -5501,7 +5504,7 @@ AActor *P_LineAttack(AActor *t1, angle_t angle, fixed_t distance,
 					// regardless of whether it is displayed or not.
 					// [BB] In case the puff has a custom obituary, the clients need to spawn it too.
 					const bool bTellClientToSpawn = pufftype && ( pufftype->Meta.GetMetaString (AMETA_Obituary) != NULL );
-					puff = P_SpawnPuff(t1, pufftype, hitx, hity, hitz, angle - ANG180, 2, puffFlags | PF_HITTHING | PF_TEMPORARY, NULL, bTellClientToSpawn );
+					puff = P_SpawnPuff(t1, pufftype, hitx, hity, hitz, angle - ANG180, 2, puffFlags | PF_HITTHING | PF_TEMPORARY, NULL, bTellClientToSpawn, shotfrom);
 					killPuff = true;
 				}
 				if (trace.unlinked) dmgflags |= DMG_USEANGLE;
@@ -5567,7 +5570,7 @@ AActor *P_LineAttack(AActor *t1, angle_t angle, fixed_t distance,
 			if (puff == NULL)
 			{ // Spawn puff just to get a mass for the splash
 				// [TP] Parameters to vict and bTellClientToSpawn were added here.
-				puff = P_SpawnPuff(t1, pufftype, hitx, hity, hitz, angle - ANG180, 2, puffFlags | PF_HITTHING | PF_TEMPORARY, NULL, false);
+				puff = P_SpawnPuff(t1, pufftype, hitx, hity, hitz, angle - ANG180, 2, puffFlags | PF_HITTHING | PF_TEMPORARY, NULL, false, shotfrom);
 				killPuff = true;
 			}
 			SpawnDeepSplash(t1, trace, puff);
@@ -5819,6 +5822,7 @@ struct SRailHit
 {
 	AActor *HitActor;
 	fixedvec3 Pos;	// [Doruk-Aksoy] features/portals: on the hit actor's side, as is the angle
+	fixedvec2 From;	// uzdoom: where the rail itself came from as that side sees it, which its puff faces
 	angle_t Turn;
 	bool unlinked;
 };
@@ -5885,6 +5889,7 @@ static ETraceStatus ProcessRailHit(FTraceResults &res, void *userdata)
 	SRailHit newhit;
 	newhit.HitActor = res.Actor;
 	newhit.Pos = ShotPoint(res, res.Distance - 10 * FRACUNIT);	// put blood in front
+	newhit.From = { res.SrcX, res.SrcY };
 	newhit.Turn = res.PortalTurn;
 	newhit.unlinked = res.unlinked;
 	data->RailHits.Push(newhit);
@@ -6041,7 +6046,7 @@ void P_RailAttack(const FRailParams &railParams)
 			}
 			if (spawnpuff)
 			{
-				P_SpawnPuff(source, puffclass, x, y, z, hitangle - ANG90, 1, puffflags, hitactor);
+				P_SpawnPuff(source, puffclass, x, y, z, hitangle - ANG90, 1, puffflags, hitactor, true, &hit.From);
 			}
 			// [BC] Damage is server side.
 			if ( NETWORK_InClientMode() == false )
@@ -6107,8 +6112,9 @@ void P_RailAttack(const FRailParams &railParams)
 		// geometry. UZDoom spawns at the exact hit point and has no equivalent nudge.
 		fixedvec3 at = { trace.X - FixedMul(trace.Vx, 4 * FRACUNIT), trace.Y - FixedMul(trace.Vy, 4 * FRACUNIT), trace.Z - FixedMul(trace.Vz, 4 * FRACUNIT) };
 		if (trace.relocated) P_PortalOffset(trace.X, trace.Y, at.x, at.y);
+		const fixedvec2 shotstart = { trace.SrcX, trace.SrcY };
 		// [rc4l] Ported from zandronum@7d12f80d364050901f782f5e013f780956202611: clients hear of the puff only once it survived the sky, below.
-		endPuff = P_SpawnPuff(source, puffclass, at.x, at.y, at.z, (source->angle + p.angleoffset + trace.PortalTurn) - ANG90, 1, basePuffFlags, NULL, false);
+		endPuff = P_SpawnPuff(source, puffclass, at.x, at.y, at.z, (source->angle + p.angleoffset + trace.PortalTurn) - ANG90, 1, basePuffFlags, NULL, false, &shotstart);
 	}
 	if (railEnd.decal)
 	{
