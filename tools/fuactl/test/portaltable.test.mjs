@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { PORTS, PORTSF_SKYFLATONLY, PORTF_TELEPORT, PLANEF, STACK_DX, LINE_STACK_DX, TAG, LINE_ID, PICKED_TID, EE_TID, SWAP_SCRIPT, BEHAVIOR, LAYOUT,
+import { PORTS, PORTSF_SKYFLATONLY, PORTF_TELEPORT, PORTF_INTERACTIVE, PLANEF, STACK_DX, LINE_STACK_DX, TAG, LINE_ID, PICKED_TID, EE_TID, SWAP_SCRIPT, BEHAVIOR, LAYOUT,
   buildPortalMap, buildPortalWad, readTables, judgeTables, judgeSwap, tableChanges } from "../scenarios/portaltable.mjs";
 import { SPECIAL, THING } from "../src/doomnums.mjs";
 
@@ -53,8 +53,8 @@ function goodTables() {
     { index: 0, origin: L.a, destination: L.b, type: 1, flags: PORTF_TELEPORT, defflags: PORTF_TELEPORT, angle: 180 },
     { index: 1, origin: L.b, destination: L.a, type: 1, flags: PORTF_TELEPORT, angle: 180 },
     { index: 2, origin: L.lone, destination: -1, flags: 0 },
-    { index: 3, origin: L.q1, destination: L.q2, type: 1, flags: PORTF_TELEPORT },
-    { index: 4, origin: L.q2, destination: L.q1, type: 1, flags: PORTF_TELEPORT },
+    { index: 3, origin: L.q1, destination: L.q2, type: 2, flags: PORTF_INTERACTIVE },
+    { index: 4, origin: L.q2, destination: L.q1, type: 2, flags: PORTF_INTERACTIVE },
   ];
   const p = (floor, ceiling, floorflags = 0, ceilingflags = 0) => ({ floor, ceiling, floorflags, ceilingflags });
   const planes = { lower: p(0, 2), upper: p(3, 0), anchor: p(0, 4), reference: p(0, 0), copyFront: p(0, 4), copyTagged: p(0, 4),

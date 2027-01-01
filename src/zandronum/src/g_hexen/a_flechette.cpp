@@ -5,6 +5,7 @@
 #include "a_artifacts.h"
 #include "gstrings.h"
 #include "p_local.h"
+#include "features/portals/portalcross.h"	// [Doruk-Aksoy] things made and put beside an actor through an interactive portal
 #include "s_sound.h"
 #include "m_random.h"
 #include "a_action.h"
@@ -51,7 +52,7 @@ bool AArtiPoisonBag1::Use (bool pickup)
 	angle_t angle = Owner->angle >> ANGLETOFINESHIFT;
 	AActor *mo;
 
-	mo = Spawn ("PoisonBag",
+	mo = P_SpawnBeside (Owner, "PoisonBag",
 		Owner->x+16*finecosine[angle],
 		Owner->y+24*finesine[angle], Owner->z-
 		Owner->floorclip+8*FRACUNIT, ALLOW_REPLACE);
@@ -79,7 +80,7 @@ bool AArtiPoisonBag2::Use (bool pickup)
 	angle_t angle = Owner->angle >> ANGLETOFINESHIFT;
 	AActor *mo;
 
-	mo = Spawn ("FireBomb",
+	mo = P_SpawnBeside (Owner, "FireBomb",
 		Owner->x+16*finecosine[angle],
 		Owner->y+24*finesine[angle], Owner->z-
 		Owner->floorclip+8*FRACUNIT, ALLOW_REPLACE);

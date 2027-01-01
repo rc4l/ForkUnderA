@@ -15,6 +15,7 @@
 #include "features/handoff/effects.h"
 #include "features/portals/portals.h"
 #include "features/portals/computation/portalcross_compute.h"
+#include "features/portals/computation/portalshot_compute.h"
 #include "features/portals/computation/portalviewpath_compute.h"
 
 using namespace zx::portaltable;
@@ -154,9 +155,7 @@ PortalCrossing P_CrossLinePortal(AActor *thing, fixed_t x, fixed_t y, FCheckPosi
 	thing->y = to.y;
 	thing->z = to.z;
 	thing->angle = to.angle;
-	const PortalVec vel = ComputePortalTurned(move, FIXED2DBL(thing->velx), FIXED2DBL(thing->vely));
-	thing->velx = portals_Fixed(vel.x);
-	thing->vely = portals_Fixed(vel.y);
+	P_TurnByPortal(move, thing->velx, thing->vely);
 	thing->LinkToWorld();
 	P_FindFloorCeiling(thing);
 	thing->PrevX = thing->x;
@@ -170,10 +169,54 @@ PortalCrossing P_CrossLinePortal(AActor *thing, fixed_t x, fixed_t y, FCheckPosi
 	return PortalCrossing::kCrossed;
 }
 
+void P_TurnByPortal(const PortalMove &move, fixed_t &x, fixed_t &y)
+{
+	const PortalVec v = ComputePortalTurned(move, FIXED2DBL(x), FIXED2DBL(y));
+	x = portals_Fixed(v.x);
+	y = portals_Fixed(v.y);
+}
+
 void P_TurnPastPortal(const FCheckPosition &tm, fixed_t &movex, fixed_t &movey)
 {
-	if (!tm.portalcrossed) return;
-	const PortalVec v = ComputePortalTurned(tm.portalmove, FIXED2DBL(movex), FIXED2DBL(movey));
-	movex = portals_Fixed(v.x);
-	movey = portals_Fixed(v.y);
+	if (tm.portalcrossed) P_TurnByPortal(tm.portalmove, movex, movey);
+}
+
+// [Doruk-Aksoy] The most portals one offset is carried through, so two that face each other end it.
+constexpr int kMaxOffsetPortals = 16;
+
+// [Doruk-Aksoy] Whether a step's box and a line's meet, which most steps and lines fail before any division.
+static bool portals_NearLine(const line_t *ld, const FPortalPos &from, const FPortalPos &to)
+{
+	return MIN(from.x, to.x) <= ld->bbox[BOXRIGHT] && MAX(from.x, to.x) >= ld->bbox[BOXLEFT] &&
+		MIN(from.y, to.y) <= ld->bbox[BOXTOP] && MAX(from.y, to.y) >= ld->bbox[BOXBOTTOM];
+}
+
+bool portals_Offset(fixed_t fromx, fixed_t fromy, fixed_t &x, fixed_t &y)
+{
+	FPortalPos from = { fromx, fromy, 0, 0 }, to = { x, y, 0, 0 };
+	bool moved = false;
+	for (int crossed = 0; crossed < kMaxOffsetPortals; crossed++)
+	{
+		const FLinePortal *into = NULL;
+		double nearest = 0;
+		for (unsigned i = 0; i < interactivePortals.Size(); i++)
+		{
+			const FLinePortal &p = linePortals[interactivePortals[i]];
+			if (!portals_NearLine(p.mOrigin, from, to)) continue;
+			const double frac = ComputeOffsetEnters(P_LineEnds(p.mOrigin), FIXED2DBL(from.x), FIXED2DBL(from.y), FIXED2DBL(to.x), FIXED2DBL(to.y));
+			if (frac < 0 || (into != NULL && frac >= nearest)) continue;
+			into = &p;
+			nearest = frac;
+		}
+		if (into == NULL) break;
+		const PortalMove move = P_LinePortalMove(*into);
+		from.x += portals_Fixed(nearest * FIXED2DBL(to.x - from.x));
+		from.y += portals_Fixed(nearest * FIXED2DBL(to.y - from.y));
+		from = P_ThroughPortal(move, from);
+		to = P_ThroughPortal(move, to);
+		moved = true;
+	}
+	x = to.x;
+	y = to.y;
+	return moved;
 }

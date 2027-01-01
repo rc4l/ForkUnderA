@@ -1269,19 +1269,19 @@ static void WakeByHit (AActor *target)
 }
 
 // [MGOOOOOO] The hit itself, which P_DamageMobj wraps so the sim trace's journal sees what each hit did.
-static int P_DamageMobjNow (AActor *target, AActor *inflictor, AActor *source, int damage, FName mod, int flags);
+static int P_DamageMobjNow (AActor *target, AActor *inflictor, AActor *source, int damage, FName mod, int flags, angle_t angle);
 
 // Returns the amount of damage actually inflicted upon the target, or -1 if
 // the damage was cancelled.
-int P_DamageMobj (AActor *target, AActor *inflictor, AActor *source, int damage, FName mod, int flags)
+int P_DamageMobj (AActor *target, AActor *inflictor, AActor *source, int damage, FName mod, int flags, angle_t angle)
 {
 	MCP_SimTrace_Damage (target, inflictor, damage); // [ForkUnderA] sim tracer anchor (no-op unless FUA_MCP_BRIDGE)
-	const int dealt = P_DamageMobjNow (target, inflictor, source, damage, mod, flags);
+	const int dealt = P_DamageMobjNow (target, inflictor, source, damage, mod, flags, angle);
 	MCP_SimTrace_DamageDone (target, inflictor, source, damage, mod.GetChars (), flags, dealt); // [MGOOOOOO] the hit's outcome for the journal (no-op unless FUA_MCP_BRIDGE)
 	return dealt;
 }
 
-static int P_DamageMobjNow (AActor *target, AActor *inflictor, AActor *source, int damage, FName mod, int flags)
+static int P_DamageMobjNow (AActor *target, AActor *inflictor, AActor *source, int damage, FName mod, int flags, angle_t angle)
 {
 	unsigned ang;
 	player_t *player = NULL;
@@ -1616,10 +1616,15 @@ thrust:
 
 			AActor *origin = (source && (flags & DMG_INFLICTOR_IS_PUFF))? source : inflictor;
 
+			// [Doruk-Aksoy] features/portals: an attack through a portal comes from its own way, not the attacker's.
+			if (flags & DMG_USEANGLE)
+			{
+				ang = angle;
+			}
 			// If the origin and target are in exactly the same spot, choose a random direction.
 			// (Most likely cause is from telefragging somebody during spawning because they
 			// haven't moved from their spawn spot at all.)
-			if (origin->x == target->x && origin->y == target->y)
+			else if (origin->x == target->x && origin->y == target->y)
 			{
 				ang = pr_kickbackdir.GenRand32();
 			}

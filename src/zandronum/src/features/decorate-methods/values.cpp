@@ -33,9 +33,9 @@ ExpVal FirstInv(AActor *self, const MethodArgs &)
 
 ExpVal AimTarget(AActor *self, const MethodArgs &)
 {
-	AActor *target = NULL;
-	P_BulletSlope(self, &target);
-	return ObjectResult(target);
+	FTranslatedLineTarget target;
+	P_BulletSlope(self, &target, ALF_PORTALRESTRICT);
+	return ObjectResult(target.linetarget);
 }
 
 ExpVal RoughMonsterSearch(AActor *self, const MethodArgs &a)

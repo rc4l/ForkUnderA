@@ -3,6 +3,7 @@
 #include "p_enemy.h"
 #include "a_action.h"
 #include "p_local.h"
+#include "features/portals/portalcross.h"	// [Doruk-Aksoy] things made and put beside an actor through an interactive portal
 #include "m_random.h"
 #include "thingdef/thingdef.h"
 */
@@ -69,7 +70,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_SentinelAttack)
 	{
 		for (int i = 8; i > 1; --i)
 		{
-			trail = Spawn("SentinelFX1",
+			trail = P_SpawnBeside(self, "SentinelFX1",
 				self->x + FixedMul (missile->radius * i, finecosine[missile->angle >> ANGLETOFINESHIFT]),
 				self->y + FixedMul (missile->radius * i, finesine[missile->angle >> ANGLETOFINESHIFT]),
 				missile->z + (missile->velz / 4 * i), ALLOW_REPLACE);

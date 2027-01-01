@@ -174,7 +174,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_BeakAttackPL1)
 	int damage;
 	int slope;
 	player_t *player;
-	AActor *linetarget;
+	FTranslatedLineTarget linetarget;
 
 	if (NULL == (player = self->player))
 	{
@@ -187,7 +187,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_BeakAttackPL1)
 	P_LineAttack (player->mo, angle, MELEERANGE, slope, damage, NAME_Melee, "BeakPuff", true, &linetarget);
 	if (linetarget)
 	{
-		player->mo->angle = player->mo->AngleTo(linetarget);
+		player->mo->angle = linetarget.AngleFrom(player->mo);
 	}
 	P_PlayPeck (player->mo);
 	player->chickenPeck = 12;
@@ -206,7 +206,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_BeakAttackPL2)
 	int damage;
 	int slope;
 	player_t *player;
-	AActor *linetarget;
+	FTranslatedLineTarget linetarget;
 
 	if (NULL == (player = self->player))
 	{
@@ -219,7 +219,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_BeakAttackPL2)
 	P_LineAttack (player->mo, angle, MELEERANGE, slope, damage, NAME_Melee, "BeakPuff", true, &linetarget);
 	if (linetarget)
 	{
-		player->mo->angle = player->mo->AngleTo(linetarget);
+		player->mo->angle = linetarget.AngleFrom(player->mo);
 	}
 	P_PlayPeck (player->mo);
 	player->chickenPeck = 12;

@@ -81,6 +81,7 @@
 #include "d_net.h"
 #include "g_game.h"
 #include "p_local.h"
+#include "features/portals/portalcross.h"	// [Doruk-Aksoy] things made and put beside an actor through an interactive portal
 #include "sv_main.h"
 #include "features/identity/computation/connectchallenge_compute.h"
 #include "features/federated-server-registry/computation/launcherquery_compute.h"   // [Kaori-Chani] ComputeLauncherQuery
@@ -7341,7 +7342,7 @@ static bool server_SummonCheat( BYTESTREAM_s *pByteStream, LONG lType )
 		{
 			const AActor	 *pDef = GetDefaultByType( pType );
 					
-			pActor = Spawn( pType, pSource->x + FixedMul( pDef->radius * 2 + pSource->radius, finecosine[pSource->angle>>ANGLETOFINESHIFT] ),
+			pActor = P_SpawnBeside(pSource, pType, pSource->x + FixedMul( pDef->radius * 2 + pSource->radius, finecosine[pSource->angle>>ANGLETOFINESHIFT] ),
 						pSource->y + FixedMul( pDef->radius * 2 + pSource->radius, finesine[pSource->angle>>ANGLETOFINESHIFT] ),
 						pSource->z + 8 * FRACUNIT, ALLOW_REPLACE );
 

@@ -2,6 +2,7 @@
 #include "actor.h"
 #include "info.h"
 #include "p_local.h"
+#include "features/portals/portalcross.h"	// [Doruk-Aksoy] things made and put beside an actor through an interactive portal
 #include "s_sound.h"
 #include "p_enemy.h"
 #include "a_action.h"
@@ -260,7 +261,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_SerpentSpawnGibs)
 
 	for (int i = countof(GibTypes)-1; i >= 0; --i)
 	{
-		mo = Spawn (GibTypes[i],
+		mo = P_SpawnBeside (self, GibTypes[i],
 			self->x+((pr_serpentgibs()-128)<<12), 
 			self->y+((pr_serpentgibs()-128)<<12),
 			self->floorz+FRACUNIT, ALLOW_REPLACE);

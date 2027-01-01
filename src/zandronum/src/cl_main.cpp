@@ -92,6 +92,7 @@
 #include "gamemode.h"
 #include "d_net.h"
 #include "p_local.h"
+#include "features/portals/portalcross.h"	// [Doruk-Aksoy] things made and put beside an actor through an interactive portal
 #include "s_sound.h"
 #include "gi.h"
 #include "i_net.h"
@@ -4491,7 +4492,7 @@ void ServerCommands::SpawnPlayer::Execute()
 		unsigned an = pActor->angle >> ANGLETOFINESHIFT;
 		// [CK] Don't spawn fog for facing west spawners online, if compatflag is on.
 		if (!(pActor->angle == ANGLE_180 && (zacompatflags & ZACOMPATF_SILENT_WEST_SPAWNS)))
-			Spawn( "TeleportFog", pActor->x + 20 * finecosine[an],
+			P_SpawnBeside(pActor, "TeleportFog", pActor->x + 20 * finecosine[an],
 				pActor->y + 20 * finesine[an],
 				pActor->z + TELEFOGHEIGHT, ALLOW_REPLACE );
 	}
@@ -6843,7 +6844,7 @@ void ServerCommands::TeleportThing::Execute()
 		// Spawn the fog slightly in front of the thing's destination.
 		angle_t fineangle = angle >> ANGLETOFINESHIFT;
 
-		Spawn<ATeleportFog>( actor->x + ( 20 * finecosine[fineangle] ),
+		P_SpawnBeside( actor, RUNTIME_CLASS( ATeleportFog ), actor->x + ( 20 * finecosine[fineangle] ),
 			actor->y + ( 20 * finesine[fineangle] ),
 			actor->z + (( actor->flags & MF_MISSILE ) ? 0 : TELEFOGHEIGHT ),
 			ALLOW_REPLACE );
@@ -7736,7 +7737,10 @@ void ServerCommands::WeaponRailgun::Execute()
 	angle_t angle = source->angle + angleOffset;
 	// [Kaori-Chani] features/net-snapshot: whose sound and decal, as the ready one may be behind.
 	const PClass *weapon = zx::netsnapshot::ShotWeaponClass( source->player );
-	P_DrawRailTrail( source, start, end, color1, color2, maxDiff, flags, spawnClass, angle,
+	TArray<FRailSegment> trail;
+	const FRailSegment straight = { start, end };
+	trail.Push( straight );
+	P_DrawRailTrail( source, trail, color1, color2, maxDiff, flags, spawnClass, angle,
 		duration, sparsity, drift, spiralOffset, weapon );
 
 	// [rc4l] Ported from zandronum@a8d26c5591fafdaa655603fc42e1198ecf860d5b: a rail this client did not predict marks where it stopped.
