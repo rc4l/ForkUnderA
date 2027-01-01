@@ -4,7 +4,7 @@
 import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";
 import { runScenarioIfMain } from "../src/template.mjs";
 import { THING } from "../src/doomnums.mjs";
-import { linkLine, linkPlanes } from "./linkedplay.mjs";
+import { linkedGate, linkLine, linkPlanes } from "./linkedplay.mjs";
 
 export const DX = 4096, SIDE_Y = 2048, PLANE_Z = 128, HANGING = 20001;
 const WINDOW = [128, 384], IDS = [1, 2], TAGS = [11, 12];
@@ -23,7 +23,8 @@ export function buildLinkedViewMap({ lightlevel, dark }) {
     for (const [name, ...e] of [["west", x, y, x, y + 512], ["north", x, y + 512, x + 512, y + 512], ["east", x + 512, y + 512, x + 512, y], ["south", x + 512, y, x, y]]) {
       if (name !== split?.edge) { m.wall(...e, sector, side, lines[name] ?? {}); continue; }
       const px = e[0], ends = name === "east" ? [y + 512, b, a, y] : [y, a, b, y + 512];
-      for (let i = 0; i < 3; i++) m.wall(px, ends[i], px, ends[i + 1], sector, side, i === 1 ? split.line : lines[name] ?? {});
+      for (const i of [0, 2]) m.wall(px, ends[i], px, ends[i + 1], sector, side, lines[name] ?? {});
+      linkedGate(m, px, ends[1], ends[2], sector, side, split.line, { ...BESIDE, lightlevel });
     }
   };
   walled("STARTAN2", links.lower, { edge: "east", line: linkLine(...IDS) }, [0, 0])(m.sector({ ...LOWER, lightlevel }));

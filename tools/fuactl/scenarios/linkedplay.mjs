@@ -33,7 +33,6 @@ export const LANES = [
   { name: "step", join: "line", type: FALLER, vel: [12, 0, 0], far: { heightfloor: 16 }, through: true },
   { name: "ledge", join: "line", type: FALLER, vel: [12, 0, 0], far: { heightfloor: 64 }, through: false },
   { name: "low", join: "line", type: ROLLER, vel: [12, 0, 0], far: { heightceiling: 60 }, through: false },
-  { name: "twosided", join: "line", open: true, type: ROLLER, vel: [12, 2, 0], through: true },
   // [Doruk-Aksoy] The pillar stands across the line, so its near half stops the roller on this side.
   { name: "halfway", join: "line", type: ROLLER, vel: [12, 0, 0], pillar: [8, MIDDLE, 0], through: false },
   { name: "missile", join: "line", type: SHOT, vel: [20, 3, 0], through: true },
@@ -87,12 +86,20 @@ export function buildDecorate() {
     actor("FuaDummy", DUMMY, `\tHealth 1000\n\tMass 100\n${SIZE(20, 56)}\t+SOLID\n\t+SHOOTABLE\n\t+NOBLOOD\n\t+NOGRAVITY\n\t+DONTTHRUST\n`, still("PLAY A")),
     actor("FuaSleeper", SLEEPER, `\tHealth 1000\n${SIZE(20, 56)}\t+SOLID\n\t+SHOOTABLE\n`, `\tSpawn:\n\t\tPOSS A 4 A_Look\n\t\tLoop\n\tSee:\n\t\tPOSS A 1 ACS_ExecuteAlways(2, 0, ${LOOK_ROOM})\n\t\tPOSS A -1\n\t\tStop\n`),
     actor("FuaPuff", null, "\t+NOBLOCKMAP\n\t+NOGRAVITY\n\t+ALWAYSPUFF\n\t+PUFFONACTORS\n", `\tSpawn:\n\t\tPUFF A 1\n\t\tStop\n`),
-    ...POSTS.map((post, i) => actor(`FuaGun${i}`, GUN + i, `${SIZE(16, 56)}\t+NOGRAVITY\n`, `\tSpawn:\n\t\tPOSS A 10\n\t\tPOSS A 1 ${post.fire}\n\t\tPOSS A -1\n\t\tStop\n`)),
+    // [Doruk-Aksoy] One tic first, since a map draws how long its things' first states last.
+    ...POSTS.map((post, i) => actor(`FuaGun${i}`, GUN + i, `${SIZE(16, 56)}\t+NOGRAVITY\n`, `\tSpawn:\n\t\tPOSS A 1\n\t\tPOSS A 10\n\t\tPOSS A 1 ${post.fire}\n\t\tPOSS A -1\n\t\tStop\n`)),
   ].join("");
 }
 
 // [Doruk-Aksoy] A linked line that leads to another.
 export const linkLine = (own, other) => ({ special: SPECIAL.Line_SetPortal, id: own, arg0: other, arg1: own, arg2: LINKED_LINE });
+// [Doruk-Aksoy] A linked line from (x, y1) to (x, y2) with a closet 64 deep behind it, since UZDoom lets nothing through a one-sided one.
+export function linkedGate(m, x, y1, y2, sector, side, line, closet) {
+  const behind = m.sector(closet), out = y1 > y2 ? 64 : -64, edge = { texturetop: side.texturemiddle, texturebottom: side.texturemiddle };
+  m.opening(x, y1, x, y2, sector, behind, edge, edge, line);
+  for (const e of [[x, y1, x + out, y1], [x + out, y1, x + out, y2], [x + out, y2, x, y2]]) m.wall(...e, behind, side);
+}
+
 // [Doruk-Aksoy] The west and south lines of a room tagged `lower` and of the one tagged `upper` that stands on its linked ceiling: the west ones link the ceiling and the south ones the floor, each from its own room's to the same wall of the other.
 export function linkPlanes(lower, upper) {
   const plane = (own, which, ref) => ({ special: SPECIAL.Sector_SetPortal, arg0: own, arg1: LINKED_PLANE, arg2: which, arg3: ref });
@@ -100,21 +107,14 @@ export function linkPlanes(lower, upper) {
 }
 
 // [Doruk-Aksoy] One lane's near and far rooms and the link between them, its line ids and sector tags its own.
-function addRooms(m, i, { join, far = {}, open = false, block }) {
+function addRooms(m, i, { join, far = {}, block }) {
   const y = laneY(i), id = 1000 + 2 * i, top = y + ROOM;
   if (join === "line") {
     const near = m.sector(AREA), away = m.sector({ ...AREA, ...far });
-    const gate = (x, y1, y2, sector, line) => {
-      if (!open) return m.wall(x, y1, x, y2, sector, SIDE, line);
-      // [Doruk-Aksoy] A closet behind the line, whose inside no one comes to.
-      const behind = m.sector(AREA), out = y1 > y2 ? 64 : -64;
-      m.opening(x, y1, x, y2, sector, behind, EDGE, EDGE, line);
-      for (const e of [[x, y1, x + out, y1], [x + out, y1, x + out, y2], [x + out, y2, x, y2]]) m.wall(...e, behind, SIDE);
-    };
     for (const e of [[GATE_X, y, 0, y], [0, y, 0, top], [0, top, GATE_X, top], [GATE_X, top, GATE_X, y + 512], [GATE_X, y + 256, GATE_X, y]]) m.wall(...e, near, SIDE);
-    gate(GATE_X, y + 512, y + 256, near, linkLine(id, id + 1));
+    linkedGate(m, GATE_X, y + 512, y + 256, near, SIDE, linkLine(id, id + 1), AREA);
     for (const e of [[FAR_X + ROOM, y, FAR_X, y], [FAR_X, y, FAR_X, y + 256], [FAR_X, y + 512, FAR_X, top], [FAR_X, top, FAR_X + ROOM, top], [FAR_X + ROOM, top, FAR_X + ROOM, y]]) m.wall(...e, away, SIDE);
-    gate(FAR_X, y + 256, y + 512, away, linkLine(id + 1, id));
+    linkedGate(m, FAR_X, y + 256, y + 512, away, SIDE, linkLine(id + 1, id), AREA);
     return { near, away };
   }
   const links = linkPlanes(id, id + 1), walls = (of) => (edge) => ({ side: SIDE, line: of[edge] ?? {} });
