@@ -7559,7 +7559,7 @@ AActor *P_SpawnMapThing (FMapThing *mthing, int position)
 //
 
 // [BC] Added bTellClientToSpawn.
-AActor *P_SpawnPuff (AActor *source, const PClass *pufftype, fixed_t x, fixed_t y, fixed_t z, angle_t dir, int updown, int flags, AActor *vict, bool bTellClientToSpawn)
+AActor *P_SpawnPuff (AActor *source, const PClass *pufftype, fixed_t x, fixed_t y, fixed_t z, angle_t dir, int updown, int flags, AActor *vict, bool bTellClientToSpawn, const fixedvec2 *shotfrom)
 {
 	// [CK] If we're a client in this function and we're supposed to be a server
 	// telling clients to spawn it, then we will get information later from the
@@ -7630,7 +7630,8 @@ AActor *P_SpawnPuff (AActor *source, const PClass *pufftype, fixed_t x, fixed_t 
 	}
 
 
-	if (source != NULL) puff->angle = R_PointToAngle2(x, y, source->x, source->y);
+	if (shotfrom != NULL) puff->angle = R_PointToAngle2(x, y, shotfrom->x, shotfrom->y);
+	else if (source != NULL) puff->angle = R_PointToAngle2(x, y, source->x, source->y);
 
 	// [Doruk-Aksoy] uzdoom@f13bc098: the spawned actor is marked a puff.
 	puff->flags9 |= MF9_ISPUFF;

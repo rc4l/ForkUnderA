@@ -159,7 +159,8 @@ enum EPuffFlags
 };
 
 // [BC] Added bTellClientToSpawn.
-AActor *P_SpawnPuff (AActor *source, const PClass *pufftype, fixed_t x, fixed_t y, fixed_t z, angle_t dir, int updown, int flags = 0, AActor *vict = NULL, bool bTellClientToSpawn = true);
+// [Doruk-Aksoy] features/portals: `shotfrom` is where the shot came from as the puff sees it, when that is not where its source stands.
+AActor *P_SpawnPuff (AActor *source, const PClass *pufftype, fixed_t x, fixed_t y, fixed_t z, angle_t dir, int updown, int flags = 0, AActor *vict = NULL, bool bTellClientToSpawn = true, const fixedvec2 *shotfrom = NULL);
 // [Kaori-Chani] features/net-snapshot: these return the actor they spawn, for step 3's cosmetic
 // capture; every existing caller ignores it, so behaviour is unchanged.
 AActor	*P_SpawnBlood (fixed_t x, fixed_t y, fixed_t z, angle_t dir, int damage, AActor *originator);
