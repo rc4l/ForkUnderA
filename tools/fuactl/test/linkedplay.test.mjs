@@ -1,7 +1,7 @@
 // [Doruk-Aksoy] linkedplay's map, script and judges, without an engine.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildDecorate, buildLinkedWad, buildScript, FAR_X, judgeAgainst, judgeLaunch, judgeLinks, judgeOurs, LANES, LANE_STEP, LOOK_ROOM, planeSteps, POSTS, readLog, result, tidOf, TICS, uzdoomRun } from "../scenarios/linkedplay.mjs";
+import { buildDecorate, buildLinkedWad, buildScript, FAR_X, GATE_X, judgeAgainst, judgeLaunch, judgeLinks, judgeOurs, LANES, LANE_STEP, LOOK_ROOM, planeSteps, POSTS, readLog, result, tidOf, TICS, uzdoomRun } from "../scenarios/linkedplay.mjs";
 import { firstDifference } from "../src/lanelog.mjs";
 import { parseUdmf, readWad } from "../src/udmf.mjs";
 
@@ -23,6 +23,9 @@ test("each linked line has the line it leads to, and each linked plane its ancho
   for (const step of steps) assert.deepEqual([Math.abs(step[0]), step[1]], [FAR_X, 0]);
   assert.equal(lines.length / 2 + steps.length / 2, LOOK_ROOM + 1);
   LANES.forEach((lane, i) => assert.equal(u.thing.find((t) => t.id === tidOf(i)).type, lane.type));
+  const wide = u.thing.filter((t) => t.type === 20010), reached = u.thing.find((t) => t.id === tidOf(LANES.findIndex((l) => l.name === "reached")));
+  assert.equal(wide.length, 1);
+  assert.ok(wide[0].x - FAR_X + GATE_X - 250 < reached.x + 16 && GATE_X - reached.x > 200, "the wide body meets the lane, and the window doesn't");
   assert.ok(buildScript().every(Number.isFinite));
   assert.match(buildDecorate(), /actor FuaFast : FastProjectile 20004/);
 });

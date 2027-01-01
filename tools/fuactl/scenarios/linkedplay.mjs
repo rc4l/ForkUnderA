@@ -18,7 +18,7 @@ const SIDE = { texturemiddle: "STARTAN2" };
 const EDGE = { texturetop: "STARTAN2", texturebottom: "STARTAN2" };
 const LINKED_LINE = 3, LINKED_PLANE = 6, FLOOR = 0, CEILING = 1;
 
-const ROLLER = 20001, SHOT = 20002, WALKER = 20003, FAST = 20004, FALLER = 20005, PILLAR = 20006, DUMMY = 20007, SLEEPER = 20008, BALL = 20009, GUN = 20020, PLAYER1 = 1;
+const ROLLER = 20001, SHOT = 20002, WALKER = 20003, FAST = 20004, FALLER = 20005, PILLAR = 20006, DUMMY = 20007, SLEEPER = 20008, BALL = 20009, WIDE = 20010, GUN = 20020, PLAYER1 = 1;
 const AIMFACING = 1 | 2 | 16, EXPLICIT = 4, LEVEL = AIMFACING | 8;
 const bullet = (flags, pitch = 0) => `A_CustomBulletAttack(0, ${pitch}, 1, 40, "FuaPuff", 0, ${flags})`;
 
@@ -35,6 +35,8 @@ export const LANES = [
   { name: "low", join: "line", type: ROLLER, vel: [12, 0, 0], far: { heightceiling: 60 }, through: false },
   // [Doruk-Aksoy] The pillar stands across the line, so its near half stops the roller on this side.
   { name: "halfway", join: "line", type: ROLLER, vel: [12, 0, 0], pillar: [8, MIDDLE, 0], through: false },
+  // [Doruk-Aksoy] A wide body reaches so far out of the window that it stops what passes well away from it.
+  { name: "reached", join: "line", type: ROLLER, vel: [0, 12, 0], at: [290, 60], pillar: [20, MIDDLE, 0], body: WIDE, through: false },
   { name: "missile", join: "line", type: SHOT, vel: [20, 3, 0], through: true },
   { name: "fast", join: "line", type: FAST, vel: [120, 0, 0], through: true },
   // [Doruk-Aksoy] Its turns are drawn by chance, so only ours is held to come out.
@@ -82,6 +84,7 @@ export function buildDecorate() {
     actor("FuaFast : FastProjectile", FAST, `${SIZE(6, 8)}\tProjectile\n`, still("BAL1 A", "BAL1 C")),
     actor("FuaBall", BALL, `${SIZE(6, 8)}\t+NOGRAVITY\n\tBounceType Hexen\n\tBounceFactor 1.0\n\tProjectile\n`, still("BAL1 A", "BAL1 C")),
     actor("FuaPillar", PILLAR, `${SIZE(20, 290)}\t+SOLID\n\t+NOGRAVITY\n`, still("PLAY A")),
+    actor("FuaWide", WIDE, `${SIZE(250, 200)}\t+SOLID\n\t+NOGRAVITY\n`, still("PLAY A")),
     actor("FuaWalker", WALKER, `\tMonster\n${SIZE(20, 56)}\tSpeed 8\n`, `\tSpawn:\n\t\tPOSS A 4 A_Look\n\t\tLoop\n\tSee:\n\t\tPOSS A 4 A_Chase("", "")\n\t\tLoop\n`),
     actor("FuaDummy", DUMMY, `\tHealth 1000\n\tMass 100\n${SIZE(20, 56)}\t+SOLID\n\t+SHOOTABLE\n\t+NOBLOOD\n\t+NOGRAVITY\n\t+DONTTHRUST\n`, still("PLAY A")),
     actor("FuaSleeper", SLEEPER, `\tHealth 1000\n${SIZE(20, 56)}\t+SOLID\n\t+SHOOTABLE\n`, `\tSpawn:\n\t\tPOSS A 4 A_Look\n\t\tLoop\n\tSee:\n\t\tPOSS A 1 ACS_ExecuteAlways(2, 0, ${LOOK_ROOM})\n\t\tPOSS A -1\n\t\tStop\n`),
@@ -145,7 +148,7 @@ export function buildLinkedWad() {
     const y = laneY(i), [x, along] = lane.at ?? [lane.join === "line" ? 256 : MIDDLE, MIDDLE];
     const height = lane.z ?? (lane.type === FALLER || lane.goal ? 0 : 40);
     m.thing({ x: x + (lane.up ? FAR_X : 0), y: y + along, height, angle: lane.goal ? 0 : 30, type: lane.type, id: tidOf(i) });
-    if (lane.pillar) m.thing({ x: (lane.join === "line" ? FAR_X : 0) + lane.pillar[0], y: y + lane.pillar[1], height: lane.pillar[2], angle: 0, type: PILLAR });
+    if (lane.pillar) m.thing({ x: (lane.join === "line" ? FAR_X : 0) + lane.pillar[0], y: y + lane.pillar[1], height: lane.pillar[2], angle: 0, type: lane.body ?? PILLAR });
     if (lane.goal) m.thing({ x: FAR_X + 600, y: y + MIDDLE, angle: 0, type: THING.PatrolPoint, id: GOAL_TID });
   });
   POSTS.forEach((post, i) => {
