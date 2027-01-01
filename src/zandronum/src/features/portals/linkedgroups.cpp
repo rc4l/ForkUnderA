@@ -26,7 +26,8 @@ static GroupTable g_groups;
 static std::vector<int> g_linkedLines;		// the slots in linePortals of the linked ones
 static std::vector<uint8_t> g_linkedCells;	// what each blockmap cell holds, so a box in none of them is done
 enum { CELL_LINKEDLINE = 1, CELL_LINKEDPLANE = 2 };	// a linked line, a line beside a linked plane
-static bool g_linkedPlanes;	// whether any plane is linked, not lines alone
+bool g_linkedPlanes;
+static std::vector<int> g_planeSectors;		// the sectors with a linked plane
 static bool g_linkedPolys = false;			// a polyobject carries a linked line, which leaves its cells
 
 static GroupOffset portals_Raw(fixed_t x, fixed_t y)
@@ -41,6 +42,7 @@ void P_ClearPortalGroups()
 	g_linkedLines.clear();
 	g_linkedCells.clear();
 	g_linkedPlanes = false;
+	g_planeSectors.clear();
 	g_linkedPolys = false;
 }
 
@@ -194,6 +196,7 @@ static void portals_OpenPlanes()
 			if (sec.GetPortalType(plane) != kPortsLinkedPortal) continue;
 			sec.planes[plane].Flags |= PLANEF_LINKED;
 			g_linkedPlanes = true;
+			if (g_planeSectors.empty() || g_planeSectors.back() != i) g_planeSectors.push_back(i);
 			sec.NoteChanged();
 		}
 	}
@@ -339,6 +342,11 @@ void P_RelinkAcrossGroups()
 		actor->UnlinkFromWorld();
 		actor->LinkToWorld(actor->Sector);
 	}
+}
+
+const std::vector<int> &P_LinkedPlaneSectors()
+{
+	return g_planeSectors;
 }
 
 // ---- What a box reaches -------------------------------------------------------

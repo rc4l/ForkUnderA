@@ -61,6 +61,9 @@ private:
 // [Doruk-Aksoy] Whether a sector's own plane stands in front of the portal on it: a floor above it or a ceiling below it.
 bool ComputePlaneObstructed(bool ceiling, int64_t planeZ, int64_t portalZ);
 
+// [Doruk-Aksoy] Whether an actor's sprite may show past a linked plane, which upstream gives 64 units more than its height either way.
+bool ComputeSpriteReachesPlane(bool ceiling, int64_t bottom, int64_t top, int64_t portalZ);
+
 // [Doruk-Aksoy] Which of a sector's two linked planes goes when its ceiling's portal is below its floor's: the ceiling's unless the floor's is the one off its plane.
 bool ComputeDropsCeilingPortal(int64_t ceilingZ, int64_t floorZ, int64_t floorPortalZ);
 

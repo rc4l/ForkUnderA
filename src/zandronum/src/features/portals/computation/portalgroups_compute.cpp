@@ -91,6 +91,12 @@ bool ComputePlaneObstructed(bool ceiling, int64_t planeZ, int64_t portalZ)
 	return ceiling ? planeZ < portalZ : planeZ > portalZ;
 }
 
+bool ComputeSpriteReachesPlane(bool ceiling, int64_t bottom, int64_t top, int64_t portalZ)
+{
+	const int64_t space = int64_t(64) << 16;
+	return ceiling ? top + space >= portalZ : bottom - space <= portalZ;
+}
+
 bool ComputeDropsCeilingPortal(int64_t ceilingZ, int64_t floorZ, int64_t floorPortalZ)
 {
 	return ceilingZ < floorZ || floorPortalZ == floorZ;

@@ -24,6 +24,7 @@
 #include "actor.h"
 #include "features/net-session/netrole.h"
 #include "features/portals/linkedgroups.h"
+#include "features/portals/portalactors.h"
 #include "features/portals/portalcross.h"
 #include "features/portals/computation/portalcross_compute.h"
 
@@ -218,6 +219,7 @@ static void portals_ListInteractive()
 	{
 		if (linePortals[i].mDestination != NULL && (linePortals[i].mFlags & kPortfInteractive)) interactivePortals.Push(i);
 	}
+	P_ListPairedPortals();
 }
 
 sector_t *portals_SoundSector(const line_t *line)

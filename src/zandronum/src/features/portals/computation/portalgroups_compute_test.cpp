@@ -203,3 +203,14 @@ TEST(PortalGroups, TheTableIsListedRowByRow)
 	t.Add(2, 1, { -10 * kUnit - kUnit / 2, kUnit });
 	EXPECT_EQ(ComputeGroupTableJson(t), "[{\"from\":1,\"to\":2,\"dx\":10.5000,\"dy\":-1.0000},{\"from\":2,\"to\":1,\"dx\":-10.5000,\"dy\":1.0000}]");
 }
+
+TEST(PortalGroups, ASpriteShowsPastAPlaneWithin64UnitsOfIt)
+{
+	const int64_t unit = 1 << 16;
+	// A thing 56 tall on a floor at 0 under a ceiling.
+	EXPECT_TRUE(ComputeSpriteReachesPlane(true, 0, 56 * unit, 120 * unit));
+	EXPECT_FALSE(ComputeSpriteReachesPlane(true, 0, 56 * unit, 120 * unit + 1));
+	// And over a floor.
+	EXPECT_TRUE(ComputeSpriteReachesPlane(false, 64 * unit, 120 * unit, 0));
+	EXPECT_FALSE(ComputeSpriteReachesPlane(false, 64 * unit + 1, 120 * unit, 0));
+}

@@ -44,6 +44,7 @@
 #include "features/actormaterials/actormaterials.h"   // [Doruk-Aksoy] StartMaterial, ComputeMirrorMaterial
 #include "features/handoff/seam.h"
 #include "features/portals/portals.h"   // [Doruk-Aksoy] P_GetDefaultSkybox
+#include "features/portals/portalactors.h"   // [Doruk-Aksoy] actors standing across a portal
 #include "features/telemetry/telemetry.h"
 
 #include "c_cvars.h"
@@ -911,25 +912,29 @@ int g_extraRecords = 0;   // [Doruk-Aksoy] how many records at the end of the la
 int (*g_extraCount)() = NULL;
 bool (*g_extraTake)(int, ActorRecord &) = NULL;
 
-// [Doruk-Aksoy] Each extra record after the actors', first in its sector's list.
+// [Doruk-Aksoy] A record after the actors', first in its sector's list.
+void AppendExtra(const ActorRecord &record)
+{
+	const int index = (int)g_records.actors.size();
+	const int sector = int(record.Sector - sectors);
+	g_records.actors.push_back(record);
+	g_records.actors.back().nextInSector = g_firstIn[sector];
+	g_firstIn[sector] = index;
+	if (RecordIsWide(record)) g_records.wide.push_back(index);
+	if (zx::modelreach::ComputeReachIsSome(record.modelReach)) g_records.reaching.push_back(index);
+	g_records.cullPoints.push_back(CullPointOf(record));
+	g_extraRecords++;
+}
+
+// [Doruk-Aksoy] The extra source's records, then those standing across a portal once more on its far side, the source's among them.
 void AppendExtraActors()
 {
 	g_extraRecords = 0;
-	if (g_extraCount == NULL) return;
-	const int count = g_extraCount();
+	const int count = g_extraCount != NULL ? g_extraCount() : 0;
 	ActorRecord record;
 	for (int i = 0; i < count; i++)
-	{
-		if (!g_extraTake(i, record) || record.Sector == NULL) continue;
-		const int index = (int)g_records.actors.size();
-		const int sector = int(record.Sector - sectors);
-		record.nextInSector = g_firstIn[sector];
-		g_firstIn[sector] = index;
-		g_records.actors.push_back(record);
-		if (zx::modelreach::ComputeReachIsSome(record.modelReach)) g_records.reaching.push_back(index);
-		g_records.cullPoints.push_back(CullPointOf(record));
-		g_extraRecords++;
-	}
+		if (g_extraTake(i, record) && record.Sector != NULL) AppendExtra(record);
+	for (const ActorRecord &across : P_ActorsAcrossPortals()) AppendExtra(across);
 }
 
 // [rc4l] Every actor in thinker order, then each sector's records linked in its thinglist's order, the list and links the tic's end made when they still hold (listed).

@@ -22,6 +22,10 @@ void P_LinkPortalGroups(bool supported);
 // [Doruk-Aksoy] Forgets the last level's groups.
 void P_ClearPortalGroups();
 
+// [Doruk-Aksoy] Whether any plane is linked, not lines alone, and the sectors that have one.
+extern bool g_linkedPlanes;
+const std::vector<int> &P_LinkedPlaneSectors();
+
 // [Doruk-Aksoy] What takes a point of one group to where it stands seen from another's.
 fixedvec2 P_GroupOffset(int from, int to);
 
