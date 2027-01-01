@@ -28,10 +28,12 @@ long long ComputeMarkCostNs(long long spanNs, int marks);
 long long ComputeSegNs(long long rawNs, int marks, long long markNs);
 
 // [Kaori-Chani] What a visit's time counts as: one over before its animation, a packet pass's, or
-// a tic fill's to a mirror that moved or changed, or to a resting one (ComputeTicIdle).
+// a tic fill's to a mirror that moved or changed, or to a resting one (ComputeTicIdle), or the
+// pass over one asleep (rest_compute).
 enum SnapVisitTime
 {
-	SNAP_VTIME_SKIP, SNAP_VTIME_PACKET, SNAP_VTIME_MOVE, SNAP_VTIME_REST, SNAP_VTIME_COUNT
+	SNAP_VTIME_SKIP, SNAP_VTIME_PACKET, SNAP_VTIME_MOVE, SNAP_VTIME_REST, SNAP_VTIME_SLEEP,
+	SNAP_VTIME_COUNT
 };
 SnapVisitTime ComputeVisitTime(bool bAnimated, bool bSameTic, bool bIdle);
 

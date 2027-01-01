@@ -1,6 +1,6 @@
 # ghostactor: the mirrors
 
-Covers: src/zandronum/src/features/net-snapshot/ghostactor.h, src/zandronum/src/features/net-snapshot/ghostactor.cpp, src/zandronum/src/features/net-snapshot/computation/segtime_compute.h, src/zandronum/src/features/net-snapshot/computation/segtime_compute.cpp, src/zandronum/src/features/net-snapshot/computation/segtime_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/smooth_compute.h, src/zandronum/src/features/net-snapshot/computation/smooth_compute.cpp, src/zandronum/src/features/net-snapshot/computation/smooth_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/wall_compute.h, src/zandronum/src/features/net-snapshot/computation/wall_compute.cpp, src/zandronum/src/features/net-snapshot/computation/wall_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/boxplane_compute.h, src/zandronum/src/features/net-snapshot/computation/boxplane_compute.cpp, src/zandronum/src/features/net-snapshot/computation/boxplane_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/teleport_compute.h, src/zandronum/src/features/net-snapshot/computation/teleport_compute.cpp, src/zandronum/src/features/net-snapshot/computation/teleport_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/anim_compute.h, src/zandronum/src/features/net-snapshot/computation/anim_compute.cpp, src/zandronum/src/features/net-snapshot/computation/anim_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/earlycall_compute.h, src/zandronum/src/features/net-snapshot/computation/earlycall_compute.cpp, src/zandronum/src/features/net-snapshot/computation/earlycall_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/shot_compute.h, src/zandronum/src/features/net-snapshot/computation/shot_compute.cpp, src/zandronum/src/features/net-snapshot/computation/shot_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/missileprobe_compute.h, src/zandronum/src/features/net-snapshot/computation/missileprobe_compute.cpp, src/zandronum/src/features/net-snapshot/computation/missileprobe_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/toldrender_compute.h, src/zandronum/src/features/net-snapshot/computation/toldrender_compute.cpp, src/zandronum/src/features/net-snapshot/computation/toldrender_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/uvreapply_compute.h, src/zandronum/src/features/net-snapshot/computation/uvreapply_compute.cpp, src/zandronum/src/features/net-snapshot/computation/uvreapply_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/mirrorcheck_compute.h, src/zandronum/src/features/net-snapshot/computation/mirrorcheck_compute.cpp, src/zandronum/src/features/net-snapshot/computation/mirrorcheck_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/freeze_compute.h, src/zandronum/src/features/net-snapshot/computation/freeze_compute.cpp, src/zandronum/src/features/net-snapshot/computation/freeze_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/drawntic_compute.h, src/zandronum/src/features/net-snapshot/computation/drawntic_compute.cpp, src/zandronum/src/features/net-snapshot/computation/drawntic_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/stand_compute.h, src/zandronum/src/features/net-snapshot/computation/stand_compute.cpp, src/zandronum/src/features/net-snapshot/computation/stand_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/watchplay_compute.h, src/zandronum/src/features/net-snapshot/computation/watchplay_compute.cpp, src/zandronum/src/features/net-snapshot/computation/watchplay_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/shownlog_compute.h, src/zandronum/src/features/net-snapshot/computation/shownlog_compute.cpp, src/zandronum/src/features/net-snapshot/computation/shownlog_compute_test.cpp, src/zandronum/src/features/net-snapshot/drawntic_wire_nettest.cpp, src/zandronum/src/features/net-snapshot/weaponjump_wire_nettest.cpp
+Covers: src/zandronum/src/features/net-snapshot/ghostactor.h, src/zandronum/src/features/net-snapshot/ghostactor.cpp, src/zandronum/src/features/net-snapshot/computation/segtime_compute.h, src/zandronum/src/features/net-snapshot/computation/segtime_compute.cpp, src/zandronum/src/features/net-snapshot/computation/segtime_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/rest_compute.h, src/zandronum/src/features/net-snapshot/computation/rest_compute.cpp, src/zandronum/src/features/net-snapshot/computation/rest_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/smooth_compute.h, src/zandronum/src/features/net-snapshot/computation/smooth_compute.cpp, src/zandronum/src/features/net-snapshot/computation/smooth_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/wall_compute.h, src/zandronum/src/features/net-snapshot/computation/wall_compute.cpp, src/zandronum/src/features/net-snapshot/computation/wall_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/boxplane_compute.h, src/zandronum/src/features/net-snapshot/computation/boxplane_compute.cpp, src/zandronum/src/features/net-snapshot/computation/boxplane_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/teleport_compute.h, src/zandronum/src/features/net-snapshot/computation/teleport_compute.cpp, src/zandronum/src/features/net-snapshot/computation/teleport_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/anim_compute.h, src/zandronum/src/features/net-snapshot/computation/anim_compute.cpp, src/zandronum/src/features/net-snapshot/computation/anim_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/earlycall_compute.h, src/zandronum/src/features/net-snapshot/computation/earlycall_compute.cpp, src/zandronum/src/features/net-snapshot/computation/earlycall_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/shot_compute.h, src/zandronum/src/features/net-snapshot/computation/shot_compute.cpp, src/zandronum/src/features/net-snapshot/computation/shot_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/missileprobe_compute.h, src/zandronum/src/features/net-snapshot/computation/missileprobe_compute.cpp, src/zandronum/src/features/net-snapshot/computation/missileprobe_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/toldrender_compute.h, src/zandronum/src/features/net-snapshot/computation/toldrender_compute.cpp, src/zandronum/src/features/net-snapshot/computation/toldrender_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/uvreapply_compute.h, src/zandronum/src/features/net-snapshot/computation/uvreapply_compute.cpp, src/zandronum/src/features/net-snapshot/computation/uvreapply_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/mirrorcheck_compute.h, src/zandronum/src/features/net-snapshot/computation/mirrorcheck_compute.cpp, src/zandronum/src/features/net-snapshot/computation/mirrorcheck_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/freeze_compute.h, src/zandronum/src/features/net-snapshot/computation/freeze_compute.cpp, src/zandronum/src/features/net-snapshot/computation/freeze_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/drawntic_compute.h, src/zandronum/src/features/net-snapshot/computation/drawntic_compute.cpp, src/zandronum/src/features/net-snapshot/computation/drawntic_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/stand_compute.h, src/zandronum/src/features/net-snapshot/computation/stand_compute.cpp, src/zandronum/src/features/net-snapshot/computation/stand_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/watchplay_compute.h, src/zandronum/src/features/net-snapshot/computation/watchplay_compute.cpp, src/zandronum/src/features/net-snapshot/computation/watchplay_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/shownlog_compute.h, src/zandronum/src/features/net-snapshot/computation/shownlog_compute.cpp, src/zandronum/src/features/net-snapshot/computation/shownlog_compute_test.cpp, src/zandronum/src/features/net-snapshot/drawntic_wire_nettest.cpp, src/zandronum/src/features/net-snapshot/weaponjump_wire_nettest.cpp
 
 ## Responsibility
 
@@ -1148,7 +1148,9 @@ loses that once a mark (`ComputeSegNs`), and `ghost/seg_bias` is what came off, 
 over with them: the corrected parts come to about `ghost/mirrors`, and adding it overshoots.
 
 The same marks are summed again by what the whole visit was (`ComputeVisitTime`), corrected and
-scaled the same way; the four come to a little under the parts, the least of which are held at 0:
+scaled the same way; the five come to a little under the parts, the least of which are held at 0:
+- `ghost/visit_sleep`: the pass over a mirror asleep ([Resting](#resting)), `ghost/rest_skips` of
+  them;
 - `ghost/visit_rest`: a tic fill's to a resting mirror, `ghost/tic_idle` of them;
 - `ghost/visit_move`: a tic fill's to any other, `ghost/tic_visits` less `ghost/tic_idle`;
 - `ghost/visit_packet`: a run's within a tic already filled;
@@ -1168,6 +1170,8 @@ and `ghost/touched_commands` (those of them each kind touched), `ghost/partial_v
 pass's visits), `ghost/anim_held` (the visits whose animation waited for the tic),
 `ghost/tic_visits` (a tic fill's visits past the far skips), `ghost/anim_runs` (the steps
 `ghost/seg_anim_run` timed, 16 times over),
+`ghost/rest_skips`, `ghost/rest_wakes` and `ghost/rest_models` (mirrors asleep the loop passed over,
+those woken before their time and those a model's blend kept awake),
 `ghost/tic_idle` (those of `ghost/tic_visits` to a resting mirror, `ComputeTicIdle`: no
 record, event or enter since the last run, not drifting, standing where it stood and no frame
 change due; it only counts, sizing what a tic fill skipping them would save, and the `[snap] packet
@@ -1291,6 +1295,45 @@ pass left it holding, those the full round paid and still holds, and the mirror 
 the confirmed tic (the newest told's less one), which a second advance in the same frame can't pay
 past, and where the walk's own clock (its ring's) stood as the full round began, past the confirmed
 tic and past the mirror's tic.
+
+## Resting
+
+Most of a tic fill's visits find nothing to do: a monster asleep, a decoration, a body, a frame
+with tics to go. Such a visit only counts the tics down, so the mirror falls asleep at its end
+(`ghost_TakeRest`, `ComputeMayRest`) and the next fills pass over it, reading its `GhostHot` alone,
+24 bytes that hold where it stands, its tier and how long it rests. It sleeps to the tic its frame
+ends, or to a cap for a frame that never does, 33 to 64 tics by its id (`ComputeRestCap`,
+`ComputeRestTics`), as mirrors that all fell asleep on one tic, after a freeze or a reset, would
+else all wake on one. It doesn't fall asleep while time alone could change it (an extrapolated or
+unsettled sample, a fade, looks its flags blend, a model that blends into the next frame by the
+frame's tics, `SetMirrorModelBlends`, asked of features/change-model's `changemodel.cpp`), while
+its walk crosses tics a freeze held (`ghost_FreezeOver`), while something is still owed it (a
+target to resolve, user words its clock hasn't reached, held tics, a wire frame waiting for the
+hard resync) or while something else drives it (a player's, a flight, an actor hold, a stick, a
+legacy copy).
+
+It wakes (`ghost_WakeRest`) when its time is up (`ComputeRestStep`), when the camera or the body
+comes or goes far enough to change its tier or its solidity (`ComputeViewTier`,
+`ComputeMirrorSolid`, the visit's own rules), when a packet or a command names its id, its props
+with them, and when its ghost leaves. Every mirror wakes on a frozen tic, a reset, a change of the
+settings a visit reads, and while recording or under a probe, none falling asleep then
+(`ghost_RestReady`). It is paid as it wakes, not at its next visit: its frame's tics and its walk's
+clock take the tics up to the last fill that passed over it (`ComputeRestPaid`), which by the above
+end no frame, so all that follows finds it as if visited each tic.
+
+Anything that may change a mirror or read its tics must find it awake too, so a mirror at rest
+carries `NETFL_RESTING` and `AActor::WakeResting` tests it: in an actor's `SetState` and `Destroy`,
+for a running script's activator, and where a script's TID, handle or net id, an actor pointer
+(`COPY_AAPTR`), a DECORATE assignment, a method's argument or an action special's actor is
+resolved. `ActorOfRef`, which only compares and reads an index, doesn't wake one.
+
+`fua_csnap_rest` (dev mode, on) off visits every mirror as before, for an A/B.
+`fua_csnap_restcheck` at N (dev mode, 0) wakes one rest in N on a tic picked anywhere in it
+(`ComputeRestCheckAt`), visits the mirror and compares it with what sleeping on would have left
+(`ComputeRestDiffers`): its place, start, velocity, angles, looks, flags, state, tics and clock.
+The `[snap] rests` line counts the visits passed over, the mirrors resting, those woken early,
+those a model kept awake, the checks and those that differed, which should read 0, with the first
+one's class and what differed (`ComputeRestPartsText`).
 
 ## The frame's pose
 
@@ -2002,13 +2045,14 @@ every record in full), `fua_csnap_heldcheck` (off; held frames checked against a
 `fua_csnap_fullpass` (off; every packet pass run in full), `fua_csnap_passcheck` (off; each packet
 pass checked against a full one), `fua_csnap_packetanim` (off; animation advanced on every pass),
 `fua_csnap_planelocal` (on; a plane move walks again only the traces whose sweep read planes where
-it moved; off, every trace on any move).
+it moved; off, every trace on any move), `fua_csnap_rest` (on; a tic fill passes over the mirrors at
+rest), `fua_csnap_restcheck` (0; one rest in so many checked against a visit).
 Of these only `fua_csnap_recmirror`, `fua_csnap_loopcensus`, `fua_csnap_missileprobe`,
 `fua_csnap_leavelog`, `fua_csnap_pauselog`, `fua_csnap_noskip`, `fua_csnap_wallreuse`,
 `fua_csnap_heldcheck`,
-`fua_csnap_fullpass`, `fua_csnap_passcheck`, `fua_csnap_packetanim` and `fua_csnap_planelocal` are
-dev-mode tools; the rest set how the game looks, which is a player's choice
-on any server. Stock's `nomonsterinterpolation` draws a walking
+`fua_csnap_fullpass`, `fua_csnap_passcheck`, `fua_csnap_packetanim`, `fua_csnap_planelocal`,
+`fua_csnap_rest` and `fua_csnap_restcheck` are dev-mode tools; the rest set how the game looks,
+which is a player's choice on any server. Stock's `nomonsterinterpolation` draws a walking
 monster's steps as they land, and `cl_capfps` draws every actor at its tic's end; the recorder logs
 both.
 
@@ -2329,12 +2373,15 @@ The thirteen units are GoogleTest files under the 100% line gate:
 - `computation/segtime_compute_test.cpp`: an empty mark's cost as its run's span over its marks,
   across a tick coarser than one, nothing for no marks or a span below 0; a part losing its marks'
   cost, never below 0.
+- `computation/rest_compute_test.cpp`: what keeps a mirror awake, one thing at a time; the caps of
+  mirrors asleep together spread over 32 tics, for ids near and far apart; a rest's end at its
+  frame's or its cap, across a clock that jumps; the tics paid; a check on any tic of a rest, one
+  rest in its share; the tiers' and the solid band's hysteresis; each field the check compares.
 
 `fua_csnap_analyze` reproduces the sampler and smoothing against a recording, without mirrors
 ([csnap_replay.md](csnap_replay.md)); live, the `[snap] ghostframe`, `[snap] localanim`, `[snap]
 mirror spawns`, `[snap] cosmetic events`, `[snap] point sounds`, `[snap] extrap clamps`, `[snap]
-held frames`, `[snap] packet passes`, `[snap] properties`, `[snap] smoothing`, `[snap] smoothing
-by kind`, `[snap] frame pose` and `[snap] shots` lines report what the
-mirrors did,
-and `fua_csnap_ghostinfo` separates a ghost the server is not updating from one this client is not
-drawing.
+held frames`, `[snap] packet passes`, `[snap] rests`, `[snap] properties`, `[snap] smoothing`,
+`[snap] smoothing by kind`, `[snap] frame pose` and `[snap] shots` lines report what the mirrors
+did, and `fua_csnap_ghostinfo` separates a ghost the server is not updating from one this client is
+not drawing.

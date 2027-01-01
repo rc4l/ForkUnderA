@@ -33,7 +33,7 @@
 
 #define AAPTR_RESOLVE_PLAYERNUM(playernum) (playeringame[playernum] ? players[playernum].mo : NULL)
 
-AActor *COPY_AAPTR(AActor *origin, int selector)
+static AActor *SelectPointer(AActor *origin, int selector)
 {
 	// [AK] Check if we want to return the source, inflictor, or target actor pointers, which are only
 	// valid in ACS EVENT scripts in which GAMEEVENT_ACTOR_DAMAGED is the event type. In all other
@@ -98,6 +98,15 @@ AActor *COPY_AAPTR(AActor *origin, int selector)
 	}
 
 	return origin;
+}
+
+// [Kaori-Chani] A mirror at rest wakes, as the caller may change what it gets.
+AActor *COPY_AAPTR(AActor *origin, int selector)
+{
+	AActor *const actor = SelectPointer(origin, selector);
+	if (actor != NULL)
+		actor->WakeResting();
+	return actor;
 }
 
 

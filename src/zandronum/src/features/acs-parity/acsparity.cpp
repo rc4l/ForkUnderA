@@ -148,7 +148,12 @@ AActor* NthActorFromTID(int tid, int index, AActor* defactor)
 
 AActor* ActorFromNetID(int32_t id)
 {
-	return ComputeNetIdValid(id) ? netsnapshot::ActorForNetID(static_cast<unsigned>(id)) : nullptr;
+	AActor* const actor = ComputeNetIdValid(id)
+		? netsnapshot::ActorForNetID(static_cast<unsigned>(id)) : nullptr;
+	// [Kaori-Chani] A mirror at rest wakes, as the script may change it.
+	if (actor != nullptr)
+		actor->WakeResting();
+	return actor;
 }
 
 int ScriptNetID(const AActor* actor)

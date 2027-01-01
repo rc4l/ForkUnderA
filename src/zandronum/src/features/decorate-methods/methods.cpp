@@ -84,6 +84,13 @@ ExpVal ClassResult(const PClass *v)
 	return r;
 }
 
+AActor *AwakeActor(AActor *actor)
+{
+	if (actor != NULL)
+		actor->WakeResting();
+	return actor;
+}
+
 FState *MethodArgs::State(AActor *self, unsigned i, bool exact) const
 {
 	if (v[i].Type == VAL_State)

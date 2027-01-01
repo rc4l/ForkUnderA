@@ -92,6 +92,7 @@
 #include "features/net-snapshot/computation/turn_compute.h"
 #include "features/net-snapshot/computation/boxplane_compute.h"	// [Kaori-Chani] the box's planes
 #include "features/net-snapshot/computation/segtime_compute.h"	// [Kaori-Chani] the parts' times
+#include "features/net-snapshot/computation/rest_compute.h"	// [Kaori-Chani] mirrors at rest
 #include "features/net-snapshot/computation/freeze_compute.h"	// [Kaori-Chani] frozen tics
 #include "features/net-snapshot/computation/drawntic_compute.h"	// [Kaori-Chani] the tic drawn
 #include "features/net-snapshot/computation/stand_compute.h"	// [Kaori-Chani] standing players
@@ -683,12 +684,14 @@ static void ghost_UvReach(AActor* pMirror, unsigned int id, int tic);
 static int ghost_UvTic(const AActor* pMirror, unsigned int id, const char** ppFrom = NULL);
 static int ghost_UvDone(const AActor* pMirror, unsigned int id);
 static void ghost_UvSetLog(unsigned int id, int gameTic);
+static void ghost_WakeRest(unsigned int id, bool bEarly = true);
 
 // From the event: kept for this id, and onto its mirror where one stands.
 // [Kaori-Chani] Its user-variable words kept with the game tic they were true at.
 static void ghost_ApplyProps(unsigned int id, const SnapProps & props, const SnapUserWords & words,
 	const SnapTimingBytes & timing, int gameTic)
 {
+	ghost_WakeRest(id);
 	// [Kaori-Chani] Against the set kept before it, or none told for an id first told now.
 	const SnapProps * const pWas = g_ghostProps.CheckKey(id);
 	SnapProps none;
@@ -1123,6 +1126,14 @@ static WORD g_ghostFrames = 0;
 static int g_mirrorClock = 0, g_mirrorClockGametic = 0;
 // [Kaori-Chani] That clock as the last tic's run left it, which a run within a tic can move on.
 static int g_mirrorClockTic = 0;
+// [Kaori-Chani] The newest tic fill and the one before, which a waking mirror is paid up to
+// (ghost_WakeRest): the mirror clock, the gametic and the frame each ran on.
+struct GhostRestRun { int clock; int tic; WORD frame; };
+static GhostRestRun g_restNow = { 0, 0, 0 }, g_restWas = { 0, 0, 0 };
+static BYTE g_restFill = 0;
+// [Kaori-Chani] The mirrors at rest, the rests begun, and for the counts those ended early and
+// those a model's blend kept from resting.
+static unsigned int g_restCount = 0, g_restTurn = 0, g_restWakes = 0, g_restModels = 0;
 // [Kaori-Chani] The tics to that clock the mirrors skipped for a freezer, each settled once, as the
 // clock first passes it (ComputeFreezeWalk), so they all skip the same ones.
 static SnapFreezeHist g_walkFreeze = { false, 0, 0, { 0 } };
@@ -1197,10 +1208,19 @@ struct GhostHot
 	// did, which the catch-up cap counts from, low 16 bits each.
 	WORD	animTic;
 	WORD	animFrame;
-	// [Kaori-Chani] Its work tier (GTIER_).
-	BYTE	tier;
-	bool	bSolid;
+	// [Kaori-Chani] Its work tier (GTIER_), and while it rests whether it may turn solid and is
+	// linked.
+	BYTE	tier : 2;
+	BYTE	bSolid : 1;
+	BYTE	bCollides : 1;
+	BYTE	bLinked : 1;
+	// [Kaori-Chani] The tics it rests from animTic (ComputeRestTics), 0 while awake, the one its
+	// check visits it on, and the tic fill that last passed over it, low 8 bits.
+	BYTE	restTics;
+	BYTE	restCheck;
+	BYTE	restFill;
 };
+static_assert(sizeof(GhostHot) == 24, "the passes over resting mirrors read this alone");
 static GhostHot* g_hot = NULL;
 
 // Rotating cursor so the FAR tier still refreshes a slice each frame.
@@ -1948,6 +1968,13 @@ static int ghost_UvTic(const AActor* pMirror, unsigned int id, const char** ppFr
 	if (ppFrom != NULL)
 		*ppFrom = pFrom;
 	return tic;
+}
+
+// [Kaori-Chani] Whether a mirror's told words wait for its clock to reach their tic.
+static bool ghost_UvWaits(unsigned int id)
+{
+	const UvMirror* const pUv = (g_uvMirrors.CountUsed() > 0) ? g_uvMirrors.CheckKey(id) : NULL;
+	return (pUv != NULL) && pUv->bKept && ((pUv->bTold == false) || (pUv->toldTic < pUv->keptTic));
 }
 
 // [Kaori-Chani] The last game tic a mirror's actions ran through, which a set true at it waits for:
@@ -2721,8 +2748,52 @@ static void ms_SweepRuns()
 		g_msRunsWere.Remove(old[k]);
 }
 
+// [Kaori-Chani] Ends a mirror's rest, paying it at once the tics a visit each fill would have, up
+// to the fill that last passed over it or the one before.
+static void ghost_WakeRest(unsigned int id, bool bEarly)
+{
+	if ((g_restCount == 0) || (id >= SNAP_MAXID) || (g_hot[id].restTics == 0))
+		return;
+	GhostHot & h = g_hot[id];
+	h.restTics = 0;
+	--g_restCount;
+	g_restWakes += bEarly ? 1u : 0u;
+	AActor * const pActor = g_mirror[id];
+	if (pActor == NULL)
+		return;
+	pActor->NetworkFlags &= ~NETFL_RESTING;
+	const GhostRestRun & to = (h.restFill == g_restFill) ? g_restNow : g_restWas;
+	const int slept = ComputeWalkSince(to.clock, h.animTic);
+	if (slept <= 0)
+		return;
+	pActor->tics = ComputeRestPaid(pActor->tics, slept);
+	h.animTic = (WORD)to.clock;
+	h.animFrame = to.frame;
+	MsRing * const pRing = ms_RingOf(id);
+	if ((pRing != NULL) && (pRing->type == pActor->GetClass()))
+	{
+		pRing->clockTic += slept;
+		pRing->lastAnim = to.tic;
+	}
+}
+
+void zx::netsnapshot::WakeResting(AActor * pActor)
+{
+	const unsigned int * const pId = g_mirrorIdOf.CheckKey(pActor);
+	if (pId != NULL)
+		ghost_WakeRest(*pId);
+	pActor->NetworkFlags &= ~NETFL_RESTING;
+}
+
+static void ghost_WakeAll()
+{
+	for (unsigned int k = 0; (g_restCount > 0) && (k < g_mirrorIds.Size()); ++k)
+		ghost_WakeRest(g_mirrorIds[k]);
+}
+
 static void ms_Forget(unsigned int id)
 {
+	ghost_WakeRest(id);
 	ms_RingDrop(id);
 	// [Kaori-Chani] And its place in the pass lists, which a later mirror at the id earns anew.
 	g_drift[id] = 0;
@@ -2761,6 +2832,7 @@ static unsigned short ghost_MirrorClassId(unsigned int id)
 // [Doruk-Aksoy] Destroys id's mirror and takes it off the mirror list, leaving its legacy copy and the props the server sent as they are.
 static void ghost_DropMirror(unsigned int id)
 {
+	ghost_WakeRest(id);
 	g_mirrorIdOf.Remove(g_mirror[id]);
 	g_mirror[id]->ObjectFlags &= ~OF_Fixed;
 	g_mirror[id]->Destroy();
@@ -3376,6 +3448,7 @@ void zx::netsnapshot::LevelUnloaded()
 		memset(g_hidLegacy, 0, SNAP_MAXID);
 	if (g_hot != NULL)
 		memset(g_hot, 0, SNAP_MAXID * sizeof(GhostHot));
+	g_restCount = 0;
 	// [Kaori-Chani] The mirror clock starts again at the next map's newest server tic.
 	g_mirrorClock = 0;
 	g_mirrorClockGametic = 0;
@@ -8536,6 +8609,7 @@ static void ms_TakeLeftRecord(unsigned int id, AActor* pActor, MsRing* pRing)
 // Below level 3 its hidden legacy copy runs its own.
 static void ms_RunLast(unsigned int id, bool bReplaced)
 {
+	ghost_WakeRest(id);
 	AActor* const pActor = g_mirror[id];
 	MsRing* const pRing = ms_RingOf(id);
 	if ((id <= MAXPLAYERS) || (pActor == NULL) || (pActor->state == NULL) || (pRing == NULL)
@@ -10076,6 +10150,10 @@ CVAR(Bool, fua_csnap_fullpass, false, CVAR_NOSETBYACS | CVAR_FUA_DEV_MODE)
 CVAR(Bool, fua_csnap_passcheck, false, CVAR_NOSETBYACS | CVAR_FUA_DEV_MODE)
 // [Kaori-Chani] A visited mirror's animation advanced on every pass, not held for the tic.
 CVAR(Bool, fua_csnap_packetanim, false, CVAR_NOSETBYACS | CVAR_FUA_DEV_MODE)
+// [Kaori-Chani] Whether a tic fill passes over the mirrors at rest (ghostactor.md, Resting), and
+// the one rest in so many that is visited part way to check the visit changes nothing, 0 for none.
+CVAR(Bool, fua_csnap_rest, true, CVAR_NOSETBYACS | CVAR_FUA_DEV_MODE)
+CVAR(Int, fua_csnap_restcheck, 0, CVAR_NOSETBYACS | CVAR_FUA_DEV_MODE)
 // [Kaori-Chani] A plane move walks again only the traces whose sweep read planes where it moved;
 // off, every trace on any move.
 CVAR(Bool, fua_csnap_planelocal, true, CVAR_NOSETBYACS | CVAR_FUA_DEV_MODE)
@@ -10083,6 +10161,14 @@ static unsigned int g_ghostNearMax = 0;
 static unsigned int g_ghostReportMS = 0;	// [Kaori-Chani] NowMS's width, so it wraps with it
 
 static void ghost_Report();
+
+// [Kaori-Chani] Whether a mirror's model blends into its next frame (SetMirrorModelBlends).
+static zx::netsnapshot::MirrorModelBlendsFn g_modelBlends = NULL;
+
+void zx::netsnapshot::SetMirrorModelBlends(MirrorModelBlendsFn blends)
+{
+	g_modelBlends = blends;
+}
 
 // [MGOOOOOO] Who poses a mirror whose legacy copy is held in place (SetMirrorPose).
 static zx::netsnapshot::MirrorPoseFn g_mirrorPose = NULL;
@@ -11471,7 +11557,8 @@ static void ghost_SegFlush(const GhostSegClock & segs)
 		ghost_TimeCounter("ghost/seg_show") };
 	static const zx::telemetry::Counter s_visit[SNAP_VTIME_COUNT] = {
 		ghost_TimeCounter("ghost/visit_skip"), ghost_TimeCounter("ghost/visit_packet"),
-		ghost_TimeCounter("ghost/visit_move"), ghost_TimeCounter("ghost/visit_rest") };
+		ghost_TimeCounter("ghost/visit_move"), ghost_TimeCounter("ghost/visit_rest"),
+		ghost_TimeCounter("ghost/visit_sleep") };
 	static const zx::telemetry::Counter s_place = ghost_TimeCounter("ghost/seg_place");
 	static const zx::telemetry::Counter s_wall = ghost_TimeCounter("ghost/seg_place_wall");
 	static const zx::telemetry::Counter s_anim = ghost_TimeCounter("ghost/seg_anim");
@@ -11576,6 +11663,167 @@ static bool ghost_FarSkipsEarly(unsigned int id, const AActor *pCam, long long f
 	f.sinceTics = ComputeWalkSince(g_mirrorClock, h.animTic);
 	f.framesSince = (int)(WORD)(g_ghostFrames - h.animFrame);
 	return ComputeFarSkipsEarly(f);
+}
+
+// [Kaori-Chani] A rest's check: the mirror as a visit that changes nothing would leave it, and the
+// window's checks, those that differed and the first of them.
+static unsigned int g_restCheckId = 0;
+static SnapRestPose g_restExpect;
+static unsigned int g_restChecks = 0, g_restDiffs = 0, g_restFirst = 0;
+static const PClass * g_restFirstType = NULL;
+static unsigned int g_restSkipsWin = 0, g_restWakesWin = 0, g_restModelsWin = 0;
+
+static void ghost_RestPose(unsigned int id, const AActor * p, SnapRestPose & out)
+{
+	memset(&out, 0, sizeof(out));
+	const fixed_t at[3] = { p->x, p->y, p->z }, start[3] = { p->PrevX, p->PrevY, p->PrevZ };
+	const fixed_t vel[3] = { p->velx, p->vely, p->velz };
+	for (int a = 0; a < 3; ++a)
+	{
+		out.at[a] = at[a].Raw();
+		out.start[a] = start[a].Raw();
+		out.vel[a] = vel[a].Raw();
+	}
+	out.alpha = p->alpha.Raw();
+	out.angle = p->angle;
+	out.startAngle = p->PrevAngle;
+	out.pitch = (unsigned int)p->pitch;
+	SnapFlagWords fw;
+	ReadFlagWords(p, fw.w);
+	WORD mask = 0;
+	DWORD digest = 0;
+	SummarizeFlagWords(fw, mask, digest);
+	out.flags = (unsigned int)p->flags ^ digest;
+	out.renderflags = (unsigned int)p->renderflags ^ ((unsigned int)p->renderflags2 * 31u);
+	out.effects = p->effects;
+	out.state = p->state;
+	out.sprite = p->sprite;
+	out.frame = p->frame;
+	out.tics = p->tics;
+	const MsRing * const pRing = ms_RingOf(id);
+	out.clock = (pRing != NULL) ? pRing->clockTic : 0;
+}
+
+// [Kaori-Chani] A mirror just woken for its check, as this fill's visit should leave it.
+static void ghost_RestExpect(unsigned int id)
+{
+	const int owed = ComputeWalkSince(g_mirrorClock, g_hot[id].animTic);
+	ghost_RestPose(id, g_mirror[id], g_restExpect);
+	g_restExpect.tics = ComputeRestPaid(g_restExpect.tics, owed);
+	g_restExpect.clock += (ms_RingOf(id) != NULL) ? owed : 0;
+	g_restCheckId = id;
+}
+
+// [Kaori-Chani] And as it did, unless the far skip passed it over.
+static void ghost_RestCompare()
+{
+	const unsigned int id = g_restCheckId;
+	g_restCheckId = 0;
+	if ((id == 0) || (g_mirror[id] == NULL) || (g_hot[id].animTic != (WORD)g_mirrorClock))
+		return;
+	SnapRestPose is;
+	ghost_RestPose(id, g_mirror[id], is);
+	++g_restChecks;
+	const unsigned int parts = ComputeRestDiffers(g_restExpect, is);
+	if (parts == 0)
+		return;
+	if (g_restDiffs++ > 0)
+		return;
+	g_restFirst = parts;
+	g_restFirstType = g_mirror[id]->GetClass();
+}
+
+// [Kaori-Chani] The distances a resting mirror's tier and solidity are judged by.
+struct GhostRestView
+{
+	const AActor *	pCam;		// [Kaori-Chani] NULL with the cull off
+	const AActor *	pSelf;		// [Kaori-Chani] NULL with collision off
+	SnapTierBands	bands;
+	long long		collideIn, collideOut;
+};
+
+// [Kaori-Chani] What this run does with a mirror at rest, from its hot record alone: awake early
+// where its tier or solidity would change, and only a tic fill looks at its time.
+static SnapRestStep ghost_RestStep(unsigned int id, const GhostRestView & v, bool bFill)
+{
+	GhostHot & h = g_hot[id];
+	bool bMoves = (v.pCam != NULL)
+		&& (ComputeViewTier(h.tier, ghost_CamDistSq(v.pCam, h.x, h.y), v.bands) != (int)h.tier);
+	bool bWant = false;
+	if ((v.pSelf != NULL) && h.bCollides)
+	{
+		const long long sdx = (long long)(h.x - v.pSelf->x) >> FRACBITS;
+		const long long sdy = (long long)(h.y - v.pSelf->y) >> FRACBITS;
+		bWant = ComputeMirrorSolid(true, true, h.bSolid, sdx * sdx + sdy * sdy, v.collideIn,
+			v.collideOut);
+	}
+	bMoves = bMoves || (bWant != (bool)h.bSolid);
+	g_restWakes += bMoves ? 1u : 0u;
+	if (bMoves || (bFill == false))
+		return bMoves ? SNAP_REST_OVER : SNAP_REST_ON;
+	const SnapRestStep step = ComputeRestStep(ComputeWalkSince(g_mirrorClock, h.animTic),
+		h.restTics, h.restCheck);
+	if (step == SNAP_REST_ON)
+		h.restFill = g_restFill;
+	return step;
+}
+
+// [Kaori-Chani] A visited mirror with nothing left to do falls asleep till its frame's end or its
+// cap, which the fills then pass over.
+static void ghost_TakeRest(unsigned int id, AActor * pActor, const SnapRestVisit & v,
+	bool bCollides)
+{
+	GhostHot & h = g_hot[id];
+	const int rest = ComputeMayRest(v) ? ComputeRestTics(pActor->tics, ComputeRestCap(id)) : 0;
+	if (rest == 0)
+		return;
+	// [Kaori-Chani] A walk over tics a freezer held counts only the others, as one left behind by
+	// a stall still does long after.
+	const MsRing * const pRing = ms_RingOf(id);
+	if ((pActor->tics > 0) && (pRing != NULL)
+		&& ghost_FreezeOver(pActor, pRing->clockTic, pRing->clockTic + rest))
+		return;
+	// [Kaori-Chani] A frame's tics are what its model blends by, so they can't stand still.
+	if ((pActor->tics > 0) && (g_modelBlends != NULL) && g_modelBlends(pActor))
+	{
+		++g_restModels;
+		return;
+	}
+	h.restTics = (BYTE)rest;
+	h.restCheck = (BYTE)ComputeRestCheckAt(id, ++g_restTurn, rest, fua_csnap_restcheck);
+	h.restFill = g_restFill;
+	h.bCollides = bCollides;
+	h.bLinked = ((pActor->flags & MF_NOBLOCKMAP) == 0);
+	pActor->NetworkFlags |= NETFL_RESTING;
+	++g_restCount;
+}
+
+// [Kaori-Chani] Whether mirrors may fall asleep this run, waking all where not or where something
+// every visit reads has changed: a tic frozen since the last, a reset, or a setting.
+static bool ghost_RestReady(bool bFill, bool bSmoothReset)
+{
+	static unsigned int s_stamp = 0;
+	static int s_settings = 0;
+	const int settings = (fua_csnap_rendercull ? 1 : 0) | (nomonsterinterpolation ? 2 : 0)
+		| ((int)fua_csnap_localanim << 2) | ((int)LegacyLevel() << 8);
+	bool bFrozen = false;
+	for (int tic = MAX(g_restWas.clock, g_mirrorClock - TICRATE) + 1;
+		bFill && (tic <= g_mirrorClock); ++tic)
+		bFrozen = bFrozen || ComputeFreezeFrozen(g_walkFreeze, tic);
+	const bool bAllowed = fua_csnap_rest && (bFrozen == false) && (RecorderActive() == false)
+		&& (fua_csnap_missileprobe == false) && (MissileLogOn() == false)
+		&& (fua_csnap_loopcensus == false) && (fua_csnap_packetanim == false);
+	const bool bMoved = bSmoothReset || (s_stamp != GhostFullStamp()) || (s_settings != settings);
+	s_stamp = GhostFullStamp();
+	s_settings = settings;
+	if (bMoved || (bAllowed == false))
+		ghost_WakeAll();
+	// [Kaori-Chani] And each the packets since named, before anything of theirs runs.
+	unsigned int n = 0;
+	const unsigned int * const pTouched = PassTouchedIds(n);
+	for (unsigned int k = 0; (g_restCount > 0) && (k < n); ++k)
+		ghost_WakeRest(pTouched[k]);
+	return bFill && bAllowed;
 }
 
 // [Kaori-Chani] Sets an id's bit in a pass list, listing it the first time it is set; the list is
@@ -12107,8 +12355,14 @@ void zx::netsnapshot::GhostFrame()
 	const int owedTics = ComputeMirrorFrameTics(g_mirrorFrameTics,
 		g_mirrorClock - g_mirrorClockTic);
 	if (bSameTic == false)
+	{
 		g_mirrorClockTic = g_mirrorClock;
+		g_restWas = g_restNow;
+		g_restNow = { g_mirrorClock, gametic, g_ghostFrames };
+		++g_restFill;
+	}
 	ghost_TakeFreeze();
+	const bool bMayRest = ghost_RestReady(bSameTic == false, bSmoothReset);
 	ghost_RunDetours();
 
 	g_playerGhostSeen = g_playerGhostExcluded = 0;
@@ -12143,6 +12397,9 @@ void zx::netsnapshot::GhostFrame()
 	}
 
 	static const zx::telemetry::Counter s_mirrorsTime = ghost_TimeCounter("ghost/mirrors");
+	unsigned int nRestSkips = 0;
+	const GhostRestView restView = { cullActive ? pCam : NULL, collideActive ? pSelf : NULL,
+		{ nearIn, nearOut, farIn, farOut }, collideIn, collideOut };
 	GhostSegClock & segs = g_segs;
 	segs = GhostSegClock();
 	segs.markNs = ghost_MarkCostNs();
@@ -12153,7 +12410,30 @@ void zx::netsnapshot::GhostFrame()
 		if (bCheck && (i == nPartial))
 			ghost_CheckTake();
 		const unsigned int id = (i < nPartial) ? g_visitIds[i] : pIds[i - nPartial];
+		ghost_RestCompare();
 		segs.Start(ComputeSegSampled(id, g_ghostFrames));
+
+		// [Kaori-Chani] One at rest is as a visit would leave it (ghostactor.md, Resting).
+		if (g_hot[id].restTics != 0)
+		{
+			const GhostHot & h = g_hot[id];
+			const SnapRestStep step = ghost_RestStep(id, restView, bSameTic == false);
+			if (step == SNAP_REST_ON)
+			{
+				nNear += ((cullActive == false) || (h.tier == GTIER_NEAR)) ? 1u : 0u;
+				nMid += (cullActive && (h.tier == GTIER_MID)) ? 1u : 0u;
+				nFar += (cullActive && (h.tier == GTIER_FAR)) ? 1u : 0u;
+				nSolid += h.bSolid;
+				nLinked += h.bLinked;
+				++nRestSkips;
+				segs.visit = SNAP_VTIME_SLEEP;
+				segs.Mark(kSegFarCheck);
+				continue;
+			}
+			ghost_WakeRest(id, false);
+			if (step == SNAP_REST_CHECK)
+				ghost_RestExpect(id);
+		}
 
 		// [Kaori-Chani] A FAR mirror the rotor skips, which the sample's passes would leave as it
 		// is, is skipped before its sample (ghostactor.md, Appearance and local animation).
@@ -12265,6 +12545,7 @@ void zx::netsnapshot::GhostFrame()
 
 		// The shooter, or a monster's target, as target until one resolves,
 		// a changed one dropping the old target.
+		bool bTargetWaits = false;
 		{
 			bool bResolved = false, bChanged = false;
 			const unsigned short tid = GhostTarget(id, bResolved, bChanged);
@@ -12274,6 +12555,7 @@ void zx::netsnapshot::GhostFrame()
 			{
 				const bool bMonster = ghost_IsMonster(pActor);
 				AActor* pTarget = ghost_ResolveTarget(tid, bMonster);
+				bTargetWaits = (pTarget == NULL);
 				if (pTarget != NULL)
 				{
 					pActor->target = pTarget;
@@ -12293,6 +12575,7 @@ void zx::netsnapshot::GhostFrame()
 			camDistSq = ghost_CamDistSq(pCam, pose.x, pose.y);
 
 		// Solidity before the tier logic, both directions unlinking first.
+		bool bCollides = false;
 		{
 			// [Doruk-Aksoy] Below level 3 the hidden legacy copy, which follows this mirror, is the one in the blockmap.
 			const bool mayCollide = ComputeMirrorMayCollide((g_hidLegacy != NULL) && g_hidLegacy[id]);
@@ -12303,14 +12586,15 @@ void zx::netsnapshot::GhostFrame()
 			// [Kaori-Chani] Solid is MF_NOCLIP clear, the band's switch, apart from the link.
 			const bool isSolid = ((pActor->flags & MF_NOCLIP) == 0);
 			bool want = false;
+			bCollides = (corpse == false) && mayCollide;
 			if (collideActive)
 			{
 				const long long sdx = (long long)(pose.x - pSelf->x) >> FRACBITS;
 				const long long sdy = (long long)(pose.y - pSelf->y) >> FRACBITS;
 				const long long sdsq = sdx * sdx + sdy * sdy;
-				want = (corpse == false) && mayCollide
-					&& (isSolid ? (sdsq <= collideOut)
-						: ((sdsq <= collideIn) && ghost_ClassCollides(GhostClassId(id))));
+				const bool bClass = (isSolid == false) && (sdsq <= collideIn)
+					&& ghost_ClassCollides(GhostClassId(id));
+				want = ComputeMirrorSolid(bCollides, bClass, isSolid, sdsq, collideIn, collideOut);
 				if (corpse && isSolid)
 					++nSolidCorpse;
 			}
@@ -12364,24 +12648,9 @@ void zx::netsnapshot::GhostFrame()
 			const long long dsq = camDistSq;
 
 			const BYTE prev = g_hot[id].tier;
-			tier = prev;
 			bWasAnimating = ((int)prev < fua_csnap_localanim);
 			// Promote toward NEAR at inner edges, demote toward FAR at outer.
-			if (prev == GTIER_NEAR)
-			{
-				if (dsq > farOut) tier = GTIER_FAR;
-				else if (dsq > nearOut) tier = GTIER_MID;
-			}
-			else if (prev == GTIER_MID)
-			{
-				if (dsq < nearIn) tier = GTIER_NEAR;
-				else if (dsq > farOut) tier = GTIER_FAR;
-			}
-			else // GTIER_FAR
-			{
-				if (dsq < nearIn) tier = GTIER_NEAR;
-				else if (dsq < farIn) tier = GTIER_MID;
-			}
+			tier = (BYTE)ComputeViewTier(prev, dsq, restView.bands);
 			// A promotion to NEAR resyncs the state a non-animating tier left.
 			promotedToNear = (prev != GTIER_NEAR) && (tier == GTIER_NEAR);
 			g_hot[id].tier = tier;
@@ -13278,8 +13547,30 @@ void zx::netsnapshot::GhostFrame()
 		g_hot[id].x = pActor->x;
 		g_hot[id].y = pActor->y;
 		g_hot[id].bSolid = ((pActor->flags & MF_NOCLIP) == 0);
+		if (bMayRest && bIdle)
+		{
+			SnapRestVisit rest;
+			rest.bIdle = true;
+			SnapFade fade;
+			rest.bMoves = pose.extrapolated || GhostFade(id, fade) || (pTicLooks != NULL)
+				|| (ComputeHeldSampleKeeps(sampleExit, renderMS, GhostEnterMS(id)) == false)
+				|| g_mirrorWireLooks[id].alphaOwed || g_mirrorWireLooks[id].faded
+				|| zx::decorateuzdoom::ComputeKeepsShownStart(pActor->renderflags,
+					pActor->renderflags2);
+			rest.bOwed = bTargetWaits || ghost_UvWaits(id) || (g_held[id] != 0)
+				|| (g_hot[id].animTic != (WORD)g_mirrorClock)
+				|| ((pose.stateIdx != g_mirrorHardFrame[id])
+					&& ((pActor->sprite != wantSprite) || (pActor->frame != wantFrame)));
+			rest.bDriven = (id <= MAXPLAYERS) || (pFlight != NULL) || bEnds || bStuck
+				|| ghost_InChain(pActor) || (g_wasHeld[id] != 0)
+				|| ((pActor->fua_flags & FUAF_HELD) != 0) || (g_hidLegacy[id] != 0)
+				|| ((pExactVel != NULL) && (pExactVel != pActor));
+			ghost_TakeRest(id, pActor, rest,
+				bCollides && (g_hot[id].bSolid || ghost_ClassCollides(GhostClassId(id))));
+		}
 		segs.Mark(kSegShow);
 	}
+	ghost_RestCompare();
 	segs.End();
 	ghost_SpanEnd(s_mirrorsTime, mirrorsStart);
 	ms_RunClientSetups();
@@ -13424,6 +13715,13 @@ void zx::netsnapshot::GhostFrame()
 	ZX_COUNT("ghost/anim_held", "mirrors", nAnimHeld);
 	ZX_COUNT("ghost/tic_visits", "mirrors", nTicVisits);
 	ZX_COUNT("ghost/tic_idle", "mirrors", nTicIdle);
+	ZX_COUNT("ghost/rest_skips", "mirrors", nRestSkips);
+	ZX_COUNT("ghost/rest_wakes", "mirrors", g_restWakes);
+	ZX_COUNT("ghost/rest_models", "mirrors", g_restModels);
+	g_restSkipsWin += nRestSkips;
+	g_restWakesWin += g_restWakes;
+	g_restModelsWin += g_restModels;
+	g_restWakes = g_restModels = 0;
 	ZX_COUNT("ghost/touched_far_skips", "ids", nTouchedFar);
 	ZX_COUNT("ghost/held_unpaid", "tics", nHeldUnpaid);
 	g_heldUnpaidWin += nHeldUnpaid;
@@ -13725,6 +14023,7 @@ void zx::netsnapshot::ResolveThroughMirror( unsigned short netID, const PClass *
 		BumpGhostInput( );
 		// [Kaori-Chani] And its id is the next packet pass's to visit.
 		NotePassCommand( netID );
+		ghost_WakeRest( netID );
 	}
 	// [Kaori-Chani] Each parse clears the last miss; a sound command that finds nothing notes it.
 	g_keptMissID = 0;
@@ -14333,6 +14632,18 @@ static void ghost_Report()
 				g_checkLooks, g_checkWaits,
 				g_checkHeldPaid, g_checkFirstId, first.GetChars());
 		}
+		if ((g_restSkipsWin | g_restWakesWin | g_restModelsWin | g_restChecks) != 0)
+		{
+			char parts[96];
+			ComputeRestPartsText(g_restFirst, parts, sizeof(parts));
+			ghost_Print("[snap] rests: %u visits passed over, %u resting now, %u woken early,"
+				" %u kept up by a model's blend | restcheck %u checked, %u differed%s%s%s%s\n",
+				g_restSkipsWin, g_restCount, g_restWakesWin, g_restModelsWin, g_restChecks,
+				g_restDiffs, (g_restDiffs > 0) ? " (" : "", (g_restDiffs > 0)
+				? g_restFirstType->TypeName.GetChars() : "", (g_restDiffs > 0) ? ": " : "",
+				(g_restDiffs > 0) ? (FString(parts) + ")").GetChars() : "");
+		}
+		g_restSkipsWin = g_restWakesWin = g_restModelsWin = g_restChecks = g_restDiffs = 0;
 		g_passRuns = g_passPartial = g_animHeldWin = 0;
 		g_ticVisitsWin = g_ticIdleWin = g_touchedFarWin = g_heldUnpaidWin = g_checkHeldPaid = 0;
 		g_passVisited = g_passMirrors = 0;

@@ -56,9 +56,14 @@ inline bool HoldsLastingRef(const AActor *actor)
 }
 
 // [Doruk-Aksoy] The actor a handle or reference names, or null once it is gone; inline, as every reference argument resolves through it.
+// [Kaori-Chani] A mirror at rest wakes, as the caller may change it.
 inline AActor *ActorOf(int32_t handle)
 {
-	return const_cast<AActor *>(static_cast<const AActor *>(detail::g_table.Resolve(handle)));
+	AActor *const actor = const_cast<AActor *>(
+		static_cast<const AActor *>(detail::g_table.Resolve(handle)));
+	if (actor != NULL)
+		actor->WakeResting();
+	return actor;
 }
 
 // [Doruk-Aksoy] From AActor::Destroy: the actor's handles go stale, unless its hub map just parked it.

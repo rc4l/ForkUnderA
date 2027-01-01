@@ -18,6 +18,9 @@ struct PClass;
 
 namespace zx { namespace decoratemethods {
 
+// [Kaori-Chani] An actor a method was given, a mirror at rest woken first.
+AActor *AwakeActor(AActor *actor);
+
 // [Doruk-Aksoy] A call's arguments, those it left out holding the declaration's defaults.
 struct MethodArgs
 {
@@ -29,7 +32,7 @@ struct MethodArgs
 	FName Name(unsigned i) const { return v[i].GetName(); }
 	FString String(unsigned i) const { return v[i].GetString(); }
 	const PClass *Class(unsigned i) const { return v[i].GetClass(); }
-	AActor *Actor(unsigned i) const { return v[i].GetPointer<AActor>(); }
+	AActor *Actor(unsigned i) const { return AwakeActor(v[i].GetPointer<AActor>()); }
 	// [Doruk-Aksoy] A sound's number, a default given as a number (-1, any sound) read as that number.
 	int Sound(unsigned i) const { return v[i].Type == VAL_Sound ? int(v[i].GetSoundID()) : v[i].GetInt(); }
 	// [Doruk-Aksoy] A colour's RGB, which GetInt reads as 0.

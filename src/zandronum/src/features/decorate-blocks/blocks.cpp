@@ -523,6 +523,8 @@ public:
 				ret.Float = 0;
 			return ret;
 		}
+		// [Kaori-Chani] A mirror at rest wakes before it is written.
+		obj->WakeResting();
 		if (field != kNativeFieldNone)
 			return AssignField(self, obj);
 		if (memberVar != nullptr)
