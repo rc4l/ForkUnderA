@@ -1915,6 +1915,7 @@ bool P_CheckPosition(AActor *thing, fixed_t x, fixed_t y, FCheckPosition &tm, bo
 	//Added by MC: Fill the tmsector.
 	tm.sector = newsec;
 	if (portalGroupsActive) P_StartLinkedPosition(tm);	// [Doruk-Aksoy] features/portals
+	sector_t *const above = tm.ceilingsector, *const below = tm.floorsector;
 
 #ifdef _3DFLOORS
 	//Check 3D floors
@@ -2143,6 +2144,7 @@ bool P_CheckPosition(AActor *thing, fixed_t x, fixed_t y, FCheckPosition &tm, bo
 		if (linked && !specUnrestricted)
 		{
 			FGroupLinesIterator past(groups, newsec, x, y, thing->radius);
+			past.Know(above, below);
 			FGroupLinesIterator::CheckResult met;
 			while (past.Next(met))
 			{

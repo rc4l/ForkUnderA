@@ -98,6 +98,9 @@ bool P_CellHasPortal(int cell);
 // [Doruk-Aksoy] What may pass the blockmap cells a box touches: a linked line, or `planes` a line beside a linked plane too.
 bool P_PortalsInBox(const FBoundingBox &box, bool planes);
 
+// [Doruk-Aksoy] Whether two things of one group both stand between all of its linked planes, so no look from one to the other goes through any.
+bool P_BetweenLinkedPlanes(const AActor *a, const AActor *b);
+
 // [Doruk-Aksoy] Whether a thing with this box in this sector can meet anything of a linked portal, so that all the rest of a level with some goes by the plain checks.
 inline bool P_LinkedNear(const sector_t *sec, const FBoundingBox &box)
 {
@@ -162,16 +165,19 @@ public:
 
 	FGroupLinesIterator(const FPortalGroupArray &groups, sector_t *sec, fixed_t x, fixed_t y, fixed_t radius);
 	bool Next(CheckResult &item);
+	// [Doruk-Aksoy] Sectors the spot is already known to stand in, past its ceiling and floor, which spares finding them in the BSP again.
+	void Know(sector_t *above, sector_t *below) { known[0] = above; known[1] = below; }
 	void StopUp() { continueup = false; }
 	void StopDown() { continuedown = false; }
 	const FBoundingBox &Box() const { return box; }
 
 private:
+	sector_t *SectorIn(int group) const;
 	bool StartGroup(int group);
 	bool GoPast(int plane, bool &goon, int flags);
 
 	const FPortalGroupArray &groups;
-	sector_t *startsector, *cursector;
+	sector_t *startsector, *cursector, *known[2] = { NULL, NULL };
 	fixed_t startx, starty, radius;
 	fixed_t x, y;
 	int basegroup, portalflags = 0, index = -1;

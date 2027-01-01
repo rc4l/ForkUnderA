@@ -77,6 +77,14 @@ struct GroupDoor
 // [Doruk-Aksoy] The groups a box reaches from its own through the portals it straddles, in the order UZDoom's CollectConnectedGroups finds them: from the last portal back, again until none adds one.
 std::vector<int> ComputeReachedGroups(int start, std::vector<GroupDoor> doors);
 
+// [Doruk-Aksoy] The heights between every linked plane of a portal group, where a straight line from one thing to another meets none of them.
+struct GroupSpan
+{
+	int64_t floor = INT64_MIN, ceiling = INT64_MAX;
+	void Narrow(bool isCeiling, int64_t planeZ);
+	bool Holds(int64_t bottom, int64_t top) const { return bottom >= floor && top <= ceiling; }
+};
+
 // [Doruk-Aksoy] How many marked cells of a grid lie before each corner (width + 1 by height + 1), so whether a box of cells holds any is four reads however big it is.
 std::vector<int> ComputeMarkedSums(const std::vector<uint8_t> &cells, int width, int height, uint8_t mark);
 // [Doruk-Aksoy] Whether any cell from (x1, y1) to (x2, y2) is marked, the box cut to the grid.

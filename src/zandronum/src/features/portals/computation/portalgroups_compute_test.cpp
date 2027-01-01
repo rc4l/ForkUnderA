@@ -194,6 +194,19 @@ TEST(PortalGroups, TheMasksLeaveAPlainLinkedPlaneOpen)
 	}
 }
 
+TEST(PortalGroups, AGroupsSpanLiesBetweenItsNearestPlanes)
+{
+	GroupSpan span;
+	EXPECT_TRUE(span.Holds(INT64_MIN, INT64_MAX));
+	span.Narrow(true, 256);
+	span.Narrow(true, 512);
+	span.Narrow(false, 0);
+	span.Narrow(false, -128);
+	EXPECT_TRUE(span.Holds(0, 256));
+	EXPECT_FALSE(span.Holds(-1, 56));
+	EXPECT_FALSE(span.Holds(0, 257));
+}
+
 TEST(PortalGroups, ABoxOfCellsHoldsAMarkOnlyWhereOneIs)
 {
 	// a 4 by 3 grid: mark 1 at (2, 1), mark 2 at (0, 2)

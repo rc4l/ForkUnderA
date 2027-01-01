@@ -32,6 +32,7 @@ static bool g_groupsChanged = true;
 static std::vector<int> g_linkedLines;		// the slots in linePortals of the linked ones
 static std::vector<uint8_t> g_linkedCells;	// what each blockmap cell holds, so a box in none of them is done
 enum { CELL_LINKEDLINE = 1, CELL_LINKEDPLANE = 2 };	// a linked line, a line beside a linked plane
+static std::vector<GroupSpan> g_groupSpans;	// each group's heights between its linked planes
 static std::vector<int> g_lineSums, g_portalSums;	// ComputeMarkedSums of the cells with a linked line, and of those with either
 bool g_linkedPlanes;
 static std::vector<int> g_planeSectors;		// the sectors with a linked plane
@@ -50,6 +51,7 @@ void P_ClearPortalGroups()
 	g_linkedLines.clear();
 	g_linkedCells.clear();
 	g_lineSums.clear();
+	g_groupSpans.clear();
 	g_portalSums.clear();
 	g_linkedPlanes = false;
 	g_planeSectors.clear();
@@ -199,6 +201,7 @@ void portals_CheckPlane(sector_t *sec, int plane)
 // [Doruk-Aksoy] The linked planes that hold, flagged open, and the lines around them marked for the openings to look through.
 static void portals_OpenPlanes()
 {
+	g_groupSpans.assign(size_t(g_groups.Size()), GroupSpan());
 	for (int i = 0; i < numsectors; i++)
 	{
 		sector_t &sec = sectors[i];
@@ -218,6 +221,7 @@ static void portals_OpenPlanes()
 		{
 			if (sec.GetPortalType(plane) != kPortsLinkedPortal) continue;
 			sec.planes[plane].Flags |= PLANEF_LINKED;
+			g_groupSpans[size_t(sec.PortalGroup)].Narrow(plane == sector_t::ceiling, P_PortalPlaneZ(&sec, plane).Raw());
 			g_linkedPlanes = true;
 			if (g_planeSectors.empty() || g_planeSectors.back() != i) g_planeSectors.push_back(i);
 			sec.NoteChanged();
@@ -420,6 +424,12 @@ const std::vector<int> &P_LinkedPlaneSectors()
 bool P_CellHasPortal(int cell)
 {
 	return g_linkedPolys || (!g_linkedCells.empty() && g_linkedCells[size_t(cell)]);
+}
+
+bool P_BetweenLinkedPlanes(const AActor *a, const AActor *b)
+{
+	const GroupSpan &span = g_groupSpans[size_t(a->Sector->PortalGroup)];
+	return span.Holds(a->z.Raw(), (a->z + a->height).Raw()) && span.Holds(b->z.Raw(), (b->z + b->height).Raw());
 }
 
 bool P_PortalsInBox(const FBoundingBox &box, bool planes)
@@ -635,13 +645,23 @@ FGroupLinesIterator::FGroupLinesIterator(const FPortalGroupArray &groups_, secto
 {
 }
 
+sector_t *FGroupLinesIterator::SectorIn(int group) const
+{
+	if (group == basegroup) return startsector;
+	for (sector_t *sec : known)
+	{
+		if (sec != NULL && sec->PortalGroup == group) return sec;
+	}
+	return P_PointInSector(x, y);
+}
+
 // [Doruk-Aksoy] False when the point leaves the group past the portal, which ends the way there.
 bool FGroupLinesIterator::StartGroup(int group)
 {
 	const fixedvec2 o = P_GroupOffset(basegroup, group);
 	x = startx + o.x;
 	y = starty + o.y;
-	cursector = group == basegroup ? startsector : P_PointInSector(x, y);
+	cursector = SectorIn(group);
 	walking = cursector->PortalGroup == group;
 	if (!walking) return false;
 	box = FBoundingBox(x, y, radius);

@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <cstdint>
 #include <cstdio>
 #include <string>
 
@@ -120,6 +121,12 @@ std::vector<int> ComputeReachedGroups(int start, std::vector<GroupDoor> doors)
 		}
 	}
 	return reached;
+}
+
+void GroupSpan::Narrow(bool isCeiling, int64_t planeZ)
+{
+	if (isCeiling) ceiling = std::min(ceiling, planeZ);
+	else floor = std::max(floor, planeZ);
 }
 
 std::vector<int> ComputeMarkedSums(const std::vector<uint8_t> &cells, int width, int height, uint8_t mark)

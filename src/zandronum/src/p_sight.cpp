@@ -798,6 +798,7 @@ static bool P_SightThroughGroups (const AActor *t1, const AActor *t2, int flags)
 		{
 			SightCheck<false> plain (t1, t2, flags);
 			if (plain.P_SightPathTraverse (t1->x, t1->y, t2->x, t2->y)) return true;	// linked planes only open the way further
+			if (P_BetweenLinkedPlanes (t1, t2)) return false;	// and every way to it stays between them
 		}
 		if (!P_HasSightPlane (t1->Sector) && !P_PortalsInBox (between, true)) return false;
 	}
