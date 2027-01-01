@@ -14,7 +14,9 @@ using zx::BrowserCounts;
 using zx::BrowserPhase;
 using zx::ComputeBrowserPhase;
 using zx::ComputeClampedSelection;
+using zx::ComputeServerFull;
 using zx::ComputeRestoredScroll;
+using zx::ComputeOtherTabText;
 using zx::ComputePingBucket;
 using zx::ComputeRowWindow;
 using zx::ComputeServerCountText;
@@ -193,6 +195,12 @@ TEST( ServerCountText, AnUnfilteredCountIgnoresTheTotal )
 	EXPECT_EQ( ComputeServerCountText( 1, 5, false ), "1 server" );
 }
 
+TEST( OtherTabText, NamesTheTabThatListsThem )
+{
+	EXPECT_EQ( ComputeOtherTabText( 1, "PRIVATE" ), "1 listed under PRIVATE" );
+	EXPECT_EQ( ComputeOtherTabText( 12, "PUBLIC" ), "12 listed under PUBLIC" );
+}
+
 // ---------------------------------------------------------- restoring a scroll position
 
 TEST( RestoredScroll, KeepsAPositionThatStillFits )
@@ -233,6 +241,38 @@ TEST( RestoredScroll, SurvivesNonsenseInput )
 	EXPECT_EQ( ComputeRestoredScroll( 12, 60, -4 ), 0 );
 }
 
+TEST( KeptSelection, FollowsThePickedServerToItsNewRow )
+{
+	const int before[] = { 7, 4, 9 };
+	const int after[] = { 2, 7, 4, 9 };		// a busier server came in above them all
+	EXPECT_EQ( 1, zx::ComputeKeptSelection( before, 3, 4, 1 ));
+	EXPECT_EQ( 2, zx::ComputeKeptSelection( after, 4, 4, 1 ));
+}
+
+TEST( KeptSelection, FallsBackToTheRowWhereNothingIsPickedOrItLeft )
+{
+	const int servers[] = { 2, 7, 4 };
+	EXPECT_EQ( 0, zx::ComputeKeptSelection( servers, 3, -1, -1 ));
+	EXPECT_EQ( 1, zx::ComputeKeptSelection( servers, 3, -1, 1 ));
+	EXPECT_EQ( 2, zx::ComputeKeptSelection( servers, 3, 9, 5 ));
+	EXPECT_EQ( -1, zx::ComputeKeptSelection( nullptr, 0, 4, 2 ));
+}
+
+TEST( ReplyPing, CountsFromTheQuestionThatWasAnswered )
+{
+	EXPECT_EQ( 200, zx::ComputeReplyPing( 100200, 100000, 100000 ));
+	EXPECT_EQ( 200, zx::ComputeReplyPing( 100200, 100000, 100040 )) << "asked again before the first answer came";
+}
+
+TEST( ReplyPing, ATimeWeNeverSentIsNotBelieved )
+{
+	EXPECT_EQ( 160, zx::ComputeReplyPing( 100200, 100100, 100040 )) << "later than the last question";
+	EXPECT_EQ( 160, zx::ComputeReplyPing( 100200, 0, 100040 ));
+	EXPECT_EQ( 160, zx::ComputeReplyPing( 100200, -1, 100040 ));
+	EXPECT_EQ( 160, zx::ComputeReplyPing( 100200, 40200, 100040 )) << "a minute old";
+	EXPECT_EQ( 59999, zx::ComputeReplyPing( 100200, 40201, 100040 ));
+}
+
 TEST( RestoredScroll, AlwaysLeavesTheWindowFullOfRealRows )
 {
 	// The invariant the drawing code depends on, swept rather than spot-checked: whatever comes back
@@ -253,4 +293,15 @@ TEST( RestoredScroll, AlwaysLeavesTheWindowFullOfRealRows )
 				EXPECT_EQ( 0, first ) << total << " / " << remembered;
 		}
 	}
+}
+
+// [MGOOOOOO] Eight bots on eight seats read as a white 0/8 in the list, and joining said 8/8, full.
+TEST( ServerFull, GoesByEveryoneOnItAndNeverWithoutALimit )
+{
+	EXPECT_TRUE( ComputeServerFull( 8, 8 ));
+	EXPECT_TRUE( ComputeServerFull( 9, 8 )) << "an admin's extra seat";
+	EXPECT_FALSE( ComputeServerFull( 7, 8 ));
+	EXPECT_FALSE( ComputeServerFull( 0, 8 ));
+	EXPECT_FALSE( ComputeServerFull( 0, 0 )) << "no limit told";
+	EXPECT_FALSE( ComputeServerFull( 3, 0 ));
 }

@@ -424,4 +424,8 @@ test("connectRefused counts a client's refusals and stops at the first that neve
   assert.equal(await connectRefused(set, "Incorrect password.", { tries: 3 }, deps), 1);
   assert.equal(launched[1].port, 7842);
   assert.equal(launched[1].cvars.a, 1);
+  assert.ok(!launched[1].extraArgs.includes("-file"), "without files of its own it loads the set's, here none");
+  typed.length = 0; log = "";
+  assert.equal(await connectRefused(set, "Incorrect password.", { files: ["other.wad"] }, deps), 1);
+  assert.deepEqual(launched[2].extraArgs.slice(0, 2), ["-file", "other.wad"]);
 });

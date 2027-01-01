@@ -38,6 +38,7 @@
 #include "features/net-snapshot/movers.h"   // [Kaori-Chani] MoverResetBegin
 #include "features/net-snapshot/polyobj.h"   // [Kaori-Chani] PolyCapture
 #include "features/net-snapshot/capture.h"   // [Kaori-Chani] ResetEnd
+#include "features/net-snapshot/ghostactor.h"   // [MGOOOOOO] SeenFrom, PlayerSeenFrom
 #include "features/handoff/effects.h"   // [Doruk-Aksoy] QueueUI, the timed demo's quit
 #include "features/timedemo/computation/timedemo_compute.h"   // [Doruk-Aksoy] ComputeTimedemoLine
 #include "features/acs-shaders/acsshaders.h"   // [Doruk-Aksoy] ResetLevelShaders
@@ -163,6 +164,7 @@
 #include "features/decorate-uzdoom/classprops.h"   // [Doruk-Aksoy] LookScale
 #include "features/gameinfo-movespeed/computation/movespeed_compute.h"   // [Doruk-Aksoy] ComputeTierMove, ComputeTurboThreshold
 #include "features/acs-keyinput/keyinput.h"   // [Doruk-Aksoy] zx::keyinput::OfferEvent
+#include "features/account-sessions/accountsessions.h"
 #include "features/level-exit/levelexit.h"
 #include "features/portals/portals.h"
 
@@ -1170,7 +1172,9 @@ static void ChangeSpy (int changespy)
 	}
 
 	// If not viewing through a player, return your eyes to your own head.
-	if (!players[consoleplayer].camera || players[consoleplayer].camera->player == NULL)
+	// [MGOOOOOO] features/net-snapshot: a dead player's head stands for that player.
+	const int seen = zx::netsnapshot::PlayerSeenFrom(players[consoleplayer].camera);
+	if (seen < 0)
 	{
 		// When watching demos, you will just have to wait until your player
 		// has done this for you, since it could desync otherwise.
@@ -1205,9 +1209,8 @@ static void ChangeSpy (int changespy)
 	int pnum = consoleplayer;
 	if (changespy != SPY_CANCEL) 
 	{
-		player_t *player = players[consoleplayer].camera->player;
-		// only use the camera as starting index if it's a valid player.
-		if (player != NULL) pnum = int(players[consoleplayer].camera->player - players);
+		player_t *player = &players[seen];
+		pnum = seen;
 
 		// [AK] Also cycle to the next player if we're using SPY_CARRIER, and get the original player
 		// we're spying on when we use this CCMD.
@@ -1298,7 +1301,7 @@ void G_FinishChangeSpy (const int pnum, const bool fromLineSpecial)
 			}
 		}
 
-		localPlayer->camera = players[pnum].mo;
+		localPlayer->camera = zx::netsnapshot::SeenFrom(pnum);	// [MGOOOOOO] their head where their body let go of them
 
 		// [AK] Spying on another player without the line special disables this bit.
 		localPlayer->cheats &= ~CF_REVERTPLEASE;
@@ -2086,7 +2089,8 @@ G_TickerPart G_TickerBegin ()
 		// [BB] Don't call P_Ticker on the server if there are no players.
 		// This significantly reduces CPU usage on maps with many monsters
 		// (of course only as long as there are no connected clients).
-		part.playsim = ( NETWORK_GetState( ) != NETSTATE_SERVER ) || ( SERVER_CalcNumConnectedClients() > 0 );
+		// [Doruk-Aksoy] Except for a moment after the last one leaves, for the leave scripts (features/account-sessions).
+		part.playsim = ( NETWORK_GetState( ) != NETSTATE_SERVER ) || zx::accounts::PlaysimRuns( SERVER_CalcNumConnectedClients() > 0 );
 		break;
 
 	case GS_TITLELEVEL:
@@ -3566,6 +3570,18 @@ static void GAME_FinishResetSpawn(AActor *actor)
 
 void DECAL_ClearDecals( void );
 FPolyObj *GetPolyobjByIndex( ULONG ulPoly );
+
+// [MGOOOOOO] The mover a map reset ends next, doors first, as a client told of a move's end takes the first move it finds and a door is one.
+static DPolyAction *GAME_NextPolyAction( const FPolyObj *pPoly )
+{
+	for ( DPolyAction *pAction = pPoly->snapActions; pAction != NULL; pAction = pAction->m_SnapNext )
+	{
+		if ( pAction->IsKindOf( RUNTIME_CLASS( DPolyDoor )))
+			return pAction;
+	}
+	return ( pPoly->specialdata != NULL ) ? pPoly->specialdata : pPoly->snapActions;
+}
+
 void GAME_ResetMap( bool bRunEnterScripts )
 {
 	ULONG							ulIdx;
@@ -3707,9 +3723,9 @@ void GAME_ResetMap( bool bRunEnterScripts )
 			continue;
 
 		// [BB] Is this object being moved?
-		if ( pPoly->specialdata != NULL )
+		// [MGOOOOOO] By any mover, as one that overrides another leaves that one on its way beneath it.
+		while ( DPolyAction *pPolyAction = GAME_NextPolyAction( pPoly ))
 		{
-			DPolyAction *pPolyAction = pPoly->specialdata;
 			// [WS] We have a poly object door, lets destroy it.
 			if ( pPolyAction->IsKindOf ( RUNTIME_CLASS( DPolyDoor ) ) )
 			{
@@ -3731,6 +3747,8 @@ void GAME_ResetMap( bool bRunEnterScripts )
 				if ( NETWORK_GetState( ) == NETSTATE_SERVER )
 					SERVERCOMMANDS_DestroyRotatePoly( pPolyAction->GetPolyObj() );
 			}
+			// [MGOOOOOO] A move to a place ends on each client as the sliding door it was told as, and where the reset puts the polyobject follows below.
+			zx::netsnapshot::PolySendSlideEnd( pPolyAction );
 
 			// [BB] Tell clients to destroy the door and stop its sound.
 			if ( NETWORK_GetState( ) == NETSTATE_SERVER )
@@ -3770,7 +3788,13 @@ void GAME_ResetMap( bool bRunEnterScripts )
 			if ( NETWORK_GetState( ) == NETSTATE_SERVER )
 				SERVERCOMMANDS_SetPolyobjRotation( pPoly->tag );
 		}
+
+		// [MGOOOOOO] The record that ends a move cut short above says where the reset put the polyobject, or it would take each client's back to where it was cut.
+		zx::netsnapshot::PolyCapture( pPoly, false );
 	}
+
+	// [Doruk-Aksoy] features/portals: retargeted line portals lead where the map set them up again.
+	P_ResetLinePortals( zx::netreplication::TouchRetargetedLine );
 
 	for ( ulIdx = 0; ulIdx < (ULONG)numlines; ulIdx++ )
 	{
@@ -4049,7 +4073,26 @@ void GAME_ResetMap( bool bRunEnterScripts )
 				zx::netreplication::TouchSector( ulIdx );
 		}
 
+		// [MGOOOOOO] A script's SetFogDensity and SetSectorGlow give back the map's own.
+		if ( sectors[ulIdx].SavedFogDensity != sectors[ulIdx].FogDensity )
+		{
+			sectors[ulIdx].FogDensity = sectors[ulIdx].SavedFogDensity;
+			zx::netreplication::TouchSector( ulIdx );
+		}
+
+		for ( int pos = sector_t::floor; pos <= sector_t::ceiling; pos++ )
+		{
+			sector_t::splane &plane = sectors[ulIdx].planes[pos];
+			if (( sectors[ulIdx].SavedGlowColor[pos] != plane.GlowColor ) || ( sectors[ulIdx].SavedGlowHeight[pos] != plane.GlowHeight ))
+			{
+				plane.GlowColor = sectors[ulIdx].SavedGlowColor[pos];
+				plane.GlowHeight = sectors[ulIdx].SavedGlowHeight[pos];
+				zx::netreplication::TouchSector( ulIdx );
+			}
+		}
+
 		// [Dusk] Reset 3d midtextures
+		// [MGOOOOOO] The loop over the lines has their offsets back already, and a client, which moves them with each plane written above, is told them after it.
 		if ( sectors[ulIdx].e ) {
 			const extsector_t::midtex::plane* planes[2] = {
 				&(sectors[ulIdx].e->Midtex.Floor),
@@ -4057,13 +4100,15 @@ void GAME_ResetMap( bool bRunEnterScripts )
 			};
 
 			for ( int i = 0; i <= 1; i++ ) {
-				const fixed_t move3d = ( planes[i] != NULL ) ? planes[i]->MoveDistance : 0;
-				if ( !move3d )
+				if ( !planes[i]->MoveDistance )
 					continue;
 
-				P_Scroll3dMidtex( &sectors[ulIdx], 0, -move3d, !!i );
-				if ( NETWORK_GetState( ) == NETSTATE_SERVER )
-					SERVERCOMMANDS_Scroll3dMidtexture( &sectors[ulIdx], -move3d, !!i );
+				P_Settle3dMidtex( &sectors[ulIdx], !!i );
+				if ( NETWORK_GetState( ) != NETSTATE_SERVER )
+					continue;
+				for ( unsigned int k = 0; k < planes[i]->AttachedLines.Size( ); k++ )
+					for ( int side = 0; side <= 1; side++ )
+						SERVERCOMMANDS_SetLineTextureOffset( ULONG( planes[i]->AttachedLines[k] - lines ), side, side_t::mid );
 			}
 		}
 	}
@@ -4559,7 +4604,16 @@ void GAME_ResetMap( bool bRunEnterScripts )
 	// [Kaori-Chani] features/net-snapshot: through the module, which counts the reset and
 	// sends that same command, with its count beside it while the gate is on.
 	if ( NETWORK_GetState( ) == NETSTATE_SERVER )
+	{
 		zx::netsnapshot::ResetEnd( );
+
+		// [MGOOOOOO] That command takes a client's own timed doors too, so the ones built again above are told after it.
+		TThinkerIterator<DDoor> Doors;
+		while ( DDoor *pDoor = Doors.Next( ))
+			for ( ULONG ulClient = 0; ulClient < MAXPLAYERS; ulClient++ )
+				if ( SERVER_IsValidClient( ulClient ))
+					pDoor->UpdateToClient( ulClient );
+	}
 
 	// [BB] Reset all ACS scripts.
 	GAME_ResetScripts ( );

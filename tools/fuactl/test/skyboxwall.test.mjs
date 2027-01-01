@@ -26,5 +26,7 @@ test("netskyboxwall finds the copy line and faults a client whose wall copies no
   assert.deepEqual(wallFaults({ transferred: 2, serverTransferred: 2, row }), []);
   assert.match(wallFaults({ transferred: -1, serverTransferred: 2, row: undefined }).join(";"), /copies no portal/);
   assert.match(wallFaults({ transferred: 3, serverTransferred: 2, row }).join(";"), /not the server's 2/);
+  assert.deepEqual(wallFaults({ transferred: 3, serverTransferred: 2, row, ownSlots: true }), []);
+  assert.match(wallFaults({ transferred: -1, serverTransferred: 2, row, ownSlots: true }).join(";"), /copies no portal/);
   assert.match(wallFaults({ transferred: 2, serverTransferred: 2, row: { skybox: null } }).join(";"), /not the SkyCamCompat/);
 });

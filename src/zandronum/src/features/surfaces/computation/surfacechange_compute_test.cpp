@@ -140,6 +140,19 @@ TEST(SurfaceChange, ANormalThatTurnedIsRepainted)
 	EXPECT_EQ(kSurfaceRepaint, ComputeSurfaceChange(Wall(), now));
 }
 
+// [MGOOOOOO] A script's SetSectorGlow moved no vertex and no key field, so the walls baked with the new glow were never sent and kept the old one.
+TEST(SurfaceChange, AGlowAGradientAFloodedGapOrADesaturationThatChangedIsRepainted)
+{
+	for (int i = 0; i < SurfaceKey::kPaintFloats; i++)
+	{
+		SurfaceKey now = Wall();
+		now.paint[i] = 0.5f;
+		EXPECT_EQ(kSurfaceRepaint, ComputeSurfaceChange(Wall(), now)) << i;
+		EXPECT_EQ((unsigned)kRepaintShading, ComputeRepaintCauses(Wall(), now)) << i;
+		EXPECT_EQ(kSurfaceUnchanged, ComputeSurfaceChange(now, now)) << i;
+	}
+}
+
 // [rc4l] Rebatching outranks repainting, because it costs more and does the other's job on the way.
 // A caller comparing against kSurfaceRepaint must not be told "repaint" about a surface that has
 // also changed material -- which is why the enum escalates and the material questions come first.

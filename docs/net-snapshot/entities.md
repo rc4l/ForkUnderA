@@ -30,9 +30,14 @@ position on top. Later records merge onto the model, never onto the overlay.
 Every group has a frame stamp (`groupFrame`). A record older than a group's stamp leaves that group
 alone, so arrival order cannot undo the fold: a late record goes into the model only for the groups
 no newer frame wrote, into the drawn sample only where the game clock allows, and pushes no history.
+Its place goes there unless an event placed the actor since (`ComputeLateShown`), as a part of a place
+no newer record tells stands still: a step sideways a rise overtook would otherwise stay undrawn
+until the next one (the netreorder scenario's steps).
 A leave stamps all fifteen groups, so a re-sent enter or update that the leave overtook is refused,
 including a leave for an id the client does not hold: an enter it overtook is refused when it lands
-and counted apart (`LateEntersUnheld`). Each late record also counts in `SnapApplyStats.late`, which
+and counted apart (`LateEntersUnheld`). An enter sent again for a ghost already here stamps all
+fifteen too: it leaves out a group at rest, whose value is the class's, and an older enter's own
+value of that group would otherwise go in after it (the netreorder scenario's changed size). Each late record also counts in `SnapApplyStats.late`, which
 `VerifyFixture` fails on, since a recording's tics only go forward.
 
 ## Applying a payload
@@ -94,13 +99,17 @@ The event applier handles the five types:
   newest a loss on which is settled, nothing sent again to come of it (`ComputeHeardSettled`).
 - **Properties**: to the property sink, for a present ghost; a body that does not hold what its
   flags claimed is refused and counted (`PropsEventStats`). The payload is whole rather than a diff,
-  so a client that missed one never holds half a set ([format.md](format.md)).
+  so a client that missed one never holds half a set ([format.md](format.md)). One from an older game
+  tic than the ghost's newest is passed over and counted (`PropsLate`), as a set overtaken on the way
+  would put the older look back for good (netreorder); a new occupant's first is taken whatever its tic.
 - **Teleport**: for a present ghost, its tic on the game clock, a later one standing, which the
   sampler and the smoothing read; reset by the ghost's enter and leave.
 - **Branch**: dropped when the mirror does not animate (the animates hook) or when it repeats the
   last event applied. Otherwise its state and position are written into the drawn sample, each only
   where it is newer on the game clock than what the sample holds, and `eventSeq` is bumped so the
-  mirror resyncs.
+  mirror resyncs. A record telling the state last told, entered anew, bumps it too
+  (`clent_NoteToldAgain`), as a mirror goes by the state's index: a client that lost a whole hold is
+  told the state after it, which may be the one it had.
 
 Each sink and lookup is an installer hook that returns the one it replaces:
 - `SetMoverSink`: installed by `movers.cpp` (`MoverInstallSinks`).
@@ -226,8 +235,7 @@ installs the map's position frame, which every codec call on the client reads th
 `SoundIdUsable` its snapshot sounds, until the next SnapJoin, so a mismatched build shows an empty
 world and a console warning rather than misplacing everything. `ClientFrameWire` hands a reader the
 bytes each axis travels in, left at what the server announced for a frame this build cannot read, so
-a body still reads in step; `ReadFramePos` reads a whole-unit position relative to the origin, in
-its axis's width, as a `fixed_t`. `ResetMapStamp` returns the frame to the narrow one at origin 0.
+a body still reads in step. `ResetMapStamp` returns the frame to the narrow one at origin 0.
 
 `AnchorMapStamp`, from `SnapJoin`, joins one map; `AcceptMapStamp` then accepts only that map's
 stamp and counts the rest as stale, ahead or before the join, by the stamp's distance from the
@@ -245,7 +253,8 @@ configuration line (`ReportCvars`) for the next payload.
   stamps, the acceleration measurement, the last event, the shooter NetID and the last rendered
   pose.
 - `SnapGhostSample`: one sample with its arrival time, frame and game tic, and separate clocks for
-  when position (`posTic`, `posMS`) and appearance (`appearTic`) were last carried, the
+  when position (`posTic`, `posMS`, by any part of it, a height alone too: `CarriesPlace`, as the
+  server dates it) and appearance (`appearTic`) were last carried, the
   appearance's back-dated by its record's age (v42) or a late branch event's (v43), whose
   position stays at its tic, and `appearToldTic` the capture's own; `SnapGhost`'s `spawnTic` is
   its enter's game tic less the spawn age.
@@ -303,30 +312,31 @@ The table and the stream:
 The map stamp, frame and sound table:
 - `AcceptMapStamp`, `MapStampCurrent` (the same test, uncounted), `ResetMapStamp`, `AnchorMapStamp`,
   `ConnectionJoined`, `JoinCount` (the joins so far, where `apply.cpp` starts its ack state again).
-- `SetMapFrame`, `UseMapFrame`, `ClientMapFrame`, `ClientFrameWire`, `ReadFramePos`: the map's
-  frame, above.
+- `SetMapFrame`, `UseMapFrame`, `ClientMapFrame`, `ClientFrameWire`: the map's frame, above.
 - `JoinedStamp`, `SetJoinedStamp`: read and put back the join, for the fuzzer's offline join.
 - `SetSoundTable`, `SoundIdsAnswer`, `SoundIdUsable`, `CountSoundId`, `CountSoundOtherMap`,
   `SoundOtherMap`.
 
 Ghost lookups:
-- `PresentCount`, `ListPresent`, `PresentIds`, `GhostPresent`, `EnteredIds`.
+- `PresentCount`, `PresentIds`, `GhostPresent`, `EnteredIds`.
 - `HideGhostByScript`, `GhostHiddenByScript`: a client script's removal of a present ghost's mirror,
   and whether its id stays hidden. The mark is per id, cleared by its leave, by an enter for the
   id once absent and by `ForgetWorld` (`ComputeMirrorHidden`).
 - `GhostCorpse`: whether a present ghost's newest record carries the corpse bit, which
   `MirrorIsDead` reads for the searches.
-- `LeftWithin`, `DepartedOrigin`: whether an id left recently by arrival time, and where it was, for
-  a sound addressed to it.
+- `LeftWithin`: whether an id left recently by arrival time, for a sound addressed to it.
 - `GhostLeftTic`: the game tic of the snapshot an id last left by, which dates the last frames its
   mirror runs ([ended.md](ended.md)).
 - `FirstGameTic`: the game tic of this client's first snapshot, before which nothing began that it
   can have seen begin.
 - `GhostLastOver`: the tic its walk was over on where no record told the stay, by the frames that
   still had it (`ComputeLastOver`).
+- `GhostUnheardBefore`: how far before a tic the last frame heard whole is (`ComputeHeardSettled`), in
+  which a held actor that left could have been let go.
 - `ReadLeftGhost`: has the lookups a record's set asks (`GhostStateHistory`, `GhostPathAt`,
-  `GhostHeadEntry`, `GhostStateEntry`, `GhostDied`, `GhostEndTurns`) read those of a ghost that
-  left, while its mirror takes a record that came with its leave.
+  `GhostAngleAt`, `GhostHeadEntry`, `GhostStateEntry`, `GhostDied`, `GhostEndTurns`) read those of a
+  ghost that left, while its mirror takes a record that came with its leave. `ReadLeftFor` is the
+  tics since its last record, which that record's set doesn't age by.
 - `GhostPosition`, `GhostClassId`, `GhostDebug`, `GhostsWithEffects`. `GhostPosition` gives the
   newest record's position, the model later records merge onto, without a branch event's; where the
   sampler holds a ghost, event included, is `SnapGhostDebug`'s `posX`, `posY`, `posZ`.
@@ -339,9 +349,14 @@ Ghost lookups:
 - `GhostHeadEntry`: the chain head a present ghost's newest APPEAR or branch event told, and the
   server tic it was entered on, as an entry's is the tic before its appearTic (v45), a v47 age
   byte read less one (`HeadAgeTics`); none for an actor's end, whose turns are there instead
-  (`GhostEndTurns`, [ended.md](ended.md)).
+  (`GhostEndTurns`, [ended.md](ended.md)). `GhostEndSpan` is how far on from an end's first state
+  its actor ended.
 - `GhostStateEntry`: the state its newest record or branch event told, and the server tic it was
   entered on, dated as the head is; none for an actor's end.
+- `GhostAngleAt`: the angle and pitch its actor had after a server tic, from the newest record that
+  tells them by then (`ComputeAngleRecord`), and the game tic they were told on, which tells whether
+  a run that turned began or ended at them; an event has neither. Asked so, of an actor that left too,
+  for the frames it went through last.
 - `GhostDied`: whether it is told dead, as a corpse or by a death event of a tic or the second
   after, which a record's jump into a Death asks ([ended.md](ended.md)).
 - `GhostWayTurns`: the turns a lasting Death took from that head to its last branch, false where none
@@ -374,6 +389,7 @@ Ghost lookups:
 - `TakeGhostFlight`: once, a missile's flight as its enter told it, from its muzzle to where the
   enter had it, with the tic it was fired on, which a new mirror is drawn along
   ([ghostactor.md](ghostactor.md)); false for a missile that wasn't run through any lag.
+- `GhostSpawnCut`: what a random start took off its first stay, which any missile's enter may tell.
 
 Sampling and the clock:
 - `SampleGhost`, `MissileCapMS` (`fua_csnap_missile_extrap`, by `ComputeMissileCapMS`), and
@@ -487,6 +503,9 @@ The sampler (`computation/sample_compute.h`):
   that one's. A record with no place in it says its actor was still at the older one, to the whole
   unit, so a velocity it brings runs from its own tic; a missile's runs from its place's, as its
   place is left out where its client works it out (`fua_snap_missile_predict`).
+- `ComputeLead`: where a record's velocity, or the gravity law, leads its actor tics past the tic its place
+  is of (`ComputePlacedTic`). `clent_LeadToEnd` has the path of a missile that ended in flight go by it up to
+  its end ([ended.md](ended.md)), as a line to that end cuts a falling one's short.
 - `ComputeDeadPlaceTic`: the tic that path is read on for a missile that stopped. The record with a
   Death's place can be captured tics after the Death began, and the line to it would have the first
   effects short of it, so from the Death's own tic it is read on the place's.
@@ -536,8 +555,8 @@ The stock call sites, each a `[Kaori-Chani]` line:
   `[Doruk-Aksoy]` lines.
 
 The rest of what the reference tree hooked into stock files is inside the module here: the snapshot
-sound's reads (`ReadFramePos`, `SoundIdUsable`, `CountSoundId`) are `apply.cpp`'s handler, the
-lost-sound lookups (`LeftWithin`, `DepartedOrigin`, `GhostPosition`) are the mirrors', and the local
+sound's reads (`SoundIdUsable`, `CountSoundId`) are `apply.cpp`'s handler, the
+lost-sound lookups (`LeftWithin`, `GhostPosition`) are the mirrors', and the local
 block's sink and census are `localpred.cpp`'s, which stock `cl_pred.cpp` installs and calls, and
 which calls stock `CLIENT_ApplyLocalBlock` ([localpred.md](localpred.md)).
 
@@ -548,7 +567,8 @@ codec, the sampler on a synthetic ghost through the decoder (its velocity exit o
 missile, and a body with a wire velocity held), the leave's stamp on an id not held (after a leave
 for an id never held, and for one whose earlier occupant had left, an older enter is refused and
 counted apart and a newer one applies, and a table cleared after a high frame takes an enter at a
-low one), the property event, the occupant generations (a remake and a leave, each followed by an
+low one), the property event, an older set after a newer one, an enter sent again over an older one's
+value, the occupant generations (a remake and a leave, each followed by an
 earlier occupant's late datagram, refused whole, the new occupant's events taken, a re-sent enter
 keeping the date, the remake's own datagram's event taken, and references by generation), an
 event's move (a branch event moving a present ghost, its id among those the fold takes, and listed

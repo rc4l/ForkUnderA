@@ -66,6 +66,7 @@
 #include "features/look-players/computation/lookorder_compute.h"
 #include "features/telemetry/telemetry.h"
 #include "features/monster-stairs/monsterstairs.h"   // [Doruk-Aksoy] LiftOntoStairs
+#include "features/fine-chase/finechase.h"	// [Doruk-Aksoy] A_fua_Chase's walking
 #include "features/smart-chase/smartchase.h"
 #include "features/chase-trim/chasetrim.h"
 #include "features/smooth-steps/smoothsteps.h"
@@ -2681,7 +2682,7 @@ nosee:
 //=============================================================================
 #define CLASS_BOSS_STRAFE_RANGE	64*10*FRACUNIT
 
-void A_DoChase (AActor *actor, bool fastchase, FState *meleestate, FState *missilestate, bool playactive, bool nightmarefast, bool dontmove, int flags = 0)
+void A_DoChase (AActor *actor, bool fastchase, FState *meleestate, FState *missilestate, bool playactive, bool nightmarefast, bool dontmove, int flags = 0, const zx::finechase::Gait *gait = NULL)
 {
 	int delta;
 	// [Doruk-Aksoy] UZDoom's CHF_ turn, look and idle flags (uzdoom@p_enemy.cpp A_DoChase).
@@ -2695,6 +2696,8 @@ void A_DoChase (AActor *actor, bool fastchase, FState *meleestate, FState *missi
 		return;
 	}
 	actor->flags |= MF_INCHASE;
+
+	const zx::smoothsteps::TurnWatch turnWatch(actor);	// [Doruk-Aksoy] features/smooth-steps
 
 	// [RH] Andy Baker's stealth monsters
 	if (actor->flags & MF_STEALTH)
@@ -2752,7 +2755,7 @@ void A_DoChase (AActor *actor, bool fastchase, FState *meleestate, FState *missi
 	{
 		A_FaceTarget(actor);
 	}
-	else if (rules.faceMoveDir && actor->movedir < 8)
+	else if (gait == NULL && rules.faceMoveDir && actor->movedir < 8)	// [Doruk-Aksoy] features/fine-chase turns it itself
 	{
 		actor->angle &= (angle_t)(7<<29);
 		delta = actor->angle - (actor->movedir << 29);
@@ -2855,7 +2858,10 @@ void A_DoChase (AActor *actor, bool fastchase, FState *meleestate, FState *missi
 			// [BC] Don't decide a new chase dir in client mode.
 			( NETWORK_InClientMode() == false ))
 		{
-			P_NewChaseDir (actor);
+			if (gait != NULL)
+				zx::finechase::Walk (actor, *gait);
+			else
+				P_NewChaseDir (actor);
 		}
 		// [Doruk-Aksoy] uzdoom: a walker that never turns would attack again at once, so its move count is rolled afresh.
 		if (rules.resetMoveCount && !zx::net::InClientMode())
@@ -3005,13 +3011,27 @@ void A_DoChase (AActor *actor, bool fastchase, FState *meleestate, FState *missi
 		// check for missile attack
 		if (missilestate)
 		{
-			if (!actor->isFast() && actor->movecount)
+			// [Doruk-Aksoy] features/fine-chase: one lining its shot up decided on it already.
+			const bool aiming = gait != NULL && zx::finechase::Aiming(actor);
+			if (!aiming && !actor->isFast() && actor->movecount)
 			{
 				goto nomissile;
 			}
 			
-			if (!P_CheckMissileRange (actor))
+			if (!aiming && !P_CheckMissileRange (actor))
 				goto nomissile;
+
+			if (gait != NULL)
+			{
+				const zx::finechase::Aim aim = zx::finechase::TakeAim(actor, *gait);
+				if (aim == zx::finechase::kLost)
+					goto nomissile;
+				if (aim == zx::finechase::kTurning)
+				{
+					actor->flags &= ~MF_INCHASE;
+					return;
+				}
+			}
 			
 			// [BC] If we are the server, tell clients about the state change.
 			// Also, update the thing's position.
@@ -3086,7 +3106,12 @@ void A_DoChase (AActor *actor, bool fastchase, FState *meleestate, FState *missi
 			// [Doruk-Aksoy] features/chase-trim: a far monster's skipped call or a jammed walker's wait leaves movement out, and a known-failed re-plan is skipped.
 			const zx::chasetrim::FarStep step = zx::chasetrim::ChaseStep(actor);
 			zx::chasetrim::ChaseMove chaseMove(actor, step.scale);
-			if (!step.skip && !zx::smartchase::Holds(actor) && !zx::chasetrim::JamWaits(actor) &&
+			if (gait != NULL)
+			{
+				if (!step.skip && !zx::smartchase::Holds(actor))
+					zx::finechase::Walk (actor, *gait);
+			}
+			else if (!step.skip && !zx::smartchase::Holds(actor) && !zx::chasetrim::JamWaits(actor) &&
 				((--actor->movecount < 0 && rules.randomTurn) || (!zx::smartchase::Step (actor) && rules.turnWhenBlocked)))	// [Doruk-Aksoy] uzdoom@d15f450fe's P_SmartMove, with CHF_ turns, by features/smart-chase's route
 			{
 				if (!zx::chasetrim::SkipJammedReplan(actor))
@@ -3115,12 +3140,18 @@ void A_DoChase (AActor *actor, bool fastchase, FState *meleestate, FState *missi
 						actor->PrevY = oldY;
 					}
 				}
-				if (rules.turnWhenBlocked)
+				if (gait != NULL)
+					zx::finechase::TurnAside (actor);
+				else if (rules.turnWhenBlocked)
 					P_NewChaseDir (actor);
 			}
 		}
 	}
-	else if (dontmove && actor->movecount > 0) actor->movecount--;
+	else if (dontmove)
+	{
+		if (actor->movecount > 0) actor->movecount--;
+		if (gait != NULL && !zx::net::InClientMode()) zx::finechase::Watch (actor, *gait);
+	}
 	
 	// make active sound
 	if (playactive && pr_chase() < 3)
@@ -3330,6 +3361,13 @@ enum ChaseFlags
 	CHF_NIGHTMAREFAST = 4,
 	CHF_RESURRECT = 8,
 	CHF_DONTMOVE = 16,
+	// [Doruk-Aksoy] features/fine-chase, for A_fua_Chase alone:
+	CHF_FUA_NOSWAY = 0x10000000,	// it walks its line without swaying
+	CHF_FUA_NOAIMTURN = 0x20000000,	// it fires whichever way it faces
+	CHF_FUA_SIDESTEP = 0x40000000,	// it sidesteps while it sees its target
+	CHF_FUA_NOSTAGGER = 0x08000000,	// it starts chasing on the frame its See state starts with
+	CHF_FUA_CUTCORNERS = 0x04000000,	// it heads straight for a corner where another way of the same length meets a wall first
+	CHF_FUA_ALL = CHF_FUA_NOSWAY | CHF_FUA_NOAIMTURN | CHF_FUA_SIDESTEP | CHF_FUA_NOSTAGGER | CHF_FUA_CUTCORNERS,
 };
 
 DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_Chase)
@@ -3350,6 +3388,28 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_Chase)
 	{
 		A_DoChase (self, false, self->GetDefault()->MeleeState, self->GetDefault()->MissileState, true, gameinfo.nightmarefast, false);
 	}
+}
+
+// [Doruk-Aksoy] A_Chase's looking and attacking with features/fine-chase's walking.
+DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_fua_Chase)
+{
+	ACTION_PARAM_START(7);
+	ACTION_PARAM_STATE(melee, 0);
+	ACTION_PARAM_STATE(missile, 1);
+	ACTION_PARAM_INT(flags, 2);
+	ACTION_PARAM_ANGLE(turnspeed, 3);
+	ACTION_PARAM_FIXED(speed, 4);
+	ACTION_PARAM_ANGLE(aimspeed, 5);
+	ACTION_PARAM_FIXED(keepdistance, 6);
+
+	if (statecall == NULL && zx::finechase::StartsElsewhere(self, CallingState, !(flags & CHF_FUA_NOSTAGGER)))
+		return;
+	if ((flags & CHF_RESURRECT) && P_CheckForResurrection(self, false))
+		return;
+	const zx::finechase::Gait gait = { turnspeed, aimspeed, speed, keepdistance, !(flags & CHF_FUA_NOSWAY), !(flags & CHF_FUA_NOAIMTURN), !!(flags & CHF_FUA_SIDESTEP), !!(flags & CHF_FUA_CUTCORNERS) };
+	A_DoChase(self, !!(flags & CHF_FASTCHASE), melee != (FState *)-1 ? melee : self->GetDefault()->MeleeState, missile != (FState *)-1 ? missile : self->GetDefault()->MissileState,
+		!(flags & CHF_NOPLAYACTIVE), !!(flags & CHF_NIGHTMAREFAST) || gameinfo.nightmarefast, !!(flags & CHF_DONTMOVE), flags & ~CHF_FUA_ALL, &gait);
+	zx::finechase::NoteAwake(self);
 }
 
 DEFINE_ACTION_FUNCTION(AActor, A_FastChase)
@@ -3425,6 +3485,7 @@ void A_Face (AActor *self, AActor *other, angle_t max_turn, angle_t max_pitch, a
 	}
 
 	self->flags &= ~MF_AMBUSH;
+	const zx::smoothsteps::TurnWatch turnWatch(self);	// [Doruk-Aksoy] features/smooth-steps
 
 	angle_t other_angle = self->AngleTo(other);
 

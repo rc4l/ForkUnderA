@@ -848,6 +848,21 @@ void CLIENTCOMMANDS_SnapshotAck ( int seq, unsigned int history, BYTE soundIds )
 
 //*****************************************************************************
 //
+// [MGOOOOOO] features/net-snapshot: where this client looks from, in whole units, or not away for its own body's eyes again.
+void CLIENTCOMMANDS_Viewpoint( bool away, int x, int y, int z, angle_t angle )
+{
+	CLIENT_GetLocalBuffer( )->ByteStream.WriteByte( CLC_VIEWPOINT );
+	CLIENT_GetLocalBuffer( )->ByteStream.WriteByte( away );
+	if ( away == false )
+		return;
+	CLIENT_GetLocalBuffer( )->ByteStream.WriteLong( x );
+	CLIENT_GetLocalBuffer( )->ByteStream.WriteLong( y );
+	CLIENT_GetLocalBuffer( )->ByteStream.WriteLong( z );
+	CLIENT_GetLocalBuffer( )->ByteStream.WriteShort( angle >> FRACBITS );
+}
+
+//*****************************************************************************
+//
 void CLIENTCOMMANDS_FullUpdateReceived ( void )
 {
 	CLIENT_GetLocalBuffer( )->ByteStream.WriteByte( CLC_FULLUPDATE );

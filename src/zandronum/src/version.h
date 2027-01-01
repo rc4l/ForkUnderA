@@ -231,8 +231,9 @@ int GetRevisionNumber();
 // [Doruk-Aksoy] 4583: sectors save their portal slots and the level its portal tables, in place of skybox pointers and the default skybox (features/portals, kPortalTableSaveVersion).
 // [Doruk-Aksoy] 4584: actors save their sub-tic carry, own timing and frame-set phases, and weapon layers theirs (features/subtic, kSubTicSaveVersion).
 // [Doruk-Aksoy] 4585: a held actor saves its tics left, its pose and what it owes once released (features/actor-hold, kSaveVersion).
-// [Doruk-Aksoy] 4586: the level saves what scripts changed of its geometry (features/level-edit, kEditSaveVersion).
-#define SAVEVER 4586
+// [MGOOOOOO] 4586: sectors save the special a map reset gives back as an int, and the map's own fog density and glow (guarded in P_SerializeWorld).
+// [Doruk-Aksoy] 4587: the level saves what scripts changed of its geometry (features/level-edit, kEditSaveVersion).
+#define SAVEVER 4587
 
 
 #define SAVEVERSTRINGIFY2(x) #x

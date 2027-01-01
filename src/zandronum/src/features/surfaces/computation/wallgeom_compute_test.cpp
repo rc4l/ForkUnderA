@@ -483,6 +483,38 @@ TEST(WallGeom, DrawFullHeightLeavesTheUpperUncut)
 	EXPECT_FLOAT_EQ(256.f, up.top);
 }
 
+// [Doruk-Aksoy] A line portal's window: the whole wall with no back, else the gap between the two sides, a taller back cut to the front.
+TEST(WallGeom, APortalsWindowIsTheGapBetweenItsSides)
+{
+	float top[2], bottom[2];
+	const WallHeights whole = OneSided(0.f, 256.f), small = TwoSided(0.f, 256.f, 64.f, 192.f), tall = TwoSided(0.f, 256.f, -64.f, 512.f);
+	ASSERT_TRUE(ComputePortalWindow(whole, whole, top, bottom));
+	EXPECT_FLOAT_EQ(256.f, top[0]);
+	EXPECT_FLOAT_EQ(0.f, bottom[1]);
+	ASSERT_TRUE(ComputePortalWindow(small, small, top, bottom));
+	EXPECT_FLOAT_EQ(192.f, top[1]);
+	EXPECT_FLOAT_EQ(64.f, bottom[0]);
+	ASSERT_TRUE(ComputePortalWindow(tall, tall, top, bottom));
+	EXPECT_FLOAT_EQ(256.f, top[0]);
+	EXPECT_FLOAT_EQ(0.f, bottom[0]);
+}
+
+// [Doruk-Aksoy] Where the planes cross between the ends the back's are kept, and a window open at one end is still one.
+TEST(WallGeom, APortalsWindowKeepsTheBackWherePlanesCrossAndShutsOnlyAtBothEnds)
+{
+	float top[2], bottom[2];
+	const WallHeights left = TwoSided(0.f, 256.f, 32.f, 300.f), right = TwoSided(0.f, 256.f, -32.f, 200.f);
+	ASSERT_TRUE(ComputePortalWindow(left, right, top, bottom));
+	EXPECT_FLOAT_EQ(300.f, top[0]);
+	EXPECT_FLOAT_EQ(200.f, top[1]);
+	EXPECT_FLOAT_EQ(32.f, bottom[0]);
+	EXPECT_FLOAT_EQ(-32.f, bottom[1]);
+	const WallHeights shut = TwoSided(0.f, 256.f, 128.f, 128.f), open = TwoSided(0.f, 256.f, 128.f, 192.f);
+	EXPECT_FALSE(ComputePortalWindow(shut, shut, top, bottom));
+	EXPECT_TRUE(ComputePortalWindow(open, shut, top, bottom));
+	EXPECT_TRUE(ComputePortalWindow(shut, open, top, bottom));
+}
+
 // [Doruk-Aksoy] drawfullheight keeps the front ceiling from cutting a lower.
 TEST(WallGeom, DrawFullHeightLeavesTheLowerUncut)
 {

@@ -159,7 +159,7 @@
   "p_interaction.cpp": 74,
   "p_lights.cpp": 17,
   "p_lnspec.cpp": 60,
-  "p_map.cpp": 20,
+  "p_map.cpp": 19,
   "p_mobj.cpp": 83,
   "p_pillar.cpp": 4,
   "p_plats.cpp": 21,
@@ -190,7 +190,7 @@
   "team.cpp": 16,
   "textures/texturemanager.cpp": 1,
   "thingdef/olddecorations.cpp": 1,
-  "thingdef/thingdef_codeptr.cpp": 115,
+  "thingdef/thingdef_codeptr.cpp": 111,
   "thingdef/thingdef_expression.cpp": 2,
   "v_font.cpp": 1,
   "v_video.h": 3,
@@ -319,7 +319,7 @@
   "scoreboard.cpp": 2,
   "survival.cpp": 3,
   "team.cpp": 11,
-  "thingdef/thingdef_codeptr.cpp": 68
+  "thingdef/thingdef_codeptr.cpp": 67
  },
  "net-sockets-through-transport": {
   "callvote.cpp": 3,

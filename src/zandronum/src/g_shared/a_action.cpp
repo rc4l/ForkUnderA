@@ -17,6 +17,7 @@
 #include "network.h"
 #include "sv_commands.h"
 #include "features/mbf21/computation/dehthing_compute.h"	// [Doruk-Aksoy] ComputeDropsItems
+#include "features/net-snapshot/capture.h"	// [MGOOOOOO] NoteOwnMade
 
 static FRandom pr_freezedeath ("FreezeDeath");
 static FRandom pr_icesettics ("IceSetTics");
@@ -292,7 +293,9 @@ DEFINE_ACTION_FUNCTION(AActor, A_FreezeDeathChunks)
 	// An actor with radius 20 and height 64 creates ~40 chunks.
 	numChunks = MAX<int> (4, (int)(self->radius>>FRACBITS)*(int)(self->height>>FRACBITS)/32);
 	i = (pr_freeze.Random2()) % (numChunks/4);
-	for (i = MAX (24, numChunks + i); i >= 0; i--)
+	// [MGOOOOOO] features/net-snapshot: another player's pieces and head come here as the server's own, by their records.
+	const bool bServers = zx::netsnapshot::ServerPlaysPlayerStates(self);
+	for (i = bServers ? -1 : MAX (24, numChunks + i); i >= 0; i--)
 	{
 		mo = Spawn("IceChunk", 
 			self->x + (((pr_freeze()-128)*self->radius)>>7), 
@@ -307,14 +310,17 @@ DEFINE_ACTION_FUNCTION(AActor, A_FreezeDeathChunks)
 			CALL_ACTION(A_IceSetTics, mo); // set a random tic wait
 			mo->RenderStyle = self->RenderStyle;
 			mo->alpha = self->alpha;
+			// [MGOOOOOO] features/net-snapshot: a player's own client breaks its own copy of the body.
+			zx::netsnapshot::NoteOwnMade(mo, self->player);
 		}
 	}
-	if (self->player && self->player->mo) // [BB] Added mo check.
+	if (self->player && self->player->mo && !bServers) // [BB] Added mo check.
 	{ // attach the player's view to a chunk of ice
 		AActor *head = Spawn("IceChunkHead", self->x, self->y, 
 													self->z + self->player->mo->ViewHeight, ALLOW_REPLACE);
 		if (head != NULL)
 		{
+			zx::netsnapshot::NoteOwnMade(head, self->player);
 			head->velz = FixedDiv(head->z - self->z, self->height)<<2;
 			head->velx = pr_freeze.Random2 () << (FRACBITS-7);
 			head->vely = pr_freeze.Random2 () << (FRACBITS-7);
@@ -325,6 +331,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_FreezeDeathChunks)
 				head->player = self->player;
 				head->player->mo = static_cast<APlayerPawn*>(head);
 				self->player = NULL;
+				zx::netsnapshot::SendHead(head->player);	// [MGOOOOOO]
 				head->ObtainInventory (self);
 			}
 			head->pitch = 0;
@@ -345,7 +352,11 @@ DEFINE_ACTION_FUNCTION(AActor, A_FreezeDeathChunks)
 	A_Unblock(self, true);
 
 	// [BB] Only destroy the actor if it's not needed for a map reset. Otherwise just hide it.
-	self->HideOrDestroyIfSafe ();
+	// [MGOOOOOO] features/net-snapshot: another player's copy is put away, as on every other client, and not destroyed under whoever watches them.
+	if (bServers)
+		zx::netsnapshot::PutAwayBody(self);
+	else
+		self->HideOrDestroyIfSafe ();
 	// [BB] ZDoom doesn't use destroy here anymore but it sets it to the "Null" state, which
 	// will make it invisible and destroy it one tic later. Shall Skulltag do this, too? With
 	// custom survival handling of course.

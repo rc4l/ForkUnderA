@@ -78,6 +78,9 @@ struct LauncherExtendedInfo
 // Every bit this build knows how to consume. Anything outside it makes ParseExtendedInfo refuse.
 unsigned KnownExtendedFields();
 
+// [MGOOOOOO] How many entries a count byte promises, `read` being what BYTESTREAM_s::ReadByte gave: none where the reply ended before it, which reads as -1.
+unsigned ComputeToldCount(int read);
+
 // Walk the SQF2 block. Fields appear in ascending bit order, which is the order the server writes
 // them (its dispatch table is keyed by bit value). `outConsumed` is how many bytes were read, which
 // is what lets a test assert the parser consumes exactly what a writer produced.

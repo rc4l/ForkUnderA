@@ -6,7 +6,7 @@ import { PCD, SCRIPT } from "../src/acs.mjs";
 import { SPECIAL } from "../src/doomnums.mjs";
 import { GUNNER, GUNNER_ED, GUNNER_TID, FAST_TRAIL, FLAME_TRAIL, TRAILS, GUNNER_SPOT, WALL_X,
   LINE_Y, PATH_SLACK, DECORATE, SCRIPTS, CONFIGS, buildTrailMap, buildTrailPk3, onPath,
-  trailCounts, serverTrailFaults, clientTrailFaults } from "../scenarios/netfasttrail.mjs";
+  trailCounts, trailStretches, serverTrailFaults, clientTrailFaults } from "../scenarios/netfasttrail.mjs";
 
 test("the gunner stands dormant at the west end, facing the wall, the starts off its line", () => {
   const things = buildTrailMap().things;
@@ -38,9 +38,9 @@ test("a puked script wakes the gunner", () => {
     SPECIAL.Thing_Activate, PCD.TERMINATE]);
 });
 
-test("the configs are level 3", () => {
-  assert.deepEqual(CONFIGS.map((c) => c.name), ["snap3"]);
-  assert.deepEqual(CONFIGS.map((c) => c.serverCvars.fua_snap_nolegacy), [3]);
+test("the configs are level 2, with a ping too, and level 3", () => {
+  assert.deepEqual(CONFIGS.map((c) => c.name), ["level2", "level2ping100", "snap3"]);
+  assert.deepEqual(CONFIGS.map((c) => c.serverCvars.fua_snap_nolegacy), [2, 2, 3]);
 });
 
 test("onPath takes the line from the gunner to the wall, with the slack", () => {
@@ -55,9 +55,14 @@ test("trailCounts counts each trail on the path, the rest off it, and the mirror
     { c: FLAME_TRAIL, x: 300, y: 250, mirror: 1 }, { c: FAST_TRAIL, x: 200, y: 64 },
     { c: "ZxFastShot", x: 1790, y: 256, mirror: 1 }];
   assert.deepEqual(trailCounts(rows),
-    { off: 1, mirrors: 1, [FAST_TRAIL]: 2, [FLAME_TRAIL]: 1 });
+    { off: 1, mirrors: 1, first: 200, gaps: [], [FAST_TRAIL]: 2, [FLAME_TRAIL]: 1 });
   assert.deepEqual(trailCounts(undefined),
-    { off: 0, mirrors: 0, [FAST_TRAIL]: 0, [FLAME_TRAIL]: 0 });
+    { off: 0, mirrors: 0, first: undefined, gaps: [], [FAST_TRAIL]: 0, [FLAME_TRAIL]: 0 });
+});
+
+// [MGOOOOOO] Neighbours a dozen units apart are one trail still.
+test("trailStretches finds where a trail starts and each gap in it", () => {
+  assert.deepEqual(trailStretches([160, 143, 148, 200]), { first: 143, gaps: [[160, 200]] });
 });
 
 test("the server must have spawned each trail along the path", () => {
@@ -81,4 +86,12 @@ test("a client must show each trail within the band, and get under a tenth of it
     server, 0), ["83 trail actor(s) are mirrors, the server's records spent on a trail it makes "
     + "itself"]);
   assert.equal(TRAILS.length, 2);
+});
+
+// [MGOOOOOO] By the fast shot's, which leaves one every 5 units.
+test("a client's trail must start at the muzzle and have no gap", () => {
+  const server = { off: 0, first: 143, gaps: [], [FAST_TRAIL]: 330, [FLAME_TRAIL]: 83 };
+  assert.deepEqual(clientTrailFaults({ ...server, first: 155 }, server, 0), []);
+  assert.deepEqual(clientTrailFaults({ ...server, first: 203, gaps: [[671.6, 702.2]] }, server, 0),
+    ["its trail has 1 gap(s): 672 to 702", "its trail starts at 203, the server's at 143"]);
 });

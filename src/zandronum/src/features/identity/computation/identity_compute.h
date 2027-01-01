@@ -37,6 +37,9 @@ std::string ClientAuthKeyPath(const std::string &configRoot, int instance);
 
 // Where a host keeps the identity its server presents, one per machine so an operator running
 // several servers offers one account namespace across all of them.
+// [Doruk-Aksoy] Whether a start keeps the key this process has claimed already, as a restart onto other WADs must, or it would take its own lock for another copy's and play on the next account.
+bool ComputeKeepsClaimedKey(bool holdsClaim, const std::string &claimedRoot, const std::string &root);
+
 std::string ServerAuthKeyPath(const std::string &configRoot);
 
 // [rc4l] The bytes a client signs to prove it holds the key, which carry THREE things and drop any

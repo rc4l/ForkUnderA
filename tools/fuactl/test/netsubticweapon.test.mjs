@@ -1,9 +1,17 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { WEAPONS, DECORATE, SCRIPTS, STRINGS, scriptOf, fireSpeed, ticEndFrames, shares, shareFaults, framesOf, weaponFaults,
+import { WEAPONS, DECORATE, SCRIPTS, STRINGS, scriptOf, fireSpeed, ticEndFrames, shares, shareFaults, framesOf, holds, weaponFaults,
   buildSubticWeaponPk3 } from "../scenarios/netsubticweapon.mjs";
 
 const byName = (n) => WEAPONS.find((w) => w.name === n);
+
+test("a player holds the weapon its own layer names, not the last one's or a flash's", () => {
+  const reply = (owner, layer = 1) => ({ layers: [{ layer, owner, frame: 0 }] });
+  assert.equal(holds(reply("ZxSubGunSped"), "ZxSubGunSped"), true);
+  assert.equal(holds(reply("ZxSubGunFrac"), "ZxSubGunSped"), false);
+  assert.equal(holds(reply("ZxSubGunSped", 1000), "ZxSubGunSped"), false);
+  assert.equal(holds(undefined, "ZxSubGunSped"), false);
+});
 
 test("a held fire shows at each tic's end the frame its time has reached, at its weapon's or its shot's speed", () => {
   assert.equal(ticEndFrames(byName("whole"), 8).join(""), "12341234");

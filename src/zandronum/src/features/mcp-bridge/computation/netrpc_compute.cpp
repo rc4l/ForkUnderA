@@ -139,7 +139,7 @@ std::string ComputeSectorStateJson(const SectorStateRow &row)
 		Num(row.yScaleCeiling) + "],\"rotation\":[" + Num(row.angleFloor) + "," + Num(row.angleCeiling) + "],\"damage\":[" + std::to_string(row.damageAmount) + "," +
 		std::to_string(row.damageInterval) + "," + std::to_string(row.damageLeak) + "," + std::to_string(row.damageFlags) + "],\"damageType\":" + Quoted(row.damageType) +
 		",\"glow\":[" + std::to_string(row.glowFloorColor) + "," + Num(row.glowFloorHeight) + "," + std::to_string(row.glowCeilingColor) + "," + Num(row.glowCeilingHeight) +
-		"],\"fogDensity\":" + std::to_string(row.fogDensity) + ",\"health\":[" + std::to_string(row.healthFloor) + "," + std::to_string(row.healthCeiling) + "," + std::to_string(row.health3d) + "],\"lights\":[" + NumList(row.lightTops) + "]" +
+		"],\"fogDensity\":" + std::to_string(row.fogDensity) + ",\"reverb\":" + std::to_string(row.reverb) + ",\"health\":[" + std::to_string(row.healthFloor) + "," + std::to_string(row.healthCeiling) + "," + std::to_string(row.health3d) + "],\"lights\":[" + NumList(row.lightTops) + "]" +
 		ListField("offsets", row.offsets, row.planeOffsets, 4) + "}";
 }
 
@@ -153,7 +153,8 @@ std::string ComputeSideStateJson(const SideStateRow &row)
 std::string ComputeLineStateJson(const LineStateRow &row)
 {
 	return "{\"i\":" + std::to_string(row.index) + ",\"alpha\":" + Num(row.alpha) + ",\"flags\":" + std::to_string(row.flags)
-		+ ",\"automapStyle\":" + std::to_string(row.automapStyle) + ",\"mapped\":" + (row.mapped ? "1" : "0") + ",\"health\":" + std::to_string(row.health) + "}";
+		+ ",\"automapStyle\":" + std::to_string(row.automapStyle) + ",\"mapped\":" + (row.mapped ? "1" : "0") + ",\"health\":" + std::to_string(row.health)
+		+ ",\"portal\":" + std::to_string(row.portalDestination) + "}";
 }
 
 std::string ComputeParticleRowJson(const ParticleRow &row)

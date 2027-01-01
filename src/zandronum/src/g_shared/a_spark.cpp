@@ -42,6 +42,8 @@ class ASpark : public AActor
 {
 	DECLARE_CLASS (ASpark, AActor)
 public:
+	// [MGOOOOOO] Its splash is particles, which a server draws for nobody.
+	bool ActsOnClient () const override { return true; }
 	void Activate (AActor *activator);
 };
 

@@ -260,6 +260,8 @@ inline BYTE FrameFromPack(WORD sf) { return (BYTE)(sf & 31); }
 #define SNAP_STATE_UNKNOWN		0xFFFF
 // [MGOOOOOO] A told sprite's state for a player's kept look: any state that keeps the picture it finds.
 #define SNAP_STATE_KEPT			SNAP_STATE_UNKNOWN
+// [MGOOOOOO] And for another actor's that is not worn over its class's spawn sprite, as SNAP_STATE_KEPT's is: a depth no state has.
+#define SNAP_STATE_KEPT_BARE	0xFFFE
 
 // qstate = owner depth (top 3 bits) | offset into that class's OwnedStates, the
 // depth saying how far up the inheritance chain the owner is.
@@ -627,7 +629,7 @@ typedef char snap_assert_selfdesc_range[
 	+ 1 + 1 + SNAP_PROPS_SPECIES_MAX + 2 + SNAP_GEN_BYTES \
 	+ 1 + SNAP_PROPS_LIGHTS_MAX * (2 + 2 * SNAP_PROPS_LIGHTNAME_MAX) \
 	+ 4 + 1 + SNAP_PROPS_TAG_MAX + 2 * SNAP_PROPS_VISIBLE_ANGLES \
-	+ 1 + 1 + 4 * SNAP_PROPS_MEMBER_COUNT + 2 + 2 )
+	+ 1 + 1 + 4 * SNAP_PROPS_MEMBER_COUNT + 2 + 2 + 2 )
 // [Kaori-Chani] A look no longer than a definition's name, so the widest light names one.
 typedef char snap_assert_props_light_look[
 	(SNAP_PROPS_LIGHTLOOK <= SNAP_PROPS_LIGHTNAME_MAX) ? 1 : -1];
@@ -985,6 +987,7 @@ struct SnapEntityState
 	// [Kaori-Chani] A dying actor's chain head, the state its branch entered, and the tics since,
 	// from v47 plus one (HeadAgeTics), for a state past it, 0 none, not hashed nor a change (v45).
 	// [Kaori-Chani] On an actor's end, the turns its Death took and 1 instead (ended.md).
+	// [MGOOOOOO] With SNAP_HEAD_WAY, wayTurns says how far on its actor ended (ComputeEndSpan).
 	WORD		headQState;
 	BYTE		headAge;
 	// [Doruk-Aksoy] features/actor-refs: the actor's index (FuaIndexOf), in the tail padding: its top
@@ -1309,6 +1312,19 @@ inline DWORD DiffMask(const SnapEntityState& a, const SnapEntityState& b)
 	return mask;
 }
 
+// [MGOOOOOO] What a missile's new velocity takes along: its place, even one it has stood at, as a client flies it on from the tic that was told on, but for the gravity class, whose law tells both.
+inline DWORD LaunchOwes(const SnapEntityState& has, const SnapEntityState& cur)
+{
+	const bool bTurned = (has.qvx != cur.qvx) || (has.qvy != cur.qvy) || (has.qvz != cur.qvz);
+	return (bTurned && MissileFlagged(cur.misc) && (IsGravBallistic(cur.misc) == false)) ? (DWORD)SNAPGRP_POS : 0;
+}
+
+// [MGOOOOOO] What an actor's last record owes one who holds `has`: its state too, whose way goes with it, even where that was in it already, until told of the end.
+inline DWORD EndOwes(const SnapEntityState& has, const SnapEntityState& end)
+{
+	return DiffMask(has, end) | (RecordEnds(false, has.misc) ? 0 : (DWORD)SNAPGRP_APPEAR);
+}
+
 // [Kaori-Chani] An enter's mask: every group, HEALTH only off the class base, TID, FLOORCLIP,
 // TARGET, FADE, FUAINDEX and SYNCKEYS only when set, and FLAGS and SIZE only off the class's.
 inline DWORD EnterMask(const SnapEntityState& e)
@@ -1403,6 +1419,7 @@ struct SnapVelFrac
 	SWORD	v[3];
 	// [Kaori-Chani] A missile run through its shooter's lag: how far back its muzzle is, in half
 	// units (ComputeFlightQuant), and the tics it flew from there, 0 for none.
+	// [MGOOOOOO] With the cut of its first stay in the two highest bits (ComputeFlightPack).
 	SWORD	from[3];
 	BYTE	tics;
 };
@@ -2368,8 +2385,10 @@ inline void ReadPSprite(BYTE type, const BYTE* p, SnapPSpriteState& s)
 #define SNAP_PROPS4_WEAPONS	0x40
 // [Doruk-Aksoy] The three, whose bytes travel apart from the set, after the user-variable words, as those do.
 #define SNAP_PROPS4_TIMING	(SNAP_PROPS4_SPEEDS | SNAP_PROPS4_MINTICS | SNAP_PROPS4_WEAPONS)
+// [MGOOOOOO] And, last and in the byte's last bit, the net id of the actor whose own view leaves this one out (MASTERNOSEE).
+#define SNAP_PROPS4_HIDDENFROM	0x80
 // [Kaori-Chani] The fourth byte's flags this build writes.
-#define SNAP_PROPS4_KNOWN	0x7D
+#define SNAP_PROPS4_KNOWN	0xFD
 
 // [Kaori-Chani] The members' mask bits in their order on the wire, each four signed bytes: a
 // fixed_t as its raw, special and reactiontime as they are.
@@ -2422,7 +2441,7 @@ struct SnapProps
 	WORD	alpha;				// [Kaori-Chani] ExactAlphaOf's, never 0 under SNAP_PROPS2_ALPHA
 	WORD	sprite;				// [Kaori-Chani] a sprite copied over its state's, and its frame,
 	BYTE	frame;				// drawn only while the entity is in that qstate
-	WORD	spriteState;		// [MGOOOOOO] or, at SNAP_STATE_KEPT, in any that keeps its picture
+	WORD	spriteState;		// [MGOOOOOO] or, at SNAP_STATE_KEPT and _BARE, in any that keeps its picture
 	float	offsetX, offsetY;	// [Kaori-Chani] A_SpriteOffset's
 	SWORD	viewYaw, viewPitch, viewRoll;	// [Kaori-Chani] QuantDegrees's of the view angles
 	SWORD	spriteAngle, spriteRotation;	// [Kaori-Chani] and of #578's sprite angles
@@ -2448,6 +2467,7 @@ struct SnapProps
 	// [Doruk-Aksoy] features/subtic: the timing values' bytes, which travel apart, and each of the three blocks' hash (PropsBytesHash), 0 for one not set.
 	WORD	timingBytes;
 	DWORD	timingHash[3];
+	WORD	hiddenFrom;			// [MGOOOOOO] a net id, never 0 under the flag
 };
 
 // [Kaori-Chani] A set's user-variable words as they travel, each a two-byte index and four bytes,
@@ -2843,6 +2863,8 @@ inline DWORD PropsMoved(const SnapProps& a, const SnapProps& b)
 	for (unsigned int t = 0; t < 3; ++t)
 		if (a.timingHash[t] != b.timingHash[t])
 			m |= (DWORD)timingBits[t] << 24;
+	if (a.hiddenFrom != b.hiddenFrom)
+		m |= (DWORD)SNAP_PROPS4_HIDDENFROM << 24;
 	return m;
 }
 
@@ -3057,6 +3079,10 @@ inline unsigned int WritePropsBody(BYTE* p, const SnapProps& s, const SnapUserWo
 		{
 			memcpy(p + n, pTiming->p, pTiming->count);
 			n += pTiming->count;
+		}
+		if (flags4 & SNAP_PROPS4_HIDDENFROM)
+		{
+			Put16(p + n, s.hiddenFrom);	n += 2;
 		}
 	}
 	// Never 0: a zero length is EventRecordBytes' own sentinel for a bad body.
@@ -3405,6 +3431,12 @@ inline bool ReadProps(const BYTE* p, unsigned int len, SnapProps& s, SnapUserWor
 			}
 			n += m;
 		}
+		if (s.flags4 & SNAP_PROPS4_HIDDENFROM)
+		{
+			if ((n + 2) > len)
+				return false;
+			s.hiddenFrom = Read16(p + n);	n += 2;
+		}
 		// [Kaori-Chani] An older writer's words read as this build's own, which both mean.
 		if (bOldWords)
 			s.flags4 = (BYTE)((s.flags4 & ~SNAP_PROPS4_USERVARS) | SNAP_PROPS4_USERWORDS);
@@ -3619,6 +3651,13 @@ inline int ReadRecordMask(BYTE first, const BYTE* p, unsigned int avail, unsigne
 		return SNAPMASK_UNKNOWN;
 	mask |= (DWORD)p[1] << 16;
 	return 2;
+}
+
+// [Kaori-Chani] Whether a record tells where its actor is on its tic: its height alone does, as x
+// and y go with any change of theirs, so they are where they were told.
+inline bool CarriesPlace(DWORD mask)
+{
+	return (mask & (SNAPGRP_POS | SNAPGRP_POSZ)) != 0;
 }
 
 // [Kaori-Chani] Whether a record carries velocity remainders: given, on an enter with VELMISC,
@@ -4563,7 +4602,7 @@ inline unsigned int WriteMoverBody(BYTE* p, BYTE cls, BYTE flags,
 
 // The stream's version, raised for a change of meaning as well as of shape; the
 // history is in format.md.
-#define ZSNAP_VERSION		54
+#define ZSNAP_VERSION		55
 // The oldest stream this reader decodes (v22 gave APPEAR two widths), raised
 // whenever an older stream would be misread rather than skipped.
 #define ZSNAP_VERSION_MIN	22

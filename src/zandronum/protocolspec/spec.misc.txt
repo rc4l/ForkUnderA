@@ -470,7 +470,8 @@ EndCommand
 # [Doruk-Aksoy] features/decorate-uzdoom: A_StartSound's startTime, a SoundActor that starts that many seconds in; its id is appended last.
 Command FuaSoundActorAt
 	ExtendedCommand
-	Actor actor
+	# [MGOOOOOO] As SoundActor's, null reaches Execute, which keeps a loop for a mirror yet to enter.
+	Actor actor with NullAllowed
 	Variable channel
 	String sound
 	Byte volume
@@ -640,4 +641,37 @@ Command FuaPlayerBody
 	ExtendedCommand
 	Byte player
 	Byte generation
+EndCommand
+
+# [Doruk-Aksoy] features/portals: Line_SetPortalTarget, the line a line's portal leads to now (none for nowhere), from the change set; appended last so no existing id moves.
+Command FuaSetLinePortalTarget
+	ExtendedCommand
+	Line line
+	Line destination with NullAllowed
+EndCommand
+
+# [MGOOOOOO] features/net-snapshot: a spawning state an actor ran, as a snapshot numbers it for its class, and the angle it ran it at.
+Struct EndedState
+	UShort state
+	AproxAngle angle
+EndStruct
+
+# [MGOOOOOO] features/net-snapshot: the spawning states an actor ran in the tic it went, which no record shows, and where; tic is stamped as that tic's snapshot, still is no velocity, and its id is appended last.
+Command FuaThingEnded
+	ExtendedCommand
+	UShort netID
+	Class type
+	UShort tic
+	Fixed x
+	Fixed y
+	Fixed z
+	Bool still
+	Struct<EndedState>[] states
+EndCommand
+
+# [MGOOOOOO] features/net-snapshot: what a dead player looks from once their body let go of them, a popped skull or a frozen body's head, by its net id.
+Command FuaPlayerHead
+	ExtendedCommand
+	Byte player
+	UShort netID
 EndCommand

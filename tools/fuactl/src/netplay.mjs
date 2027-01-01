@@ -22,6 +22,13 @@ export const atLevel3 = (config) => {
   const cvars = { ...SNAP_SERVER_CVARS, ...(config?.serverCvars || {}) };
   return Number(cvars.fua_snap_nolegacy) === 3 && Number(cvars.fua_snap) !== 0;
 };
+// [MGOOOOOO] The cvars of the level below, the default until then, which a server may still ask for.
+export const LEVEL2_SNAP_CVARS = { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 2 };
+// [MGOOOOOO] Whether a client of a config's server plays the other players a tic at a time and tells which tic it drew, as from snapshot level 2.
+export const playsPlayers = (config) => {
+  const cvars = { ...SNAP_SERVER_CVARS, ...(config?.serverCvars || {}) };
+  return Number(cvars.fua_snap_nolegacy) >= 2 && Number(cvars.fua_snap) !== 0;
+};
 
 // [Doruk-Aksoy] The game port a netgame on bridge port `port` hosts on, 3000 above it as the defaults are, so sets on different bridge ports never share one.
 export function gamePortFor(port) {
@@ -168,11 +175,11 @@ export async function addClient(set, spec = {}, deps = {}) {
 }
 
 // [Kaori-Chani] A client of the set that types connect `tries` times and is refused each time: how many refusals its log gave, each a line holding `refusal`, stopping at the first that never came.
-export async function connectRefused(set, refusal, { tries = 1, cvars = set.clientCvars || {} } = {}, deps = {}) {
+export async function connectRefused(set, refusal, { tries = 1, cvars = set.clientCvars || {}, files = set.files } = {}, deps = {}) {
   const { launch = launchInstance, connect = attach, exec = cap.exec, sleep = cap.sleep, readLog = readEngineLog, timeoutMs = scaled(30000) } = deps;
   const client = { inst: null, c: null, role: "refused", player: -1 };
   set.clients.push(client);
-  client.inst = await launch(clientLaunch(set, set.clients.length - 1, { via: "console", cvars }));
+  client.inst = await launch(clientLaunch(set, set.clients.length - 1, { via: "console", cvars, files }));
   client.c = await connect(client.inst);
   const refusals = () => readLog(client.inst).split(refusal).length - 1;
   for (let i = 1; i <= tries; i++) {

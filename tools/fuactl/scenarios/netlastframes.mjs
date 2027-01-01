@@ -54,6 +54,7 @@ export const CEILING = 256, PLAYER_X = 1024, PLAYER_Y = ROW_Y + 10 * ROW_DY, MAP
 export const spotOf = (c, k, cases = CASES) => ({ x: SPOT_X + k * SPOT_DX,
   y: (cases[c].far ? FAR_Y : ROW_Y) + c * ROW_DY, tid: 100 + c * SPOTS + k });
 // [Kaori-Chani] The tics from one column's ends to the next, a missile's climb, and a freeze.
+export const MORE_SCRIPT = 5;
 export const GAP = 8, CLIMB = 26, FREEZE_AT = 3, FREEZE_TICS = 20, SETTLE = 105;
 export const READ_TICS = SPOTS * GAP + CLIMB + STAY + SLOW + FREEZE_TICS + SETTLE;
 // [Kaori-Chani] How many tics nearer to or further from T than on the server a marker may be made,
@@ -72,11 +73,13 @@ export const endText = (words) => words.map((w) => {
 
 export const DIES = { monster: "Monster\n  +NOBLOOD", barrel: "+SOLID\n  +SHOOTABLE\n  +NOBLOOD",
   fresh: "Monster\n  +NOBLOOD" };
-const looks = ({ kind }) => (DIES[kind] ? `  Radius 16\n  Height 32\n  Health 10\n  ${DIES[kind]}`
+// [MGOOOOOO] With a line of the case's own, as a variable its frames count by.
+const looks = ({ kind, own = "" }) => own + (DIES[kind]
+  ? `  Radius 16\n  Height 32\n  Health 10\n  ${DIES[kind]}`
   : (kind === "shot") ? "  Projectile\n  Radius 6\n  Height 8\n  Speed 10\n  Damage 0"
     : "  +NOBLOCKMAP\n  +NOGRAVITY");
 // [Kaori-Chani] A puff and a trail end in their Spawn, the others in their Death.
-const starts = ({ kind }) => (DIES[kind] ? "    BAL1 A -1\n    Stop\n  Death:\n"
+const starts = ({ kind, start }) => start ?? (DIES[kind] ? "    BAL1 A -1\n    Stop\n  Death:\n"
   : (kind === "shot") ? "    BAL1 AB 4\n    Loop\n  Death:\n" : "    BAL1 A 2\n");
 const lasting = (name, flag) => `Actor ${name}\n{\n  +${flag}\n  +NOINTERACTION\n`
   + "  +NOTIMEFREEZE\n  States\n  {\n  Spawn:\n    TNT1 A 3000\n    Stop\n  }\n}\n";
@@ -120,7 +123,9 @@ const removal = (after) => [PCD.DELAYDIRECT, after, ...callSpecial(SPECIAL.Thing
 export const scriptsOf = (cases) => [columns(cases, false), removal(CUT_AT), removal(CUT_LATE),
   columns(cases, true)].map((code, i) => ({ number: i + 1, type: SCRIPT.CLOSED, code }));
 
-export function buildFramesPk3(cases = CASES, text = lastText) {
+// [MGOOOOOO] `more` is the code of scripts past those here, for a case's own frames to start.
+// [Kaori-Chani] And `others` any other actor a case needs (netlapframes.mjs).
+export function buildFramesPk3(cases = CASES, text = lastText, more = [], others = "") {
   const m = new UdmfMap();
   m.room(0, 0, 1280, FAR_Y + ROW_Y + cases.length * ROW_DY, { heightfloor: 0,
     heightceiling: CEILING, texturefloor: "FLOOR4_8", textureceiling: "CEIL3_5", lightlevel: 192 },
@@ -135,22 +140,27 @@ export function buildFramesPk3(cases = CASES, text = lastText) {
     }
   }
   const strings = [...cases.map((_, i) => NAME + i), FREEZE];
-  const behavior = acsScripts(scriptsOf(cases), strings);
+  const scripts = [...scriptsOf(cases), ...more.map((code, i) => ({ number: MORE_SCRIPT + i,
+    type: SCRIPT.CLOSED, code: code(strings) }))];
+  const behavior = acsScripts(scripts, strings);
   return pk3([{ name: "maps/MAP01.wad", data: wad(mapLumps("MAP01", m, { behavior })) },
-    { name: "decorate.txt", data: decorateOf(cases, text) }]);
+    { name: "decorate.txt", data: decorateOf(cases, text) + others }]);
 }
 
 // [Kaori-Chani] The markers of the classes named `prefix` at each case's spots, as [letter, z]
 // from the lowest letter, and how many stand off every spot.
-export function marksAt(rows, prefix, cases = CASES) {
+// [MGOOOOOO] Those of a letter in a case's `side` stand that far along from its spot, and on a lossy link others of one that `flies` anywhere on that tic's way, as the record that sent it off may be lost.
+export function marksAt(rows, prefix, cases = CASES, lossy = false) {
   const at = cases.map(() => Array.from({ length: SPOTS }, () => []));
   let off = 0;
   for (const r of rows || []) {
     const letter = String(r.c).startsWith(prefix) ? r.c.slice(prefix.length) : null;
     if (![TIMED, ...LETTERS].includes(letter)) continue;
     const c = cases.findIndex((_, i) => Math.abs(r.y - spotOf(i, 0, cases).y) <= WHERE);
-    const k = Math.round((r.x - SPOT_X) / SPOT_DX);
-    if (!at[c]?.[k] || (Math.abs(r.x - (SPOT_X + k * SPOT_DX)) > WHERE)) off++;
+    const x = SPOT_X + (cases[c]?.side?.[letter] ?? 0), k = Math.round((r.x - x) / SPOT_DX);
+    const way = (lossy && (letter !== TIMED) && (cases[c]?.side?.[letter] === undefined)) ? cases[c]?.flies ?? 0 : 0;
+    const past = r.x - (x + k * SPOT_DX);
+    if (!at[c]?.[k] || (past < -WHERE) || (past > WHERE + way)) off++;
     else at[c][k] = [...at[c][k], [letter, r.z]].sort();
   }
   return { at, off };
@@ -184,11 +194,13 @@ export function serverFaults(rows, cases = CASES) {
 
 // [Kaori-Chani] The tics later than the server's each marker of a spot was made, both told from
 // the T of `by` and `bySaids`, its own unless told.
+// [MGOOOOOO] Those of one letter go in pairs from the lowest, as an actor that climbs a lap leaves each further up.
 export const lateness = (marks, saids, by = marks, bySaids = saids) => {
   const t = timedOf(by)[0], ts = timedOf(bySaids)[0];
-  return marks.filter(([l]) => l !== TIMED).flatMap(([l, z]) => {
-    const own = saids.find(([s]) => s === l);
-    return (own && t && ts) ? [(t[1] - z) - (ts[1] - own[1])] : [];
+  const heights = (list, l) => list.filter(([s]) => s === l).map(([, z]) => z).sort((p, q) => p - q);
+  return !t || !ts ? [] : [...new Set(marks.map(([l]) => l))].filter((l) => l !== TIMED).flatMap((l) => {
+    const own = heights(saids, l);
+    return heights(marks, l).slice(0, own.length).map((z, i) => (t[1] - z) - (ts[1] - own[i]));
   });
 };
 // [Kaori-Chani] The case whose T times a case's markers: a far one's is its kind's near one, as a
@@ -201,21 +213,28 @@ const latenessAt = (at, said, c, k, cases) => lateness(at[c][k], said[c][k],
 // it was and what they showed, those without one for the timed frame, and those made early or late.
 // [Kaori-Chani] On a lossy link a `blind` case's client may make its first way's too, as it can't
 // draw the jump (netrestframes.mjs) and goes on past it where the record of it is lost.
-const madeRight = (made, ran, also) => (new Set(made).size === made.length)
-  && ([...made].filter((l) => ran.includes(l) || !also.includes(l)).join("") === ran);
-export function clientFaults(rows, server, cases = CASES, lossy = false) {
-  const { at, off } = marksAt(rows, MARK, cases), faults = [];
-  for (const [c, { name, shown, blind, ways }] of cases.entries()) {
+// [MGOOOOOO] Any other is right by its letters alone, a loop's laps leaving one more than once.
+const madeRight = (made, ran, also) => (made === ran) || ((also !== "")
+  && (new Set(made).size === made.length)
+  && ([...made].filter((l) => ran.includes(l) || !also.includes(l)).join("") === ran));
+// [MGOOOOOO] And the laps more a randomly lossy link's client may make of a loop's letter till word of its end comes again.
+export const LAPS_ON = 5;
+const ranOn = (made, ran, letter, most) => made.startsWith(ran) && (made.length <= ran.length + most)
+  && [...made.slice(ran.length)].every((l) => l === letter);
+// [MGOOOOOO] `when` tics at most, for a link that resends what it lost.
+export function clientFaults(rows, server, cases = CASES, lossy = false, when = WHEN, lapsOn = lossy ? LAPS_ON : 0) {
+  const { at, off } = marksAt(rows, MARK, cases, lossy), faults = [];
+  for (const [c, { name, shown, blind, runsOn, ways }] of cases.entries()) {
     const wrong = new Map();
     for (const [k, saids] of server.at[c].entries()) {
       const add = (key) => wrong.set(key, [...(wrong.get(key) ?? []), k]);
       const made = lettersOf(at[c][k]), ran = shown ?? lettersOf(saids);
       const n = timedOf(at[c][k]).length;
       if (n !== 1) add(`${n} for the timed frame`);
-      if (!madeRight(made, ran, (blind && lossy) ? ways[0] : ""))
+      if (!madeRight(made, ran, (blind && lossy) ? ways[0] : "") && !(runsOn && ranOn(made, ran, runsOn, lapsOn)))
         add(`"${made}" where the server ran "${ran}"`);
       const worst = Math.max(0, ...latenessAt(at, server.at, c, k, cases).map(Math.abs));
-      if (worst > WHEN) add(`one over ${WHEN} tics early or late`);
+      if (worst > when) add(`one over ${when} tics early or late`);
     }
     for (const [key, on] of wrong) faults.push(`the ${name} case left ${key} at ${on.length} of `
       + `${SPOTS}${on.length < SPOTS ? ` (spot ${on.join(", ")})` : ""}`);
@@ -248,8 +267,8 @@ async function logClients(set) {
 }
 
 export const lossyOf = ({ loss, serverCvars }) =>
-  Boolean(loss || serverCvars?.fua_snap_debug_deathloss);
-export async function judgeFrames(set, label, config, cases, passed) {
+  Boolean(loss || serverCvars?.fua_snap_debug_deathloss || serverCvars?.fua_snap_debug_cut);
+export async function judgeFrames(set, label, config, cases, passed, faultsOf = clientFaults) {
   const sc = set.server.c;
   await addClient(set, { role: "latejoin", lag: config.late ?? 0, loss: config.loss ?? 0,
     jitter: config.lateJitter ?? 0 });
@@ -257,8 +276,7 @@ export async function judgeFrames(set, label, config, cases, passed) {
   // [Kaori-Chani] And off where the config isn't threaded, whatever the engine's default.
   for (const m of set.clients)
     await cap.exec(m.c, `fua_client_gamethread ${config.threaded ? 1 : 0}`, { quietMs: 100 });
-  // [Kaori-Chani] Each frame made slow, so a client often reads two server tics before one fill,
-  // which does nothing on a threaded client.
+  // [Kaori-Chani] Each frame made slow, so a client often reads two server tics before one fill.
   for (const m of config.stallUs ? set.clients : [])
     await cap.exec(m.c, `fua_debug_framestall_us ${config.stallUs}`, { quietMs: 100 });
   await cap.waitTics(sc, 35);
@@ -266,14 +284,17 @@ export async function judgeFrames(set, label, config, cases, passed) {
     await serverReport(set);
     await cap.exec(sc, "fua_snap_stats 600", { quietMs: 100 });
   }
-  const files = await logClients(set);
+  const files = await logClients(set), faults = [];
   await cap.exec(sc, `puke ${config.freeze ? 4 : 1}`, { quietMs: 100 });
+  // [Kaori-Chani] What a config does to the clients as the actors end (netremakeframes.mjs).
+  if (config.meanwhile) faults.push(...await config.meanwhile(set));
   await cap.waitTics(sc, READ_TICS);
   const rows = await actorRows(sc, { all: true }), server = marksAt(rows, SAID, cases);
-  const times = [], faults = serverFaults(rows, cases).map((f) => `${who(set.server)}: ${f}`);
+  const times = [];
+  faults.push(...serverFaults(rows, cases).map((f) => `${who(set.server)}: ${f}`));
   for (const m of set.clients) {
     const own = await actorRows(m.c, { all: true });
-    faults.push(...clientFaults(own, server, cases, lossyOf(config))
+    faults.push(...faultsOf(own, server, cases, lossyOf(config), config.when, config.loss ? LAPS_ON : 0)
       .map((f) => `${who(m)}: ${f}`));
     times.push(`${who(m)} ${lateText(own, server, cases)}`);
   }

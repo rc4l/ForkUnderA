@@ -233,8 +233,8 @@ static bool ViewRejects(const ActorRecord *thing, int spritenum, fixed_t x, fixe
 	if (!g_ticDerive && !(currentmapsection[thing->subsector->mapsection >> 3] & (1 << (thing->subsector->mapsection & 7))) &&
 	    !zx::modelreach::FootprintReached(zx::gamecopy::IndexOf(thing))) return true;
 	if (!view.PortalIsMirror() && thing->cameraIcon) return true;
-	// [Doruk-Aksoy] The mirror flags, a mirror being the view GL portals through or the backend's mirror walk.
-	if (ComputeMirrorHidesSprite(view.PortalIsMirror() || CaptureMirrorView() >= 0, (thing->renderflags2 & RF2_INVISIBLEINMIRRORS) != 0,
+	// [Doruk-Aksoy] The mirror flags, a mirror being the view GL portals through or the backend's mirror walk, whose innermost view a line portal's is not.
+	if (ComputeMirrorHidesSprite(view.PortalIsMirror() || (CaptureMirrorView() >= 0 && zx::levelmesh::MirrorWalkIsMirror()), (thing->renderflags2 & RF2_INVISIBLEINMIRRORS) != 0,
 		(thing->renderflags2 & RF2_ONLYVISIBLEINMIRRORS) != 0)) return true;
 	// [rc4l] Too close to the camera to look like anything, unless it only moves up and down or is a model.
 	if (P_AproxDistance(x - viewx, y - viewy) < 2 * FRACUNIT && !(thing->velx == 0 && thing->vely == 0 && thing->velz != 0) &&
@@ -554,7 +554,7 @@ static angle_t SpriteViewAngle(const ActorRecord *thing, angle_t yaw, angle_t vi
 static angle_t RotationViewAngle(const ActorRecord *thing, const Subject &s)
 {
 	const angle_t toActor = R_PointToAngle(s.rotx, s.roty);
-	if (!(thing->renderflags2 & RF2_ANGLEDROLL)) return toActor;
+	if (!(thing->renderflags2 & RF2_ANGLEDROLL) || thing->leans) return toActor;
 	const double yaw = zx::SpriteRollToDegrees(thing->angle) + thing->angledRollOffset;
 	const bool back = zx::sprites::ComputeAngledRollBackfaced(FIXED2DBL(s.rotx - viewx), FIXED2DBL(s.roty - viewy), FIXED2DBL(s.thingz - viewz),
 		yaw, zx::SpriteRollToDegrees(thing->roll));

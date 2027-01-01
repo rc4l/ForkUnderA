@@ -15,6 +15,9 @@ namespace
 // and starts treating it as a failure, which loses us the transfer entirely.
 const int kMaxRetryAfterSeconds = 300;
 
+// [MGOOOOOO] How long a port the system refused is left alone.
+const long long kRefusedPortWaitMs = 60 * 1000;
+
 char LowerAscii(char c)
 {
 	if ((c >= 'A') && (c <= 'Z'))
@@ -145,6 +148,13 @@ int ComputeRetryAfterSeconds(int waitingAhead, int maxSlots, int typicalTransfer
 	if (seconds > kMaxRetryAfterSeconds)
 		return kMaxRetryAfterSeconds;
 	return static_cast<int>(seconds);
+}
+
+bool ComputeAsksForPort(int port, int refusedPort, long long msSinceRefused)
+{
+	if (port <= 0)
+		return false;
+	return (port != refusedPort) || (msSinceRefused >= kRefusedPortWaitMs);
 }
 
 } // namespace zx

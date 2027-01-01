@@ -43,6 +43,7 @@ struct SceneConstantInputs
 	int walkSlots;                    // [rc4l] the walk slots each id has this level (ComputeWalkSlots), the stride the walk bits are read by; uOptions.y
 	zx::levelmesh::ShadingEnv shading;   // [rc4l] the level's light settings, which a surface lit from the sector light table is shaded under (uShadeEnv, uShadeEnv2, uShadeFog)
 	int extraLight;                   // [rc4l] the player's weapon light, getExtraLight(); uShadeEnv2.w
+	const float *clipLevel = nullptr; // [Doruk-Aksoy] 2 floats, or null: a reflective floor's or ceiling's side and offset, its pass's second clip plane inside a mirror; uShadeVis.yz
 	float globVis = 0.f;              // [Doruk-Aksoy] the ZDoom software light mode's visibility constant (ComputeGlobVis); uShadeVis.x
 	const float *viewFog = nullptr;   // [Doruk-Aksoy] the pass's view fog, zx::viewfog::ComputeFogConstants's 16 floats, or null for none
 };

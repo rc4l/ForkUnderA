@@ -72,6 +72,16 @@ bool ComputeWallPlainPass(int renderWallType);
 // [rc4l] Whether a setter counter moved since it was last seen, taking its new value so it reads unchanged until it moves again.
 bool ComputeTakeChange(int &seen, int now);
 
+// [MGOOOOOO] What a bake shows of one plane besides its height and flat: its own light and flags, its translucency and reflection, and its glow.
+struct PlaneLook
+{
+	int light = 0, flags = 0;
+	long long alpha = 0;
+	float reflection = 0.f;
+	unsigned glowColor = 0;
+	float glowHeight = 0.f;
+};
+
 // [rc4l] What a sector's bake shows of it: its light, both plane heights, both flat textures, and the colormap a script can recolour it with.
 struct SectorLook
 {
@@ -80,9 +90,11 @@ struct SectorLook
 	int floorPic, ceilPic;
 	const void *colormap;
 	int fogDensity;   // [Doruk-Aksoy] the sector's own fog density
+	PlaneLook eachPlane[2];   // [MGOOOOOO] the rest of its floor's look and its ceiling's
 };
 
 // [rc4l] What a dirty sector's bake needs, mildest first: nothing, a relight for a new light or colour, a re-bake for new flat textures, a re-bake for a moved plane.
+// [MGOOOOOO] A plane's new light, flags, translucency or reflection asks for a relight, which bakes its flats again, and a new glow for a re-bake, which alone notes the planes a lifted wall measures it from.
 enum { kSectorSame, kSectorRelit, kSectorRetextured, kSectorMoved };
 int ComputeSectorRebake(const SectorLook &before, const SectorLook &now);
 

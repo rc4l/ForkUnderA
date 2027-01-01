@@ -2,9 +2,11 @@
 // Copyright (C) 2026 rc4l
 
 #include <algorithm>
+#include <climits>
 #include <cstddef>
 #include <unordered_map>
 #include <vector>
+#include <unordered_set>
 #include <cmath>   // [Doruk-Aksoy] std::sqrt, a sky quad's length
 #include "features/fakeflat/fakeflat.h"   // [rc4l] TransferSector, ViewDependent
 #include "features/surfaces/planeuv.h"   // [rc4l] PlaneUVFor
@@ -35,6 +37,7 @@
 #include "features/materials/materials.h"
 #include "tarray.h"
 #include "p_3dfloors.h"   // F3DFloor
+#include "p_lnspec.h"   // [Doruk-Aksoy] Line_Mirror
 #include "features/gamecopy/actors.h"   // [Doruk-Aksoy] where a voted skybox stands, for fua_sky_quads
 #include "features/gamecopy/xfloors.h"   // [rc4l] the copied 3D floors and light lists
 #include "r_sky.h"   // skyflatnum
@@ -1029,11 +1032,16 @@ static int s_stackWalk = -1;
 static TArray<unsigned int> g_stackVis;
 // [rc4l] The views the level can show at once and the walk slots each id has with them, set at level load.
 static int g_stackCapacity = 0;
+// [Doruk-Aksoy] The portals that was made for, and the mirrors' share of the views with how many of it this frame's reflections took (ComputeStackSlotsOpen).
+static int g_stackPortalCount = 0, g_stackMirrorViews = 0, g_stackMirrorUsed = 0;
 static int g_walkSlots = kFirstStackWalkSlot;
 
-void SetStackViewCapacity(int portals)
+static void SetStackViewCapacity(int portals, int mirrors)
 {
-	g_stackCapacity = ComputeStackViewCapacity(portals);
+	g_stackCapacity = ComputeStackViewCapacity(portals, mirrors);
+	g_stackPortalCount = portals;
+	g_stackMirrorViews = ComputeStackMirrorViews(portals, mirrors);
+	g_stackMirrorUsed = 0;
 	g_walkSlots = ComputeWalkSlots(g_stackCapacity);
 	g_stackPortals.Resize(g_stackCapacity);
 	g_stackInfo.Resize(g_stackCapacity);
@@ -1055,9 +1063,18 @@ void SetStackViewCapacity(int portals)
 	g_stackVis.Clear();
 }
 // [rc4l] A level with no stacked views until the first load says otherwise.
-static const bool s_capacitySet = (SetStackViewCapacity(0), true);
+static const bool s_capacitySet = (SetStackViewCapacity(0, 0), true);
+
+void SizeStackViews()
+{
+	// [Doruk-Aksoy] Line portals too, whatever each shows now, since one can be given a destination later.
+	int views = 0;
+	for (int i = 0; i < numlines; i++) if ((lines[i].special == Line_Mirror && lines[i].sidedef[1] == NULL) || lines[i].portalindex != UINT_MAX) views++;
+	SetStackViewCapacity(StackPortalsInUse(), views);
+}
 
 int StackViewCapacity() { return g_stackCapacity; }
+int StackViewPortals() { return g_stackPortalCount; }
 int WalkSlots() { return g_walkSlots; }
 
 // [rc4l] Whether a sky list is one this level has.
@@ -1092,8 +1109,10 @@ static std::vector<std::vector<int> > g_mirrorPaths;
 // [rc4l] The line mirrors GL's walk went through since the player's walk began this frame.
 // [Doruk-Aksoy] Only those the player's own view shows, as a mirror seen inside a reflection alone is drawn there (MirrorViewOf) and not again as the player's.
 static TArray<int> g_walkedMirrors;
-MirrorWalk::MirrorWalk(int line) : savedView(s_mirrorView)
+static bool s_mirrorIsMirror = false;
+MirrorWalk::MirrorWalk(int line, bool mirror) : savedView(s_mirrorView), savedMirror(s_mirrorIsMirror)
 {
+	s_mirrorIsMirror = mirror;
 	s_mirrorPath.Push(line);
 	// [rc4l] Named once here, on the walk's own thread, so the lanes deriving its sprites only read it.
 	const int depth = (int)s_mirrorPath.Size();
@@ -1112,10 +1131,11 @@ SkyboxStep::~SkyboxStep()
 	s_mirrorView = savedView;
 	s_mirrorPath.Resize(s_mirrorPath.Size() - 1);
 }
+int PortalViewName() { return s_mirrorPath.Size() == 0 ? -1 : s_mirrorView >= 0 ? s_mirrorView : s_mirrorPath[0]; }
 int SkyVerticesHeld(int list) { return HasSkyList(list) ? (int)g_skyLists[list].quads.Size() : 0; }
 void NameViewSky(int list, int first)
 {
-	const SkyViewRange r = { s_mirrorView >= 0 ? s_mirrorView : s_mirrorPath[0], list, first, SkyVerticesHeld(list) - first };
+	const SkyViewRange r = { PortalViewName(), list, first, SkyVerticesHeld(list) - first };
 	g_skyViewRanges.push_back(r);
 }
 const MeshVertex *ViewSkyVertices(int &count, int view)
@@ -1149,13 +1169,21 @@ bool MirrorWalkedThisFrame(int line)
 	for (unsigned i = 0; i < g_walkedMirrors.Size(); i++) if (g_walkedMirrors[i] == line) return true;
 	return false;
 }
+bool MirrorWalkIsMirror() { return s_mirrorIsMirror; }
+
+// [Doruk-Aksoy] Each as its view and sector in one key, a view once walked never adding to another's.
+static std::unordered_set<unsigned long long> g_viewReflectors;
+static unsigned long long ViewReflectorKey(int view, int sector) { return (unsigned long long)(unsigned)view << 32 | (unsigned)sector; }
+void AddViewReflector(int sector) { g_viewReflectors.insert(ViewReflectorKey(s_mirrorView, sector)); }
+bool ViewReachesReflector(int view, int sector) { return g_viewReflectors.count(ViewReflectorKey(view, sector)) != 0; }
 MirrorWalk::~MirrorWalk()
 {
+	s_mirrorIsMirror = savedMirror;
 	s_mirrorView = savedView;
 	s_mirrorPath.Resize(s_mirrorPath.Size() - 1);
 }
 
-// [rc4l] The light GLWall::RenderMirrorSurface draws each line mirror's sheen in, from the player's walk this frame.
+// [rc4l] The light GLWall::RenderMirrorSurface draws each line mirror's sheen in, from the first walk to reach it this frame.
 static TArray<MirrorSheenShade> g_mirrorSheens;
 const MeshPiece *MirrorSheen(int line)
 {
@@ -1175,7 +1203,8 @@ StackWalk::~StackWalk() { s_stackWalk = saved; }
 
 static int StackWalkSlot() { return s_stackWalk < g_stackUsed ? s_stackWalk : -1; }
 
-int StackCaptureSlot() { return ComputeOutsideSkyboxCapture(s_skyboxCapture, ComputeStackCaptureSlot(s_mainView, s_sceneNesting, StackWalkSlot())); }
+// [Doruk-Aksoy] In a mirror or skybox too, each step of whose path is a scene of its own.
+int StackCaptureSlot() { return ComputeOutsideSkyboxCapture(s_skyboxCapture, ComputeStackCaptureSlot(s_mainView, s_sceneNesting - (int)s_mirrorPath.Size(), StackWalkSlot())); }
 
 // [rc4l] Marks an id for the walk in progress: a skybox's, a stacked view's, or the player's own, which a sky hole lets through what it drew.
 static void NoteWalked(int id)
@@ -1239,16 +1268,19 @@ const MeshVertex *StackViewVertices(int slot, int &count)
 // [Doruk-Aksoy] Seen through `parent`, its eye moved by that view's move as well.
 static int StackSlotFor(const FPortal *portal, int parent)
 {
-	const int before = g_stackUsed;
-	const StackViewKey key = { portal, parent };
-	const int slot = zx::hwrender::ComputeSlotFor<StackViewKey>(g_stackCapacity > 0 ? &g_stackPortals[0] : NULL, g_stackUsed, g_stackCapacity, key);
+	const int before = g_stackUsed, view = PortalViewName();
+	const StackViewKey key = { portal, view, parent };
+	const int open = ComputeStackSlotsOpen(view, g_stackMirrorUsed, g_stackMirrorViews, g_stackUsed, g_stackCapacity);
+	const int slot = zx::hwrender::ComputeSlotFor<StackViewKey>(g_stackCapacity > 0 ? &g_stackPortals[0] : NULL, g_stackUsed, open, key);
 	if (slot >= 0 && slot == before)
 	{
+		if (view >= 0) g_stackMirrorUsed++;
 		StackViewInfo &v = g_stackInfo[slot];
 		const StackViewInfo outer = parent >= 0 ? g_stackInfo[parent] : StackViewInfo();
 		v.dx = outer.dx + FIXED2FLOAT(portal->xDisplacement);
 		v.dy = outer.dy + FIXED2FLOAT(portal->yDisplacement);
 		v.ceiling = portal->plane == sector_t::ceiling;
+		v.view = view;
 		v.parent = parent;
 		v.depth = parent >= 0 ? outer.depth + 1 : 1;
 	}
@@ -1281,12 +1313,13 @@ static void ForgetFrameWalks()
 	ComputeClearSkyVotes(g_skyVotes);
 	g_skyHoles.Clear();
 	g_skyboxWalked = false;
-	g_stackUsed = 0;
+	g_stackUsed = g_stackMirrorUsed = 0;
 	g_walkedMirrors.Clear();
 	g_mirrorSheens.Clear();
 	for (int i = 0; i < g_stackCapacity; i++) { g_stackVerts[i].Clear(); g_skyLists[kSkyCaptureStack + i].Clear(); }
 	ForgetSharedSkies();
 	g_mirrorPaths.clear();
+	g_viewReflectors.clear();
 	g_stackVis.Resize((unsigned)ComputeStackVisWords(numsubsectors + numsides, g_walkSlots));
 	if (g_stackVis.Size() > 0) memset(&g_stackVis[0], 0, g_stackVis.Size() * sizeof(unsigned int));
 }
@@ -1359,7 +1392,7 @@ bool CameraVisibility() { return g_cameraVisibility; }
 
 void BeginPortalViews()
 {
-	g_stackUsed = 0;
+	g_stackUsed = g_stackMirrorUsed = 0;
 	for (int i = 0; i < g_stackCapacity; i++)
 	{
 		g_stackVerts[i].Clear();
@@ -1369,6 +1402,7 @@ void BeginPortalViews()
 	BeginSlotVisibility(kSkyboxWalkSlot);
 	ForgetSharedSkies();
 	g_mirrorPaths.clear();
+	g_viewReflectors.clear();
 	g_skyboxWalked = false;
 	g_walkedMirrors.Clear();
 	g_mirrorSheens.Clear();
@@ -1683,8 +1717,8 @@ DIAG_ONLY_CCMD(fua_sky_quads)
 		zx::levelmesh::SkyQuadVertices(heldStack, zx::levelmesh::kSkyCaptureStack + i);
 		zx::levelmesh::StackViewVertices(i, wallVerts);
 		const zx::levelmesh::StackViewInfo v = zx::levelmesh::StackView(i);
-		Printf("  stacked view %d: %s, moved %.0f,%.0f, %d stack walls, sky holds %d\n", i,
-			v.ceiling ? "ceiling" : "floor", v.dx, v.dy, wallVerts / 6, heldStack / 6);
+		Printf("  stacked view %d: %s, moved %.0f,%.0f, %d stack walls, sky holds %d, in view %d\n", i,
+			v.ceiling ? "ceiling" : "floor", v.dx, v.dy, wallVerts / 6, heldStack / 6, v.view);
 	}
 	zx::levelmesh::PrintViewSkies(argv.argc() > 1);
 	lastMain = walksMain;

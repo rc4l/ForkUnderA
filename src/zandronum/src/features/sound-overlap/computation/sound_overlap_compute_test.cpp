@@ -47,6 +47,15 @@ TEST(ComputeNoStopBlocks, EveryCase)
 	EXPECT_FALSE(ComputeNoStopBlocks(ZX_CHAN_OVERLAP, true));
 }
 
+// [MGOOOOOO] A monster's idle sound waits for anything its voice plays, where CHAN_NOSTOP alone waits for the same sound.
+TEST(ComputeNoStopSound, AnySoundOrTheOneStarting)
+{
+	EXPECT_EQ(ComputeNoStopSound(kBody | ZX_CHAN_NOSTOP, 17), 17);
+	EXPECT_EQ(ComputeNoStopSound(kBody | ZX_CHAN_NOSTOP | ZX_CHAN_ANYSOUND, 17), 0);
+	EXPECT_TRUE(ComputeChannelPlays(kBody, ComputeNoStopSound(ZX_CHAN_ANYSOUND, 17), kBody, 5));
+	EXPECT_FALSE(ComputeChannelPlays(kBody, ComputeNoStopSound(0, 17), kBody, 5));
+}
+
 // [Doruk-Aksoy] A_StartSound keeps its slot and every channel flag it shares with the engine, and leaves CHANF_LOOP and what this engine lacks behind.
 TEST(ComputeStartSoundChannel, PassesTheChannelFlags)
 {
@@ -280,6 +289,20 @@ TEST(ComputeIsLooping, MatchesAllThree)
 	EXPECT_FALSE(ComputeIsLooping(list, kActorB, kBody, kSoundA));
 }
 
+// [MGOOOOOO] A server asked whether an actor plays anything said no while it looped, so A_LoopActiveSound started its loop over on every client at each call.
+TEST(ComputeActorLoops, AnySoundOrAnySlotCanBeAskedAbout)
+{
+	std::vector<ZxLoopingSound> list;
+	EXPECT_FALSE(ComputeActorLoops(list, kActorA, 0, -1));
+	Loop(list, kActorA, kBody, kSoundA);
+	EXPECT_TRUE(ComputeActorLoops(list, kActorA, kBody, kSoundA));
+	EXPECT_TRUE(ComputeActorLoops(list, kActorA, kBody, -1));
+	EXPECT_TRUE(ComputeActorLoops(list, kActorA, 0, kSoundA));
+	EXPECT_FALSE(ComputeActorLoops(list, kActorA, kBody, kSoundB));
+	EXPECT_FALSE(ComputeActorLoops(list, kActorA, kWeapon, -1));
+	EXPECT_FALSE(ComputeActorLoops(list, kActorB, kBody, -1));
+}
+
 // [Doruk-Aksoy] Forgetting an actor keeps the others, and a null actor forgets everyone.
 TEST(ComputeForgetLooping, OneActorOrAll)
 {
@@ -353,4 +376,22 @@ TEST(ComputeRefusedStartCutsLoop, AnActorsRefusedOneShotOnline)
 		true));
 	EXPECT_FALSE(ComputeRefusedStartCutsLoop(ZX_CHAN_AUTO, ZX_CHAN_EVICTED, true, true));
 	EXPECT_FALSE(ComputeRefusedStartCutsLoop(kBody, ZX_CHAN_EVICTED, false, true));
+}
+
+// [MGOOOOOO] A stop ends its slot's channels, every one below slot 0 or under compat_silence.
+TEST(ComputeStopEnds, TheSlotsChannelsOrAll)
+{
+	EXPECT_TRUE(ComputeStopEnds(kBody, false, false, kBody, 0));
+	EXPECT_FALSE(ComputeStopEnds(kBody, false, false, kWeapon, 0));
+	EXPECT_TRUE(ComputeStopEnds(-1, false, false, kWeapon, 0));
+	EXPECT_TRUE(ComputeStopEnds(kBody, true, false, kWeapon, 0));
+}
+
+// [MGOOOOOO] A server's repeat of a stop this client ran cut the shot it had begun since, so it ends only what the server started.
+TEST(ComputeStopEnds, OnlyWhatTheServerStartedWhenItRepeatsTheClientsOwn)
+{
+	EXPECT_FALSE(ComputeStopEnds(kWeapon, false, true, kWeapon, ZX_CHAN_LISTENERZ));
+	EXPECT_FALSE(ComputeStopEnds(-1, true, true, kWeapon, 0));
+	EXPECT_TRUE(ComputeStopEnds(kWeapon, false, true, kWeapon, ZX_CHAN_TOLD | ZX_CHAN_LOOP));
+	EXPECT_FALSE(ComputeStopEnds(kWeapon, false, true, kBody, ZX_CHAN_TOLD));
 }

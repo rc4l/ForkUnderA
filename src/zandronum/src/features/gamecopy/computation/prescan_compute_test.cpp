@@ -9,7 +9,7 @@ using namespace zx::gamecopy;
 
 namespace {
 
-const PrescanStamp kNow = { true, 41, 3, 7, 900, 1200, 6200, 3100, 12, 530 };
+const PrescanStamp kNow = { true, 41, 3, 7, 900, 1200, 6200, 3100, 12, 530, 75 };
 
 }
 
@@ -38,6 +38,8 @@ TEST(PrescanCompute, AnyChangeSinceTheScanVoidsIt)
 	EXPECT_FALSE(ComputePrescanFresh(s, kNow, false));
 	s = kNow; s.mapWrites = 11;
 	EXPECT_FALSE(ComputePrescanFresh(s, kNow, false)) << "a threaded client's take-back parse wrote the map after the scan";
+	s = kNow; s.notes = 74;
+	EXPECT_FALSE(ComputePrescanFresh(s, kNow, false)) << "an actor that parse spawned changed a line after the scan, as a SkyCamCompat copying its sky to a wall does";
 	EXPECT_FALSE(ComputePrescanFresh(kNow, kNow, true)) << "a client's map changes between tics";
 }
 

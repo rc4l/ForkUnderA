@@ -3,6 +3,7 @@
 
 #include "features/net-transport/computation/netconditions_compute.h"
 
+#include <cstdlib>
 #include <utility>	// [Kaori-Chani] std::move, so a held datagram is handed over, not copied.
 
 namespace zx { namespace nettransport {
@@ -27,6 +28,11 @@ int ComputeFakeJitterMs(unsigned &state, int jitterMs)
 	if (jitterMs <= 0) return 0;
 	state = state * 1664525u + 1013904223u;
 	return (int)((state >> 8) % (unsigned)(jitterMs + 1));
+}
+
+double ComputeConditionValue(const char *held, bool joining, double live)
+{
+	return joining && (held != NULL) ? atof(held) : live;
 }
 
 void ComputeHoldPacket(HeldPackets &held, long long nowMs, int delayMs, const unsigned char *bytes, int length,

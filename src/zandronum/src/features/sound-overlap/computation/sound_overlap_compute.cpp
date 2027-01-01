@@ -38,6 +38,11 @@ bool ComputeNoStopBlocks(int chanflags, bool alreadyPlaying)
 	return (chanflags & ZX_CHAN_NOSTOP) && alreadyPlaying;
 }
 
+int ComputeNoStopSound(int chanflags, int soundId)
+{
+	return (chanflags & ZX_CHAN_ANYSOUND) ? 0 : soundId;
+}
+
 bool ComputeIsSingular(bool sfxSingular, int chanflags)
 {
 	return sfxSingular || (chanflags & ZX_CHAN_SINGULAR) != 0;
@@ -46,6 +51,13 @@ bool ComputeIsSingular(bool sfxSingular, int chanflags)
 bool ComputeChannelPlays(int slot, int soundId, int entChannel, int orgId)
 {
 	return (slot == 0 || entChannel == slot) && (soundId <= 0 || orgId == soundId);
+}
+
+bool ComputeStopEnds(int slot, bool everySlot, bool toldOnly, int entChannel, int chanflags)
+{
+	if (toldOnly && !(chanflags & ZX_CHAN_TOLD))
+		return false;
+	return everySlot || slot < 0 || entChannel == slot;
 }
 
 int ComputeStartSoundChannel(int slot, int flags)
@@ -132,6 +144,14 @@ bool ComputeIsLooping(const std::vector<ZxLoopingSound> &list, const void *actor
 	return std::any_of(list.begin(), list.end(), [&](const ZxLoopingSound &s)
 	{
 		return s.actor == actor && s.channel == slot && s.soundId == soundId;
+	});
+}
+
+bool ComputeActorLoops(const std::vector<ZxLoopingSound> &list, const void *actor, int slot, int soundId)
+{
+	return std::any_of(list.begin(), list.end(), [&](const ZxLoopingSound &s)
+	{
+		return s.actor == actor && ComputeChannelPlays(slot, soundId, s.channel, s.soundId);
 	});
 }
 

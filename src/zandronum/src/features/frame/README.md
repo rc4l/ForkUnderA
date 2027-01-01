@@ -72,7 +72,7 @@ screen itself):
 - `fua_debug_orbit <degrees>` and `fua_debug_orbit_period` (`debugorbit`, `computation/debugorbit_compute`):
   the aim swept in a circle every frame through the mouse's own path, for repeatable motion.
 - `fua_debug_framestall_us` (`framestall`, `computation/framestall_compute`): CPU time burned on every frame,
-  to test what a slow frame does to the picture;
+  to test what a slow frame does to the picture, beside the tic in flight where tics run on the game thread;
   `fua_debug_playsim_us` burns it inside each tic's playsim, on whichever thread runs it, as a heavy fight's tic does.
 
 ## In-engine hooks
@@ -87,7 +87,7 @@ screen itself):
   `RenderPlayerView`. Its `RenderTextureView` is a camera's viewpoint, `StandaloneScene` and
   `RenderBackendCamera`.
 - `features/gamecopy/gamecopy.cpp`: an `OracleTally` for each copy check.
-- `d_main.cpp` `D_DoomLoop`: `DebugFrameStall` after the tics run, `DebugOrbit` before the frame is drawn.
+- `d_main.cpp` `D_RunFrame`: `DebugFrameStall` after the tics run, or in `D_DisplayBesideTic` for a threaded frame, `DebugOrbit` before the frame is drawn.
 - `d_main.cpp` `D_Display`: `FrameClock` for the animated textures and sky scroll, so `fua_debug_frameclock` pins
   them with the warps and a capture does not depend on when it was taken.
 - `fua_viewtrace`'s mouse columns: `win32/i_mouse.cpp` `FRawMouse::ProcessRawInput` (`NoteRawMouse`), `Grab`

@@ -37,7 +37,7 @@ test("every loop but the chain's goes back by a jump naming its label, and ends 
   assert.ok(CONFIGS.every((c) => c.serverCvars.fua_snap_nolegacy === 3));
   // [Doruk-Aksoy] A slow client's frame takes over one tic and under two, and is held to every mark, on two lanes whose passes begin with a frame of one tic.
   assert.ok(SLOW_US > 1e6 / 35 && SLOW_US < 2e6 / 35);
-  assert.deepEqual(CONFIGS.filter((c) => c.slow).map((c) => [c.name, c.lossy]), [["snap3slow", undefined]]);
+  assert.deepEqual(CONFIGS.filter((c) => c.slow).map((c) => [c.name, c.lossy, c.clientCvars.fua_client_gamethread]), [["snap3slow", undefined, 0], ["snap3slowthreaded", undefined, 1]]);
   for (const name of ["ticks", "looks"]) assert.match(lane(name).loop[0], /^BAL1 A+ 1 /);
 });
 

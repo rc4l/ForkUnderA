@@ -404,17 +404,18 @@ float FVoxelModel::getAspectFactor()
 //
 //===========================================================================
 
-int FVoxelModel::FrameSurfaces(const FSpriteModelFrame *, int, FTexture * skin, int frame, int frame2, FModelSurface * out)
+void FVoxelModel::FrameSurfaces(const FSpriteModelFrame *, int, FTexture * skin, int frame, int frame2, std::vector<FModelSurface> &out)
 {
 	// [rc4l] A voxel model is one frame, so there is nothing to interpolate -- but it is the same
 	// geometry through the same buffers, which is why voxels come back with models rather than
 	// needing a path of their own.
 	// [Doruk-Aksoy] A MODELDEF voxel with no Skin draws with its own palette, as a VOXELDEF one does, where the null skin crashed GL's draw.
-	out->skin = zx::models::ComputeModelSurfaceSkin(skin, NULL, mPalette);
-	out->base1 = out->base2 = 0;
-	out->firstIndex = 0;
-	out->count = mNumIndices;
-	return 1;
+	FModelSurface drawn;
+	drawn.skin = zx::models::ComputeModelSurfaceSkin(skin, NULL, mPalette);
+	drawn.base1 = drawn.base2 = 0;
+	drawn.firstIndex = 0;
+	drawn.count = mNumIndices;
+	out.push_back(drawn);
 }
 
 

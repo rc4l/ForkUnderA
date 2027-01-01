@@ -83,7 +83,8 @@ one resolves either sign (`HandleTable::Resolve`). Modder reference:
 - `fua_SetPointer(ref, aaptr, target [, ptrflags])` (24160) is `SetPointer` on any actor, the activator left alone. A target
   of 0 is no actor, never the activator, so an empty reference clears the pointer (`ComputePointerChange`), and a monster
   given a player as its master goes through `APROP_MasterTID`'s `DoSetMaster` first, which sets its side. It sends nothing of
-  its own: a server's change reaches clients through what the snapshot already carries.
+  its own: a server's change reaches clients through what the snapshot already carries, and at level 2 the side's
+  flag through net-replication's `StateChangeScope`.
 - `fua_tids [lo [hi]]` (`tidreport.cpp`, diagnostics builds) lists the TIDs in use on this machine: each range (freed gaps up to
   64 joined) with its holders' classes and how many the map placed (`SavedTID`), then each TID one of those shares with an actor
   given it later (`ComputeTidReport`). An actor a spawner put in a map thing's place counts as given later. A client knows no

@@ -22,6 +22,8 @@ void ComputeLogReset(ChangeLog &log, int count, bool whole);
 void ComputeLogGrow(ChangeLog &log, int count);
 // [Doruk-Aksoy] Item index noted, once.
 void ComputeLogNote(ChangeLog &log, int index);
+// [MGOOOOOO] Whether index is listed, in whatever order, as one noted after a sort stands past the list's end.
+bool ComputeLogHolds(const ChangeLog &log, int index);
 // [Doruk-Aksoy] Nothing noted any more, once what was noted has been taken.
 void ComputeLogClear(ChangeLog &log);
 // [Doruk-Aksoy] Only the noted items keep says to keep, in their order.

@@ -44,7 +44,7 @@ export function formatFpsRow(row) {
 export function fpsShot(mode, engine, label) {
   const name = `sweep/fps_${label}_${mode}`;
   const file = path.join(path.dirname(engine), `${name}.png`).replace(/\\/g, "/");
-  return { file, command: `fua_diligent_shot "${file}"` };
+  return { file, command: cap.shotCommand(file) };
 }
 
 // [rc4l] Launch, warm, measure and tear down each mode in turn on one port, so no two engines ever run at once.

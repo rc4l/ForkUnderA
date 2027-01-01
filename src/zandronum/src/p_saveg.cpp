@@ -556,8 +556,16 @@ void P_SerializeWorld (FArchive &arc)
 			<< sec->SavedBaseCeilingAngle
 			<< sec->SavedBaseCeilingYOffset
 			<< sec->SavedFriction
-			<< sec->SavedMoveFactor
-			<< sec->SavedSpecial;
+			<< sec->SavedMoveFactor;
+		if (arc.IsLoading() && SaveVersion < 4586)
+		{
+			// [MGOOOOOO] A short, in the old numbers before 4561.
+			short special;
+			arc << special;
+			sec->SavedSpecial = SaveVersion < 4561 ? zx::sectordamage::ComputeSavedSectorSpecial (special) : special;
+		}
+		else
+			arc << sec->SavedSpecial;
 		SerializeSectorDamage (arc, sec->SavedDamage);
 		arc << sec->SavedCeilingReflect
 			<< sec->SavedFloorReflect;
@@ -571,6 +579,13 @@ void P_SerializeWorld (FArchive &arc)
 			}
 			else
 				sec->terrainnum[pos] = sec->SavedTerrainnum[pos] = -1;
+		}
+		// [MGOOOOOO] The map's own fog density and glow, which a map reset gives back, from 4586 on; before, as the map's load left them.
+		if (SaveVersion >= 4586)
+		{
+			arc << sec->SavedFogDensity;
+			for (int pos = sector_t::floor; pos <= sector_t::ceiling; pos++)
+				arc << sec->SavedGlowColor[pos] << sec->SavedGlowHeight[pos];
 		}
 	}
 

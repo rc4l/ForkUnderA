@@ -522,7 +522,7 @@ void Draw2D(Diligent::IDeviceContext *ctx, int first, int end, Diligent::ITextur
 
 	// [rc4l] The frame's colour alone, whichever pass this follows, since the 2D pipelines declare no depth and WebGPU holds a pipeline to its pass's attachments.
 	Diligent::ITextureView *rtv2D = target != NULL ? target : FrameRTV();
-	ctx->SetRenderTargets(1, &rtv2D, NULL, Diligent::RESOURCE_STATE_TRANSITION_MODE_TRANSITION);
+	BindTargets(ctx, 1, &rtv2D, NULL);
 	// [Doruk-Aksoy] Another target is drawn at its top left viewW x viewH, the share of it the scene covers.
 	const int rtW = target != NULL ? (int)target->GetTexture()->GetDesc().Width : FrameWidth();
 	const int rtH = target != NULL ? (int)target->GetTexture()->GetDesc().Height : FrameHeight();

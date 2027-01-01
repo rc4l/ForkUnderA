@@ -3,6 +3,7 @@
 
 #include <gtest/gtest.h>
 
+#include <atomic>
 #include <chrono>
 #include <cstdint>
 #include <filesystem>
@@ -60,6 +61,43 @@ std::string queryPlan(sqlite3 *db, const char *sql)
 	sqlite3_finalize(statement);
 	return plan;
 }
+
+const char *const kTables = "Zandronum fua_Applied fua_Deleted fua_Sessions fua_Writing ";
+
+std::vector<std::string> allTables()
+{
+	std::vector<std::string> commands = zx::ComputeDatabaseSchemaSql();
+	commands.insert(commands.begin(), kCreateTable);
+	return commands;
+}
+
+std::string tablesIn(sqlite3 *db)
+{
+	std::string names;
+	sqlite3_exec(db, "SELECT name FROM sqlite_master WHERE type='table' ORDER BY name", [](void *out, int, char **values, char **) {
+		*static_cast<std::string *>(out) += std::string(values[0]) + " ";
+		return 0;
+	}, &names, nullptr);
+	return names;
+}
+
+// [Doruk-Aksoy] A file nobody has made tables in yet, open on two connections as two servers starting together have it.
+struct SharedNewFile
+{
+	std::filesystem::path path;
+	sqlite3 *a = nullptr, *b = nullptr;
+	explicit SharedNewFile(const char *name) : path(tempDatabasePath(name))
+	{
+		sqlite3_open(path.string().c_str(), &a);
+		sqlite3_open(path.string().c_str(), &b);
+	}
+	~SharedNewFile()
+	{
+		sqlite3_close(b);
+		sqlite3_close(a);
+		removeDatabaseFiles(path);
+	}
+};
 
 }
 
@@ -486,4 +524,113 @@ TEST(DatabaseCompute, PageUseReadsTheFilesSizeAndLimit)
 	zx::DatabaseStatements noConnection;
 	EXPECT_FALSE(zx::ComputeDatabasePageUse(noConnection, pages, maxPages, pageSize));
 	EXPECT_EQ(pages, 0);
+}
+
+TEST(ComputeDatabaseIsBusy, OnlyLocksPassByThemselves)
+{
+	EXPECT_TRUE(zx::ComputeDatabaseIsBusy(SQLITE_BUSY));
+	EXPECT_TRUE(zx::ComputeDatabaseIsBusy(SQLITE_BUSY | (2 << 8)));
+	EXPECT_TRUE(zx::ComputeDatabaseIsBusy(SQLITE_LOCKED));
+	EXPECT_FALSE(zx::ComputeDatabaseIsBusy(SQLITE_FULL));
+	EXPECT_FALSE(zx::ComputeDatabaseIsBusy(SQLITE_OK));
+}
+
+TEST(ComputeDatabaseRun, HandsOverEveryRowAndSaysWhatFailed)
+{
+	MemoryDb memory;
+	zx::DatabaseStatements statements;
+	zx::ComputeDatabaseBind(statements, memory.db);
+	exec(memory.db, "INSERT INTO fua_Sessions VALUES('a','s',0),('b','s',0),('c','t',1)");
+	std::string accounts;
+	int code = SQLITE_OK;
+	const auto bind = [](sqlite3_stmt *statement) {
+		sqlite3_bind_text(statement, 1, "s", -1, SQLITE_STATIC);
+		sqlite3_bind_int(statement, 2, 9);
+	};
+	EXPECT_TRUE(zx::ComputeDatabaseRun(statements, zx::DatabaseQuery::SessionsOf, code, bind, [&](sqlite3_stmt *statement) { accounts += zx::ComputeDatabaseColumnText(statement, 0); }));
+	EXPECT_EQ(accounts, "ab");
+	EXPECT_TRUE(zx::ComputeDatabaseRun(statements, zx::DatabaseQuery::SessionsOf, code, bind));
+	poison(statements, zx::DatabaseQuery::SessionsOf);
+	EXPECT_FALSE(zx::ComputeDatabaseRun(statements, zx::DatabaseQuery::SessionsOf, code, [](sqlite3_stmt *) {}));
+	EXPECT_NE(code, SQLITE_OK);
+	zx::ComputeDatabaseBind(statements, memory.db);
+	exec(memory.db, "DROP TABLE fua_Sessions");
+	EXPECT_FALSE(zx::ComputeDatabaseRun(statements, zx::DatabaseQuery::SessionsOf, code, bind));
+	EXPECT_NE(zx::ComputeDatabaseFailureText(memory.db, code).find("fua_Sessions"), std::string::npos);
+	EXPECT_EQ(zx::ComputeDatabaseFailureText(nullptr, SQLITE_FULL), sqlite3_errstr(SQLITE_FULL));
+	zx::ComputeDatabaseBind(statements, nullptr);
+}
+
+TEST(ComputeDatabaseRun, ALockMetWhilePreparingIsBusy)
+{
+	ZX_REQUIRE_FILE_DATABASES();
+	SharedNewFile file("run_busy");
+	createSchema(file.a);
+	zx::DatabaseStatements statements;
+	zx::ComputeDatabaseBind(statements, file.b);
+	exec(file.a, "BEGIN EXCLUSIVE");
+	int code = SQLITE_OK;
+	const auto bind = [](sqlite3_stmt *statement) { sqlite3_bind_text(statement, 1, "a", -1, SQLITE_STATIC); };
+	EXPECT_FALSE(zx::ComputeDatabaseRun(statements, zx::DatabaseQuery::SessionOwner, code, bind));
+	EXPECT_TRUE(zx::ComputeDatabaseIsBusy(code)) << code;
+	exec(file.a, "COMMIT");
+	EXPECT_TRUE(zx::ComputeDatabaseRun(statements, zx::DatabaseQuery::SessionOwner, code, bind));
+	zx::DatabaseStatements none;
+	EXPECT_FALSE(zx::ComputeDatabaseRun(none, zx::DatabaseQuery::SessionOwner, code, bind));
+	EXPECT_EQ(code, SQLITE_ERROR);
+}
+
+TEST(ComputeDatabaseMakeTables, WaitsForAServerStillMakingThem)
+{
+	ZX_REQUIRE_FILE_DATABASES();
+	SharedNewFile file("tables_wait");
+	exec(file.a, "BEGIN EXCLUSIVE");
+	std::string error;
+	EXPECT_FALSE(zx::ComputeDatabaseMakeTables(file.b, allTables(), 0, error));
+	EXPECT_NE(error.find("locked"), std::string::npos) << error;
+	std::thread other([&file]() {
+		std::this_thread::sleep_for(std::chrono::milliseconds(150));
+		sqlite3_exec(file.a, "COMMIT", nullptr, nullptr, nullptr);
+	});
+	EXPECT_TRUE(zx::ComputeDatabaseMakeTables(file.b, allTables(), 20000, error)) << error;
+	other.join();
+	EXPECT_EQ(error, "");
+	EXPECT_EQ(tablesIn(file.a), kTables);
+}
+
+TEST(ComputeDatabaseMakeTables, ServersStartingTogetherLeaveEveryTable)
+{
+	ZX_REQUIRE_FILE_DATABASES();
+	for (int round = 0; round < 20; ++round)
+	{
+		SharedNewFile file("tables_together");
+		std::atomic<int> ready{0};
+		std::string errors[2];
+		const auto start = [&](sqlite3 *db, std::string &error) {
+			++ready;
+			while (ready < 2)
+				std::this_thread::yield();
+			zx::ComputeDatabaseMakeTables(db, allTables(), 20000, error);
+		};
+		std::thread other([&]() { start(file.b, errors[1]); });
+		start(file.a, errors[0]);
+		other.join();
+		EXPECT_EQ(errors[0] + errors[1], "");
+		EXPECT_EQ(tablesIn(file.a), kTables);
+	}
+}
+
+TEST(ComputeDatabaseMakeTables, AnotherFailureIsSaidAndTheRestAreMade)
+{
+	sqlite3 *db = nullptr;
+	sqlite3_open(":memory:", &db);
+	std::vector<std::string> commands = allTables();
+	commands.insert(commands.begin(), { "CREATE NONSENSE", "ALSO NONSENSE" });
+	std::string error = "from before";
+	EXPECT_FALSE(zx::ComputeDatabaseMakeTables(db, commands, 0, error));
+	EXPECT_NE(error.find("NONSENSE"), std::string::npos) << error;
+	EXPECT_EQ(error.find("ALSO"), std::string::npos) << error;
+	EXPECT_EQ(tablesIn(db), kTables);
+	EXPECT_TRUE(zx::ComputeDatabaseMakeTables(db, allTables(), 0, error)) << error;
+	sqlite3_close(db);
 }

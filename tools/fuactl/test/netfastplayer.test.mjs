@@ -103,9 +103,10 @@ test("a player drawn at each step's end at once fails both", async () => {
   assert.match(line, /: running, the screen stood still for \d+ of 138 quarter tics; falling, the/);
 });
 
-test("legacy and level 3, clean and with a little jitter, at a rate that tells a slide", () => {
+test("legacy, level 2 and level 3, clean and with a little jitter, at a rate that tells a slide", () => {
   assert.deepEqual(CONFIGS.map((c) => [c.name, c.serverCvars.fua_snap_nolegacy, c.jitter]), [
     ["legacy", 0, undefined], ["legacymild", 0, `0,${MILD_JITTER_MS}`],
+    ["level2", 2, undefined], ["level2mild", 2, `0,${MILD_JITTER_MS}`],
     ["snap3", 3, undefined], ["snap3mild", 3, `0,${MILD_JITTER_MS}`]]);
   assert.ok(CONFIGS.every((c) => c.clientCvars.vid_maxfps === RATE && RATE / 35 > 4));
 });

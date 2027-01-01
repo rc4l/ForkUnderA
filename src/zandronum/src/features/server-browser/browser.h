@@ -193,6 +193,9 @@ typedef struct
 	// MS time of when we queried this server.
 	LONG			lMSTime;
 
+	// [MGOOOOOO] When the last question went out, which a ping counts from; lMSTime stays with the first one for the punch ladder.
+	LONG			lSentMS;
+
 	// [rc4l] A re-query sent while this server was ALREADY listed, so the row stays on screen and
 	// stays joinable while it is checked. lRefreshMS is when the packet went out, or 0 for "queued,
 	// not sent yet"; both only mean anything while bRefreshing.
@@ -203,6 +206,9 @@ typedef struct
 	// this exists to remove.
 	bool			bRefreshing;
 	LONG			lRefreshMS;
+
+	// [MGOOOOOO] Shows what our own server told its other row, and goes on taking that row's answers until it gets one itself.
+	bool			bMirrored;
 
 	// [rc4l] How many re-checks in a row this server has failed to answer. Reset to zero the moment
 	// it answers anything. A row is only dropped once this passes the limit in browser.cpp, because
@@ -227,14 +233,7 @@ typedef struct
 	bool			bHasGroupPeer;
 	NETADDRESS_s	GroupPeer;
 
-	// [rc4l] This server answered, and we hid it because it runs a different build.
-	//
-	// Kept separately because the hiding is done by setting AS_INACTIVE, which is also what an empty
-	// slot looks like -- so once hidden, a real server that replied is indistinguishable from a slot
-	// nobody ever used. That made the list drop servers with no count, no message and no way to tell
-	// "nobody is hosting" from "everyone here is on another version".
-	bool			bVersionMismatch;
-	// [rc4l] WHICH WAY the mismatch goes, which the boolean cannot say. Older means the host has not
+	// [rc4l] WHICH WAY the mismatch of an AS_VERSIONMISMATCH server goes. Older means the host has not
 	// updated and the player can do nothing; newer means we have not, and an update reaches it. The
 	// two sort and read differently, so the browser needs the direction and not just the fact.
 	zx::VersionRelation	versionRelation;
@@ -341,9 +340,6 @@ void			BROWSER_SetFetchesByGameAddress( bool bByGameAddress );
 // loop tell a launcher reply from game traffic when both arrive from the server we are playing on.
 bool			BROWSER_IsAwaitingReplyFrom( const NETADDRESS_s &Address );
 
-// [rc4l] How many servers answered and were then hidden for running a different build.
-LONG			BROWSER_CountVersionMismatched( void );
-
 // [rc4l] True while any server is being re-checked or a registry query is outstanding. Lets the
 // refresh button show the work that otherwise happens invisibly.
 bool			BROWSER_IsRefreshInFlight( void );
@@ -446,7 +442,6 @@ void			BROWSER_SetSelectedServer( LONG lServer );
 LONG			BROWSER_GetSelectedServer( void );
 
 void			BROWSER_ClearServerList( void );
-void			BROWSER_DeactivateAllServers( void );
 bool			BROWSER_GetServerList( BYTESTREAM_s *pByteStream );
 void			BROWSER_ParseServerQuery( BYTESTREAM_s *pByteStream, bool bLAN );
 

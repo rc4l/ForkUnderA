@@ -73,7 +73,7 @@ bool ParseHostCommand(const std::vector<std::string> &args, HostConfig &out, std
 
 		if (key == "name")
 		{
-			if (IsSafeArgValue(value) == false)
+			if (ComputeToldHostName(value).empty())
 			{
 				error = "that server name cannot be put on a command line";
 				return false;

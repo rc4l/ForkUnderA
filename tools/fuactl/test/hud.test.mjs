@@ -50,6 +50,12 @@ test("findHudLabel returns the fragment coords + centre (cx), not the merged lin
   assert.equal(findHudLabel(texts, "nope"), null);
 });
 
+test("findHudLabel takes the label itself ahead of a text that only holds it", () => {
+  const { texts } = parseHudDump(["MCP_HUD", "text 399 561 226 1 listed under PRIVATE", "text 480 140 70 PRIVATE", ""].join("\n"));
+  assert.equal(findHudLabel(texts, "private").x, 480);
+  assert.equal(findHudLabel(texts, "listed under").x, 399);
+});
+
 test("findHudLabel falls back to the merged line when no single fragment matches", () => {
   // "Co-op Maps" spans two fragments ("Popular" + " Co-op Maps"); the substring "Popular Co-op"
   // exists only on the merged line, so the fallback path is what answers.

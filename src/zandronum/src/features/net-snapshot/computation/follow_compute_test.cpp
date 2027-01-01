@@ -217,6 +217,17 @@ TEST(SnapshotFollow, APlayerIsReadThroughItsMirrorAtLevel3Alone)
 	EXPECT_FALSE(ComputeReadsPlayerMirror(0, 3, true));
 }
 
+// [MGOOOOOO] Whoever watched a player whose skull had popped off looked out of the headless body, as no client knew whose skull it was.
+TEST(SnapshotFollow, AHeadIsItsPlayersAndNoIdIsNobodys)
+{
+	const uint16_t heads[4] = { 0, 92, 0, 300 };
+	EXPECT_EQ(1, ComputeHeadOwner(heads, 4, 92));
+	EXPECT_EQ(3, ComputeHeadOwner(heads, 4, 300));
+	EXPECT_EQ(-1, ComputeHeadOwner(heads, 4, 93));
+	EXPECT_EQ(-1, ComputeHeadOwner(heads, 4, 0));
+	EXPECT_EQ(-1, ComputeHeadOwner(heads, 0, 92));
+}
+
 // [Doruk-Aksoy] Seen 2026-11-27 at level 2: A_ChangeFlag("XFLIP") reached the hidden legacy copy, and the mirror a client draws kept the class's render flags.
 TEST(SnapshotFollow, AMirrorTakesItsCopysRenderBitsButTheKeptOnes)
 {

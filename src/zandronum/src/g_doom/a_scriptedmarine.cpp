@@ -106,7 +106,7 @@ void AScriptedMarine::Tick ()
 	// Override the standard sprite, if desired
 	if (SpriteOverride != 0 && sprite == SpawnState->sprite)
 	{
-		sprite = SpriteOverride;
+		zx::actorhold::WearSprite(this, SpriteOverride);	// [MGOOOOOO] its pose's too
 	}
 
 	if (special1 != 0)
@@ -728,17 +728,18 @@ void AScriptedMarine::SetSprite (const PClass *source)
 {
 	if (source == NULL || source->ActorInfo == NULL)
 	{ // A valid actor class wasn't passed, so use the standard sprite
-		SpriteOverride = sprite = GetClass()->ActorInfo->OwnedStates[0].sprite;
+		SpriteOverride = GetClass()->ActorInfo->OwnedStates[0].sprite;
 		// Copy the standard scaling
 		scaleX = GetDefault()->scaleX;
 		scaleY = GetDefault()->scaleY;
 	}
 	else
 	{ // Use the same sprite and scaling the passed class spawns with
-		SpriteOverride = sprite = GetDefaultByType (source)->SpawnState->sprite;
+		SpriteOverride = GetDefaultByType (source)->SpawnState->sprite;
 		scaleX = GetDefaultByType(source)->scaleX;
 		scaleY = GetDefaultByType(source)->scaleY;
 	}
+	zx::actorhold::WearSprite(this, SpriteOverride);	// [MGOOOOOO] its pose's too
 	// [Kaori-Chani] features/net-snapshot: the override, which no legacy command sends.
 	zx::netsnapshot::NoteMarineSprite(this, SpriteOverride);
 }

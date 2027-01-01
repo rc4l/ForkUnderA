@@ -510,6 +510,11 @@ static int sample_StoodTo(const SnapHeard* pHeard, const SnapGhostPose& was, int
 	return tic;
 }
 
+DWORD zx::netsnapshot::ComputeLateShown(DWORD groups, int recTic, int eventTic)
+{
+	return (recTic < eventTic) ? (groups & ~(DWORD)(SNAPGRP_POS | SNAPGRP_POSZ)) : groups;
+}
+
 int zx::netsnapshot::ComputeDeadPlaceTic(bool bWasMissile, const SnapEntityState& now, int deadTic,
 	int posTic, int tic)
 {
@@ -519,7 +524,7 @@ int zx::netsnapshot::ComputeDeadPlaceTic(bool bWasMissile, const SnapEntityState
 }
 
 bool zx::netsnapshot::ComputeGhostPathAt(const SnapSampleGhost& g, const SnapHeard* pHeard,
-	int tic, fixed_t& x, fixed_t& y, fixed_t& z)
+	int tic, fixed_t& x, fixed_t& y, fixed_t& z, SnapLawGravity lawGravity)
 {
 	if (g.count == 0)
 		return false;
@@ -536,6 +541,16 @@ bool zx::netsnapshot::ComputeGhostPathAt(const SnapSampleGhost& g, const SnapHea
 		ComputePoseFromState(s.state, was);
 		if (tic >= s.posTic)
 		{
+			const int placed = ComputePlacedTic(s);
+			if (g.haveLead && (pNew->posTic == g.leadTo) && (tic > placed) && MissileFlagged(s.state.misc))
+			{
+				double lead[3];
+				ComputeLead(s.state, tic - placed, placed - g.leadVelTic, lawGravity, lead);
+				x = (fixed_t)lead[0];
+				y = (fixed_t)lead[1];
+				z = (fixed_t)lead[2];
+				return true;
+			}
 			if (ComputeTeleportSplits(g.haveTeleport, g.teleportTic, s.posTic, pNew->posTic))
 			{
 				const SnapGhostPose& side = (tic < g.teleportTic) ? was : at;
@@ -566,4 +581,28 @@ bool zx::netsnapshot::ComputeGhostPathAt(const SnapSampleGhost& g, const SnapHea
 	y = (fixed_t)((long long)at.y + (long long)at.vy * d);
 	z = (fixed_t)((long long)at.z + (long long)at.vz * d);
 	return true;
+}
+
+int zx::netsnapshot::ComputePlacedTic(const SnapGhostSample& s)
+{
+	return (IsBallistic(s.state.misc) || (s.gameTic < s.posTic)) ? s.posTic : s.gameTic;
+}
+
+void zx::netsnapshot::ComputeLead(const SnapEntityState& s, int tics, int velTics, SnapLawGravity lawGravity, double* at)
+{
+	double g = 0.0;
+	bool bOldZ = false;
+	if (IsGravBallistic(s.misc) && (lawGravity != NULL)
+		&& lawGravity(s.classId, DequantPos(s.qx), DequantPos(s.qy), g, bOldZ))
+		ExtrapLaw(s, (double)DequantVel(s.qvz) - g * velTics, tics, g, bOldZ, at[0], at[1], at[2]);
+	else
+		ExtrapBallistic(s, tics, at[0], at[1], at[2]);
+}
+
+unsigned int zx::netsnapshot::ComputeAngleRecord(const SnapGhostSample* hist, unsigned int head, unsigned int count, int tic)
+{
+	unsigned int at = head;
+	for (unsigned int k = 1; (k < count) && (hist[at].angleTic > tic + 1); ++k)
+		at = (at + CLENT_GHOST_HISTORY - 1) & CLENT_GHOST_HISTORY_MASK;
+	return at;
 }

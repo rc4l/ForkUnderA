@@ -61,7 +61,13 @@ file to apply it), or free disk space. Nothing is lost while it waits.
   see `docs/database-shared-file-risk.md`.
 - Players keep one account across servers only when the servers present the same server key (see
   `README.account-auth.md`).
-- A stock Zandronum 3.3 server can share the file. Its deletes are marked by a trigger in the file. Its writes
+- An account plays on **one server of the file at a time**. Whoever leaves one server and joins another finds
+  there what the first saved as they left. If they are still on the first, or its last saves are not in the file
+  after 5 seconds, the join is refused: "Your account is still playing on another server that shares its saves
+  with this one." `fua_db_sessions 0` turns this off; use the same setting on every server of the file.
+- A server that crashed or was killed does not lock its players out. The next server they join applies what it
+  left in its outbox, then lets them in. A server that hangs still counts as running until its process ends.
+- A stock Zandronum 3.3 server can share the file. It does not record who plays on it. Its deletes are marked by a trigger in the file. Its writes
   are not queued, so it can still drop writes that collide.
 
 ## Settings
@@ -72,6 +78,8 @@ file to apply it), or free disk space. Nothing is lost while it waits.
 | `fua_db_queue` | `1` | Writes go through this server's outbox and writer thread. `0` writes straight to the file, as stock Zandronum does. |
 | `fua_db_wal` | `1` | WAL journal; `0` the rollback journal. `db_enable_wal`/`db_disable_wal` set it. |
 | `fua_db_synchronous` | `2` | `2` waits for every commit to reach the disk. `1` can lose the last commits on a power cut. |
+| `fua_db_sessions` | `1` | An account plays on one server of the file at a time. Needs a database file and `fua_db_queue 1`. |
+| `sv_fua_emptytics` | `35` | How many tics the game goes on after the last player leaves, so that their leave scripts save (35 a second, at most 350). `0` stops at once, as Zandronum does. |
 | `database_maxpagecount` | `32768` | The file's size cap, in pages. |
-| `fua_db_status` | | The outbox, what the file has yet to take, lock retries, the last writer error, and a full file. |
+| `fua_db_status` | | The accounts this server holds, those it waits for and those whose last saves are on the way to the file. The outbox, what the file has yet to take, lock retries, the last writer error, and a full file. |
 | `dumpdb` | | Prints the whole table. |

@@ -698,15 +698,17 @@ TEST(FlatMeshCompute, EachMirrorViewKeepsTheSkyWallsItsWalkSaw)
 	EXPECT_FALSE(ComputeTakesSkyViewpoint(kSkyCaptureSkybox, false));
 }
 
-// [Doruk-Aksoy] A skybox turns nothing over, so only the mirrors of a path count.
+// [Doruk-Aksoy] A skybox turns nothing over, nor does a line portal, so only the mirrors of a path count.
 TEST(FlatMeshCompute, APathIsMirroredByAnOddNumberOfMirrors)
 {
-	const int path[4] = { 10, ComputeSkyboxStep(3), 0, 20 };
-	EXPECT_FALSE(ComputePathMirrored(path, 0));
-	EXPECT_TRUE(ComputePathMirrored(path, 1));
-	EXPECT_TRUE(ComputePathMirrored(path, 2));
-	EXPECT_FALSE(ComputePathMirrored(path, 3));
-	EXPECT_TRUE(ComputePathMirrored(path, 4));
+	const auto portal = [](int line) { return line == 30; };
+	const int path[5] = { 10, ComputeSkyboxStep(3), 0, 30, 20 };
+	EXPECT_FALSE(ComputePathMirrored(path, 0, portal));
+	EXPECT_TRUE(ComputePathMirrored(path, 1, portal));
+	EXPECT_TRUE(ComputePathMirrored(path, 2, portal));
+	EXPECT_FALSE(ComputePathMirrored(path, 3, portal));
+	EXPECT_FALSE(ComputePathMirrored(path, 4, portal));
+	EXPECT_TRUE(ComputePathMirrored(path, 5, portal));
 }
 
 // [rc4l] WDI01: the stacked view drew rooftops GL's walk through the stack never reached, as roof slabs over the courtyard's walls.
@@ -1290,9 +1292,30 @@ TEST(FlatMeshCompute, ATwoSidedMiddleAtAlphaZeroIsNotDrawn)
 // [Doruk-Aksoy] A column of stacked rooms needs a slot for each room seen through another, so each portal gets one on every level.
 TEST(FlatMeshCompute, EachStackedPortalHasASlotOnEveryNestingLevel)
 {
-	EXPECT_EQ(0, ComputeStackViewCapacity(0));
-	EXPECT_EQ(0, ComputeStackViewCapacity(-2));
-	EXPECT_EQ(3 * kStackNestLevels, ComputeStackViewCapacity(3));
+	EXPECT_EQ(0, ComputeStackViewCapacity(0, 0));
+	EXPECT_EQ(0, ComputeStackViewCapacity(-2, 3));
+	EXPECT_EQ(3 * kStackNestLevels, ComputeStackViewCapacity(3, 0));
+	EXPECT_EQ(3 * kStackNestLevels + ComputeStackMirrorViews(3, 2), ComputeStackViewCapacity(3, 2));
+}
+
+// [Doruk-Aksoy] A stacked room in two facing mirrors is a view in every reflection, while a city of mirrors must not grow every id's bits without end.
+TEST(FlatMeshCompute, MirrorsAddStackedViewsUpToALimit)
+{
+	EXPECT_EQ(0, ComputeStackMirrorViews(0, 5));
+	EXPECT_EQ(0, ComputeStackMirrorViews(2, 0));
+	EXPECT_EQ(kStackMirrorChain, ComputeStackMirrorViews(1, 1));
+	EXPECT_EQ(kStackMirrorsCounted * kStackMirrorChain, ComputeStackMirrorViews(1, 67));
+	EXPECT_EQ(kStackMirrorViewsMost, ComputeStackMirrorViews(100, 67));
+}
+
+// [Doruk-Aksoy] Reflections past their share go without a new slot and keep the ones they hold, so the player's own stacked rooms never vanish for them.
+TEST(FlatMeshCompute, AReflectionNeverTakesThePlayersStackedSlots)
+{
+	EXPECT_EQ(12, ComputeStackSlotsOpen(-1, 8, 8, 9, 12));
+	EXPECT_EQ(12, ComputeStackSlotsOpen(ComputeSkyboxStep(3), 8, 8, 9, 12));
+	EXPECT_EQ(12, ComputeStackSlotsOpen(0, 7, 8, 9, 12));
+	EXPECT_EQ(9, ComputeStackSlotsOpen(0, 8, 8, 9, 12));
+	EXPECT_EQ(9, ComputeStackSlotsOpen(5, 0, 0, 9, 12));
 }
 
 // [Doruk-Aksoy] UZDoom nests a ceiling stack inside a ceiling stack but never the other plane's (screen->instack), and ours stops at kStackNestLevels.
@@ -1306,35 +1329,52 @@ TEST(FlatMeshCompute, AStackNestsOnlyOnItsOwnPlaneAndOnlySoDeep)
 	EXPECT_FALSE(ComputeStackNests(1, 1, kStackNestLevels));
 }
 
-// [Doruk-Aksoy] Two views of one portal through different parents are different slots.
-TEST(FlatMeshCompute, AStackedViewIsKeyedByItsPortalAndItsParent)
+// [Doruk-Aksoy] One portal seen through different parents or in different reflections is a view of its own each time.
+TEST(FlatMeshCompute, AStackedViewIsKeyedByItsPortalAndWhereItIsSeen)
 {
 	int a = 0, b = 0;
-	const StackViewKey k = { &a, -1 };
-	const StackViewKey same = { &a, -1 }, nested = { &a, 0 }, other = { &b, -1 };
+	const StackViewKey k = { &a, -1, -1 };
+	const StackViewKey same = { &a, -1, -1 }, nested = { &a, -1, 0 }, reflected = { &a, 0, -1 }, other = { &b, -1, -1 };
 	EXPECT_TRUE(k == same);
 	EXPECT_FALSE(k == nested);
+	EXPECT_FALSE(k == reflected);
 	EXPECT_FALSE(k == other);
 }
 
 // [Doruk-Aksoy] The player's pass paints the views it sees, and a stacked view's pass the views seen through it alone.
 TEST(FlatMeshCompute, APassPaintsOnlyTheStackedViewsSeenThroughIt)
 {
-	EXPECT_TRUE(ComputeStackPaintedInPass(-1, true, -1));
-	EXPECT_FALSE(ComputeStackPaintedInPass(0, true, -1));
-	EXPECT_TRUE(ComputeStackPaintedInPass(2, false, 2));
-	EXPECT_FALSE(ComputeStackPaintedInPass(1, false, 2));
-	EXPECT_FALSE(ComputeStackPaintedInPass(-1, false, 2));
-	EXPECT_FALSE(ComputeStackPaintedInPass(-1, false, -1));
+	EXPECT_TRUE(ComputeStackPaintedInPass(-1, -1, -1, -1));
+	EXPECT_FALSE(ComputeStackPaintedInPass(-1, 0, -1, -1));
+	EXPECT_TRUE(ComputeStackPaintedInPass(-1, 2, -1, 2));
+	EXPECT_FALSE(ComputeStackPaintedInPass(-1, 1, -1, 2));
+	EXPECT_FALSE(ComputeStackPaintedInPass(-1, -1, -1, 2));
+	EXPECT_FALSE(ComputeStackPaintedInPass(-1, -1, kNoMirrorView, -1));    // [Doruk-Aksoy] a reflective floor's or a camera texture's pass
+	EXPECT_FALSE(ComputeStackPaintedInPass(kNoMirrorView, -1, kNoMirrorView, -1));
 }
 
-// [Doruk-Aksoy] Four times the pictures up front would cost a full screen each, so only the first level's are made ahead.
-TEST(FlatMeshCompute, StackedViewPicturesGrowOnlyAsNestedViewsUseThem)
+// [Doruk-Aksoy] SSNX MAP10's skybox city floated over plain sky, the ground its stacked floors open onto painted in no pass, and a mirror showed no stacked room at all.
+TEST(FlatMeshCompute, ASkyboxsOrMirrorsPassPaintsTheStackedViewsStandingInIt)
 {
-	EXPECT_EQ(3, ComputeStackPicturesWanted(3 * kStackNestLevels, 0, 0));
-	EXPECT_EQ(3, ComputeStackPicturesWanted(3 * kStackNestLevels, 2, 0));
-	EXPECT_EQ(5, ComputeStackPicturesWanted(3 * kStackNestLevels, 5, 0));
-	EXPECT_EQ(3 * kStackNestLevels, ComputeStackPicturesWanted(3 * kStackNestLevels, 99, 0));
-	EXPECT_EQ(7, ComputeStackPicturesWanted(3 * kStackNestLevels, 4, 7));
+	const int views[] = { ComputeSkyboxStep(0), ComputeSkyboxStep(5), 0, 7 };
+	for (int view : views)
+	{
+		EXPECT_TRUE(ComputeStackPaintedInPass(view, -1, view, -1));
+		EXPECT_TRUE(ComputeStackPaintedInPass(view, 3, view, 3));    // [Doruk-Aksoy] nested below a stack in it
+		EXPECT_FALSE(ComputeStackPaintedInPass(view, 3, view, -1));
+		EXPECT_FALSE(ComputeStackPaintedInPass(view, -1, view, 3));
+		EXPECT_FALSE(ComputeStackPaintedInPass(view, -1, -1, -1));   // [Doruk-Aksoy] nor by the player's pass, nor the player's by it
+		EXPECT_FALSE(ComputeStackPaintedInPass(-1, -1, view, -1));
+		for (int other : views) if (other != view) EXPECT_FALSE(ComputeStackPaintedInPass(view, -1, other, -1));
+	}
+}
+
+// [Doruk-Aksoy] A picture for every slot up front would cost a full screen each, so one a portal is made ahead and more only as views alive together use them.
+TEST(FlatMeshCompute, StackedViewPicturesGrowOnlyAsViewsUseThem)
+{
+	EXPECT_EQ(3, ComputeStackPicturesWanted(3, 0, 0));
+	EXPECT_EQ(3, ComputeStackPicturesWanted(3, 2, 0));
+	EXPECT_EQ(5, ComputeStackPicturesWanted(3, 5, 0));
+	EXPECT_EQ(7, ComputeStackPicturesWanted(3, 4, 7));
 	EXPECT_EQ(0, ComputeStackPicturesWanted(0, 0, 0));
 }

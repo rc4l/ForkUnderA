@@ -710,9 +710,150 @@ TEST(DatabaseStore, StatusNamesTheOutboxAndTheQueue)
 	Server server(file.path);
 	ASSERT_TRUE(server.open(file.path));
 	const std::vector<std::string> status = zx::ComputeDatabaseStoreStatus(server.store);
-	ASSERT_EQ(status.size(), 6u);
+	ASSERT_EQ(status.size(), 9u);
 	EXPECT_NE(status[0].find("slot 0"), std::string::npos);
 	EXPECT_NE(status[1].find(server.store.outbox.server), std::string::npos);
 	EXPECT_NE(status.back().find("none"), std::string::npos);
 }
 
+namespace
+{
+
+zx::DatabaseSessionState accountOf(Server &server)
+{
+	return zx::ComputeDatabaseStoreAccount(server.store, "doom");
+}
+
+bool holds(Server &server)
+{
+	return waitFor([&]() { return accountOf(server) == zx::DatabaseSessionState::Held; });
+}
+
+void save(Server &server, const char *value)
+{
+	zx::ComputeDatabaseStoreWrite(server.store, zx::ComputeDatabaseSetOp("ns", "hero", value));
+}
+
+}
+
+// [Doruk-Aksoy] The whole point: whoever leaves one server finds on the next what the first saved as they left.
+TEST(DatabaseStoreAccounts, LeavingOneServerHandsTheSavesToTheNext)
+{
+	ZX_REQUIRE_FILE_DATABASES();
+	FileDb file("accounts_handover");
+	Server a(file.path), b(file.path);
+	ASSERT_TRUE(a.open(file.path));
+	ASSERT_TRUE(b.open(file.path));
+	b.store.sessions.retryMs = 5;
+	EXPECT_EQ(accountOf(a), zx::DatabaseSessionState::None);
+	zx::ComputeDatabaseStoreAskAccount(a.store, "doom");
+	ASSERT_TRUE(holds(a));
+	zx::ComputeDatabaseStoreAskAccount(b.store, "doom");
+	EXPECT_TRUE(waitFor([&]() { return accountOf(b) == zx::DatabaseSessionState::Elsewhere; }));
+	EXPECT_NE(zx::ComputeDatabaseStoreStatus(a.store)[2].find("doom"), std::string::npos);
+	EXPECT_NE(zx::ComputeDatabaseStoreStatus(b.store)[3].find("doom"), std::string::npos);
+	EXPECT_EQ(zx::ComputeDatabaseStoreStatus(b.store)[2], "Accounts on this server: none");
+	// [Doruk-Aksoy] A save inside a mod transaction still open when the player's time is up holds the account until it is in the file.
+	zx::ComputeDatabaseStoreBegin(a.store);
+	save(a, "level 9");
+	zx::ComputeDatabaseStoreReleaseAccount(a.store, "doom");
+	zx::ComputeDatabaseStoreTicEnd(a.store, kWall);
+	std::this_thread::sleep_for(std::chrono::milliseconds(50));
+	EXPECT_EQ(accountOf(a), zx::DatabaseSessionState::Held);
+	EXPECT_EQ(accountOf(b), zx::DatabaseSessionState::Elsewhere);
+	zx::ComputeDatabaseStoreEnd(a.store);
+	zx::ComputeDatabaseStoreTicEnd(a.store, kWall);
+	ASSERT_TRUE(holds(b));
+	EXPECT_EQ(b.get("hero"), "level 9");
+	EXPECT_EQ(accountOf(a), zx::DatabaseSessionState::None);
+	EXPECT_EQ(a.messages() + b.messages(), "");
+}
+
+TEST(DatabaseStoreAccounts, AnAccountBackBeforeTheTicEndsNeverLeaves)
+{
+	ZX_REQUIRE_FILE_DATABASES();
+	FileDb file("accounts_back");
+	Server a(file.path);
+	ASSERT_TRUE(a.open(file.path));
+	zx::ComputeDatabaseStoreAskAccount(a.store, "doom");
+	ASSERT_TRUE(holds(a));
+	zx::ComputeDatabaseStoreReleaseAccount(a.store, "doom");
+	zx::ComputeDatabaseStoreAskAccount(a.store, "doom");
+	zx::ComputeDatabaseStoreTicEnd(a.store, kWall);
+	EXPECT_EQ(accountOf(a), zx::DatabaseSessionState::Held);
+	zx::ComputeDatabaseStoreReleaseAccount(a.store, "doom");
+	zx::ComputeDatabaseStoreTicEnd(a.store, kWall);
+	EXPECT_TRUE(waitFor([&]() { return accountOf(a) == zx::DatabaseSessionState::None; }));
+}
+
+TEST(DatabaseStoreAccounts, ACrashedServersPlayerGoesOnWithEverythingItCommitted)
+{
+	ZX_REQUIRE_FILE_DATABASES();
+	FileDb file("accounts_crash");
+	Server a(file.path), b(file.path);
+	ASSERT_TRUE(a.open(file.path));
+	ASSERT_TRUE(b.open(file.path));
+	b.store.sessions.retryMs = 5;
+	zx::ComputeDatabaseStoreAskAccount(a.store, "doom");
+	ASSERT_TRUE(holds(a));
+	// [Doruk-Aksoy] Another connection holds the file, so the save gets no further than the outbox.
+	exec(file.db, "BEGIN IMMEDIATE");
+	save(a, "level 9");
+	zx::ComputeDatabaseStoreTicEnd(a.store, kWall);
+	zx::ComputeDatabaseStoreAskAccount(b.store, "doom");
+	EXPECT_TRUE(waitFor([&]() { return accountOf(b) == zx::DatabaseSessionState::Elsewhere; }));
+	crash(a.store);
+	exec(file.db, "COMMIT");
+	ASSERT_TRUE(holds(b));
+	EXPECT_EQ(b.get("hero"), "level 9");
+}
+
+TEST(DatabaseStoreAccounts, AServerThatRestartsHasItsOwnPlayersBack)
+{
+	ZX_REQUIRE_FILE_DATABASES();
+	FileDb file("accounts_restart");
+	Server a(file.path), b(file.path);
+	ASSERT_TRUE(a.open(file.path));
+	for (const char *account : { "doom", "heretic" })
+		zx::ComputeDatabaseStoreAskAccount(a.store, account);
+	ASSERT_TRUE(waitFor([&]() { return zx::ComputeDatabaseSessionsIn(a.store.sessions, zx::DatabaseSessionState::Held).size() == 2; }));
+	const int openings = a.store.openings;
+	crash(a.store);
+	ASSERT_TRUE(a.open(file.path));
+	EXPECT_EQ(a.store.slot, 0);
+	EXPECT_EQ(a.store.openings, openings + 1);
+	zx::ComputeDatabaseStoreAskAccount(a.store, "doom");
+	ASSERT_TRUE(holds(a));
+	// [Doruk-Aksoy] The one who did not come back is free for another server.
+	ASSERT_TRUE(b.open(file.path));
+	b.store.sessions.retryMs = 5;
+	zx::ComputeDatabaseStoreAskAccount(b.store, "heretic");
+	EXPECT_TRUE(waitFor([&]() { return zx::ComputeDatabaseStoreAccount(b.store, "heretic") == zx::DatabaseSessionState::Held; }));
+	EXPECT_EQ(accountOf(a), zx::DatabaseSessionState::Held);
+}
+
+TEST(DatabaseStoreAccounts, AHostCanTurnThemOff)
+{
+	ZX_REQUIRE_FILE_DATABASES();
+	FileDb file("accounts_off");
+	Server a(file.path);
+	ASSERT_TRUE(zx::ComputeDatabaseStoreOpen(a.store, file.path.string(), file.path.string(), {}, a.reader, kWall, false));
+	zx::ComputeDatabaseStoreAskAccount(a.store, "doom");
+	EXPECT_EQ(accountOf(a), zx::DatabaseSessionState::None);
+	zx::ComputeDatabaseStoreReleaseAccount(a.store, "doom");
+	EXPECT_TRUE(a.store.leaving.empty());
+	EXPECT_NE(zx::ComputeDatabaseStoreStatus(a.store)[2].find("fua_db_sessions 0"), std::string::npos);
+}
+
+TEST(DatabaseStoreAccounts, AFileThatCannotRecordThemIsNamedAndNobodyIsKeptOut)
+{
+	ZX_REQUIRE_FILE_DATABASES();
+	FileDb file("accounts_broken");
+	Server a(file.path);
+	ASSERT_TRUE(a.open(file.path));
+	exec(file.db, "DROP TABLE fua_Sessions");
+	zx::ComputeDatabaseStoreAskAccount(a.store, "doom");
+	EXPECT_TRUE(waitFor([&]() { return accountOf(a) == zx::DatabaseSessionState::Unrecorded; }));
+	std::string seen;
+	EXPECT_TRUE(waitFor([&]() { seen += a.messages(); return seen.find("could not record which server an account is on") != std::string::npos; }));
+}

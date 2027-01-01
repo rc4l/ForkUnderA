@@ -35,7 +35,8 @@ movement it has on floors, mirrored top to bottom, and is drawn turned over, han
 - **The sprite.** The game copy carries `halfTurned` (`ComputeHalfTurned`): the sprite's frame is picked from the
   other side (`ComputeHalfTurnViewAngle`), turned half a turn, hung from the actor's top (`ComputeHalfTurnEdges`),
   clipped against its ceiling in ground space (`ComputeGroundEdges`), and its shadow falls on the ceiling. A model
-  or voxel rolls half a turn about its facing at mid-height (`ModelPose::halfTurn`).
+  or voxel rolls half a turn about its facing at mid-height (`ModelPose::halfTurn`). The icon over a player's head
+  (`AFloatyIcon`) hangs under a reversed one's (`SpawnRise`).
 - **Shots and spawns.** For a reversed caller a height given from its feet is measured down from its top, and a
   spawned box hangs with its top there (`ComputeSpawnRise`, `ComputeSpawnZ`, `ComputeSpawnClampZ`). Its body is
   rolled half a turn about its facing, so vertical speeds and pitches always turn over and side offsets, side speeds
@@ -108,6 +109,7 @@ movement it has on floors, mirrored top to bottom, and is drawn turned over, han
   `features/decorate-methods/spawns.cpp`: `SpawnMissileAngle`.
 - `g_doom/a_archvile.cpp`, `g_heretic/a_ironlich.cpp`, `g_hexen/a_blastradius.cpp` and `p_interaction.cpp`'s staff
   kickback: the pushes off the ground.
+- `g_shared/a_icon.cpp`: `AFloatyIcon::StandOver`, where a player's icon goes.
 - `p_map.cpp`: `P_GetFriction`, `PIT_CheckThing`'s pickup reach, `P_CheckPosition` (the step reach downward and its
   blockers), `P_TestMobjZ`, `P_FakeZMovement`, `P_TryMove`, `P_OldTryMove`, both slide traversals, `P_NoWayTraverse`,
   `P_CheckSlopeWalk`; the hit height's bottom in `PIT_CheckThing`, `P_TestMobjZ`, `P_AimLineAttack` and

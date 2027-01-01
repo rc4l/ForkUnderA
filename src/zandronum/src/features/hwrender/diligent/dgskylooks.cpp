@@ -141,7 +141,7 @@ static bool RenderLookSet(Diligent::IDeviceContext *ctx, SkyLookSet &set, const 
 		if (!EnsureLookPicture(pic, w, h)) { set.count = p; break; }
 		auto *prtv = pic.color->GetDefaultView(Diligent::TEXTURE_VIEW_RENDER_TARGET);
 		auto *pdsv = set.depth->GetDefaultView(Diligent::TEXTURE_VIEW_DEPTH_STENCIL);
-		ctx->SetRenderTargets(1, &prtv, pdsv, Diligent::RESOURCE_STATE_TRANSITION_MODE_TRANSITION);
+		BindTargets(ctx, 1, &prtv, pdsv);
 		Diligent::Viewport vp;
 		vp.Width = (float)viewW; vp.Height = (float)viewH;
 		vp.MinDepth = 0.f; vp.MaxDepth = 1.f;
@@ -174,7 +174,7 @@ void RenderSkyLooks(Diligent::IDeviceContext *ctx)
 	auto *brtv = FrameRTV();
 	Diligent::ITextureView *bdsv = EnsureSceneDepth();
 	if (!bdsv) bdsv = FrameDSV();
-	ctx->SetRenderTargets(1, &brtv, bdsv, Diligent::RESOURCE_STATE_TRANSITION_MODE_TRANSITION);
+	BindTargets(ctx, 1, &brtv, bdsv);
 	HandOverLookSet(ctx, g_mainLooks);
 }
 

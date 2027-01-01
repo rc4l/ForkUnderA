@@ -10,7 +10,7 @@ Sector_SetPortal anchors), each portal's offset its displacement.
 
 - `features/levelprep/levelprep.cpp` `PrepareLevel` and `features/frame/levelrenderer.cpp` `EndSerialize`:
   `gl_InitPortals` at level setup and on a loaded game, then `StackPortalsInUse` (the portals some sector looks
-  through, since `gl_InitPortals` also makes ones none takes) into `zx::levelmesh::SetStackViewCapacity`, which
-  gives each a view on every nesting level (`ComputeStackViewCapacity`).
+  through, since `gl_InitPortals` also makes ones none takes) into `zx::levelmesh::SizeStackViews`, which
+  gives each a view on every nesting level and in the mirrors (`ComputeStackViewCapacity`).
 - `features/visibility/viswalk.cpp`, `features/levelmesh/flatmesh.cpp`: the
   portals and their coverage.

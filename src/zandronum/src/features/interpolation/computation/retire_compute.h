@@ -11,6 +11,20 @@ bool ComputeRetiresAtTic(int refcount, bool movedLastTic);
 // [Doruk-Aksoy] Whether letting go of the last reference retires it at once: on a server, which draws nothing and runs no tic's sweep, or when forced, by a mover that jumps to its end in one tic.
 bool ComputeRetiresOnRelease(int refcount, bool server, bool force);
 
+// [MGOOOOOO] Whether a floor at plane distance `at` gets to `dest` in one tic, or was sent the way that leads from it and so is put there at once.
+template <typename T>
+bool ComputeFloorInstant(int direction, T speed, T at, T dest)
+{
+	return (direction > 0 && dest > at) || (direction < 0 && dest < at) || speed >= (dest > at ? dest - at : at - dest);
+}
+
+// [MGOOOOOO] The same for a ceiling at `at`, whose way leads down to `bottom` or up to `top`.
+template <typename T>
+bool ComputeCeilingInstant(int direction, T speed, T at, T bottom, T top)
+{
+	return speed >= (direction < 0 ? at - bottom : top - at);
+}
+
 }} // namespace zx::interpolation
 
 #endif

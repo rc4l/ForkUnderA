@@ -107,7 +107,26 @@ A planar line mirror gets a picture, and so a render of the world, only where th
 its chain of mirrors (`MirrorViewOf`, `ComputeNestedMirror`): the frustum alone lets every mirror behind a wall
 through, and each level multiplies them. A mirror past `r_mirror_recursions` paints one shared black picture, one
 between the glass and the reflected eye is left out (`ComputeBehindMirror`), and all pictures share one depth
-buffer. The scenario is `mirrorrooms`.
+buffer. Each reflection is drawn into one work target, and only the texels its mirror shows are copied into a
+picture (`ComputeMirrorPictureRect`), wherever one has room (`ComputeMirrorPicturePlace`). A mirror in a reflection
+keeps only what the reflecting mirror shows of it, and with nothing left is not drawn. The scenarios are
+`mirrorrooms`, `mirrorsharing` and `mirrorrow`.
+
+A pass seen only in part is drawn only there (`PassTargets::shown`, a scissor set by `ApplyPassViewport`): a
+reflection's own, the skyboxes and stacked views drawn for it, and a reflective floor's or ceiling's
+(`ComputePlaneMirrorRect`). Every pipeline keeps to the scissor, so whatever draws binds its targets with
+`BindTargets`, which opens it to the whole target again. `fua_dg_passcrop 0` draws those passes whole for a
+comparison, and `fua_dg_dynstats` says how many screens a frame's passes cover. The scenario is `passcrop`.
+
+A mirror's pass draws the reflective floors and ceilings it shows first (`RenderMirroredPlanes`), each from the
+mirror's own eye turned over once more, clipped by the glass and by the plane (`PassContext::clipLevel`), into
+pictures every mirror shares. Only planes its walk reached (`ViewReachesReflector`) and its rect shows get one.
+A pass without a walk leaves out the translucent surfaces and reflective planes whose box it cannot show
+(`PassReach`); `fua_dg_passcull 0` keeps them for a comparison. The scenario is `planemirror` MAP06.
+
+Each reflective plane is painted solid ahead of the translucent pass (`DrawPlaneMirrorSurfaces`): its reflection, then
+its own surface over it with `kWpTransSolid`, which writes its depth, so it hides a sprite's foot sunk in it. No depth
+pass of its own comes first, since two shaders agree on a depth to the last bit on some drivers only.
 
 A skybox is a step of such a chain (`SkyboxStep`): a reflection draws the skyboxes its own walk looked into, turned as
 it is, into pictures of its depth (`MirrorSkyScope`), and a skybox's picture shows the mirrors standing in it
