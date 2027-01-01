@@ -83,6 +83,7 @@
 #include "d_dehacked.h"	// [Doruk-Aksoy] ADehackedPickup, for patched keys
 #include "features/mbf21/computation/dehthing_compute.h"
 #include "features/net-snapshot/ghostactor.h"	// [Kaori-Chani] the automap's key mirrors
+#include "features/portals/linkedgroups.h"	// [Doruk-Aksoy] the map laid out through linked portals
 
 //=============================================================================
 //
@@ -104,6 +105,7 @@ CVAR (Int,	 am_drawmapback,		1,			CVAR_ARCHIVE);
 CVAR (Bool,  am_showkeys,			true,		CVAR_ARCHIVE);
 CVAR (Bool,  am_showtriggerlines,	false,		CVAR_ARCHIVE);
 CVAR (Int,   am_showthingsprites,		0,		CVAR_ARCHIVE);
+CVAR (Bool,  am_portaloverlay,		true,		CVAR_ARCHIVE);	// [Doruk-Aksoy] features/portals: rooms past linked portals laid where they are seen, as UZDoom
 
 //=============================================================================
 //
@@ -128,6 +130,7 @@ CVAR (Color, am_lockedcolor,		0x007800,	CVAR_ARCHIVE);
 CVAR (Color, am_intralevelcolor,	0x0000ff,	CVAR_ARCHIVE);
 CVAR (Color, am_interlevelcolor,	0xff0000,	CVAR_ARCHIVE);
 CVAR (Color, am_secretsectorcolor,	0xff00ff,	CVAR_ARCHIVE);
+CVAR (Color, am_portalcolor,		0x404040,	CVAR_ARCHIVE);	// [Doruk-Aksoy]
 CVAR (Color, am_thingcolor_friend,	0xfcfcfc,	CVAR_ARCHIVE);
 CVAR (Color, am_thingcolor_monster,	0xfcfcfc,	CVAR_ARCHIVE);
 CVAR (Color, am_thingcolor_ncmonster,	0xfcfcfc,	CVAR_ARCHIVE);
@@ -147,6 +150,7 @@ CVAR (Color, am_ovunseencolor,		0x00226e,	CVAR_ARCHIVE);
 CVAR (Color, am_ovtelecolor,		0xffff00,	CVAR_ARCHIVE);
 CVAR (Color, am_ovinterlevelcolor,	0xffff00,	CVAR_ARCHIVE);
 CVAR (Color, am_ovsecretsectorcolor,0x00ffff,	CVAR_ARCHIVE);
+CVAR (Color, am_ovportalcolor,		0x004022,	CVAR_ARCHIVE);	// [Doruk-Aksoy]
 CVAR (Color, am_ovthingcolor,		0xe88800,	CVAR_ARCHIVE);
 CVAR (Color, am_ovthingcolor_friend,	0xe88800,	CVAR_ARCHIVE);
 CVAR (Color, am_ovthingcolor_monster,	0xe88800,	CVAR_ARCHIVE);
@@ -218,6 +222,7 @@ static const char *ColorNames[] = {
 		"IntraTeleportColor", 
 		"InterTeleportColor",
 		"SecretSectorColor",
+		"PortalColor",
 		"AlmostBackgroundColor",
 		NULL
 };
@@ -248,6 +253,7 @@ struct AMColorset
 		IntraTeleportColor, 
 		InterTeleportColor,
 		SecretSectorColor,
+		PortalColor,	// [Doruk-Aksoy]
 		AlmostBackgroundColor,
 		AM_NUM_COLORS
 	};
@@ -347,7 +353,8 @@ static FColorCVar *cv_standard[] = {
 	&am_lockedcolor,
 	&am_intralevelcolor,
 	&am_interlevelcolor,
-	&am_secretsectorcolor
+	&am_secretsectorcolor,
+	&am_portalcolor
 };
 
 static FColorCVar *cv_overlay[] = {
@@ -372,7 +379,8 @@ static FColorCVar *cv_overlay[] = {
 	&am_ovlockedcolor,
 	&am_ovtelecolor,
 	&am_ovinterlevelcolor,
-	&am_ovsecretsectorcolor
+	&am_ovsecretsectorcolor,
+	&am_ovportalcolor
 };
 
 CCMD(am_restorecolors)
@@ -414,6 +422,7 @@ static unsigned char DoomColors[]= {
 	NOT_USED,		// intrateleport
 	NOT_USED,		// interteleport
 	NOT_USED,		// secretsector
+	0x40,0x40,0x40,	// portal
 	0x10,0x10,0x10,	// almostbackground
 };
 
@@ -440,6 +449,7 @@ static unsigned char StrifeColors[]= {
 	NOT_USED,		// intrateleport
 	NOT_USED,		// interteleport
 	NOT_USED,		// secretsector
+	0x40,0x40,0x40,	// portal
 	0x10,0x10,0x10,	// almostbackground
 };
 
@@ -466,6 +476,7 @@ static unsigned char RavenColors[]= {
 	NOT_USED,		// intrateleport
 	NOT_USED,		// interteleport
 	NOT_USED,		// secretsector
+	0x50,0x50,0x50,	// portal
 	0x10,0x10,0x10,	// almostbackground
 };
 
@@ -960,6 +971,48 @@ void AM_StaticInit()
 //
 //=============================================================================
 
+// [Doruk-Aksoy] uzdoom MapPortalGroup: the portal group the map is laid out from, the one the camera's eye is in, 0 for none.
+static int AM_portalGroup;
+
+// [Doruk-Aksoy] Where the camera's eye is and its group, past any linked plane it is over.
+static fixedvec2 AM_CameraSpot (player_t &player, int *group = NULL)
+{
+	fixedvec2 at = { player.camera->x, player.camera->y };
+	if (am_portaloverlay && portalGroupsActive)
+	{
+		sector_t *sec = player.camera->Sector;
+		P_ThroughLinkedPlanes (at.x, at.y, player.camera->z + player.viewheight, sec, true);
+		if (group != NULL) *group = sec->PortalGroup;
+	}
+	return at;
+}
+
+// [Doruk-Aksoy] A point of one portal group where the map shows it, in map units.
+static mpoint_t AM_PointFrom (int group, fixed_t x, fixed_t y)
+{
+	if (AM_portalGroup != 0)
+	{
+		const fixedvec2 o = P_GroupOffset (group, AM_portalGroup);
+		x += o.x;
+		y += o.y;
+	}
+	const mpoint_t p = { x >> FRACTOMAPBITS, y >> FRACTOMAPBITS };
+	return p;
+}
+
+static mpoint_t AM_PointOf (const AActor *actor)
+{
+	return AM_PointFrom (AM_portalGroup != 0 ? actor->Sector->PortalGroup : 0, actor->x, actor->y);
+}
+
+// [Doruk-Aksoy] The group a line lies in, a polyobject's that of the sector it stands over.
+static int AM_GroupOfLine (const line_t &line)
+{
+	if (AM_portalGroup == 0) return 0;
+	if (line.sidedef[0] == NULL || !(line.sidedef[0]->Flags & WALLF_POLYOBJ)) return line.frontsector->PortalGroup;
+	return P_PointInSector (line.v1->x + line.dx / 2, line.v1->y + line.dy / 2)->PortalGroup;
+}
+
 void AM_GetPosition(fixed_t &x, fixed_t &y)
 {
 	x = (m_x + m_w/2) << FRACTOMAPBITS;
@@ -1015,8 +1068,9 @@ void AM_restoreScaleAndLoc ()
     }
 	else
 	{
-		m_x = (players[consoleplayer].camera->x >> FRACTOMAPBITS) - m_w/2;
-		m_y = (players[consoleplayer].camera->y >> FRACTOMAPBITS)- m_h/2;
+		const fixedvec2 at = AM_CameraSpot (players[consoleplayer]);
+		m_x = (at.x >> FRACTOMAPBITS) - m_w/2;
+		m_y = (at.y >> FRACTOMAPBITS)- m_h/2;
     }
 	m_x2 = m_x + m_w;
 	m_y2 = m_y + m_h;
@@ -1270,8 +1324,9 @@ void AM_initVariables ()
 	// [BB] Added check.
 	if ( pnum < MAXPLAYERS )
 	{
-		m_x = (players[pnum].camera->x >> FRACTOMAPBITS) - m_w/2;
-		m_y = (players[pnum].camera->y >> FRACTOMAPBITS) - m_h/2;
+		const fixedvec2 at = AM_CameraSpot (players[pnum]);
+		m_x = (at.x >> FRACTOMAPBITS) - m_w/2;
+		m_y = (at.y >> FRACTOMAPBITS) - m_h/2;
 	}
 	AM_changeWindowLoc();
 
@@ -1602,26 +1657,26 @@ void AM_doFollowPlayer ()
 {
 	fixed_t sx, sy;
 
-    if (players[consoleplayer].camera != NULL &&
-		(f_oldloc.x != players[consoleplayer].camera->x ||
-		 f_oldloc.y != players[consoleplayer].camera->y))
+	if (players[consoleplayer].camera == NULL) return;
+	const fixedvec2 at = AM_CameraSpot (players[consoleplayer]);
+	if (f_oldloc.x != at.x || f_oldloc.y != at.y)
 	{
-		m_x = (players[consoleplayer].camera->x >> FRACTOMAPBITS) - m_w/2;
-		m_y = (players[consoleplayer].camera->y >> FRACTOMAPBITS) - m_h/2;
+		m_x = (at.x >> FRACTOMAPBITS) - m_w/2;
+		m_y = (at.y >> FRACTOMAPBITS) - m_h/2;
 		m_x2 = m_x + m_w;
 		m_y2 = m_y + m_h;
 
   		// do the parallax parchment scrolling.
-		sx = (players[consoleplayer].camera->x - f_oldloc.x) >> FRACTOMAPBITS;
-		sy = (f_oldloc.y - players[consoleplayer].camera->y) >> FRACTOMAPBITS;
+		sx = (at.x - f_oldloc.x) >> FRACTOMAPBITS;
+		sy = (f_oldloc.y - at.y) >> FRACTOMAPBITS;
 		if (am_rotate == 1 || (am_rotate == 2 && viewactive))
 		{
 			AM_rotate (&sx, &sy, players[consoleplayer].camera->angle - ANG90);
 		}
 		AM_ScrollParchment (sx, sy);
 
-		f_oldloc.x = players[consoleplayer].camera->x;
-		f_oldloc.y = players[consoleplayer].camera->y;
+		f_oldloc.x = at.x;
+		f_oldloc.y = at.y;
 	}
 }
 
@@ -1951,6 +2006,11 @@ void AM_drawSubsectors()
 		}
 
 		if ((!(subsectors[i].flags & SSECF_DRAWN) || (subsectors[i].render_sector->MoreFlags & SECF_HIDDEN)) && am_cheat == 0)
+		{
+			continue;
+		}
+		// [Doruk-Aksoy] The floors of other portal groups are left out, as in UZDoom, since they may lie over this one's.
+		if (AM_portalGroup != 0 && subsectors[i].render_sector->PortalGroup != AM_portalGroup && subsectors[i].render_sector->PortalGroup != 0)
 		{
 			continue;
 		}
@@ -2284,12 +2344,13 @@ static const int AutomapStyleColors[zx::linespecials::AMLS_COUNT] =
 	AMColorset::IntraTeleportColor,		// AMLS_IntraTeleport
 	AMColorset::InterTeleportColor,		// AMLS_InterTeleport
 	-1,									// AMLS_UnexploredSecret
-	-1,									// AMLS_Portal
+	AMColorset::PortalColor,			// AMLS_Portal
 };
 
 //=============================================================================
 
-void AM_drawWalls (bool allmap)
+// [Doruk-Aksoy] The lines of the map's own portal group, or all the others' under them.
+static void AM_drawWallsOf (bool allmap, bool own)
 {
 	int i;
 	static mline_t l;
@@ -2297,10 +2358,10 @@ void AM_drawWalls (bool allmap)
 
 	for (i = 0; i < numlines; i++)
 	{
-		l.a.x = lines[i].v1->x >> FRACTOMAPBITS;
-		l.a.y = lines[i].v1->y >> FRACTOMAPBITS;
-		l.b.x = lines[i].v2->x >> FRACTOMAPBITS;
-		l.b.y = lines[i].v2->y >> FRACTOMAPBITS;
+		const int group = AM_GroupOfLine (lines[i]);
+		if ((group == AM_portalGroup) != own) continue;
+		l.a = AM_PointFrom (group, lines[i].v1->x, lines[i].v1->y);
+		l.b = AM_PointFrom (group, lines[i].v2->x, lines[i].v2->y);
 
 		if (am_rotate == 1 || (am_rotate == 2 && viewactive))
 		{
@@ -2325,7 +2386,11 @@ void AM_drawWalls (bool allmap)
 				continue;
 			}
 
-			if (AM_CheckSecret(&lines[i]))
+			if (!own)
+			{
+				AM_drawMline(&l, AMColors.PortalColor);
+			}
+			else if (AM_CheckSecret(&lines[i]))
 			{
 				// map secret sectors like Boom
 				AM_drawMline(&l, AMColors.SecretSectorColor);
@@ -2442,6 +2507,12 @@ void AM_drawWalls (bool allmap)
 			AM_drawMline(&l, AMColors.NotSeenColor);
 		}
     }
+}
+
+void AM_drawWalls (bool allmap)
+{
+	if (AM_portalGroup != 0) AM_drawWallsOf (allmap, false);
+	AM_drawWallsOf (allmap, true);
 }
 
 
@@ -2567,8 +2638,9 @@ void AM_drawPlayers ()
 		mline_t *arrow;
 		int numarrowlines;
 
-		pt.x = players[consoleplayer].camera->x >> FRACTOMAPBITS;
-		pt.y = players[consoleplayer].camera->y >> FRACTOMAPBITS;
+		const fixedvec2 at = AM_CameraSpot (players[consoleplayer]);
+		pt.x = at.x >> FRACTOMAPBITS;
+		pt.y = at.y >> FRACTOMAPBITS;
 		if (am_rotate == 1 || (am_rotate == 2 && viewactive))
 		{
 			angle = ANG90;
@@ -2637,8 +2709,7 @@ void AM_drawPlayers ()
 
 		if (p->mo != NULL)
 		{
-			pt.x = p->mo->x >> FRACTOMAPBITS;
-			pt.y = p->mo->y >> FRACTOMAPBITS;
+			pt = AM_PointOf (p->mo);
 			angle = p->mo->angle;
 
 			if (am_rotate == 1 || (am_rotate == 2 && viewactive))
@@ -2676,8 +2747,7 @@ static void AM_drawKey (AInventory *key)
 
 	if (!AM_IsDrawnKey (key))
 		return;
-	p.x = key->x >> FRACTOMAPBITS;
-	p.y = key->y >> FRACTOMAPBITS;
+	p = AM_PointOf (key);
 	angle = key->angle;
 
 	if (am_rotate == 1 || (am_rotate == 2 && viewactive))
@@ -2767,8 +2837,7 @@ void AM_drawThings ()
 		{
 			if (am_cheat > 0 || !(t->flags6 & MF6_NOTONAUTOMAP))
 			{
-				p.x = t->x >> FRACTOMAPBITS;
-				p.y = t->y >> FRACTOMAPBITS;
+				p = AM_PointOf (t);
 
 				if (am_showthingsprites > 0 && t->sprite > 0)
 				{
@@ -2995,7 +3064,8 @@ void AM_drawAuthorMarkers ()
 				 marked->subsector->flags & SSECF_DRAWN :
 				 marked->Sector->MoreFlags & SECF_DRAWN)))
 			{
-				DrawMarker (tex, marked->x >> FRACTOMAPBITS, marked->y >> FRACTOMAPBITS, 0,
+				const mpoint_t at = AM_PointOf (marked);
+				DrawMarker (tex, at.x, at.y, 0,
 					flip, mark->scaleX, mark->scaleY, mark->Translation,
 					mark->alpha, mark->Ext().fillcolor, mark->RenderStyle);
 			}
@@ -3029,6 +3099,8 @@ void AM_Drawer ()
 	bool allmap = (level.flags2 & LEVEL2_ALLMAP) != 0;
 	bool allthings = allmap && players[consoleplayer].mo->FindInventory(RUNTIME_CLASS(APowerScanner), true) != NULL;
 
+	AM_portalGroup = 0;
+	if (players[consoleplayer].camera != NULL) AM_CameraSpot (players[consoleplayer], &AM_portalGroup);
 	AM_initColors (viewactive);
 
 	if (!viewactive)
