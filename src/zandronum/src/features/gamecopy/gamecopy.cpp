@@ -44,7 +44,8 @@
 #include "features/actormaterials/actormaterials.h"   // [Doruk-Aksoy] StartMaterial, ComputeMirrorMaterial
 #include "features/handoff/seam.h"
 #include "features/portals/portals.h"   // [Doruk-Aksoy] P_GetDefaultSkybox
-#include "features/portals/portalactors.h"   // [Doruk-Aksoy] actors standing across a portal
+#include "features/gamecopy/portalactors.h"   // [Doruk-Aksoy] actors standing across a portal
+#include "features/portals/linkedgroups.h"   // [Doruk-Aksoy] R_TakePortalGroups
 #include "features/telemetry/telemetry.h"
 
 #include "c_cvars.h"
@@ -930,11 +931,12 @@ void AppendExtra(const ActorRecord &record)
 void AppendExtraActors()
 {
 	g_extraRecords = 0;
+	R_TakePortalGroups();
 	const int count = g_extraCount != NULL ? g_extraCount() : 0;
 	ActorRecord record;
 	for (int i = 0; i < count; i++)
 		if (g_extraTake(i, record) && record.Sector != NULL) AppendExtra(record);
-	for (const ActorRecord &across : P_ActorsAcrossPortals()) AppendExtra(across);
+	for (const ActorRecord &across : ActorsAcrossPortals()) AppendExtra(across);
 }
 
 // [rc4l] Every actor in thinker order, then each sector's records linked in its thinglist's order, the list and links the tic's end made when they still hold (listed).

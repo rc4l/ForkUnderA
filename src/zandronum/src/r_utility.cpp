@@ -652,7 +652,7 @@ static void R_InterpolateView (const zx::gamecopy::PlayerRecord *player, const z
 		// [Doruk-Aksoy] uzdoom: a camera gone through a linked plane is followed in the space it came from, and its eye goes through below.
 		fixedvec2 back = { 0, 0 };
 		if (portalGroupsActive)
-			back = P_GroupOffset (P_PointInSector (iview->nviewx, iview->nviewy)->PortalGroup, P_PointInSector (iview->oviewx, iview->oviewy)->PortalGroup);
+			back = R_GroupOffset (R_PointInSubsector (iview->nviewx, iview->nviewy)->sector->PortalGroup, R_PointInSubsector (iview->oviewx, iview->oviewy)->sector->PortalGroup);
 		viewx = iview->oviewx + FixedMul (frac, iview->nviewx + back.x - iview->oviewx);
 		viewy = iview->oviewy + FixedMul (frac, iview->nviewy + back.y - iview->oviewy);
 	}
@@ -735,7 +735,7 @@ static void R_InterpolateView (const zx::gamecopy::PlayerRecord *player, const z
 
 	// Due to interpolation this is not necessarily the same as the sector the camera is in.
 	viewsector = R_PointInSubsector(viewx, viewy)->sector;
-	if (portalGroupsActive) P_ThroughLinkedPlanes (viewx, viewy, viewz, viewsector, true);
+	if (portalGroupsActive) R_ThroughLinkedPlanes (viewx, viewy, viewz, viewsector);
 }
 
 //==========================================================================
@@ -1094,13 +1094,13 @@ void R_SetupFrameFromRecord (int record, bool interpolateLive)
 	if (source == NULL || source->unrestricted == false)
 	{
 		fixed_t theZ = viewsector->rc.ceilingplane.ZatPoint (viewx, viewy) - 4*FRACUNIT;
-		if (viewz > theZ && viewsector->PortalBlocksMovement (sector_t::ceiling))
+		if (viewz > theZ && !viewsector->EyeGoesThrough (sector_t::ceiling))
 		{
 			viewz = theZ;
 		}
 
 		theZ = viewsector->rc.floorplane.ZatPoint (viewx, viewy) + 4*FRACUNIT;
-		if (viewz < theZ && viewsector->PortalBlocksMovement (sector_t::floor))
+		if (viewz < theZ && !viewsector->EyeGoesThrough (sector_t::floor))
 		{
 			viewz = theZ;
 		}

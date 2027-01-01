@@ -139,7 +139,7 @@ shows a linked plane as its flat.
 - **Drawing.** A linked plane is a stack to the renderer (`sector_t::StackOf`) unless a flag or a plane in front closes it
   (`ComputePlaneHidesPortal`), when its own flat shows. A light shines on into the groups its radius reaches
   (`features/dynlights` `FarPlace`). An actor across a portal's line or plane gets a second render record on the far side
-  (`portalactors.cpp`), teleport and interactive lines included. The automap lays each group where it is seen from the
+  (`features/gamecopy/portalactors.cpp`, over `portalpairs.cpp`'s list of lines), teleport and interactive lines included. The automap lays each group where it is seen from the
   player's, and `am_portaloverlay` shows those of other layers in their own colour.
 - **Polyobjects** carry linked lines: `P_LinkedPortalsMoved` moves the far groups' step along, and one that has any doesn't
   turn, as in UZDoom.
@@ -231,7 +231,7 @@ start, a vertex) goes through `P_SeenFrom`, or `P_GroupOffset` for two groups.
   `s_sound.cpp`, `p_effect.cpp`, `r_utility.cpp`, `features/decals`, `features/plane-impact`, `features/warp`, `p_switch.cpp`:
   `P_SeenFrom` and `P_GroupOffset`. `po_man.cpp`: `P_CarriesLinkedPortal`, `P_LinkedPortalsMoved`. `am_map.cpp`:
   `AM_drawWallsOf`.
-- `features/gamecopy/gamecopy.cpp` `AppendExtraActors`: the far-side records of `P_ActorsAcrossPortals`, which
+- `features/gamecopy/gamecopy.cpp` `AppendExtraActors`: the far-side records of `ActorsAcrossPortals`, which
   `features/sprites` `ViewRejects` leaves out for the eye's own body. `a_dynlight.cpp` `CollectWaysOn`, and `gamecopy/lights.cpp`,
   `levelmesh/pointlight.cpp` and `hwrender/diligent/dglights.cpp`: a light's far places.
 

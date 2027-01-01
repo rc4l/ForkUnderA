@@ -26,6 +26,9 @@ using namespace zx::portaltable;
 bool portalGroupsActive = false;
 
 static GroupTable g_groups;
+// [Doruk-Aksoy] The links as the eye sees them, taken again by the next fill once they change, since a tic may move them while a frame draws.
+static GroupTable g_eyeGroups;
+static bool g_groupsChanged = true;
 static std::vector<int> g_linkedLines;		// the slots in linePortals of the linked ones
 static std::vector<uint8_t> g_linkedCells;	// what each blockmap cell holds, so a box in none of them is done
 enum { CELL_LINKEDLINE = 1, CELL_LINKEDPLANE = 2 };	// a linked line, a line beside a linked plane
@@ -42,6 +45,7 @@ void P_ClearPortalGroups()
 {
 	portalGroupsActive = false;
 	g_groups.Create(1);
+	g_groupsChanged = true;
 	g_linkedLines.clear();
 	g_linkedCells.clear();
 	g_linkedPlanes = false;
@@ -49,10 +53,15 @@ void P_ClearPortalGroups()
 	g_linkedPolys = false;
 }
 
+static fixedvec2 portals_Offset(const GroupTable &table, int from, int to)
+{
+	const GroupOffset o = table.Offset(from, to);
+	return { fixed_t::FromRaw(o.x), fixed_t::FromRaw(o.y) };
+}
+
 fixedvec2 P_GroupOffset(int from, int to)
 {
-	const GroupOffset o = g_groups.Offset(from, to);
-	return { fixed_t::FromRaw(o.x), fixed_t::FromRaw(o.y) };
+	return portals_Offset(g_groups, from, to);
 }
 
 fixedvec3 portals_PosInGroup(const AActor *actor, int group)
@@ -284,6 +293,7 @@ void P_LinkPortalGroups(bool supported)
 	if (next == 1) return;
 
 	g_groups.Create(next);
+	g_groupsChanged = true;
 	// [Doruk-Aksoy] Sectors a copied portal reaches that no line joins to its anchor.
 	for (int i = 0; i < numsectors; i++)
 	{
@@ -368,6 +378,7 @@ void P_LinkedPortalsMoved(const FPolyObj &poly)
 		if (std::find(moved.begin(), moved.end(), group) != moved.end()) continue;
 		moved.push_back(group);
 		g_groups.MoveGroup(group, delta);
+		g_groupsChanged = true;
 	}
 }
 
@@ -496,7 +507,9 @@ static void portals_GoThroughPlane(sector_t *&sec, fixed_t &x, fixed_t &y, int p
 	sec = P_PointInSector(x, y);
 }
 
-void P_ThroughLinkedPlanes(fixed_t &x, fixed_t &y, fixed_t z, sector_t *&sec, bool onplane)
+// [Doruk-Aksoy] `open` tells whether a plane lets the point by, in the game or in the render copy.
+template <typename Open>
+static void portals_ThroughPlanes(fixed_t &x, fixed_t &y, fixed_t z, sector_t *&sec, bool onplane, Open open)
 {
 	bool moved = false;
 	auto above = [&](int plane) { return onplane ? z >= P_PortalPlaneZ(sec, plane) : z > P_PortalPlaneZ(sec, plane); };
@@ -504,9 +517,31 @@ void P_ThroughLinkedPlanes(fixed_t &x, fixed_t &y, fixed_t z, sector_t *&sec, bo
 		portals_GoThroughPlane(sec, x, y, plane);
 		moved = true;
 	};
-	while (!sec->PortalBlocksMovement(sector_t::ceiling) && above(sector_t::ceiling)) go(sector_t::ceiling);
+	while (open(sec, sector_t::ceiling) && above(sector_t::ceiling)) go(sector_t::ceiling);
 	if (moved) return;
-	while (!sec->PortalBlocksMovement(sector_t::floor) && !above(sector_t::floor)) go(sector_t::floor);
+	while (open(sec, sector_t::floor) && !above(sector_t::floor)) go(sector_t::floor);
+}
+
+void P_ThroughLinkedPlanes(fixed_t &x, fixed_t &y, fixed_t z, sector_t *&sec, bool onplane)
+{
+	portals_ThroughPlanes(x, y, z, sec, onplane, [](const sector_t *at, int plane) { return !at->PortalBlocksMovement(plane); });
+}
+
+void R_ThroughLinkedPlanes(fixed_t &x, fixed_t &y, fixed_t z, sector_t *&sec)
+{
+	portals_ThroughPlanes(x, y, z, sec, true, [](const sector_t *at, int plane) { return at->EyeGoesThrough(plane); });
+}
+
+void R_TakePortalGroups()
+{
+	if (!g_groupsChanged) return;
+	g_groupsChanged = false;
+	g_eyeGroups = g_groups;
+}
+
+fixedvec2 R_GroupOffset(int from, int to)
+{
+	return portals_Offset(g_eyeGroups, from, to);
 }
 
 void P_ThroughLinkedPlanesAt(fixed_t &x, fixed_t &y, fixed_t z)

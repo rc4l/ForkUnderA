@@ -8,12 +8,13 @@
 
 #include <vector>
 
-namespace zx { namespace gamecopy { struct ActorRecord; } }
+namespace zx { namespace gamecopy {
 
-// [Doruk-Aksoy] The line portals things cross that lead back to each other, and the blockmap cells near them, listed again whenever the portal table changes.
-void P_ListPairedPortals();
+struct ActorRecord;
 
 // [Doruk-Aksoy] The far-side records of the last fill's actors, each made from its actor's own, valid until the next call; empty on a level without such portals.
-const std::vector<zx::gamecopy::ActorRecord> &P_ActorsAcrossPortals();
+const std::vector<ActorRecord> &ActorsAcrossPortals();
+
+} }
 
 #endif

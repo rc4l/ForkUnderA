@@ -96,6 +96,11 @@ bool P_CellHasPortal(int cell);
 // [Doruk-Aksoy] uzdoom AActor::GetPortalTransition and p_trace.cpp's: a point that high carried through the linked planes it is past, its sector moved along; a point right on a plane is above it with `onplane`, as an actor's is, and below for a trace.
 void P_ThroughLinkedPlanes(fixed_t &x, fixed_t &y, fixed_t z, sector_t *&sec, bool onplane);
 
+// [Doruk-Aksoy] P_GroupOffset and P_ThroughLinkedPlanes for the eye, off the links and plane flags the render copy's last fill took (R_TakePortalGroups).
+void R_TakePortalGroups();
+fixedvec2 R_GroupOffset(int from, int to);
+void R_ThroughLinkedPlanes(fixed_t &x, fixed_t &y, fixed_t z, sector_t *&sec);
+
 // [Doruk-Aksoy] The same for a point of no known sector, as a particle's, which is looked up only on a level with linked planes.
 void P_ThroughLinkedPlanesAt(fixed_t &x, fixed_t &y, fixed_t z);
 

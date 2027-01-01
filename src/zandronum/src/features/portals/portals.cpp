@@ -24,7 +24,7 @@
 #include "actor.h"
 #include "features/net-session/netrole.h"
 #include "features/portals/linkedgroups.h"
-#include "features/portals/portalactors.h"
+#include "features/portals/portalpairs.h"
 #include "features/portals/portalcross.h"
 #include "features/portals/computation/portalcross_compute.h"
 

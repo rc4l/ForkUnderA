@@ -998,6 +998,8 @@ struct sector_t : SectorReads<sector_t>
 
 	// [Doruk-Aksoy] The stack view a plane shows as the render copy has it, NULL for none or a linked one shut off (features/portals).
 	FPortal *StackOf(int plane) const { return zx::portaltable::ComputePlaneHidesPortal(rc.GetFlags(plane)) ? NULL : portals[plane]; }
+	// [Doruk-Aksoy] PortalBlocksMovement as the render copy has it, for the eye.
+	bool EyeGoesThrough(int plane) const { return (rc.GetFlags(plane) & zx::portaltable::kPlaneMoveMask) == PLANEF_LINKED; }
 
 	enum
 	{
