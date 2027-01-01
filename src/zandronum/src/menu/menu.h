@@ -4,6 +4,7 @@
 
 
 
+#include <vector>
 #include "dobject.h"
 #include "d_player.h"
 #include "r_data/r_translate.h"
@@ -997,6 +998,8 @@ void M_ReleaseMenuButtons ();
 void M_SetMenu(FName menu, int param = -1);
 void M_NotifyNewSave (const char *file, const char *title, bool okForQuicksave);
 void M_StartMessage(const char *message, int messagemode, FName action = NAME_None);
+// [Doruk-Aksoy] Gives an option menu these items, which it then owns, keeping its selection in range.
+void M_ReplaceOptionMenuItems(const char *menu, const std::vector<FOptionMenuItem *> &items);
 // [rc4l] Pop a yes/no dialog that opens `url` in the browser on Yes. The dialog text ALWAYS shows the
 // full URL (this builds it — no caller can substitute hidden text), and non-http/https URLs are
 // refused outright. This is the only sanctioned way to reach I_OpenURL from menudef/CCMD/a mod.
