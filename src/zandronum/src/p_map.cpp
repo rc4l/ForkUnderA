@@ -2515,6 +2515,7 @@ bool P_TryMove(AActor *thing, fixed_t x, fixed_t y,
 	line_t* 	ld;
 	sector_t*	oldsec = thing->Sector;	// [RH] for sector actions
 	sector_t*	newsec;
+	PortalCrossing crossing = PortalCrossing::kNone;
 
 	tm.floatok = false;
 	tm.portalcrossed = false;
@@ -2772,7 +2773,7 @@ bool P_TryMove(AActor *thing, fixed_t x, fixed_t y,
 	oldx = thing->x;
 	oldy = thing->y;
 	// [Doruk-Aksoy] features/portals: a move into a portal line ends on its far side, linked there, with the lines it touched here left alone.
-	const PortalCrossing crossing = portalhit.Size() > 0 ? P_CrossLinePortal(thing, x, y, tm) : PortalCrossing::kNone;
+	if (portalhit.Size() > 0) crossing = P_CrossLinePortal(thing, x, y, tm);
 	if (crossing == PortalCrossing::kBlocked)
 	{
 		thing->z = oldz;
