@@ -141,11 +141,15 @@ public:
 	zx::dynlights::LightSlot rcSlot;	// [Doruk-Aksoy] features/gamecopy: what the subsectors' kept light lists name it by
 	std::vector<const void *> rcLinked;	// [Doruk-Aksoy] what the last relink linked, in walk order, so one that would link the same is skipped
 	unsigned int rcLinkGeneration;	// [Doruk-Aksoy] bumped by every relink or unlink that changes its links, so the render copy collects them again only then
+	int rcGroup;	// [Doruk-Aksoy] features/portals: the portal group it stood in at the last relink
+	std::vector<int> rcFar;	// [Doruk-Aksoy] and the groups past linked portals that relink reached
 	std::vector<FLightNode *> rcNodes;	// [Doruk-Aksoy] every node of the three lists, in walk order, which the next relink marks and sweeps without chasing the lists
 
 private:
-	float DistToSeg(seg_t *seg);
-	void CollectWithinRadius(subsector_t *subSec, float radius);
+	// [Doruk-Aksoy] `at` is the light as the walked subsectors' portal group sees it.
+	float DistToSeg(seg_t *seg, const fixedvec2 &at);
+	void CollectWithinRadius(subsector_t *subSec, const fixedvec2 &at, float radius);
+	void CollectWaysOn(const subsector_t *subSec, const fixedvec2 &at, float radius);
 
 protected:
 	fixed_t m_offX, m_offY, m_offZ;

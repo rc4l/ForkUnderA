@@ -386,7 +386,7 @@ bool BuildDerivedWallSpan(const seg_t *seg, int renderType, DerivedWallSpan &out
 		g.sloped = (fp.a | fp.b | bp.a | bp.b) != 0;
 		g.frontSky = fs->rc.GetTexture(which) == skyflatnum;
 		g.backSky = bs->rc.GetTexture(which) == skyflatnum;
-		g.backPortal = bs->portals[which] != NULL;
+		g.backPortal = bs->StackOf(which) != NULL;
 		g.transdoor = bs->transdoor;
 		g.polyobj = (seg->sidedef->rc.Flags & WALLF_POLYOBJ) != 0;
 		g.fixAbuse = bs->e != NULL && bs->e->rcXFloor.ffloors.Size() != 0 &&

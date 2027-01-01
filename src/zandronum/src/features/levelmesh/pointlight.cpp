@@ -36,7 +36,18 @@ void PointLight(fixed_t x, fixed_t y, fixed_t z, subsector_t *subsec, const void
 			? zx::dynlights::ComputeShouldLightActor({ light.dontLightSelf, light.dontLightOthers, light.dontLightActors }, carriesIt)
 			: zx::dynlights::ComputeShouldLightDecal(light.dontLightSelf, light.dontLightMap, carriesIt);
 		if (!lit) continue;
-		const float dist = FVector3(FIXED2FLOAT(x - light.x), FIXED2FLOAT(y - light.y), FIXED2FLOAT(z - light.z)).Length();
+		// [Doruk-Aksoy] UZDoom's Displacements offset: the light as the point's portal group sees it.
+		fixed_t lx = light.x, ly = light.y;
+		if (!light.farPlaces.empty())
+		{
+			const int place = zx::dynlights::ComputeFarPlaceOf(light.farPlaces, subsec->sector->PortalGroup);
+			if (place >= 0)
+			{
+				lx += fixed_t::FromRaw(light.farPlaces[place].dx);
+				ly += fixed_t::FromRaw(light.farPlaces[place].dy);
+			}
+		}
+		const float dist = FVector3(FIXED2FLOAT(x - lx), FIXED2FLOAT(y - ly), FIXED2FLOAT(z - light.z)).Length();
 		const float radius = light.radius * r_lights_size;
 		// [rc4l] gl_SetDynSpriteLight takes the light's colour without the additive scaling a surface's light has.
 		float c[3];
@@ -44,7 +55,7 @@ void PointLight(fixed_t x, fixed_t y, fixed_t z, subsector_t *subsec, const void
 		// [Doruk-Aksoy] uzdoom@62afe5f0 GetDynSpriteLight: a spot's share of its light at this point scales what it adds.
 		if (light.spot)
 		{
-			const float share = zx::dynlights::ComputeSpotFactor(FIXED2FLOAT(light.x - x), FIXED2FLOAT(light.y - y), FIXED2FLOAT(light.z - z),
+			const float share = zx::dynlights::ComputeSpotFactor(FIXED2FLOAT(lx - x), FIXED2FLOAT(ly - y), FIXED2FLOAT(light.z - z),
 				light.spotDirection, light.spotCosInner, light.spotCosOuter);
 			if (share <= 0.f) continue;
 			c[0] *= share; c[1] *= share; c[2] *= share;

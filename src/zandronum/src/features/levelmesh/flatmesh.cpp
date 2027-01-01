@@ -597,7 +597,7 @@ static int BakeSectorPlane(subsector_t *sub, sector_t *real, bool ceiling, bool 
 	FColormap cm;
 	cm.FromSector(src->rc);
 	// [Doruk-Aksoy] An EE plane or horizon portal is a portal plane too, as UZDoom's ValidatePortal finds one, so it takes the plane's own alpha.
-	const bool portal = src->portals[which] != NULL ||
+	const bool portal = src->StackOf(which) != NULL ||
 		zx::gamecopy::PlaneHorizonOf(src, which).kind != zx::portaltable::PortalHorizonKind::kNone;
 	const float alpha = ComputePlaneAlpha(portal, FIXED2FLOAT(src->rc.GetAlpha(which)), src->rc.GetReflect(which));
 	// [rc4l] GL reflects a plane with no portal stack on it, and a fully reflective one still needs the surface the reflection is painted on.

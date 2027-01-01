@@ -185,6 +185,13 @@ TEST(PortalGroups, TheMasksLeaveAPlainLinkedPlaneOpen)
 	EXPECT_NE((kPlanefLinked | kPlanefNoRender) & kPlaneSightMask, kPlanefLinked);
 	EXPECT_EQ((kPlanefLinked | kPlanefNoPass) & kPlaneSoundMask, kPlanefLinked);
 	EXPECT_NE((kPlanefLinked | kPlanefBlockSound) & kPlaneSoundMask, kPlanefLinked);
+	EXPECT_FALSE(ComputePlaneHidesPortal(kPlanefLinked | kPlanefNoPass | kPlanefBlockSound));
+	for (int flag : { kPlanefNoRender, kPlanefDisabled, kPlanefObstructed })
+	{
+		EXPECT_TRUE(ComputePlaneHidesPortal(kPlanefLinked | flag));
+		// Only linked planes heed them: a plain stack is drawn whatever its flags.
+		EXPECT_FALSE(ComputePlaneHidesPortal(flag));
+	}
 }
 
 TEST(PortalGroups, TheTableIsListedRowByRow)

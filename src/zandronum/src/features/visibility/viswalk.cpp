@@ -214,8 +214,8 @@ void SeeSector(const sector_t *s)
 bool LineCloses(side_t *sidedef, sector_t *front, sector_t *back)
 {
 	ClosedLineIn in;
-	in.stacked = back->portals[sector_t::ceiling] != NULL || back->portals[sector_t::floor] != NULL ||
-		front->portals[sector_t::ceiling] != NULL || front->portals[sector_t::floor] != NULL;
+	in.stacked = back->StackOf(sector_t::ceiling) != NULL || back->StackOf(sector_t::floor) != NULL ||
+		front->StackOf(sector_t::ceiling) != NULL || front->StackOf(sector_t::floor) != NULL;
 	if (in.stacked) return false;
 	line_t *linedef = sidedef->linedef;
 	const secplane_core_t *planes[4] = { &front->rc.floorplane, &front->rc.ceilingplane, &back->rc.floorplane, &back->rc.ceilingplane };
@@ -355,7 +355,7 @@ void PushHorizonWall(const zx::gamecopy::PortalHorizon &h, float x1, float y1, f
 // [rc4l] GLWall::SkyPlane: a stacked plane's wall into its view, a sky's into the walk's sky list with the skybox it names, and either's line into its portal.
 void SkyPlane(sector_t *sector, int plane, float x1, float y1, float x2, float y2, const zx::surfaces::SkyWallQuad &q, int special, std::vector<SkyEvent> &out)
 {
-	FPortal *portal = sector->portals[plane];
+	FPortal *portal = sector->StackOf(plane);
 	if (portal != NULL)
 	{
 		if (MakesStackView(portal)) PushSkyEvent(out, SkyEvent::kStackWall, x1, y1, x2, y2, q.zbottom, q.ztop).portal = portal;
@@ -476,8 +476,8 @@ void DeriveSkyWalls(seg_t *seg, sector_t *fs, sector_t *bs, subsector_t *sub, st
 	// [Doruk-Aksoy] An EE plane or horizon portal goes out as a sky does.
 	const bool ceilingHorizon = IsHorizon(zx::gamecopy::PlaneHorizonOf(fs, sector_t::ceiling));
 	const bool floorHorizon = IsHorizon(zx::gamecopy::PlaneHorizonOf(fs, sector_t::floor));
-	const bool ceilingOut = fs->rc.GetTexture(sector_t::ceiling) == skyflatnum || fs->portals[sector_t::ceiling] != NULL || ceilingHorizon;
-	const bool floorOut = fs->rc.GetTexture(sector_t::floor) == skyflatnum || fs->portals[sector_t::floor] != NULL || floorHorizon;
+	const bool ceilingOut = fs->rc.GetTexture(sector_t::ceiling) == skyflatnum || fs->StackOf(sector_t::ceiling) != NULL || ceilingHorizon;
+	const bool floorOut = fs->rc.GetTexture(sector_t::floor) == skyflatnum || fs->StackOf(sector_t::floor) != NULL || floorHorizon;
 	// [Doruk-Aksoy] A wall copying a sector portal shows it in place of its texture, as HWWall::Process calls SkyLine.
 	const unsigned copiedSlot = seg->linedef->rc.portaltransferred;
 	const bool copied = !lineportal && zx::portaltable::ComputeWallShowsPortal(oneSided, special, copiedSlot);
@@ -561,8 +561,8 @@ void DeriveSkyWalls(seg_t *seg, sector_t *fs, sector_t *bs, subsector_t *sub, st
 		t.frontReflect = fs->rc.GetReflect(sector_t::ceiling) > 0;
 		t.backReflectSameHeight = bs->rc.GetReflect(sector_t::ceiling) > 0 && bs->rc.ceilingplane.d == fs->rc.ceilingplane.d;
 		// [Doruk-Aksoy] HWWall::SkyTop raises an EE portal's wall on every line, the same portal behind or not.
-		t.frontPortal = fs->portals[sector_t::ceiling] != NULL || ceilingHorizon;
-		t.samePortal = !ceilingHorizon && fs->portals[sector_t::ceiling] == bs->portals[sector_t::ceiling];
+		t.frontPortal = fs->StackOf(sector_t::ceiling) != NULL || ceilingHorizon;
+		t.samePortal = !ceilingHorizon && fs->StackOf(sector_t::ceiling) == bs->StackOf(sector_t::ceiling);
 		if (zx::surfaces::ComputeSkyTop(t, q)) SkyPlane(fs, sector_t::ceiling, x1, y1, x2, y2, q, special, out);
 	}
 	if (floorOut)
@@ -579,8 +579,8 @@ void DeriveSkyWalls(seg_t *seg, sector_t *fs, sector_t *bs, subsector_t *sub, st
 		b.backFloor[1] = FIXED2FLOAT(backFloor2);
 		b.frontReflect = fs->rc.GetReflect(sector_t::floor) > 0;
 		b.backReflectSameHeight = bs->rc.GetReflect(sector_t::floor) > 0 && bs->rc.floorplane.d == fs->rc.floorplane.d;
-		b.frontPortal = fs->portals[sector_t::floor] != NULL || floorHorizon;
-		b.samePortal = !floorHorizon && fs->portals[sector_t::floor] == bs->portals[sector_t::floor];
+		b.frontPortal = fs->StackOf(sector_t::floor) != NULL || floorHorizon;
+		b.samePortal = !floorHorizon && fs->StackOf(sector_t::floor) == bs->StackOf(sector_t::floor);
 		if (zx::surfaces::ComputeSkyBottom(b, q)) SkyPlane(fs, sector_t::floor, x1, y1, x2, y2, q, special, out);
 	}
 	if (lineportal) PushSkyEvent(out, SkyEvent::kLinePortal, x1, y1, x2, y2, zfloor, zceil).mirror = seg->linedef;
@@ -729,8 +729,8 @@ bool BoxVisible(const ClipRanges &clip, const fixed_t *bbox)
 // [rc4l] Whether DeriveSkyWalls makes anything of this seg seen from front sector `fs`: a sky or stacked plane on that side, an untextured or portal-copying one-sided wall, or the player's mirror.
 bool SkyWallsPossible(seg_t *seg, sector_t *fs)
 {
-	if (fs->rc.GetTexture(sector_t::ceiling) == skyflatnum || fs->portals[sector_t::ceiling] != NULL ||
-		fs->rc.GetTexture(sector_t::floor) == skyflatnum || fs->portals[sector_t::floor] != NULL) return true;
+	if (fs->rc.GetTexture(sector_t::ceiling) == skyflatnum || fs->StackOf(sector_t::ceiling) != NULL ||
+		fs->rc.GetTexture(sector_t::floor) == skyflatnum || fs->StackOf(sector_t::floor) != NULL) return true;
 	if (IsHorizon(zx::gamecopy::PlaneHorizonOf(fs, sector_t::ceiling)) || IsHorizon(zx::gamecopy::PlaneHorizonOf(fs, sector_t::floor))) return true;
 	const int special = seg->linedef->rc.special;
 	const bool oneSided = special == Line_Horizon || !seg->backsector || !(seg->linedef->rc.flags & (ML_TWOSIDED | ML_3DMIDTEX));
@@ -863,7 +863,7 @@ bool FlatsPassFirst(const ClipWalk &w, subsector_t *sub, sector_t *sector, secto
 	if (w.direct) return true;
 	sector_t fake;
 	const sector_t *flat = sector != sub->render_sector ? zx::fakeflat::RcFakeFlat(sub->render_sector, &fake, w.slice->area, false) : front;
-	return flat->portals[sector_t::ceiling] != NULL || flat->portals[sector_t::floor] != NULL;
+	return flat->StackOf(sector_t::ceiling) != NULL || flat->StackOf(sector_t::floor) != NULL;
 }
 
 void ClipSubsector(ClipWalk &w, subsector_t *sub, int rank)
@@ -995,11 +995,11 @@ void FlatsPass(subsector_t *sub, sector_t *sector)
 		g_secProcessed[rs] = 1;
 		const float vx = FIXED2FLOAT(viewx), vy = FIXED2FLOAT(viewy), vz = FIXED2FLOAT(viewz);
 		sector_t *real = &sectors[flat->sectornum];
-		if (flat->portals[sector_t::floor] != NULL && flat->rc.floorplane.ZatPoint(vx, vy) <= vz) g_planeStacks[sector_t::floor].push_back(real);
-		if (flat->portals[sector_t::ceiling] != NULL && flat->rc.ceilingplane.ZatPoint(vx, vy) >= vz) g_planeStacks[sector_t::ceiling].push_back(real);
+		if (flat->StackOf(sector_t::floor) != NULL && flat->rc.floorplane.ZatPoint(vx, vy) <= vz) g_planeStacks[sector_t::floor].push_back(real);
+		if (flat->StackOf(sector_t::ceiling) != NULL && flat->rc.ceilingplane.ZatPoint(vx, vy) >= vz) g_planeStacks[sector_t::ceiling].push_back(real);
 	}
-	if (flat->portals[sector_t::ceiling] != NULL) PortalFor(flat->portals[sector_t::ceiling], -1).subs.push_back(sub);
-	if (flat->portals[sector_t::floor] != NULL) PortalFor(flat->portals[sector_t::floor], -1).subs.push_back(sub);
+	if (flat->StackOf(sector_t::ceiling) != NULL) PortalFor(flat->StackOf(sector_t::ceiling), -1).subs.push_back(sub);
+	if (flat->StackOf(sector_t::floor) != NULL) PortalFor(flat->StackOf(sector_t::floor), -1).subs.push_back(sub);
 }
 
 // [rc4l] A slice's candidate and the slice it is in.
@@ -1492,7 +1492,7 @@ void BeginFlatsPass()
 void CollectStackSubs(subsector_t *sub, sector_t *anchor, int plane, std::vector<subsector_t *> &handled)
 {
 	g_subStamp[sub - subsectors] = g_subStampNow;
-	if (sub->render_sector->portals[plane] != NULL) return;
+	if (sub->render_sector->StackOf(plane) != NULL) return;
 	if (sub->numlines > 2 && !g_subProcessed.Load(sub - subsectors)) return;
 	sector_t fake;
 	if (!SameVisplane(zx::fakeflat::RcFakeFlat(sub->render_sector, &fake, false), anchor, plane)) return;
@@ -1519,7 +1519,7 @@ void ProcessSectorStacks()
 		{
 			sector_t fake;
 			sector_t *sec = zx::fakeflat::RcFakeFlat(g_planeStacks[plane][i], &fake, false);
-			FPortal *portal = sec->portals[plane];
+			FPortal *portal = sec->StackOf(plane);
 			if (portal == NULL) continue;
 			for (int k = 0; k < sec->subsectorcount; k++)
 			{

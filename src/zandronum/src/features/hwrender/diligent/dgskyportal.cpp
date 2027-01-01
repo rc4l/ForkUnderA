@@ -56,7 +56,7 @@ static int CurrentSkyViewpoints(int *out, int max)
 	const zx::gamecopy::ActorRecord *const camera = zx::gamecopy::CameraOf(consoleplayer);
 	sector_t *sec = camera != NULL ? camera->Sector : NULL;
 	// [rc4l] A stacked ceiling's "skybox" is the stack's anchor, as GLWall::SkyPlane knows, and a sky rendered from it is the town seen from a rooftop.
-	int sb = (sec != NULL && sec->portals[sector_t::ceiling] == NULL) ? zx::gamecopy::SkyBoxOf(sec, sector_t::ceiling) : -1;
+	int sb = (sec != NULL && sec->StackOf(sector_t::ceiling) == NULL) ? zx::gamecopy::SkyBoxOf(sec, sector_t::ceiling) : -1;
 	if (zx::gamecopy::Record(sb) == NULL) sb = zx::gamecopy::DefaultSkyBox();
 	if (zx::gamecopy::Record(sb) == NULL) return 0;
 	out[0] = sb;

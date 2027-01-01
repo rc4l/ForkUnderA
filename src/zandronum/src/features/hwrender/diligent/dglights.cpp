@@ -245,6 +245,25 @@ static std::vector<zx::levelmesh::ListLight> g_listLights;
 static std::vector<unsigned> g_listStamp;
 static unsigned g_listMark = 0;
 static std::vector<int> g_modelListFirst, g_modelListCount;
+// [Doruk-Aksoy] Where in g_listLights each slot's light begins as the portal groups past linked portals see it, -1 for none, and whether any light reaches one.
+static std::vector<int> g_farFirst;
+static bool g_anyFar = false;
+
+// [Doruk-Aksoy] A subsector's lights for a wide model's list, each as the subsector's portal group sees it.
+static const int *ListLightsIn(int subsector, int &n)
+{
+	const int *const linked = zx::gamecopy::SubsectorLights(subsector, n);
+	if (!g_anyFar || n == 0) return linked;
+	static std::vector<int> seen;
+	seen.assign(linked, linked + n);
+	for (int &slot : seen)
+	{
+		if (slot < 0 || slot >= (int)g_farFirst.size() || g_farFirst[slot] < 0) continue;
+		const int place = zx::dynlights::ComputeFarPlaceOf(zx::gamecopy::LightAt(slot)->farPlaces, subsectors[subsector].sector->PortalGroup);
+		if (place >= 0) slot = g_farFirst[slot] + place;
+	}
+	return seen.data();
+}
 
 bool ModelLightList(int record, int &first, int &count)
 {
@@ -280,7 +299,7 @@ static void BuildModelLightLists(int lightCount)
 		list.clear();
 		const zx::levelmesh::ListActor actor = { FIXED2FLOAT(r.x), FIXED2FLOAT(r.y), FIXED2FLOAT(r.z + (r.height >> 1)), radius, a };
 		zx::levelmesh::ComputeWideModelLights(g_walkNodes.data(), (int)g_walkNodes.size(), actor, g_listLights.data(), lightCount,
-			[](int subsector, int &n) { return zx::gamecopy::SubsectorLights(subsector, n); }, g_listStamp.data(), g_listMark, list);
+			ListLightsIn, g_listStamp.data(), g_listMark, list);
 		if (g_lightData.Size() + list.size() > capacityFloats) break;
 		g_modelListFirst[a] = (int)g_lightData.Size();
 		g_modelListCount[a] = (int)list.size();
@@ -311,6 +330,8 @@ void CollectDynamicLights(Diligent::IDeviceContext *ctx)
 		const zx::gamecopy::LightRecord *const lights = zx::gamecopy::Lights(count);
 		const zx::levelmesh::ListLight undrawn = { 0.f, 0.f, 0.f, 0.f, 0, 0, -1 };
 		g_listLights.assign((size_t)zx::gamecopy::LightSlots(), undrawn);
+		g_farFirst.assign(g_listLights.size(), -1);
+		g_anyFar = false;
 		for (int i = 0; i < count; i++)
 		{
 			const zx::gamecopy::LightRecord &light = lights[i];
@@ -329,6 +350,7 @@ void CollectDynamicLights(Diligent::IDeviceContext *ctx)
 			zx::hwrender::ComputeDynLightColor(light.red, light.green, light.blue, additive, r_lights_intensity * light.intensity, rgb);
 			if (light.subtractive) zx::hwrender::ComputeSubtractiveLightColor(rgb);
 
+			const unsigned entry = g_lightData.Size();
 			// Same axis swap the mesh uses: (x, z, y).
 			g_lightData.Push(FIXED2FLOAT(light.x));
 			g_lightData.Push(FIXED2FLOAT(light.z));
@@ -350,6 +372,29 @@ void CollectDynamicLights(Diligent::IDeviceContext *ctx)
 			g_lightData.Push(0.f);
 			touched.push_back(&light.links);
 			g_lightCount++;
+			// [Doruk-Aksoy] The same light once more where each portal group it reaches sees it, lighting that group's surfaces alone, as UZDoom's PosRelative places it for each.
+			if (!light.farPlaces.empty())
+			{
+				g_anyFar = true;
+				g_farFirst[light.slot] = (int)g_listLights.size();
+			}
+			for (const zx::dynlights::FarPlace &place : light.farPlaces)
+			{
+				zx::levelmesh::ListLight there = g_listLights[light.slot];
+				there.x = FIXED2FLOAT(light.x + fixed_t::FromRaw(place.dx));
+				there.y = FIXED2FLOAT(light.y + fixed_t::FromRaw(place.dy));
+				const bool room = (unsigned)g_lightCount < g_lightBufCapacity / kLightVec4s;
+				there.slot = room ? g_lightCount : -1;
+				g_listLights.push_back(there);
+				if (!room) continue;
+				for (unsigned w = 0; w < kLightFloats; w++)
+				{
+					const float word = w == 0 ? there.x : w == 2 ? there.y : g_lightData[entry + w];
+					g_lightData.Push(word);
+				}
+				touched.push_back(&place.links);
+				g_lightCount++;
+			}
 		}
 		BuildModelLightLists((int)g_listLights.size());
 		if (g_lightCount > 0)

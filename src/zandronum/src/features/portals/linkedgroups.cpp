@@ -160,6 +160,7 @@ static const char *portals_AddLink(const sector_t *from, const sector_t *to, fix
 static void portals_ClearPlane(sector_t &sec, int plane)
 {
 	sec.SetPortal(plane, kDefaultSkyboxSlot);
+	sec.portals[plane] = NULL;
 }
 
 void portals_CheckPlane(sector_t *sec, int plane)
@@ -218,6 +219,19 @@ static void portals_MarkCells()
 	}
 }
 
+// [Doruk-Aksoy] A netgame links no planes, so the stack views of those its map shuts off go here.
+static void portals_HidePlanes()
+{
+	for (int i = 0; i < numsectors; i++)
+	{
+		for (int plane = 0; plane < 2; plane++)
+		{
+			if (sectors[i].GetPortalType(plane) == kPortsLinkedPortal && ComputePlaneHidesPortal(sectors[i].planes[plane].Flags | kPlanefLinked))
+				sectors[i].portals[plane] = NULL;
+		}
+	}
+}
+
 void P_LinkPortalGroups(bool supported)
 {
 	P_ClearPortalGroups();
@@ -226,7 +240,11 @@ void P_LinkPortalGroups(bool supported)
 		sectors[i].PortalGroup = 0;
 		for (int plane = 0; plane < 2; plane++) sectors[i].planes[plane].Flags &= ~(PLANEF_LINKED | PLANEF_OBSTRUCTED);
 	}
-	if (!supported) return;
+	if (!supported)
+	{
+		portals_HidePlanes();
+		return;
+	}
 
 	// [Doruk-Aksoy] The planes' anchors first, as upstream numbers the groups.
 	std::vector<unsigned> planes;

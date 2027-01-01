@@ -342,13 +342,14 @@ static void CollectPortalSectors(FPortalMap &collection)
 	for (int i=0;i<numsectors;i++)
 	{
 		sector_t *sec = &sectors[i];
-		// [Doruk-Aksoy] features/portals: the stacks a sector's planes name in the table, ceiling first as before; a linked stack is kept there but not drawn yet.
+		// [Doruk-Aksoy] features/portals: the stacks a sector's planes name in the table, ceiling first as before, the linked ones among them as in UZDoom.
 		for (int plane = sector_t::ceiling; plane >= sector_t::floor; plane--)
 		{
 			const unsigned slot = sec->Portals[plane];
 			if (slot >= sectorPortals.Size()) continue;
 			const FSectorPortal &port = sectorPortals[slot];
-			if (port.mType != zx::portaltable::kPortsStackedSectorThing && port.mType != zx::portaltable::kPortsPortal) continue;
+			if (port.mType != zx::portaltable::kPortsStackedSectorThing && port.mType != zx::portaltable::kPortsPortal &&
+				port.mType != zx::portaltable::kPortsLinkedPortal) continue;
 			FPortalID id = { port.mXDisplacement, port.mYDisplacement };
 			FPortalSectors &sss = collection[id];
 			FPortalSector ss = { sec, plane };

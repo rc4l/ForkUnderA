@@ -996,6 +996,9 @@ struct sector_t : SectorReads<sector_t>
 	FPortal *					portals[2];			// floor and ceiling stack views the renderer builds from `Portals` (gl_InitPortals)
 	FLightNode *			lighthead;
 
+	// [Doruk-Aksoy] The stack view a plane shows as the render copy has it, NULL for none or a linked one shut off (features/portals).
+	FPortal *StackOf(int plane) const { return zx::portaltable::ComputePlaneHidesPortal(rc.GetFlags(plane)) ? NULL : portals[plane]; }
+
 	enum
 	{
 		vbo_fakefloor = floor+2,
