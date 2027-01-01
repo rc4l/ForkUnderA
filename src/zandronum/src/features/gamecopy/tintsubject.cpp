@@ -116,14 +116,14 @@ bool DamageNegated( player_t *player )
 	return false;
 }
 
-TintSubject TintSubjectOf( AActor *actor )
+TintSubject TintSubjectOf( AActor *actor, player_t *owner )
 {
 	TintSubject s = { actor != NULL ? actor->rcSerial : 0u, false, false, FTextureID() };
 	s.texture.SetInvalid();
-	if ( actor == NULL || actor->player == NULL || actor->player->mo != actor )
+	if ( actor == NULL || owner == NULL )
 		return s;
 	s.playerBody = true;
-	s.active = FloorDamage( actor, s.texture ) > 0 && !DamageNegated( actor->player );
+	s.active = FloorDamage( actor, s.texture ) > 0 && !DamageNegated( owner );
 	return s;
 }
 

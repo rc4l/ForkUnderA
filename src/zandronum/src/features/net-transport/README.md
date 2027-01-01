@@ -9,6 +9,9 @@ The game's UDP socket as tests drive it: a simulated ping and packet loss, set p
   (`ComputeFakeDrop`).
 - `fua_net_fakejitter` holds each packet up to that many milliseconds more each way (`ComputeFakeJitterMs`); one
   held longer holds those behind it, so they keep their order and arrive in bursts, as on a jittery link.
+- All three hold for a client's join too (`ComputeConditionValue`), though the dev-mode gate
+  keeps their values from its connect until the server says it allows cheats; one that doesn't has
+  none in the level (`netjoinping`).
 - `net/held`, `net/fake_dropped`, `net/held_released` and `net/held_send_failed` count what is held each way.
 - A server reads its game socket on a thread of its own (`sv_fua_receivethread`, on by default and switched in a
   running server): the thread waits in `select`, stamps each datagram's arrival on `I_MSTime`'s clock and queues
@@ -23,8 +26,8 @@ The game's UDP socket as tests drive it: a simulated ping and packet loss, set p
   (`NETWORK_ForgetDeferredPackets`).
 - A server drops a datagram from its own game socket (its port, from loopback or its own address) before it reads
   it as a connection attempt (`ComputeFromOwnSocket`). A host's own browser asking after its server, as Continue
-  does when the last server is the host's own address, had the server answer itself, take the answer for an
-  unknown challenge and ignore all of loopback for ten seconds (`netselfquery`).
+  does when the last server is the host's own address, had the server answer itself and take the answer for an
+  unknown challenge, which then ignored all of loopback for ten seconds (`netselfquery`).
 - The held packets keep their own monotonic clock: `I_MSTime` counts from a base set only once the timer is
   chosen, so a packet held at startup came due nine days later and every one behind it waited.
 

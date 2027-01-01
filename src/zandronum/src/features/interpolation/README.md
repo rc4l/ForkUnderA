@@ -13,7 +13,9 @@ tics instead of jumping; we retired it the moment its thinker let go.
   its start, here rather than in `Interpolate` as upstream, since frames draw the render copy's blends.
 - `r_data/r_interpolate.cpp` `DInterpolation::DelRef`: retires on release only on a server, or when forced.
 - `dsectoreffect.cpp` `DMover::StopInterpolation`: forced by a ceiling or floor that gets to its end in
-  one tic (`p_ceiling.cpp`, `p_floor.cpp`), so no frame draws it on the way.
+  one tic (`StopInterpolationIfInstant` in `p_ceiling.cpp` and `p_floor.cpp`, by `ComputeCeilingInstant` and
+  `ComputeFloorInstant`), so no frame draws it on the way.
+- `cl_main.cpp` `client_DoFloor` and `client_DoCeiling`: ask it of the movers a server's commands make on a client.
 - `r_data/r_interpolate.cpp` each interpolation's `MovedLastTic`.
 - `p_setup.cpp` `P_FreeLevelData`: clears every interpolation before the level's sides and sectors go
   (uzdoom@d347415aee61d6509240719e540c2423614ffff1), since an unheld one outlives its thinker until a tic sweeps it.

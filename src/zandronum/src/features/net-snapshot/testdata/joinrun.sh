@@ -114,7 +114,7 @@ slog server1 | grep "local block" | tail -1
 printf 'the server now reports: %s [snap] lines\n' "$(slog server1 | grep -c '\[snap\]')"
 slog server1 | grep -E "ack=" | tail -2
 
-say "fua_snap 0 mid-map, which must take effect at once"
+say "fua_snap 0 mid-map with a client in, which must wait as the on does"
 sv "fua_snap 0"
 sleep 4
 sv "fua_netcap_stop"

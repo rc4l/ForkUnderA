@@ -57,6 +57,16 @@ bool ComputeDatabaseOutboxAppend(DatabaseOutbox &outbox, const std::vector<Datab
 
 void ComputeDatabaseOutboxClose(DatabaseOutbox &outbox);
 
+// [Doruk-Aksoy] What came of applying an outbox's leftovers: how many batches were new to the shared file, and whether it now holds every one.
+struct DatabaseReplay
+{
+	int applied = 0;
+	bool all = true;
+};
+
+// [Doruk-Aksoy] Applies the batches a dead server's outbox, opened and so locked here, still holds, and prunes those the shared file took.
+DatabaseReplay ComputeDatabaseOutboxApplyLeftover(DatabaseStatements &shared, DatabaseOutbox &orphan, const std::vector<DatabaseBatch> &leftover, uint64_t nextSeq, std::string &error);
+
 // [Doruk-Aksoy] Applies what other slots' outboxes still hold, for servers that stopped and never came back, listing the unreadable ones; returns the batches applied.
 int ComputeDatabaseOutboxReplayOrphans(DatabaseStatements &shared, const std::string &databasePath, int slots, int ownSlot, std::string &error, std::vector<std::string> *unreadable = nullptr);
 

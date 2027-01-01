@@ -122,6 +122,7 @@
 #include "computation/scriptcvar_compute.h"   // [Doruk-Aksoy] ComputeUserCVarPlayer
 #include "computation/acsautomap_compute.h"   // [rc4l] ComputeAutomapStatus
 #include "features/net-replication/rotation.h"   // [rc4l] SendMapUsedStatus
+#include "features/net-replication/statechange.h"   // [MGOOOOOO] StateChangeScope
 #include "features/net-replication/translations.h"   // [Doruk-Aksoy] SendTranslationRange
 #include "features/trnslate/computation/trnslate_compute.h"   // [Doruk-Aksoy] TranslationRange
 #include "features/trnslate/trnslate.h"   // [Doruk-Aksoy] AddTranslationRange
@@ -167,6 +168,7 @@
 #include "features/effects/effects.h"   // [Doruk-Aksoy] IsStandIn, whose scripts run at once
 #include "features/actor-refs/actorrefs.h"	// [Doruk-Aksoy] GivenTid, ActorOfRef
 #include "features/level-exit/levelexit.h"
+#include "features/player-leaving/playerleaving.h"
 #include "features/actor-refs/netrefs.h"	// [Doruk-Aksoy] fua_NamedExecuteRefs, fua_RefNetID, fua_NetIDRef
 #include "features/actor-refs/computation/netrefs_compute.h"	// [Doruk-Aksoy] their numbers
 #include <cstddef>
@@ -4882,6 +4884,8 @@ void DLevelScript::DoSetActorProperty (AActor *actor, int property, int value)
 
 	// [Kaori-Chani] features/net-snapshot: counted on a cosmetic copy whose event has gone.
 	zx::netsnapshot::NoteScriptChange( actor );
+	// [MGOOOOOO] features/net-replication: the flags a property sets, a monster's side among them, reach the copies clients collide with.
+	const zx::netreplication::StateChangeScope toldScope( actor, g_bSnapDetourWatch );
 
 	// [BB]
 	int oldValue = 0;
@@ -6649,6 +6653,7 @@ static void SetActorAngle(AActor *activator, int tid, int angle, bool interpolat
 		if (activator != NULL)
 		{
 			activator->SetAngle(angle << 16, interpolate);
+			zx::netsnapshot::NoteOwnPose( activator, zx::netsnapshot::SNAP_OWN_ANGLE );
 
 			// [BB] Tell the clients about the changed angle.
 			if( NETWORK_GetState() == NETSTATE_SERVER )
@@ -6663,6 +6668,8 @@ static void SetActorAngle(AActor *activator, int tid, int angle, bool interpolat
 		while ((actor = iterator.Next()))
 		{
 			actor->SetAngle(angle << 16, interpolate);
+			// [MGOOOOOO] A client's own script's turn stays until the server's next, as stock's copy had it.
+			zx::netsnapshot::NoteOwnPose( actor, zx::netsnapshot::SNAP_OWN_ANGLE );
 
 			// [BB] Tell the clients about the changed angle.
 			// This fixes the "rave room" in SPACEDM5.wad.
@@ -6712,6 +6719,7 @@ static void SetActorPitch(AActor *activator, int tid, int angle, bool interpolat
 		if (activator != NULL)
 		{
 			activator->SetPitch(angle << 16, interpolate);
+			zx::netsnapshot::NoteOwnPose( activator, zx::netsnapshot::SNAP_OWN_PITCH );
 
 			// [BB] Tell the clients about the changed pitch.
 			if( NETWORK_GetState() == NETSTATE_SERVER )
@@ -6726,6 +6734,7 @@ static void SetActorPitch(AActor *activator, int tid, int angle, bool interpolat
 		while ((actor = iterator.Next()))
 		{
 			actor->SetPitch(angle << 16, interpolate);
+			zx::netsnapshot::NoteOwnPose( actor, zx::netsnapshot::SNAP_OWN_PITCH );
 
 			// [BB] Tell the clients about the changed pitch.
 			if( NETWORK_GetState() == NETSTATE_SERVER )
@@ -8447,7 +8456,9 @@ doplaysound:			if (funcIndex == ACSF_PlayActorSound)
 		case ACSF_ForceToSpectate:
 			{
 				const ULONG ulPlayer = static_cast<ULONG> ( args[0] );
-				if ( ( NETWORK_InClientMode() == false ) && PLAYER_IsValidPlayer ( ulPlayer ) && ( PLAYER_IsTrueSpectator ( &players[ulPlayer] ) == false ) )
+				// [Doruk-Aksoy] features/player-leaving: a player whose leaving event runs is on the way out already.
+				if ( ( NETWORK_InClientMode() == false ) && PLAYER_IsValidPlayer ( ulPlayer ) && ( PLAYER_IsTrueSpectator ( &players[ulPlayer] ) == false )
+					&& ( zx::playerleaving::IsLeaving ( ulPlayer ) == false ) )
 				{
 					SERVER_ForceToSpectate ( ulPlayer, FBehavior::StaticLookupString ( args[1] ) );
 					return 1;
@@ -8688,6 +8699,10 @@ doplaysound:			if (funcIndex == ACSF_PlayActorSound)
 					return 0;
 
 				if ( PLAYER_IsValidPlayer ( ulPlayer ) == false )
+					return 0;
+
+				// [Doruk-Aksoy] features/player-leaving: a player whose leaving event runs is neither killed nor revived by this.
+				if ( zx::playerleaving::IsLeaving ( ulPlayer ))
 					return 0;
 
 				// [BB] Mods are not allowed to force spectators to join the game.

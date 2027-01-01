@@ -20,7 +20,7 @@ test("the netgame scenarios' maps build with the scripts that change them", () =
   assert.deepEqual(lumpNames(buildUnlaggedHitWad()), ["MAP01", "TEXTMAP", "BEHAVIOR", "ENDMAP"]);
   assert.deepEqual(lumpNames(buildNetBroadcastWad()), ["MAP01", "TEXTMAP", "BEHAVIOR", "ENDMAP"]);
   assert.deepEqual(lumpNames(buildWadDownloadWad()), ["MAP01", "TEXTMAP", "ENDMAP"]);
-  assert.deepEqual(DL_CONFIGS.map((c) => [c.players, c.downloaders]), [[0, 1], [0, 2]]);
+  assert.deepEqual(DL_CONFIGS.map((c) => [c.players, c.downloaders]), [[0, 1], [0, 2], [0, 1], [0, 1]]);
   const text = readWad(buildUnlaggedHitWad())[1].data.toString("latin1");
   assert.equal((text.match(/type = [1234];/g) || []).length, 4, "the four players' starts");
   assert.ok(SYNC_CONFIGS.some((c) => c.loss) && SYNC_CONFIGS.some((c) => c.lag));
@@ -31,6 +31,7 @@ test("the netgame scenarios' maps build with the scripts that change them", () =
   const facts = HIT_CONFIGS.map((c) => [c.name, c.serverCvars.fua_snap_nolegacy, !!c.threaded]);
   assert.deepEqual(facts, [
     ["legacylan", 0, false], ["legacyping100", 0, false], ["legacyjitter", 0, false],
+    ["level2lan", 2, false], ["level2ping100", 2, false], ["level2jitter", 2, false], ["level2fast", 2, false],
     ["snap3lan", 3, false], ["snap3ping100", 3, false], ["snap3jitter", 3, false],
     ["snap3lanthreaded", 3, true], ["snap3ping100threaded", 3, true],
     ["snap3jitterthreaded", 3, true], ["legacystrafe60", 0, false], ["snap3strafe60", 3, false],
@@ -116,14 +117,16 @@ test("every scenario with a netgame runs one at snapshot level 3, but for the le
   assert.deepEqual(without.sort(), LEGACY_ONLY);
 });
 
-test("unlaggedhit judges as level 3 what runs it, under the gate's --matrix too", async () => {
+test("unlaggedhit holds every level that plays the others to its bars, under the gate's --matrix too", async () => {
   const { CONFIGS } = await import("../scenarios/unlaggedhit.mjs");
-  const { atLevel3 } = await import("../src/netplay.mjs");
+  const { atLevel3, playsPlayers } = await import("../src/netplay.mjs");
   const { matrixSets, withEverySideCvars } = await import("../src/template.mjs");
   const [set] = matrixSets("fua_snap_nolegacy=3");
   for (const configs of [CONFIGS, withEverySideCvars({ configs: CONFIGS }, set).configs]) {
-    for (const c of configs) assert.equal(atLevel3(c), c.name.startsWith("snap3"), c.name);
+    for (const c of configs) assert.equal(playsPlayers(c), !c.name.startsWith("legacy"), c.name);
   }
+  assert.deepEqual([{ fua_snap_nolegacy: "2" }, { fua_snap_nolegacy: 1 }, { fua_snap_nolegacy: 2, fua_snap: 0 }].map((serverCvars) => playsPlayers({ serverCvars })), [true, false, false]);
+  assert.equal(playsPlayers({}), true, "a config that names no level runs at the shared one");
   assert.equal(atLevel3({ serverCvars: { fua_snap_nolegacy: "2" } }), false);
   assert.equal(atLevel3({ serverCvars: { fua_snap_nolegacy: 3 } }), true, "the default is on");
   assert.equal(atLevel3({}), true, "a config that names no level runs at the shared one");
@@ -309,7 +312,9 @@ test("unlaggedhit's fast target passes the old limit, between the shooter and th
   const shots = (speed) => [1, 1.5, 2].map((back) => ({ back, present: back * speed }));
   assert.deepEqual(fastFaults([...shots(FAST), { back: 0, present: 0 }]), []);
   assert.match(fastFaults(shots(16.7))[0], /ran at 16.7 units a tic, not past 32, so their slide/);
-  assert.match(fastFaults([])[0], /ran at NaN units/);
+  assert.match(fastFaults([])[0], /ran at 0.0 units/);
+  // [Doruk-Aksoy] A rewind of half a leg spans a turn as often as not, which hides how fast the target ran.
+  assert.deepEqual(fastFaults([165, 88, 88, 0, 88].map((present) => ({ back: 4.13, present }))), []);
   assert.ok(HIT_CONFIGS.filter((c) => c.fast).every((c) => Number(c.lag) > 0));
 });
 
@@ -381,17 +386,18 @@ test("lanbrowse passes a LAN row under the server's name and names each miss", a
 });
 
 test("netmapstate holds the server to every scripted family before judging agreement", async () => {
-  const { buildNetMapStateWad, serverChanged, AFTER, WALLF_NOAUTODECALS } = await import("../scenarios/netmapstate.mjs");
+  const { buildNetMapStateWad, serverChanged, AFTER, WALLF_NOAUTODECALS, RETARGETED } = await import("../scenarios/netmapstate.mjs");
   assert.deepEqual(lumpNames(buildNetMapStateWad()), ["MAP01", "TEXTMAP", "BEHAVIOR", "ENDMAP"]);
   const text = readWad(buildNetMapStateWad())[1].data.toString("latin1");
   for (const id of [41, 42, 43, 44]) assert.match(text, new RegExp(`id = ${id};`), `the block's walls each carry their own id, ${id} among them`);
+  assert.match(text, /special = 156;[^}]*id = 45;[^}]*arg0 = 46;/, "the room's north wall is a portal onto its east wall");
   const look = { light: 160, gravity: AFTER.gravity, color: AFTER.color, fade: AFTER.fade, friction: 0.7, rotation: AFTER.rotation, scale: [2, 2, 1, 1], reflect: [0.25, 0], floorTex: AFTER.floorTex };
-  const changed = { sectors: [look], sides: [{ mid: AFTER.wallTex, flags: 0 }, { mid: "STARTAN2", flags: WALLF_NOAUTODECALS }], lines: [{ flags: AFTER.lineFlags | 1, alpha: 0.5 }] };
+  const changed = { sectors: [look], sides: [{ mid: AFTER.wallTex, flags: 0 }, { mid: "STARTAN2", flags: WALLF_NOAUTODECALS }], lines: [{ flags: AFTER.lineFlags | 1, alpha: 0.5 }, { flags: 1, alpha: 1, portal: RETARGETED }] };
   assert.deepEqual(serverChanged(changed), []);
   const still = { sectors: [{ light: 160, gravity: 1, color: 0xffffff, fade: 0, friction: 0.90625, rotation: [0, 0], scale: [1, 1, 1, 1], reflect: [0, 0], floorTex: "FLOOR4_8" }],
     sides: [{ mid: "STARTAN2", flags: 0 }], lines: [{ flags: 1, alpha: 1 }] };
   assert.deepEqual(serverChanged(still), ["gravity 1", "colour 16777215", "fade 0", "friction never changed", "rotation 0,0", "floor scale never changed",
-    "floor reflection never changed", "floor FLOOR4_8", "the wall texture never changed", "the wall's flags never changed", "the line's blocking or translucency never changed"]);
+    "floor reflection never changed", "floor FLOOR4_8", "the wall texture never changed", "the wall's flags never changed", "the line's blocking or translucency never changed", `no portal leads to line ${RETARGETED}`]);
   assert.deepEqual(serverChanged({ sectors: [], sides: [], lines: [] }), ["the changed sector is not there"]);
 });
 

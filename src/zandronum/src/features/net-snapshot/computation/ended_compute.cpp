@@ -4,6 +4,8 @@
 // Description: An actor's end. See ended_compute.h.
 //
 
+#include <math.h>
+
 #include <algorithm>
 
 #include "features/net-snapshot/computation/ended_compute.h"
@@ -48,6 +50,38 @@ int zx::netsnapshot::ComputeLastOver(const SnapHeard& heard, int overTic, int ne
 int zx::netsnapshot::ComputeLastTic(int tic, int newestTic)
 {
 	return std::min(tic, newestTic);
+}
+
+bool zx::netsnapshot::ComputeLastTold(bool bMoved, bool bBranched, bool bNoted, bool bPasses)
+{
+	return bMoved || ((bNoted == false) && (bBranched || (bPasses == false)));
+}
+
+unsigned int zx::netsnapshot::ComputeEndSpan(bool bWay, bool bTold, bool bDied, int wayTic, int now)
+{
+	if ((bWay == false) || (now <= wayTic))
+		return 0u;
+	return (unsigned int)(now - wayTic) | (bTold ? SNAP_END_APART : 0u) | (bDied ? SNAP_END_DIED : 0u);
+}
+
+int zx::netsnapshot::ComputeSpanTics(unsigned int span)
+{
+	return (int)(span & ~(SNAP_END_APART | SNAP_END_DIED));
+}
+
+int zx::netsnapshot::ComputeLeftAge(int age, int gone)
+{
+	return (age > gone) ? age - gone : 0;
+}
+
+bool zx::netsnapshot::ComputeLastMoved(const fixed_t* was, const fixed_t* vel, const fixed_t* at)
+{
+	for (int a = 0; a < 3; ++a)
+	{
+		if (fabs((double)at[a] - (double)was[a] - (double)vel[a]) > SNAPLAST_REACH * 65536.0)
+			return true;
+	}
+	return false;
 }
 
 bool zx::netsnapshot::ComputeLastNoted(unsigned int found, bool bBranched)

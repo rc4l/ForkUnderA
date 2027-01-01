@@ -434,13 +434,124 @@ TEST(KeyInput, MouseButtonsAreTheMouseKeys)
 
 TEST(KeyInput, UiModesKeepKnownBitsAndTheCursorBringsTheKeys)
 {
-	EXPECT_EQ(ComputeUiMode(kUiOff), kUiOff);
-	EXPECT_EQ(ComputeUiMode(kUiKeys), kUiKeys);
-	EXPECT_EQ(ComputeUiMode(kUiMouse), kUiKeys | kUiMouse);
-	EXPECT_EQ(ComputeUiMode(kUiKeys | kUiMouse | 8), kUiKeys | kUiMouse);
-	EXPECT_EQ(ComputeUiMode(kUiModKeys), kUiKeys | kUiModKeys);
-	EXPECT_EQ(ComputeUiMode(kUiMouse | kUiModKeys | 8), kUiKeys | kUiMouse | kUiModKeys);
-	EXPECT_EQ(ComputeUiMode(8), kUiOff);
+	EXPECT_EQ(ComputeUiMode(kUiOff, true), kUiOff);
+	EXPECT_EQ(ComputeUiMode(kUiKeys, true), kUiKeys);
+	EXPECT_EQ(ComputeUiMode(kUiMouse, true), kUiKeys | kUiMouse);
+	EXPECT_EQ(ComputeUiMode(kUiKeys | kUiMouse | 16, true), kUiKeys | kUiMouse);
+	EXPECT_EQ(ComputeUiMode(kUiModKeys, true), kUiKeys | kUiModKeys);
+	EXPECT_EQ(ComputeUiMode(kUiMouse | kUiModKeys | 16, true), kUiKeys | kUiMouse | kUiModKeys);
+	EXPECT_EQ(ComputeUiMode(16, true), kUiOff);
+}
+
+TEST(KeyInput, ThePointerModeComesAloneAndOnlyWhereThereIsAPointer)
+{
+	EXPECT_EQ(kUiPointer, 8);
+	EXPECT_EQ(ComputeUiMode(kUiPointer, true), kUiPointer);
+	EXPECT_EQ(ComputeUiMode(kUiPointer | 16, true), kUiPointer);
+	EXPECT_EQ(ComputeUiMode(kUiPointer, false), kUiOff);
+	EXPECT_EQ(ComputeUiMode(kUiPointer | kUiKeys, true), kUiKeys);
+	EXPECT_EQ(ComputeUiMode(kUiPointer | kUiMouse, true), kUiKeys | kUiMouse);
+	EXPECT_EQ(ComputeUiMode(kUiPointer | kUiModKeys, true), kUiKeys | kUiModKeys);
+	EXPECT_EQ(ComputeUiMode(kUiPointer | kUiMouse, false), kUiKeys | kUiMouse);
+}
+
+TEST(KeyInput, ThePointerModeWantsNeitherGuiCaptureNorTheMousesClicks)
+{
+	KeyInputState s;
+	EXPECT_FALSE(s.WantsPointer(true, true));
+	EXPECT_EQ(s.SetUiMode(kUiPointer), kUiOff);
+	EXPECT_TRUE(s.WantsPointer(true, true));
+	EXPECT_FALSE(s.WantsPointer(false, true));
+	EXPECT_FALSE(s.WantsPointer(true, false));
+	EXPECT_FALSE(s.WantsGui(true, true));
+	EXPECT_FALSE(s.WantsCursor(true, true));
+	EXPECT_FALSE(s.WantsModKeys(true, true));
+	s.SetUiMode(kUiMouse);
+	EXPECT_FALSE(s.WantsPointer(true, true));
+	EXPECT_TRUE(s.WantsCursor(true, true));
+	s.SetPointerAllowed(false);
+	s.SetUiMode(kUiPointer);
+	EXPECT_EQ(s.UiMode(), kUiOff);
+}
+
+TEST(KeyInput, ThePointerModeLeavesHeldKeysAndTheBindingsAlone)
+{
+	// [Doruk-Aksoy] A wheel held open by a mouse button: its down turns the mode on, and its up comes once and still reaches the bindings.
+	KeyInputState s;
+	EXPECT_FALSE(s.Offer(kKeyDown, kW, false, true));
+	EXPECT_FALSE(s.Offer(kKeyDown, kMouse2, false, true));
+	s.TakeForTic();
+	s.SetUiMode(kUiPointer);
+	s.TakeForTic();
+	EXPECT_EQ(s.EventCount(), 0);
+	EXPECT_TRUE(s.Held(kW));
+	EXPECT_TRUE(s.Held(kMouse2));
+	EXPECT_FALSE(s.Offer(kKeyDown, kMouse1, false, true));
+	EXPECT_FALSE(s.Offer(kKeyUp, kMouse2, false, true));
+	s.TakeForTic();
+	ASSERT_EQ(s.EventCount(), 2);
+	EXPECT_EQ(s.EventField(1, kFieldType), kKeyUp);
+	EXPECT_EQ(s.EventField(1, kFieldKey), kMouse2);
+	s.SetUiMode(kUiOff);
+	s.TakeForTic();
+	EXPECT_EQ(s.EventCount(), 0);
+	EXPECT_TRUE(s.Held(kW));
+	EXPECT_TRUE(s.Held(kMouse1));
+	// [Doruk-Aksoy] A script that wants the click takes it, and its up with it.
+	s.SetUiMode(kUiPointer);
+	s.SetCaptureMode(kCaptureListed);
+	s.SetKeyCaptured(kMouse3, true);
+	EXPECT_TRUE(s.Offer(kKeyDown, kMouse3, false, true));
+	EXPECT_TRUE(s.Offer(kKeyUp, kMouse3, false, true));
+}
+
+TEST(KeyInput, ThePointerStartsInTheMiddleAndItsMovesCome)
+{
+	KeyInputState s;
+	s.MoveCursor(100, 200);
+	s.TakeForTic();
+	s.SetUiMode(kUiPointer);
+	EXPECT_EQ(s.PointerSession(), 1);
+	EXPECT_EQ(s.Cursor(0), kCursorOne / 2);
+	EXPECT_EQ(s.Cursor(1), kCursorOne / 2);
+	s.TakeForTic();
+	EXPECT_EQ(s.Cursor(0), kCursorOne / 2);
+	s.Offer(kKeyDown, kRShift, false, true);
+	s.Offer(kKeyDown, kLAlt, false, true);
+	s.MoveCursor(300, 400);
+	EXPECT_TRUE(s.OfferUi(ComputeUiEvent(kGuiMouseMove, 0), 0, true));
+	EXPECT_FALSE(s.OfferUi(ComputeUiEvent(kGuiMouseMove, 0), 0, false));
+	// [Doruk-Aksoy] No other GUI event is the mode's.
+	EXPECT_FALSE(s.OfferUi(ComputeUiEvent(kGuiKeyDown, 'J'), 0, true));
+	s.TakeForTic();
+	ASSERT_EQ(s.EventCount(), 3);
+	EXPECT_EQ(s.EventField(2, kFieldType), kMouseMove);
+	EXPECT_EQ(s.EventField(2, kFieldX), 300);
+	EXPECT_EQ(s.EventField(2, kFieldY), 400);
+	EXPECT_EQ(s.EventField(2, kFieldMods), 5);
+	EXPECT_EQ(s.Cursor(1), 400);
+	// [Doruk-Aksoy] Asking again for the mode it has moves nothing; turning it on anew starts in the middle.
+	s.SetUiMode(kUiPointer);
+	EXPECT_EQ(s.PointerSession(), 1);
+	EXPECT_EQ(s.Cursor(0), 300);
+	s.SetUiMode(kUiOff);
+	s.SetUiMode(kUiPointer);
+	EXPECT_EQ(s.PointerSession(), 2);
+	EXPECT_EQ(s.Cursor(0), kCursorOne / 2);
+	s.ResetForLevel();
+	EXPECT_EQ(s.UiMode(), kUiOff);
+}
+
+TEST(KeyInput, TakingTheKeysFromThePointerModeLetsGoOfThem)
+{
+	KeyInputState s;
+	s.SetUiMode(kUiPointer);
+	s.Offer(kKeyDown, kW, false, true);
+	s.SetUiMode(kUiMouse);
+	s.TakeForTic();
+	ASSERT_EQ(s.EventCount(), 2);
+	EXPECT_EQ(s.EventField(1, kFieldType), kKeyUp);
+	EXPECT_FALSE(s.Held(kW));
 }
 
 TEST(KeyInput, CursorFractionsSpanTheScreen)
@@ -628,6 +739,8 @@ TEST(KeyInput, CallsSetUiModeAndReadTheCursor)
 	const int y[1] = { 1 };
 	EXPECT_EQ(ComputeKeyCall(s, kUiCursor, y, 1, true), 9);
 	EXPECT_EQ(ComputeKeyCall(s, kUiCursor, y, 0, true), 0);
+	EXPECT_EQ(ComputeKeyCall(s, kKeyHeld, y, 0, true), 0);
+	EXPECT_EQ(ComputeKeyCall(s, kKeyHeld, y, 1, true), 0);
 	EXPECT_EQ(ComputeKeyCall(s, kSetUiMode, none, 1, false), 0);
 	EXPECT_EQ(s.UiMode(), kUiKeys | kUiMouse);
 }

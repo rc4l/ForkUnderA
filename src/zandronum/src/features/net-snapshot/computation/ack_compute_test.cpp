@@ -463,3 +463,47 @@ TEST(SnapshotAck, ATicSetHoldsTheLastSixtyFour)
 	EXPECT_TRUE(ComputeTicHas(set, 1998));
 	EXPECT_TRUE(ComputeTicHas(set, 1996));
 }
+
+// [Kaori-Chani] A datagram stands for each tic since the last one sent, and its own at the least.
+TEST(SnapshotAck, ADatagramHoldsTheTicsSinceTheLastSent)
+{
+	SnapTicSet set = { 0, 0 };
+	ComputeTicSpanAdd(set, 1325, 1331);
+	EXPECT_FALSE(ComputeTicHas(set, 1325));
+	EXPECT_TRUE(ComputeTicHas(set, 1326)) << "run, and sent with the next";
+	EXPECT_TRUE(ComputeTicHas(set, 1331));
+	EXPECT_FALSE(ComputeTicHas(set, 1332));
+	ComputeTicSpanAdd(set, 1340, 1340);
+	EXPECT_TRUE(ComputeTicHas(set, 1340)) << "a second datagram of its tic";
+	EXPECT_FALSE(ComputeTicHas(set, 1339));
+	SnapTicSet first = { 0, 0 };
+	ComputeTicSpanAdd(first, 0, 1000);
+	EXPECT_TRUE(ComputeTicHas(first, 937)) << "as far back as a set keeps";
+	EXPECT_FALSE(ComputeTicHas(first, 936));
+}
+
+// [Kaori-Chani] What the newest acks brought and the least before it may not have been walked,
+// however long ago they came.
+TEST(SnapshotAck, WhatTheNewestAcksBroughtMayNotBeWalked)
+{
+	SnapAckTics acked = { 0, 0, 0 };
+	SnapTicSet none = { 0, 0 };
+	ComputeAckUnwalked(none, acked, 4);
+	EXPECT_EQ(0u, none.bits) << "nothing heard yet";
+	ComputeAckTicAdd(acked, 500, 1000);
+	ComputeAckTicAdd(acked, 503, 1001);
+	ComputeAckTicAdd(acked, 503, 1003);
+	ComputeAckTicAdd(acked, 503, 1002);
+	SnapTicSet set = { 0, 0 };
+	ComputeAckUnwalked(set, acked, 4);
+	EXPECT_FALSE(ComputeTicHas(set, 1004)) << "not heard";
+	EXPECT_TRUE(ComputeTicHas(set, 1003));
+	EXPECT_TRUE(ComputeTicHas(set, 1001)) << "of the newest acks";
+	EXPECT_TRUE(ComputeTicHas(set, 997)) << "the least before them";
+	EXPECT_FALSE(ComputeTicHas(set, 996));
+	ComputeAckTicAdd(acked, 504, 1200);
+	SnapTicSet wide = { 0, 0 };
+	ComputeAckUnwalked(wide, acked, 4);
+	EXPECT_TRUE(ComputeTicHas(wide, 1137)) << "a stall's backlog";
+	EXPECT_FALSE(ComputeTicHas(wide, 1136)) << "as far back as a set keeps";
+}

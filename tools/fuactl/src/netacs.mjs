@@ -144,6 +144,8 @@ export function judgeEach(logs, judge) {
 // [Doruk-Aksoy] A scenario's PASS or FAIL line and failed count from its faults.
 // [Doruk-Aksoy] Every actor row an instance's world.actors lists, with `extra` such as { mirrors: 1 } for a snapshot client's mirrors beside their legacy copies.
 export const actorRows = async (c, extra = {}) => (await c.rpc("world.actors", { limit: 100000, ...extra }))?.actors || [];
+// [MGOOOOOO] Each actor of a client's rows once, by what is drawn of it: its mirror where it has one, not the hidden copy that stands beside that below level 3.
+export const drawnRows = (rows) => { const ids = new Set(rows.filter((r) => r.mirror).map((r) => r.netid)); return rows.filter((r) => r.mirror || !ids.has(r.netid)); };
 
 // [Kaori-Chani] A machine's replies to `calls`, each [method, args], on each of `tics` tics, as
 // { tic, ms, replies }: the last whole read in each tic, and when the tic's first came back.

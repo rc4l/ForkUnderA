@@ -60,7 +60,7 @@
 #include "features/rendersettings/rendersettings.h"   // [rc4l] fogdensity, outsidefogdensity, skyfog
 #include "features/rendersettings/computation/mapoptions_compute.h"   // [rc4l] ComputeGlobalFogParameter
 #include "features/stackportals/stackportals.h"   // [rc4l] gl_InitPortals, portals
-#include "features/levelmesh/flatmesh.h"   // [rc4l] SetStackViewCapacity
+#include "features/levelmesh/flatmesh.h"   // [rc4l] SizeStackViews
 #include "features/dynlights/dynlight.h"   // [rc4l] ADynamicLight
 #include "features/materials/material.h"   // [rc4l] FMaterial::FlushAll
 #include "features/nodeholes/nodeholes.h"   // [Doruk-Aksoy] FindHoles, ForgetHoles
@@ -68,6 +68,7 @@
 
 #include "features/level-patch/removedline.h"   // [Doruk-Aksoy] IsRemoved
 #include "features/level-patch/levelpatch.h"
+#include "features/portals/portals.h"   // [Doruk-Aksoy] P_IsLinePortalEnd
 
 #include <algorithm>
 #include <cstddef>
@@ -745,8 +746,7 @@ void PrepareLevel()
 	}
 
 	gl_InitPortals();
-	// [rc4l] As many stacked views as the level has portals, so a view never waits for a slot.
-	zx::levelmesh::SetStackViewCapacity(StackPortalsInUse());
+	zx::levelmesh::SizeStackViews();
 
 	InitGLRMapinfoData();
 }
@@ -862,10 +862,10 @@ static void MarkHackedAgain(leveledit::LevelPatch &patch)
 
 bool PatchLevel(leveledit::LevelPatch &patch)
 {
-	// [Doruk-Aksoy] A stacked portal keeps the shape of every subsector it covers, a mirror's or horizon's sides are found as a level starts, and a polyobject is cut into the subsectors it lies in.
+	// [Doruk-Aksoy] A stacked portal keeps the shape of every subsector it covers, a mirror's, horizon's or line portal's sides are found as a level starts, and a polyobject is cut into the subsectors it lies in.
 	if (s_segBlock == NULL || portals.Size() > 0 || po_NumPolyobjs > 0) return false;
 	for (int i : patch.lines)
-		if (lines[i].special == Line_Mirror || lines[i].special == Line_Horizon) return false;
+		if (lines[i].special == Line_Mirror || lines[i].special == Line_Horizon || P_IsLinePortalEnd(&lines[i])) return false;
 	for (int i : patch.subsectors) zx::nodeholes::ForgetHole(i);
 	for (int i : patch.carried) zx::nodeholes::ForgetHole(i);
 

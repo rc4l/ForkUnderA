@@ -389,8 +389,8 @@ bool HeldUnleft(unsigned int id);
 // client to wait for (ended.md).
 bool RecordTold(unsigned int client, const SnapEntityState& cur);
 
-// [Kaori-Chani] Joins to `tics` the game tics whose datagrams a client has not acknowledged, those
-// still in flight and those lost (ended.md).
+// [Kaori-Chani] Joins to `tics` the game tics whose datagrams a client has not acknowledged, in
+// flight or lost, or acknowledged too lately to have walked (ended.md).
 void TicsInDoubt(unsigned int client, SnapTicSet& tics);
 
 // [Kaori-Chani] Those deaths split by whether the state they named shows a sprite or TNT1, each

@@ -24,6 +24,15 @@ bool WantsGui();
 // [Doruk-Aksoy] Whether a script's UI mode wants the cursor shown (main thread).
 bool WantsCursor();
 
+// [Doruk-Aksoy] Whether FUA_UI_POINTER wants the pointer while the player keeps the keys, `session` telling one such mode from the next (main thread).
+bool WantsPointer(int *session);
+
+// [Doruk-Aksoy] Whether a script's UI mode keeps the mouse's movement from the view.
+bool HoldsView();
+
+// [Doruk-Aksoy] Whether fua_SetUiMode may grant FUA_UI_POINTER on this platform.
+void SetPointerAllowed(bool allowed);
+
 // [Doruk-Aksoy] The GUI capture the native-mouse rules should see: the engine's own, or a script's that wants the cursor.
 bool NativeMouseGui(bool guiCapture);
 

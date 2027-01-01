@@ -134,6 +134,7 @@ struct PassTargets
 {
 	Diligent::ITextureView *color = nullptr, *depth = nullptr, *normal = nullptr, *depthRead = nullptr, *normalRead = nullptr;
 	int w = 0, h = 0;
+	MirrorPictureRect shown = { 0, 0, 0, 0 };   // [Doruk-Aksoy] the texels of it that are ever read, the only ones drawn, or none for all of them
 };
 
 // [rc4l] What the pass being drawn is, and the state that follows from which: one record every pass sets and every draw reads, in place of eight globals.
@@ -146,11 +147,14 @@ struct PassContext
 	int   lineMirror = -1;           // [rc4l] the line mirror whose reflection is being drawn, the one pass that shows its viewer, or -1
 	int   mirrorView = -1;           // [rc4l] the mirror view (MirrorViewOf) whose walk's sprites, models and decals this pass draws, or -1
 	int   stackSlot = -1;            // [rc4l] the stacked view being rendered, or -1
+	int   stackView = zx::levelmesh::kNoMirrorView;   // [Doruk-Aksoy] the view (StackViewKey) whose stacked views this pass paints or is one of, or kNoMirrorView
+	bool  stackInSkybox = false;     // [Doruk-Aksoy] and this pass is one of those, that view a skybox's
 	int   skyView = -1;              // [Doruk-Aksoy] the skybox record whose walk's sprites, models and decals this pass draws, or -1
 	float skyCamX = 0.f, skyCamY = 0.f, skyCamZ = 0.f;   // [rc4l] where the skybox camera stood, for the reach test in the world draw
 	bool  hasViewEye = false;        // [Doruk-Aksoy] a mirror or camera pass drawn from viewEye rather than the player's eye
 	float viewEye[3] = { 0.f, 0.f, 0.f };   // [Doruk-Aksoy] that eye in map units, which its fog and light are measured from
 	float clipPlane[4] = { 0.f, 0.f, 0.f, 0.f };   // [rc4l] a mirror's clip plane in mesh space (nx, ny, nz, d), all zero for none
+	float clipLevel[2] = { 0.f, 0.f };   // [Doruk-Aksoy] and the reflective floor's or ceiling's a pass inside a mirror has besides, its side and offset (ComputePlaneMirrorClip's [1] and [3]), both zero for none
 	bool  gbufBound = false;         // [rc4l] drawing into the G-buffer, which a pipeline with one colour target cannot do
 	double fogCentre[3] = { 0, 0, 0 };   // [Doruk-Aksoy] the view fog's centre in map units when it is not each pass's eye, moved as the pass moves its eye
 };
@@ -224,14 +228,14 @@ struct SceneBatch
 	// behind the player. The GPU never minded (0.18 ms for the whole world); the CPU did.
 	float        minX, minY, minZ;
 	float        maxX, maxY, maxZ;
-	// [rc4l] A reflective plane's sector (-1 for none) and side, and the reflection slot it drew from this frame.
+	// [rc4l] A reflective plane's sector (-1 for none) and side.
 	int          mirrorSector;
 	bool         mirrorCeiling;
-	int          mirrorSlot;
 	int          walkId;   // [rc4l] a blended batch's one piece's PieceStackId, which the walk marks it reached by, or -1
 	int          liftSlot = -1;   // [Doruk-Aksoy] a blended batch's one piece's lift table entry, which moves where it sorts, or -1
 	int          userShader;   // [Doruk-Aksoy] the GLDEFS shader its pieces draw with (ScenePSO), or -1
 	zx::hwrender::WallLine wall;   // [Doruk-Aksoy] a blended batch's one piece's line on the map when it stands upright, which the translucent pass orders the rest by
+	unsigned int paintedIn = 0;   // [Doruk-Aksoy] the last pass that painted this reflective plane solid (PaintedAsMirror)
 };
 
 // [rc4l] One dynamic draw: a contiguous span of this frame's sprite stream sharing a material, a
@@ -369,6 +373,7 @@ struct SceneStats
 	// [rc4l] World passes in the last presented frame, their CPU time and kinds, and its phase times: geometry, lights, clusters, constants, animation, draw.
 	int     lastFramePasses = 0;
 	double  lastFrameWorldMs = 0.0;
+	double  lastFrameScreens = 0.0;   // [Doruk-Aksoy] the shares of a screen those passes drew, together
 	FString lastFramePassList;
 	double  lastFramePhase[6] = {};
 	int     dynDraws = 0, dynTris = 0;              // [rc4l] the sorted list's entries, not what was submitted
@@ -585,6 +590,8 @@ bool SceneUpload(FString &report);
 // [rc4l] Mirrors (dgviews.cpp), and reflective planes and stacked views (dgviewtargets.cpp).
 void CollectMirrors();
 void DrawPlaneMirrorSurfaces(Diligent::IDeviceContext *ctx);
+// [Doruk-Aksoy] Whether the pass being drawn has painted this batch solid already, which its translucent pass leaves out then.
+bool PaintedAsMirror(const SceneBatch &b);
 void DrawStackSurfaces(Diligent::IDeviceContext *ctx);
 bool EnsureAccelerationStructure();
 bool EnsureMirrorResources();
@@ -607,6 +614,8 @@ struct MirrorEye { fixed_t x, y, z; angle_t angle; };
 int RenderSkyboxMirrors(Diligent::IDeviceContext *ctx, int record, const MirrorEye &eye, int level, int parent);
 // [Doruk-Aksoy] The mirror view (MirrorViewOf) of skybox `record` as node `parent`'s reflection sees it, whose actors its picture draws.
 int ReflectedSkyboxView(int record, int parent);
+// [Doruk-Aksoy] The texels of node `node`'s pass that are ever read, all of the player's own (-1).
+MirrorPictureRect MirrorPassShown(int node);
 // [Doruk-Aksoy] While it stands, the pass being drawn paints the mirrors node `node` shows.
 struct MirrorPassScope
 {
@@ -616,7 +625,29 @@ struct MirrorPassScope
 };
 void DrawLineMirrorSurfaces(Diligent::IDeviceContext *ctx);
 void RenderPlaneMirrors(Diligent::IDeviceContext *ctx);
-void RenderStackPortals(Diligent::IDeviceContext *ctx);
+// [Doruk-Aksoy] The reflections of the reflective planes that mirror node `node`'s pass shows, from the eye now in viewx, viewy and viewz, in the texels `rect` of it; the walk of its view `view` says which it reaches.
+void RenderMirroredPlanes(Diligent::IDeviceContext *ctx, int node, int line, int view, const float clip[4], const MirrorPictureRect &rect);
+// [Doruk-Aksoy] The mirror node whose reflection is being drawn, -1 for the player's view.
+int MirrorPassNode();
+// [Doruk-Aksoy] Whether a box can show in the pass being drawn: on its screen, in the texels of it that are read, and on the kept side of its clip planes.
+struct PassReach
+{
+	zx::hwrender::PassPlanes planes;
+	PassReach();
+	bool Shows(const float mn[3], const float mx[3]) const;
+};
+// [Doruk-Aksoy] Readies the pictures of the frame's stacked views, before the first view that can show one.
+void BeginStackFrame();
+// [Doruk-Aksoy] The stacked views standing in `view` (StackViewKey) drawn into their pictures from its eye, now in viewx/viewy/viewz/viewangle; none for kNoMirrorView.
+// [Doruk-Aksoy] For a reflection's pass, only the texels it shows (MirrorPassShown).
+void RenderStackViews(Diligent::IDeviceContext *ctx, int view, bool inSkybox, const MirrorPictureRect &shown);
+// [Doruk-Aksoy] Lets the stacked views' pictures made in its scope go to the next view, once the pass showing them is drawn.
+struct StackPictureScope
+{
+	StackPictureScope();
+	~StackPictureScope();
+	int outer;
+};
 void UploadWalkVisibility(Diligent::IDeviceContext *ctx);
 void WriteSceneConstants(float *cb, const float *clip, float targetW, float targetH, float materialSlots);
 // [Doruk-Aksoy] The texture shaders' fua_Uniform values into the vec4s after a constant block's own, when any are declared.

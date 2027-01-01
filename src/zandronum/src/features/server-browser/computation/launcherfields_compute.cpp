@@ -192,4 +192,9 @@ ExtendedParse ParseExtendedInfo(const unsigned char *data, size_t length, unsign
 	return ExtendedParse::Ok;
 }
 
+unsigned ComputeToldCount(int read)
+{
+	return (read > 0) ? static_cast<unsigned>(read) : 0u;
+}
+
 } // namespace zx

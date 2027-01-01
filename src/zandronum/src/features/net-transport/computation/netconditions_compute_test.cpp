@@ -40,6 +40,14 @@ TEST(ComputeFakeJitterMs, JitterSpreadsOverItsWholeRangeTheSameWayEachRun)
 	EXPECT_EQ(highest, 40);
 }
 
+TEST(ComputeConditionValue, AJoinTakesTheHeldValueAndAllElseTheLiveOne)
+{
+	EXPECT_EQ(100., ComputeConditionValue("100", true, 0.));
+	EXPECT_EQ(2.5, ComputeConditionValue("2.5", true, 0.));
+	EXPECT_EQ(0., ComputeConditionValue("100", false, 0.)) << "in a level without cheats";
+	EXPECT_EQ(60., ComputeConditionValue(NULL, true, 60.)) << "a setting the gate doesn't hold";
+}
+
 TEST(ComputeFakeDrop, NoLossDropsNothingAndLeavesTheGeneratorAlone)
 {
 	unsigned state = 7;

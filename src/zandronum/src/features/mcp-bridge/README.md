@@ -83,7 +83,7 @@ hello    {"t":"hello","engine":"forkundera","bridge":"2.0.0","pid":N,"caps":[...
   from this tic, by the render copy's own rule (`ShownStartsOf`).
   `world.sectorstate {first, count, offsets}`, `world.sidestate {first, count, offsets}` and `world.linestate {first, count}`
   page through every sector's plane heights, light, colour, fade, flats, gravity, friction, special,
-  reflection, scale and rotation, every sidedef's textures, light and flags, and every line's alpha and the
+  reverb, reflection, scale and rotation, every sidedef's textures, light and flags, and every line's alpha and the
   flags clients move by (`features/net-protocol/lineflags.h`). `offsets` adds the planes' and wall parts' texture offsets, which scrollers
   move on each machine's own clock, so netdiff leaves them out.
   `world.translation {translation | name}` reads one translation table, by an actor's translation value or a

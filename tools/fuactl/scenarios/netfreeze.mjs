@@ -9,7 +9,7 @@ import { acsScripts, AcsScript, callFunc, ACSF, PCD, SCRIPT, SCRIPTF } from "../
 import { SPECIAL } from "../src/doomnums.mjs";
 import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
 import * as cap from "../src/capture.mjs";
-import { addPlayerStarts, actorRows, who, result } from "../src/netacs.mjs";
+import { addPlayerStarts, actorRows, drawnRows, who, result } from "../src/netacs.mjs";
 import { readEngineLog, LEGACY_SERVER_CVARS, SNAP_SERVER_CVARS } from "../src/netplay.mjs";
 
 export const FREEZER = "ZxFreezePower", CLOCK = "ZxFreezeClock", MARK = "ZxFreezeMark";
@@ -294,7 +294,7 @@ export function walkFaults(before, after) {
     + "went in"] : [];
 }
 
-const ballsOf = async (c) => (await actorRows(c, { all: true, mirrors: true }))
+const ballsOf = async (c) => drawnRows(await actorRows(c, { all: true, mirrors: true }))
   .filter((r) => r.c === BALL).map((r) => r.x).sort((a, b) => a - b);
 
 // [Kaori-Chani] Two seats are players, so the first is named for the freezer it picks up.

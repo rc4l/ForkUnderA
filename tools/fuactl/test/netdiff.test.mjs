@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { sampleAt, angleApart, diffActors, diffMap, diffLines, readPaged, readWorld, recordServerHistory, netdiff, movingDiff, watchMoving, MOST_BEHIND, clientAgreement, DEFAULT_TOLERANCE } from "../src/netdiff.mjs";
+import { sampleAt, angleApart, diffActors, diffMap, diffLines, readPaged, readWorld, recordServerHistory, netdiff, movingDiff, recordMoving, watchMoving, MOST_BEHIND, clientAgreement, DEFAULT_TOLERANCE } from "../src/netdiff.mjs";
 
 const actor = (netid, extra = {}) => ({ netid, c: "DoomImp", x: 0, y: 0, z: 0, angle: 90, health: 60, player: -1, ...extra });
 const sector = (i, extra = {}) => ({ i, floor: 0, ceiling: 128, light: 160, color: 16777215, fade: 0, desat: 0, floorTex: "F", ceilingTex: "C", ...extra });
@@ -62,6 +62,9 @@ test("sectors and sidedefs differ field by field", () => {
   assert.deepEqual(diffMap(more, changed).map((x) => x.what), ["sector 0: gravity 1/0.5, special 0/1024, reflect 0,0/0.25,0, scale 1,1,1,1/2,1,1,1, rotation 0,0/90,0 (server/client)",
     "side 0: flags 0/4 (server/client)", "line 0: alpha 1/0.5, flags 0/2 (server/client)"]);
   assert.deepEqual(diffMap(more, { ...changed, lines: undefined, sides: [], sectors: more.sectors }), []);
+  // [MGOOOOOO] And a zone's reverb, which each client gives itself.
+  assert.deepEqual(diffMap({ sectors: [sector(0, { reverb: 2048 })], sides: [] }, { sectors: [sector(0, { reverb: 0 })], sides: [] }).map((x) => x.what), ["sector 0: reverb 2048/0 (server/client)"]);
+  assert.deepEqual(diffMap({ sectors: [], sides: [], lines: [{ i: 3, alpha: 1, flags: 0, portal: 7 }] }, { sectors: [], sides: [], lines: [{ i: 3, alpha: 1, flags: 0, portal: 5 }] }).map((x) => x.what), ["line 3: portal 7/5 (server/client)"]);
 });
 
 test("a side's texture scales differ part by part, and a row from an older engine has none to differ", () => {
@@ -122,12 +125,25 @@ test("movingDiff holds all of a client's actors against the server at one tic, u
   for (let back = 0; back <= MOST_BEHIND; back++) assert.deepEqual(run(72 - 8 * back, 72 - 8 * back), []);
   const past = 72 - 8 * (MOST_BEHIND + 1);
   assert.deepEqual(run(past, past).map((d) => d.apart), [8, 8]);
+  // [Doruk-Aksoy] Left out, an actor neither differs nor chooses the tic.
+  const some = { net: { serverTic: 100, consoleplayer: 1 }, actors: [actor(1, { x: 64 }), actor(2, { y: 900 })], still: true };
+  assert.deepEqual(movingDiff(history, some, { among: (a) => a.netid === 1 }), []);
   // [Doruk-Aksoy] One actor a tic behind the other is no agreement, whichever tic it is held against.
   assert.deepEqual(run(72, 64).map((d) => d.apart), [8]);
   assert.deepEqual(run(88, 72).map((d) => d.apart), [16]);
   assert.equal(run(72, 72, 100, false), null);
   assert.equal(run(72, 72, 101), null);
   assert.equal(run(0, 0, 91), null);
+});
+
+// [Doruk-Aksoy] A client whose facings are a tic from its places agrees on either alone and on no tic for both.
+test("recordMoving's one watch can be asked about places and about facings, each at the tic that fits it", async () => {
+  let clock = 0;
+  const history = Array.from({ length: 10 }, (_, k) => ({ tic: 91 + k, actors: [actor(1, { x: 8 * k, angle: 10 * k })] }));
+  const client = { rpc: async (method) => (method === "net.state" ? { serverTic: 100, consoleplayer: 1 } : { actors: [actor(1, { x: 64, angle: 70 })] }) };
+  const ask = await recordMoving({}, [client], { seconds: 0.2, deps: { record: async () => history, sleep: async (ms) => { clock += ms; }, now: () => clock } });
+  const told = (tolerance) => ask({ tolerance: { ...DEFAULT_TOLERANCE, ...tolerance } })[0].flat().length;
+  assert.deepEqual([told({ pos: 0, angle: 360 }), told({ pos: Infinity }), told({ pos: 0 })], [0, 0, 1]);
 });
 
 test("watchMoving reads every client until the time is up and keeps the readings that can be judged", async () => {
@@ -140,6 +156,20 @@ test("watchMoving reads every client until the time is up and keeps the readings
   assert.equal(near.length, far.length - 1);
   assert.deepEqual(far[0].map((d) => d.apart), [8]);
   assert.deepEqual(none[0].map((d) => d.what), ["DoomImp 1 only on the server"]);
+});
+
+// [Doruk-Aksoy] A client whose tics run on the game thread answers only between two of them, so calls sent one after another are each answered a tic apart.
+test("watchMoving judges a client that answers one batch of calls a tic", async () => {
+  let clock = 0, tic = 100, batch = null;
+  const history = Array.from({ length: 200 }, (_, k) => ({ tic: 90 + k, actors: [actor(1, { x: 8 })] }));
+  const rpc = async (method) => {
+    batch ??= new Promise((done) => setImmediate(() => { batch = null; done(++tic); }));
+    const serverTic = await batch;
+    return method === "net.state" ? { serverTic, consoleplayer: 1 } : { actors: [actor(1, { x: 8 })] };
+  };
+  const deps = { record: async () => history, sleep: async (ms) => { clock += ms; }, now: () => clock };
+  const [rounds] = await watchMoving({}, [{ rpc }], { seconds: 1, deps });
+  assert.deepEqual(rounds, [[], [], [], []]);
 });
 
 test("netdiff sets the client's actors against the server at its heard tic and leaves its own pawn out", async () => {

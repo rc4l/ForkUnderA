@@ -30,7 +30,9 @@ DEFINE_ACTION_FUNCTION(AActor, A_IceGuyLook)
 	fixed_t an;
 	AActor *mo; // [RK] Added mo
 
-	CALL_ACTION(A_Look, self);
+	// [MGOOOOOO] features/net-snapshot: a mirror only breathes, as its server looks and chases for it.
+	if ((self->NetworkFlags & NETFL_MIRROR) == 0)
+		CALL_ACTION(A_Look, self);
 	if (pr_iceguylook() < 64)
 	{
 		dist = ((pr_iceguylook()-128)*self->radius)>>7;
@@ -64,7 +66,8 @@ DEFINE_ACTION_FUNCTION(AActor, A_IceGuyChase)
 	fixed_t an;
 	AActor *mo;
 
-	A_Chase (self);
+	if ((self->NetworkFlags & NETFL_MIRROR) == 0)
+		A_Chase (self);
 	if (pr_iceguychase() < 128)
 	{
 		dist = ((pr_iceguychase()-128)*self->radius)>>7;

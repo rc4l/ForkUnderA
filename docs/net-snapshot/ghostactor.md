@@ -39,8 +39,11 @@ still refused. Below level 3 the script removes the hidden legacy copy, and the 
 is dropped and its id marked the same way, or it would stand in for the copy.
 
 Two players never get a mirror (`ghost_ExcludedPlayer`): the local player, whose prediction ticks
-the real pawn, and whoever is being viewed through, whose real actor the camera already hides. A
-player who becomes excluded loses his mirror, and his own actor is shown again. Every remote
+the real pawn, and whoever is being viewed through, whose real actor the camera already hides and
+which stands visible or not by their record (`ghost_ShowWatched`), whatever hid it while the server kept them from this client. A
+player who becomes excluded loses his mirror, and his own actor is shown again, in the mirror's
+state (`ghost_CopyGoesOn`): its own stood still where it was hidden, and once ran on from there, so
+whoever turned to a player long dead saw and heard the death over again (netskullwatch). Every remote
 player's own actor is still moved to its ghost's pose once a gametic (`CLIENT_MoveThing`), since
 `players[].mo` is what everything else reads. It takes the ghost's velocity there too
 (`ComputePawnVelocity`), none once the server's player stands still or the ghost is gone, and the
@@ -56,7 +59,7 @@ where legacy had 0 to 9. So players' records wait and are played one a tic
 (`ComputeConsistentArrivals`, `ComputeRunsSecondMoveCmd`): at most one is left over while records
 come unevenly, a second is played in a tic once they have come steadily for a second or where more
 wait. A clean link waits for nothing. `cl_buffercommands` off plays each as it comes, as on legacy.
-At level 3 every remote player is shown so ([design.md](design.md), A18), and below it the one a
+From level 2 every remote player is shown so ([design.md](design.md), A18), and below it the one a
 client watches, who has no mirror.
 - **One tic for all.** Every record of a snapshot comes with it, so the tic played (`SnapPlay`) is
   the client's, not a player's, and each player's records are held whether or not they are shown by
@@ -93,7 +96,14 @@ client watches, who has no mirror.
 - **A client's scripts** read a player's own actor. Legacy's pawns move on in the players' think,
   ahead of the scripts, so its scripts read the place a tic on from the one told. A hidden pawn
   doesn't think, so `PlacePlayed` puts it there as the tic starts, where the fill alone left a
-  script the last tic's place. The watched pawn thinks, and moves on from there by itself.
+  script the last tic's place. The watched pawn thinks, and moves on from there by itself. Below
+  level 3 `PlaceCopies` does it for the hidden copies as a tic starts: a thing's is put on its
+  newest record, one that coasts where that has it by the tic's end, and a player's on theirs and
+  the share of the guessed next step (`ComputeLeadShare`) that their mirror will be drawn on by
+  then, so what a script or a warp hangs on any stays on it (nethungon), a step behind a walker or a
+  missile where the client's tics run on the game thread, ahead of the frame's newest records, as at
+  level 3. A player's icon takes its
+  mirror's own start and end each fill (`ghost_PutIcons`).
 - **Never too far back.** A server rewinds a shot to a place at most `SNAP_DRAWN_BACK` (8) tics
   old, so where a stall leaves more than `SNAP_PLAY_BACK` (5) waiting the tic goes on to that at
   once, and nobody is slid over what it skipped. A command sent just after a long stall's records
@@ -159,10 +169,14 @@ it. So once a gametic `ghost_FollowLegacy` gives each one its mirror's sampled p
 without running its action, and the wire's corpse bit as a death or a raise (`ComputeLegacyLife`,
 `ComputeLegacyDeathFlags`, `ComputeLegacyRaisedFlags`, `ComputeLegacyDeathHealth`). Without it a
 client read a placed barrel's angle as 0, a walker's position as where it spawned, and a killed
-monster as alive. A remote player's own actor takes its angle the same tic even when it has not moved.
+monster as alive. The mirror of one that died has a dead one's health too (`ghost_TakeHealth`), which an
+action it runs may ask, as `A_Feathers` does for how many to make. A remote player's own actor takes its angle the same tic even when it has not moved.
 A mirror with a hidden legacy copy never turns solid either (`ComputeMirrorMayCollide`): the copy,
 following it, already blocks the player, and both in the blockmap made a client's searches find the actor
-twice (netacsqueries). At level 3 the mirror is all there is: it is in the blockmap as its class
+twice (netacsqueries). What no legacy command tells of a thing, whose it is, its species, its ThruBits
+and what a line special made its arguments, it learns from the property sets as its mirror does
+(`ghost_TellCopy`), or the shots shoot-through-allies lets through a player's monster were drawn
+stopping at it (netallies). At level 3 the mirror is all there is: it is in the blockmap as its class
 is, where a client's traces and area searches find it, and blocks only inside the collide band,
 `MF_NOCLIP` keeping a far one from blocking or being stood on (`ComputeMirrorLinked`). The wire's
 corpse bit clears its `MF_SHOOTABLE` and `MF_SOLID`, as a server's death does, so a hitscan passes
@@ -170,7 +184,13 @@ a corpse (`ComputeMirrorLifeFlags`), and so does a record of its actor's end ([e
 When a ghost leaves, the server having removed its actor, the legacy copy goes with it
 (`ComputeLeaveDestroysLegacy`): kept hidden, an exploded rocket outlived the server's for good, since a
 client never explodes a server's missile itself. Inventory is the exception, since a pickup also leaves
-the wire: it ticks again, undrawn, for the legacy pickup commands to take.
+the wire: it ticks again, undrawn, for the legacy pickup commands to take. A copy whose spawn command
+was lost and comes only after the leave ends the same way (`TakeLateCopy`, netlatecopy).
+A question about what an actor carries is answered from that copy for its mirror, which holds nothing
+(`FindInventory` through `ActorBehindMirror`). What the server told of each id's looks is forgotten at
+once for all of them with the map (`ghost_ForgetAllTold`), since the next gives the ids out again.
+While a server's command has a copy act by itself (an activation, a stick, a burrow), `CopyActsScope`
+keeps it silent, since the sounds of that come as events (netsoundonce).
 
 When a ghost leaves, its legacy copy stays hidden, since the entity is gone on the server and
 showing it would bring it back; clearing every mirror reveals every hidden actor, whose own state is
@@ -262,7 +282,7 @@ rather than the previous frame's:
    the wire's own rounding; a class that burrows always sweeps. One that can't stop at an actor
    skips the tic's scan for one. Every pose then passes through
    the smoothing, which offsets extrapolated ghosts and the stepped ones `fua_csnap_smooth_entities`
-   names (remote players by default, but none shown on [the played tic](#the-players-played-tic));
+   names (remote players by default, which leaves those of level 1, the others being shown on [the played tic](#the-players-played-tic));
    and an extrapolated one's descent is clamped to the floor and
    its rise to the ceiling, a projectile's to its box's at its step along the path
    (`ghost_ClampPlane`), unless its class burrows that plane (`FUAF_CANBURROWFLOORS`,
@@ -333,13 +353,18 @@ whose two folds, at the frame's moment or on to the tic's end, would draw them e
 
 On a tier below `fua_csnap_localanim`, the mirror runs its own state machine on the tic clock,
 advancing by the mirror clock's tics since its last visit, at most 8 for each frame since it, up to
-8 frames, or the client's own tics this frame where more (`ComputeAnimCatchUp`), so a mirror at a
+8 frames, or the tics the client or that clock made this frame where more (`ComputeAnimCatchUp`,
+`ComputeMirrorFrameTics`), so a mirror at a
 low frame rate and a FAR mirror the rotor skips still owe every tic (A13), with action functions
 skipped. A ring's advance holds before a frame whose action a mirror runs (`ms_RunsAhead`, a
 setter of told user variables among them) on a tic past the newest snapshot's, or past a new
 record's entry, and owes the tics it held (A14). A record set in the same visit ages the state to
 its told tic and moves the walk's clock there, so the mirror then owes only the clock's tics past
-it, no more than it owed (`ComputeSetOwed`), its fade's tic moving with it.
+it, no more than it owed (`ComputeSetOwed`), its fade's tic moving with it. After a silence of
+over a second the clock catches up over several frames, and a record that comes meanwhile sets its
+mirror ahead of it. Such a mirror, with a ring or none, keeps the tic it was set at and waits for the
+clock to reach it (`ComputeWalkSince`), or it would end as far past the server as the clock had left
+to go.
 Within a tic a visited mirror advances only for a record, an enter or an event since the last run,
 as a new mirror, or for tics its last advance held (A14), which the next frame pays as it did when
 every frame's pass was full (`ComputeAnimDue`, `PassTouchedRecord`); the rest keep their clock,
@@ -349,7 +374,14 @@ dense slot (`ms_RingOf`), kept at its address, and a ring an id lets go is reuse
 
 A mirror whose actor is held still (`features/actor-hold`) runs none of this: `ghost_HoldStep` stands it in
 the record's state on the tics told, a late joiner's from its first frame, until its flag words or a
-death told after them (`GhostHeld`) say otherwise. Held or let go, it takes the
+death told after them (`GhostHeld`) say otherwise. A held record tells no age, so a new mirror goes by
+what its lead-in ran and by its actor's age whether that state's effects are still owed
+(`ComputeHeldStateRan`), and one held before its first tic makes that tic's effects as the hold begins,
+not as it ends. One that leaves while it is held (`ghost_LeftHeld`) runs its last frames, on the last tic it was there,
+only where they are as near as a server tells a removal, as its hold may have ended on its last tic,
+and an item, which may have been picked up, only where no more tics went unheard
+(`ComputeHeldRunsLast`, `GhostUnheardBefore`), and without a look that came in the hold
+(`ghost_LeftWorn`), as a pose is off before the server's actor runs on. Held or let go, it takes the
 phase and carry told in the record's state too (`ghost_TakeToldSubTic`). Once released it walks on
 from there to the mirror clock, not to the record's tic, running the tics between when its own walk
 would leave the record's state and when the server does (`ComputeReleasedRun`). One told late, as the
@@ -360,6 +392,8 @@ the newest record by a few tics, and a mirror set to the record would trail thos
 The rotor skips a FAR mirror off its phase while it is under 2 tics or 2 frames since its last
 advance (`ComputeFarSkips`): the whole off tic at high rates, and every other frame where frames
 of two tics each hold the tic's parity, which would otherwise lock one phase out.
+One owed more than 8 tics is never skipped, as only the frame its clock made them up in runs them
+all.
 A standing FAR mirror it would skip is skipped at the loop's top, before its sample, while the
 camera is still past the far band's inner edge from where the mirror was last drawn
 (`ComputeFarSkipsEarly`), all of it read from the mirror's hot record (`GhostHot`), never from the
@@ -373,7 +407,11 @@ size, floor clip); a corpse's life flags and its link; a promotion out of FAR by
 the sampler's census and jump log, which see it once a refresh. A new occupant's mirror is remade
 before the loop.
 The mirror clock runs on the client's tics, held from the newest server tic told (A14) to 4 past
-it (`ComputeMirrorClock`), so a mirror keeps the rate of a server whose game time dilates. A new
+it (`ComputeMirrorClock`), so a mirror keeps the rate of a server whose game time dilates. Up to a
+second behind that, it catches up at once: a threaded client reads all a stall held in one go, but
+may run the tics over several fills, and what it has acknowledged its mirrors must have walked, as a
+server tells the way of an actor that ran out only from what no client may have heard
+([ended.md](ended.md)). A new
 mirror in the state the wire names takes the wire's remaining tics (`ComputeNewMirrorTics`), as a
 `+RANDOMIZE` missile's first state is cut short on the server. A record
 resyncs it only when the wire's state index changed or a branch event arrived (`eventSeq`), and then
@@ -401,8 +439,9 @@ still, hidden once it is drawn there.
 
 A walk stops in the last timed state of a chain that ends in `Stop`, the tic it was due kept on the
 ring. `ms_RunLast` runs the frames after it as the actor's plain leave comes, after a record that
-came with it (`ms_TakeLeftRecord`) and before a leave is held or its id is another actor's, and none
-in a map reset or below level 3, where the hidden legacy copy runs its own ([ended.md](ended.md)).
+came with it (`ms_TakeLeftRecord`), at the angle its records tell for each tic (`ms_AngleAfter`) and
+not the one it was drawn at last, before a leave is held or its id is another actor's, and none in a
+map reset or below level 3, where the hidden legacy copy runs its own ([ended.md](ended.md)).
 `fua_snap_debug_jumplog` logs each leave it looks at.
 
 ## A time freeze
@@ -424,11 +463,12 @@ client derives leaves those tics out, by server tic and not by when the record a
   left plus its age, the frozen ones included, so a set counts frozen tics only past the capture
   that told it (`appearToldTics`), and the tic a told state ends moves back by those
   (`ghost_FrozenLeaves`).
-- **The level's flag follows.** At level 3 `LEVEL2_FROZEN` is set each tic from the same answer, and
+- **The level's flag follows.** From level 2 `LEVEL2_FROZEN` is set each tic from the same answer, and
   `APowerTimeFreezer` leaves it alone (`ServerTellsFreeze`): its `InitEffect` sets it only on an
   even level tic, and its blink is `DoEffect`'s, which a remote player's hidden pawn never runs. Its
   masks, by which a player moves, and the music's pause stay its own, being sent reliably.
-  Below level 3 the flag stays the powerups', the hidden pawn's blink with it, a level-2 limit.
+  Below level 2 the flag stays the powerups'. At level 2 it once did too, and every other player ran on
+  their own screen through each blink, or through the whole freeze where it began on an odd level tic of theirs.
 The netfreeze scenario judges the flag's runs, a ball in flight and the walk after the thaw.
 
 ## Mirror spawns
@@ -438,7 +478,7 @@ mirror runs the spawner actions of the states it enters, on the per-frame advanc
 set. `AActor::SetState` asks `MirrorSpawnAction`, which allows a spawner state whose owner runs no
 special expression, and the range checks a 3.3 client ran on its own copy, `A_CheckSightOrRange` and
 `A_CheckRange` (`IsMirrorCheckState`), so an effect gated by one stops on a client no player is near
-(the netrangegate scenario); each player is measured from `DrawnPlayerActor`, which at level 3 is a
+(the netrangegate scenario); each player is measured from `DrawnPlayerActor`, which from level 2 is a
 remote player's mirror, the actor drawn, which its legacy pawn follows only once a tic. A check's
 frame is an action frame, held until a snapshot confirms its tic and run once a server tic like a
 spawner's, as its jump runs the target's spawners. `DoJump` asks `MirrorTakesJump` whether to follow
@@ -447,15 +487,29 @@ frame there (tics -1) until the leave, as the advance holds a chain's end. For a
 (`ComputeMsPush`, in `anim_compute`), which classifies a record's state change as a seed, a resync,
 behind, undecidable or a jump. A resync's entry (`ComputeMsResyncAt`, read by its place with
 `ComputeMsEntryAt`) must be made within the state's longest stay and 4 tics of the record's
-server tic, and under a lap of the state's own loop, the tics its default chain takes to enter
-it again (`ComputeMsSameRun`), as a loop's earlier entry of it is another visit.
+server tic, and under a lap of the state's own loop (`ComputeMsSameRun`), by its default chain
+(`ms_Lap`) or any jump its frames name (`ms_LapsWithin`), as a loop's earlier entry of it is another
+visit. How soon a state may run again also counts a synced jump's targets (`ComputeMsFirstStay`).
 Every verdict but a seed runs the new state's spawners on arrival,
 and those of the states the record's age walks it into, with the mirror placed where it was then.
 What any step spawns is owed the tics the mirrors' clock stands past the step's, up to 8
 (`ComputeStepOwed`), and not the newest snapshot's, whose tic halts and leaps where datagrams are
 lost or late, so an actor's effects would come out some tics older or younger than each other
-(netlastframes at 5% loss); a mirror behind first enters the default chain's states it
-had yet to reach (`ms_RunBetween`). A mirror runs a state's actions once for the server tic it
+(netlastframes at 5% loss); a mirror behind first enters the states it had yet to reach, by the
+draws of each tic from its own state on where they come to the record's on its tic (`ms_DrawnWay`,
+`ComputeWayOn`), as a loop's jump back to its first frame has a chain there too, which its server
+didn't take (netlastdraws). Else it goes by the default chain or, where that never comes to the
+record's, by the way the server's synced draws
+lead there (`ms_RunBetween`, `ComputeMsPath`), each on its tics back from the record's
+(`ms_ChainBack`, `ComputeEntryTicsBack`): a state its draw left at once takes none and goes on within its own set, so
+what its draw led to isn't set a second time. A state that turns the actor after it spawned something
+runs from the angle that leads to the one told for the end of its own tic (`ms_TurnToStart`,
+`ms_AngleAfter`, `ComputeRunStart`), or from the last told while the wire told none since, as a
+branch's event has no angle (`GhostAngleAt`, `ComputeRunFrom`), but not where the server's turns
+can't be told: past a frame that names a jump,
+which may have led the server's run another way, by a turn with a `random()` in it, or by one after
+a user variable is set in the same run. Its spawns then all go by the wire's angle, right for those
+after the last turn (netturnruns). A mirror runs a state's actions once for the server tic it
 entered it on (`ComputeMsRunOnce`): a resync replays the ring from its entry
 (`ComputeMsReplayFrom`), refusing the runs its entries made, and otherwise a run the ring made of
 the state within `ComputeMsRunSlack` tics, under the state's own stay, is refused, counted as
@@ -464,7 +518,24 @@ ran on while the ring holds it (`ComputeMsRanClock`), a sub-tic entry's place in
 two entries of one tic apart (`ComputeMsRanAtOrAfter`), so a stale record setting a loop's mirror
 back a lap leaves the laps it ran. The state a record rests in is entered with no such place
 (`ComputeMsEntryPlace`), as the record tells the entry's tic alone, so its set never runs again a lap
-the mirror made part way into that tic.
+the mirror made part way into that tic. A ring starts over when its mirror goes unanimated for over
+16 tics, and goes with its mirror; what it ran is kept (`ComputeMsKeepRuns`) and refused as the
+ring's own is. But a client that itself stood still for them, no frame drawn between, keeps its
+rings (`ComputeMsRingRestarts`), as its mirrors walk the whole gap in that frame: started over, one
+took the frame's record as its first, and never made the effects it named a state past. That is for
+up to a second, as late as a Death is still run after a gap (`SNAP_HEAD_HORIZON`), told by how far
+the server got past the mirrors' clock, as the net layer runs at most 34 of the client's tics after
+a freeze of any length. So long a walk goes round more states than a ring holds, and a run the server
+told of by itself (ended.md) is kept before it is pushed out (`ComputeMsSpareTold`, `ComputeMsKeepRun`), or the walk
+would make it again as it came to its tic.
+
+A ring that started over takes its next record as a seed, which runs nothing it passed, as its
+mirror may have missed anything before it. One that rests on the state its record still names missed
+nothing (`ComputeMsRestartSeeds`): no record would come to end that till it died, and a barrel that
+died in a freeze long after the join's own made none of its Death's later effects.
+
+A Death a detour runs leaves the walk's clock on its tic, or the same frame would walk it on by all
+the tics since and make its last effects early, then again.
 
 A loop may also close by a jump only the server judges, as an `A_JumpIfInventory` back to its own
 label does. A mirror never takes that jump, so each pass reaches it as a record, a branch event
@@ -487,17 +558,20 @@ where the state is the same one, and these rules make each pass's effects:
 - **The frames no record shows run.** The server enters the frame naming the jump and leaves it on
   one tic, with the zero-tic frames before it and those leading the label. Before a jump's set,
   `ms_RunJumpPath` runs those (`ComputeMsWays`) on the record's entry tic, once as any other action
-  (`ComputeMsRunOnce`), their frames' states never set. The way starts at the state the ring left
-  within 4 tics of that entry (`ComputeMsRingPath`), not where the mirror stands: past a zero-tic
-  jump it is in the next long frame already when the event comes. A frame the mirror ran since on
-  its own walk is left out (`ComputeMsRanSince`), as it may reach a 1-tic jump frame a tic early,
-  which no slack stops. A jump from elsewhere, such as a pain's, finds no way and runs none. Every
-  frame on the way runs, a synced `A_Jump` drawing its call, but no jump one takes is followed
-  (`MirrorRunsAlone`), the record's set being where the mirror goes. Where more than one way leads
-  there, the head the record tells picks those that branched to it, then each `A_Jump`'s synced
-  draw, told ahead (`JumpDrawTells`), and only the frames all that are left share are run. A jump
-  naming no label, as `A_Chase` into Melee, has no path, so zero-tic frames leading that sequence
-  still run on no mirror.
+  (`ComputeMsRunOnce`), their frames' states never set, with the turns among them taken from the
+  angle that leads to the wire's where there is one way only (`ms_RunPath`). The way starts at the state the ring left
+  on that entry's tic (`ComputeMsRingPath`), not where the mirror stands: past a zero-tic jump it is
+  in the next long frame already when the event comes. Where it left none then, as a client's clock
+  can be a tic off, the one it left within 4 tics does, and where several did, as with two jumps to
+  one label a tic apart (nettwojumpframes), only the frames all of them have are run. A frame the
+  mirror ran since on its own walk is left out (`ComputeMsRanSince`), as it may reach a 1-tic jump
+  frame a tic early, which no slack stops. A jump from elsewhere, such as a pain's, finds no way
+  and runs none. Every frame on the way runs, a synced `A_Jump` drawing its call, but no jump one
+  takes is followed (`MirrorRunsAlone`), the record's set being where the mirror goes. Where more
+  than one way leads there, the head the record tells picks those that branched to it, then each
+  `A_Jump`'s synced draw, told ahead (`JumpDrawTells`), and only the frames all that are left share
+  are run. A jump naming no label, as `A_Chase` into Melee, has no path, so zero-tic frames leading
+  that sequence still run on no mirror.
 - **Frozen tics don't count.** A record's laps and that way are measured in the tics the actor ran
   (`ms_TicsApart`), or a pass a time freezer stops would read as another, and the way back be lost.
   A mirror still wakes a tic early or late, as its client guesses the freeze until told; late, the
@@ -517,11 +591,21 @@ where the state is the same one, and these rules make each pass's effects:
   their own tic, dated back by the durations between them (`ms_ChainBack`). A random stay between
   them dates nothing, so those stay lost.
 
-Only a frame's newest event is applied, so whole passes that come together lose all but the last.
+- **Laps that come together all run.** Only a frame's newest event is applied, so a record can name
+  a frame laps after the mirror's own. `ms_RunLaps` looks from the newest state the ring left, as
+  the mirror may have walked on past the loop, for the timed states that lead to the record's on its
+  tic, by the chain and the jumps their frames name (`ComputeMsLaps`, up to `SNAP_MS_CATCHUP` tics),
+  and runs each lap's frames on their own tics. Where more than one way fits those tics, or a stay
+  is random, it runs none, and all but the last lap are lost. All a record's walks share
+  `SNAP_MS_WAY_STEPS`, as every jump looks for laps and a mod's frames can branch much. A mirror in
+  the frame a Death's record names isn't set back to that Death's head (`ComputeMsChainTics`), which
+  made the effects before the loop again each lap. A record of a lap the ring holds, by its tic
+  (`ComputeMsEntryOn`), runs nothing.
 
 netmirrorloops judges these, a lane for each place in the loop a spawner may stand, by the marks a
 client makes for the server's passes, and counts the passes lost at 100 ms and at 5% loss. In its
-snap3slow a client's frame outlasts a tic, so two server tics are read before one fill. Its
+snap3slow an inline client's frame outlasts a tic, so two server tics are read before one fill, and
+snap3slowthreaded slows a threaded one the same way. Its
 MAP02 stops every loop for 160 tics with a time freezer, past the age a record can tell.
 
 netmirroronce judges a record landing on a spawning state, one landing past
@@ -608,27 +692,40 @@ guard). A new mirror first replays the tics
 its actor lived before its frame's, from the enter's spawn age (v42) and up to 16, or 35 for a
 missile run through lag,
 (`ComputeMsSpawnReplay`), from its spawn state on the mirror clock, logged `spawn replay`, its
-first step on the spawn's tic, as the server's fresh thinker ticks on it, and its spawn state's
-stay the longest, down by +RANDOMIZE's cut of up to 3, whose walk enters the seed record's state
-on its entry (`ComputeMsSpawnStay`, c44d14).
+first step on the spawn's tic, as the server's fresh thinker ticks on it, which leaves a zero-tic
+spawn state too (`ComputeMsReplayTics`), and its spawn state's
+stay less +RANDOMIZE's cut of up to 3, as its enter told it (`GhostSpawnCut`), and where that told none
+the longest whose walk enters the seed record's state on its entry (`ms_SpawnStay`,
+`ComputeMsSpawnStay`, c44d14).
 Every step a mirror runs, a spawn replay's, a walk's or a catch-up's, out of its own frame or in
 it, runs its actions where its recorded path had it on that tic (`GhostPathAt`, c44d16): between
 the records about the tic, past the newest along its velocity, and before the oldest, a new
 mirror's seed, back along that one's; a missile's from its Death on where that has it.
-Placed there, it isn't also moved back by its owed tics, which a record's set and `ms_RunBetween`
-still do, as they place nothing; both moves put a spawn replay's early smoke behind its spawn spot
-(c44h). But a missile that stopped has theirs made where its Death was too (`MsDeadPlace`), as after
-a burst it can be drawn tics short of its hit when the record of its Death is set. A mirror whose
+Placed there, it isn't also moved back by its owed tics; both moves put a spawn replay's early smoke
+behind its spawn spot (c44h). A record's set and `ms_RunBetween` place it there too (`MsSetPlace`),
+all but a missile in flight (`ComputeMsSetOnPath`), which they still move back along its speed: a
+missile after a burst can be drawn tics short of its hit when the record of its Death is set, and
+a climbing actor moved back by its owed tics had its first effect a tic too low. A mirror whose
 places aren't known, not a missile or one standing still, replays nothing (`ComputeMsReplayPlaced`),
-as every step would spawn at one spot (c44d12).
+as every step would spawn at one spot (c44d12). One whose first record is still its spawn state's
+walks from when that was told instead, up to 16 tics (`ComputeMsFirstLate`, logged `first late`),
+each step on its tic and in its place: nothing else sets it, and the server tells none of the states
+that follow, so it would draw its jumps late to its end.
 
 A fast projectile's trail comes from its native `Tick`, not a state, so a mirror, which never
 ticks, runs its class's own `Effect` instead, along each tic's drawn advance (`ghost_DeriveTrail`,
 where `GhostFrame` ends the slide at a new tic). The spawns go stock's eighth of the xy velocity
 apart, a carry holding the distance past the last from one advance to the next (`ComputeTrailStep`,
-`ComputeTrailPoints`), with the mirror stood at each point and put back after. Only a mirror with
-no legacy copy at its id that is still a missile makes them, and an advance longer than the elapsed
-tics' travel and one tic more is a correction, which makes none. An id's trail goes with its mirror
+`ComputeTrailPoints`), with the mirror stood at each point and put back after. Only a mirror still
+a missile makes them, alone at its id or beside a hidden copy, which doesn't tick: one that still
+did, moving on a tic from where its mirror stood, left the trail up to a tic past the wall the
+missile hit (netfasttrail). The first advance starts where a copy shown until then had come to, or
+where the missile was spawned, the copy's place or, at level 3, back along its recorded path by its
+spawn age (`ghost_SeedTrail`), as the mirror is first drawn some tics on, but one of a told flight
+at its muzzle (below). An advance longer than the
+elapsed tics' travel and one tic more is a correction, which makes none, but for one straight on
+along the velocity (`ComputeTrailStraightOn`), up to 16 tics': a far mirror's, moved one frame in
+eight, or one after a late frame. An id's trail goes with its mirror
 (`ms_Forget`), so a mirror later made at the id starts its own.
 
 A player's speed trail comes from `APowerSpeed::DoEffect`, which a hidden pawn's `Tick` never
@@ -675,7 +772,10 @@ drawn from there (`ghost_FlightStart`):
 - **The hit.** One that died before its enter is drawn in flight from the muzzle to the hit over a
   tic, its record's death held till then, so its explosion comes a tic after its first frame.
 - **Its spawn states' marks** run each where the way from the muzzle had it on that tic
-  (`ComputeFlightAt`, `ghost_FlightReplay`), as new as the mirror; a hit's up to the tic before it.
+  (`ComputeFlightAt`, `ghost_FlightReplay`), as new as the mirror; a hit's up to the tic before it, with a
+  `NoDelay` first frame's own, which the lead-in finds no way to its record from. The server tells
+  only those of its last tic (`snap_LeaveFlight`). A ring dates that frame's run by its spawn, less what
+  a random start cut (`ComputeMsFirstEntry`), so its first lap isn't taken for it.
 - **Its trail and smoke** start at the muzzle: a sliding advance counts as the tics its length takes
   (`ComputeFlightSmokeTics`, up to `SNAP_FLIGHT_TICS`), so it is no correction, and a fast
   projectile's trail has no gap from the muzzle on.
@@ -684,7 +784,8 @@ Any fast projectile's trail also covers the tic it hit in, up to the hit.
 
 ## Cosmetic events
 
-`CosmeticEvents` reads one `SVC2_SNAPCOSMETIC` whole and, on the joined map, makes each event: a
+`CosmeticEvents` reads one `SVC2_SNAPCOSMETIC` whole and, on the joined map, makes each event, but
+for blood and puffs this client's options draw as particles (`CLIENT_DrawnAsParticles`): a
 copy of a routed spawn with its position, velocity and extras, flagged `NETFL_CLIENTSIDEONLY` unless
 plain, and set to its state with or without the action; or blood and splatter through `P_SpawnBlood`
 and the splatter functions, from the originator's real actor or mirror. Each copy is owed its age:
@@ -710,7 +811,7 @@ where its text moved, as each `SetTag` allocates. Told members (`SNAP_PROPS4_MEM
 friction, the step and drop-off heights, special and reaction time) replace the mirror's, and a
 member never told keeps the mirror's own, as a legacy client's copy did. Told user-variable words
 (`SNAP_PROPS4_USERWORDS`) are kept by NetID with the tic before their snapshot's, the last whose
-actions they hold, a set older than the one kept passed over, and written by index where
+actions they hold ([entities.md](entities.md) passes over a set older than that), and written by index where
 `UserVarWords` places the mirror's class's, each word a set leaves out back at the class's. Such a
 mirror runs its own setters (`MirrorRunsSetter`), so a reader the props haven't reached reads its
 write, and the told set then checks them by the rule in `uvreapply_compute`: the runs logged by
@@ -741,7 +842,16 @@ otherwise ([Told looks](#told-looks)); a told copied sprite is kept likewise, dr
 while the pose is in the qstate it names, and before the recorder reads what the mirror draws. A
 player's kept look (`SNAP_STATE_KEPT`) is drawn while the wire's state and the mirror's own both keep
 the picture they find (`StateKeeps`, by `ComputeLookKeeps`, and `ComputeShownLook`); a wire state that keeps its picture is
-otherwise taken to show what the mirror shows, not the frame its state is written with.
+otherwise taken to show what the mirror shows, not the frame its state is written with. Another actor's
+is put on in the wire's state, unless told `SNAP_STATE_KEPT_BARE` in one of its class's spawn sprite too
+(`SkinKept`, by `ComputeSkinKept`),
+or as it is first told, by the states between (`ghost_StepLook`), and the mirror's walk goes on in it as
+the server's does, past no state with another sprite. One told no more is off before the walk goes on, and
+where word of that came late, off the states walked through since (`ghost_NoteWorn`, `ghost_TakeOff`).
+One never copied onto is told so once it has rested
+a second in a look a new mirror wouldn't have (`ComputeKeptRest`). A copy or
+a held actor's pose in another frame than the state's is told exactly instead (`ComputeLookKept`), and the
+kept look is worn again after it.
 
 A set writes onto a standing mirror only the fields it moved from the set kept before it
 (`PropsMoved`), the user-variable words aside, so a client script's own scale, stencil or
@@ -772,6 +882,22 @@ draws. Where ACS writes an alpha, render style, scale, stencil colour or transla
 again too: each until what the server tells of it moves (`ComputeOwnLooksLeft`), as on legacy, and
 all until the pawn is replaced (`ForgetScriptLooks`), when the mirror takes the told looks again
 (netplayerlooks). A powerup writes the pawn's look too, so the values are never compared.
+
+**A client script's write to anything else** goes to its mirror at level 3 and to the hidden copy
+below it, and `NoteScriptLook` puts it on the mirror drawn alike. Its move or turn
+(ACS's SetActorPosition, SetActorAngle, SetActorPitch) is kept by `NoteOwnPose` beside the server's
+word at that moment, as sampled and before any smoothing, and holds on the mirror and the copy
+behind it, each axis and each angle until the server's own of it moves (`ComputeOwnPoseLeft`). So
+does the turn `A_FaceConsolePlayer` makes: a mirror runs it, each client toward its own player, and
+the server's turn toward the first one is told to nobody (`NoteUntoldTurn`), as stock never sent it
+(netclientown).
+
+**The body a player leaves** goes by a new id from their respawn on, so by a new mirror, and no
+`player_t` says how it looks. It keeps the skin its own copy died in (`NoteBodyLeft`), drawn while
+its states show the class's spawn sprite, as `SetState` leaves a playerless body's; the colours of
+its copy's slot, since each machine counts the slots (`TRANSLATION_PlayerCorpses`) for itself
+(`ghost_OwnTranslation`), and one put away already takes its new id all the same (`TakeBackBody`); and, where its last state keeps the picture it finds, the picture the
+server has of it ([capture.md](capture.md), `StateKeeps`). netbodyleft and netplayerseen judge it.
 
 A pulse's or stealth fade's anchor comes in the FADE group (`GhostFade`), not a property set. While
 one is held, each frame draws `ComputeFadeAt` from it in place of the render word's alpha, at the
@@ -894,6 +1020,10 @@ predicts among them, it takes the jump at once, as the legacy command did.
   of the first four is a shot, which `ghost_PsprFire` runs as `P_FireWeapon` would; for any other,
   `ghost_PsprWalk` runs the entry's spawners alone. No label landing there and a button held in
   Ready, Fire itself is run, whose first frames may jump.
+- **A state no step led to** is still the layer's, with the picture and place it gives
+  (`P_SetPspriteLook`), at rest where it runs `A_WeaponReady`: past a jump by an item this client
+  isn't told of, as a joiner isn't of a plain token, the layer kept the picture it had
+  (netweaponlook).
 
 A joiner, told only that a player's weapon came up, raises it from Select itself, as on legacy, so
 the first records find it mid-raise. `P_BringUpWeapon` notes the raise (`NoteWeaponRaise`) and
@@ -1072,11 +1202,19 @@ The inputs whose effect waits at most for the next run, about a frame in a split
   mirror is made, which takes a payload; a standing mirror takes the command's change itself.
 - `DeferUntilMirror`, `DeferUntilMirrorFor`, `DeferUntilReady`: the queue `RunEarlyCalls` runs on the tic.
 - `ShotWeaponClass`: a rail's weapon, read from the records and changing nothing.
-- `ForgetScriptLooks`: a player's new pawn, which their mirror's next visit finds.
+- `ForgetScriptLooks`, `NoteBodyLeft`, `NoteBodyMoved`, `TakeBackBody`: a player's new pawn, and the skin and the id of the
+  body it leaves, which their mirrors' next visits find.
+- `TakeHead`, `PlayerSeenFrom`: what a dead player looks from, and whom a camera stands for, which `PlayTic`
+  reads on the tic and a change of view as it is made.
+- `TakeEnded`: what an actor gone since made, client actors `GhostFrame` doesn't read, the mirror it runs on
+  put back as it was.
+- `CopyActsScope`: whose own sounds a command's work leaves to the server.
+- `TellView`: what this client tells the server of its view, changing nothing here.
 - `ForgetPlayerWeapon`, `NoteWeaponSwitch`, `OnWeaponJump`: a player's weapon records, switches and
   jumps, read only by their think.
-- `PlayTic`, `PlacePlayed`, `TakeWatchedView`, `SnapWatchView`, `PlayerMoved`: the players' records,
-  played on the tic and put on their pawns once a gametic.
+- `PlayTic`, `PlacePlayed`, `PlaceCopies`, `TakeWatchedView`, `SnapWatchView`, `PlayerMoved`: the players'
+  records, played on the tic and put on their pawns, as the other records on their hidden copies, once a
+  gametic.
 - `MoverEvictForWaggle`, `MoverForgetResetCount`, `MoverForgetServerGate`, `MoverInReset`,
   `MoverInstallSinks`, `MoverLegacyStandsAside`, `MoverMadeByLegacy`, `MoverResetEnd`,
   `MoverSetResetCount`, `MoverSetServerGate`, `MoverSkipsMidtexY`, `MoverSkipsPlaneWrite`,
@@ -1088,6 +1226,7 @@ The inputs whose effect waits at most for the next run, about a frame in a split
   `LocalPredLegacyWrote`, `LocalPredReset`, `LocalPredSample`, `LocalPredStamp`, `LocalPredVisit`,
   `NoteServerPuff`, `RespawnBehindMirror`, `StopMirrorSounds`: a lookup,
   timing, prediction, puffs, sounds and fog, none of whose state `GhostFrame` reads.
+- `TakeLateCopy`: ends a legacy copy whose mirror has left, which no later run looks for.
 - `GhostsFromNetwork`: the mirrors turned on wait as a setting does; turned off, they are cleared
   through `GhostClearAll`.
 - Legacy actor spawns and removals at parse: read for a target, a rider and a hidden copy.
@@ -1282,7 +1421,8 @@ The frame and the lifecycle:
 - `fua_csnap_remake` (dev mode, refused from a script): destroys every mirror once and keeps the
   property sets, user words and alpha and sprite this client was told, so the next frame makes each
   again from them, as a new copy. A mirror whose ghost already left (a held leave) is not made again,
-  so its told state is forgotten (`ghost_ForgetTold`), as when it leaves.
+  so its told state is forgotten (`ghost_ForgetTold`), as when it leaves. A copy remembers what the
+  last one ran, for 5 seconds and the same actor (`ms_LeaveRuns`), and whether it ran its end.
 - `LevelUnloaded`: forgets every mirror reference without touching an actor, resets the recording,
   every per-id table and the ghost table (`ForgetWorld`). Every level teardown must call it, or a
   mirror pointer outlives its actor.
@@ -1297,6 +1437,9 @@ Lookups:
   `ghost_CommandAcceptsGhost` admits, and the seven stand-ins (`ghost_StandInCommand`). A stick
   and a property set (`ghost_MirrorHoldsCommand`) take a standing mirror, uncounted, when no
   legacy actor holds the id.
+- `ShownFlagWord`: one flag word (`SNAPFW_FLAGS` and the like) of what an actor shows: its own, but for a
+  mirror, which is parked with bits of its own, its hidden copy's, or without one its class's with the
+  wire's changes.
 - `MirrorPlayerNum`: the player a mirror stands in for, or -1, since a mirror's NetID is 0. The
   game copy's sprite path reads it for a player mirror's skin, a mirror carrying no `player_t`.
 - `MirrorCount`, `MirrorAt`: the mirrors this client holds and the k-th with its snapshot id, for the
@@ -1355,7 +1498,7 @@ Lookups:
   plane at the legacy copy or mirror holding it now, or at the mirror as it enters
   (`ComputeSkyboxPlanesOf`); an id of 0 leaves the plane as it is.
 - `KeepSoundStart`, `KeepSoundStop`, `KeepSoundVolume`, `KeepSoundPitch`: the `Execute` of
-  `SoundActor` and `SoundActorIfNotPlaying`, `StopSound`, `FuaSoundVolume` and `FuaSoundPitch`
+  `SoundActor`, `SoundActorIfNotPlaying` and `FuaSoundActorAt`, `StopSound`, `FuaSoundVolume` and `FuaSoundPitch`
   when the parse found no actor, which the spec lets reach `Execute`. Each keeps the loop's start,
   stop, volume or pitch by the net id the parse noted, under the server registry's rules
   (`ComputeLoopingSoundStarted` and its kin). Stock's warning prints only for a miss nothing is
@@ -1379,9 +1522,19 @@ Lookups:
   that stands in, counted on the `[snap] netid` line; ACS's `SetActivatorByNetID`,
   `client_EarthQuake`'s centre and `client_SetCameraToTexture`'s camera resolve through it, and
   a server or single player keeps the legacy lookup.
-- `DrawnPlayerActor`: the actor this client draws for a player, at level 3 its mirror where it has
-  one (`ComputeReadsPlayerMirror`), else its pawn, as levels 1 and 2 keep. The local player and the
+- `DrawnPlayerActor`: the actor this client draws for a player, from level 2 its mirror where it has
+  one (`ComputeReadsPlayerMirror`), else its pawn, as level 1 keeps. The local player and the
   one viewed through never have a mirror, so their own client reads the pawn.
+- `TakeHead`, `SeenFrom`, `PlayerSeenFrom`: what a dead player looks from (`SendHead` in
+  [capture.md](capture.md)), the actor a client that turns to a player takes as its camera, that
+  head's mirror where there is one, and the player a camera stands for (`ComputeHeadOwner`). Whoever
+  watched already goes with it (`ghost_GoWithHead`), as the view the server tells is from there.
+- `PutAwayBody`: the copy of another player's body that broke, which the server has no more, once
+  its mirror left (`ghost_DestroyLeft`) or, for whoever watches that player, as the copy's own
+  state breaks it (`A_FreezeDeathChunks`). It stays `players[].mo` until they respawn, for the
+  view to stand at until the head's mirror is here, but unseen, out of the world and without its
+  net id: left as it was, it floated on where the head did, unseen but there to be shot
+  (netskullwatch).
 - `TakeShownFrames`: the frames that drew a player since it was last asked of them, and where each
   showed them (`NoteShownPlayer`), with their newest snapshot's place and the tics waiting as its
   tic was played, for the bridge's `player.shown`; frames and bridge calls run on one thread, so
@@ -1394,6 +1547,17 @@ Sounds, spawns and respawns:
 - `ForgetMirrorClassData`: drops what the mirrors keep by class or frame, their reports' counts by
   class among it, for `ForgetClassData`.
 - `MirrorSpawnAction`, with `g_bSnapMirrorSpawns` up while a mirror's spawners run.
+- `MirrorHiddenFrom`: the actor whose own view leaves a mirror out, as its set names it
+  (`SNAP_PROPS4_HIDDENFROM`): the hidden copy a view stands on, or the mirror where there is none.
+- `TakeLateCopy`: a legacy copy just spawned at a command, or none where its actor's mirror has left
+  within ten seconds, by the id and class its mirrors last had. A command lost and sent again comes
+  that late, and its copy flew the shot again from the start, through walls and for good, as the
+  commands that end one aren't sent for an actor the snapshots carry. A missile's launch still sounds.
+- `CopyLeavesToMirror`: whether a hidden copy leaves a state's action to its mirror, so a client shows it
+  once; one the copy runs itself, with no mirror yet, is noted for the mirror to come.
+- `TakeEnded`: runs what an actor spawned in the tic it went (`TellEnded` in [capture.md](capture.md)), at the
+  place and angles it did, on its hidden copy, else its mirror, else a stand-in gone at once. Its mirror runs
+  nothing past that tic (`ComputeMsPastEnd`, `ComputeMsStepRan`), as its last record may come later than this.
 - `MirrorDrawTic`: the server id and tic of the advance step or record set running a mirror's
   action, false outside both.
 - `MirrorWritesUserVar`, `MarkMirrorUserWrite` and `NoteMirrorUserWrite`: a mirror's write of a
@@ -1473,7 +1637,8 @@ The smoothing (`computation/smooth_compute.h`, also used by `csnap_replay.cpp`):
 - `ComputeSmooth`: one frame for one ghost. It folds a target change into the offset only when a
   record or event arrives, decays the offset at the actor's speed over the newest record's tic
   gap, retains the part inside the rounding cell for extrapolated ghosts, and snaps above the
-  threshold. It is not the engine's tic interpolation: a record lands at any point in a tic, since
+  threshold, unless a stepped ghost's own speed joins the two (`ComputeFlightJoins`). It is not the
+  engine's tic interpolation: a record lands at any point in a tic, since
   packets are read on every pass of the main loop, while `r_TicFrac` assumes the move happened at
   the tic's start. On a stepped ghost the decay is interpolation between its two newest records,
   one record gap behind (a tic when records come every tic, 2 to 4 for a walker), where stock
@@ -1491,6 +1656,8 @@ The smoothing (`computation/smooth_compute.h`, also used by `csnap_replay.cpp`):
   the replay, which holds no gravity flag, smooths its z. A flight's end lands as the flight would
   have, not eased back from past what it hit.
 - `ComputeSmoothStepPop`: whether a stepped ghost is smoothed, by `fua_csnap_smooth_entities`.
+- `ComputeSmoothLands`: when the fold a ghost owes is walked off, for `ComputeLeadShare`; false for
+  one that owes none it can walk.
 - `ComputeAnchorStart`: the start a mid-tic refill sets so the frame draws the fold's own output,
   called by the mirrors here and by the replay's `anchor` mode ([csnap_replay.md](csnap_replay.md)).
 - `ComputeTakeBackTic`: the fraction and tic end a take-back's frames draw at, a tic on from the
@@ -1520,14 +1687,24 @@ state pointer:
   real states (`ComputeMsReaches`); its behind walk counts no tics left in a state that names no
   jump (`StateJumpTargets`, `ComputeMsBehindTicsLeft`), which the server may have cut short by a
   call a mirror skips (`A_SetTics`).
+- `ComputeMsPushTold`, `ComputeMsMarkTold`, `ComputeMsForgetTold`: record a run the server told of by
+  itself, which the mirror's walk leaves alone, mark one it had made already, and let go of them as
+  its actor's end comes, whose runs are its own. `ComputeMsRunsOn`: how often it ran a state on one
+  tic, as a state told more than once there is one it was in again only for a loop shorter than a tic.
+- `ComputeLeadIn` (`SnapLeadIn`): whether a new mirror runs the states its actor's first tic went through,
+  once an actor: on its spawn's tic or the next, unless a loop could be a lap on by then
+  (`ComputeMsBackNextTic`, by the actor's speeds and the time its state was entered with) or it names the spawn state, which only a lap enters after the spawn, and for a still one also after a late join, as a joiner's legacy copy does.
 - `ComputeMsWays`: every way a server can have gone in one tic from a state to a record's, by the
   chain and the jumps its frames name (`StateJumpTargets`), and the frames all of them ran, in order
   (`SnapMsWays`): the zero-tic ones, a jump's own frame, and those leading its target
   (`SnapMsWayWalk`). A way whose last branch isn't the head told, or that a synced draw rules out,
   is none, but draws that rule out every way are put aside. One of over `SNAP_MS_WAY` (64) frames,
   or more ways than `SNAP_MS_WAY_STEPS` finds, gives all of them up. `ComputeMsRingPath`: the same
-  for a jump, from the newest timed state the ring left within `SNAP_MS_SLACK` of the record's
-  entry.
+  for a jump, from the timed state the ring left on the record's entry, else what those it left
+  within `SNAP_MS_SLACK` of it share.
+- `ComputeMsLaps`: the timed states a loop went through between a mirror's own and a record's, and
+  their tics (`SnapMsStop`, `SnapMsLapWalk`). `ComputeMsEntryOn`: the ring's entry of a state on a
+  tic. `ComputeMsSetOnPath`: whether a record's frames run on the recorded path.
 - `ComputeMsLappedSlack`: the run-once slack, under the tics since a loop's last pass.
   `ComputeTerminalReentry`: whether an event lets a mirror go from its rest.
 - `ComputeMsReachesBranching`, `ComputeMsBranchWalk`: the reach that also enters each target of a
@@ -1863,6 +2040,9 @@ Thirty-one files call this header:
 - `mcp_rpc.cpp`: `MirrorCount`, `MirrorAt` and `MirrorPlayerNum` in `world.actors`, a
   `[Doruk-Aksoy]` line; `NetIDOf` in `world.quakes`, so a quake on a mirror lists its snapshot id;
   `StandingMirrorAt` in `state.actors` and `perf.counters`.
+- `features/crosshair/crosshair.cpp`: `ShownFlagWord` and `MirrorPlayerNum` in the view sweep, which measures and
+  names what is drawn; `features/dynlights/a_dynlight.cpp`: `ShownFlagWord` for whether a light's owner has
+  `MF5_NOINTERACTION`, by which the light stands lower or higher on it.
 - `features/acs-handles/acshandles.cpp`: `ActorBehindMirror` in `HandleFor`, which gives a mirror's actor
   the handle instead (a `[Doruk-Aksoy]` line), unless `MirrorStandsIn` names the mirror itself;
   `MirrorCount` and `MirrorAt` in `ForgetSlots`, which clears every mirror's slot, and
@@ -1912,8 +2092,11 @@ Thirty-one files call this header:
   `fua_unlagged_report` the hit's snapshot id, `DrawnPlayerActor`, by which the report places
   the other players, and `ShownAtCommand`, where the last frame before the shot's command did;
   `MissilePassesOwnCopy` in `PIT_CheckThing`'s shooter test, only for a hidden copy.
-- `cl_main.cpp`: `ShotWeaponClass` in `WeaponRailgun`'s `Execute`; `ForgetScriptLooks` in
-  `SpawnPlayer`'s; `PlayTic` and `PlacePlayed` in `CLIENT_TickCommandBuffers`; `TakeWatchedView` in
+- `g_game.cpp`: `SeenFrom` in `G_FinishChangeSpy` and `PlayerSeenFrom` in `ChangeSpy`, asked by
+  `st_hud.cpp`'s `HUD_GetViewPlayer` too.
+- `cl_main.cpp`: `ShotWeaponClass` in `WeaponRailgun`'s `Execute`; `ForgetScriptLooks`,
+  `NoteBodyLeft`, `PlayerSeenFrom` and `TakeHead` in `SpawnPlayer`'s, `TakeHead` in `FuaPlayerHead`'s; `PlayTic` and `PlacePlayed` in `CLIENT_TickCommandBuffers`, and
+  `PlaceCopies` after it in `CLIENT_Tick`; `TakeWatchedView` in
   `UpdatePlayerExtraData`'s `Execute`, whose body is `CLIENT_ApplyWatchedView`; and `PlayerMoved` in
   `TeleportThing`'s and `SpawnPlayer`'s;
   `LevelUnloaded` at the connection's map load (`SVCC_MAPLOAD`), on quitting a
@@ -1939,8 +2122,11 @@ Thirty-one files call this header:
 - `p_setup.cpp`: `LevelUnloaded` in `P_FreeLevelData`.
 - `features/decorate-uzdoom/footsteps.cpp`: `DrawnPlayerActor` in `MakeFootsteps`, for a player's
   speed and floor contact, which at level 3 only the mirror holds.
-- `thingdef/thingdef_codeptr.cpp`: `MirrorRunsAlone` and `MirrorTakesJump` in `DoJump`, and `DrawnPlayerActor` in the range
-  checks' `NoPlayerNear`, which measure a remote player from its mirror at level 3.
+- `thingdef/thingdef_codeptr.cpp`: `MirrorRunsAlone` and `MirrorTakesJump` in `DoJump`, `DrawnPlayerActor` in the range
+  checks' `NoPlayerNear`, which measure a remote player from its mirror from level 2,
+  `ScriptActivator` in `A_ClientsideACSExecute`, whose script finds the mirror's user variables on
+  the copy behind it, and `NoteOwnPose` in `A_FaceConsolePlayer`.
+- `p_acs.cpp` and `p_things.cpp`: `NoteOwnPose` where a script moved or turned an actor.
 - `p_mobj.cpp`: `MirrorSpawnAction` in `AActor::SetState`, for each state a mirror enters while
   its spawners run, a jump's included, `MirrorTakesTurn` and `MirrorOutlivesEnd` for one at its
   actor's end ([ended.md](ended.md)), beside the hidden actor's early return in
@@ -1984,6 +2170,11 @@ packets past a leaver's cycle and releases them at once, and every leave after i
 record; its shot configs, inline and on the game thread, have the player fire a lane gun a shot a
 tic, in windows the shot log holds, through a target a script steps once and removes a tic later,
 the smoothing still owing, and no shot inside the target's hold may hit it.
+The lane `tools/fuactl/scenarios/netclimbframes.mjs` has actors make effects as they go straight
+up, each at the height the server's was at on its tic, one as soon as its climb begins.
+The lane `tools/fuactl/scenarios/netlapframes.mjs` has trails, barrels and monsters go round a loop
+an `A_Jump(256)` closes, laps of 1 and 3 tics: each lap's two effects once and within a tic of the
+server's. `tools/fuactl/scenarios/nettwojumpframes.mjs` has two jumps to one label a tic apart.
 The lane `tools/fuactl/scenarios/netplayerheight.mjs` has a player stand between two whole units, on
 a bridge half a unit high and on a slope, climb and go down one, ride a slow, a fast and a sinking
 lift and step off a ledge: an observer must draw them on the floor it has, its steps on a floor and
@@ -2004,11 +2195,11 @@ frames showed it (`player.shown`), reported too: the place at each quarter tic, 
 either side, how many steps from one to the next are uneven or hardly move, the frames that went
 back, and how many tics the place is behind the server's player at that moment, by the clock both
 machines are read with. That figure moves by up to a tic between sessions with when in the client's
-tic the packets come in, so at level 3 what is judged is how far the place is behind the newest
+tic the packets come in, so from level 2 what is judged is how far the place is behind the newest
 snapshot as its tic was played, by the middle of a tic no more than the tics waiting then: drawn on
 the record played it would be half a tic more, a tic on from it half a tic less. A client's script
 logs where it reads the player each tic too, and must read them where that tic leaves their actor.
-At level 3 and 60 ms of jitter no more than 2% of the screen's steps may hardly move, over both
+From level 2 and at 60 ms of jitter no more than 2% of the screen's steps may hardly move, over both
 runs, where legacy, whose pawn is put back after a gap, is only reported.
 The lane `tools/fuactl/scenarios/netfastplayer.mjs` has a script run a player at 40 units a tic,
 then drop them from 7,000 units up, as an observer's screen draws them at 144 frames a second: they

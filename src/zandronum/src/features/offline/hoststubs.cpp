@@ -14,10 +14,12 @@
 #include "c_cvars.h"   // [rc4l] CVAR
 
 void SERVER_FUA_AnnounceReadyOnce( void ) {}
+void SERVER_FUA_HeedHostStop( void ) {}
 
 namespace zx {
 
 // [rc4l] Hosting never starts, so there is no host to ask about.
+std::string HostWholePath( const char *path ) { return path; }
 bool HostStart( const HostConfig & ) { Printf( "This build cannot host a game.\n" ); return false; }
 void HostStop( void ) {}
 void HostForget( void ) {}
@@ -29,7 +31,9 @@ void HostShutdown( void ) {}
 HostState HostCurrentState( void ) { return HostState::Idle; }
 bool HostIsActive( void ) { return false; }
 unsigned HostGeneration( void ) { return 0; }
+bool HostEndedByUs( unsigned ) { return false; }
 bool HostTakeReadyEdge( void ) { return false; }
+void HostDropReadyEdge( void ) {}
 FString HostConnectAddress( void ) { return FString( ); }
 const char *HostRconSecret( void ) { return ""; }
 bool HostOwnsAddress( const FString & ) { return false; }
@@ -38,7 +42,7 @@ void HostChildAnnounceReachable( void ) {}
 void HostWatchdogInit( void ) {}
 void SetHostingListener( HostingListener ) {}
 bool PunchRequestFor( const NETADDRESS_s &, bool ) { return false; }
-void PunchCookieArrived( const char * ) {}
+void PunchCookieArrived( const NETADDRESS_s &, const char * ) {}
 void PunchResultArrived( int ) {}
 void ReachProbeCookieArrived( const char * ) {}
 void ReachProbeSetPublicIp( const char * ) {}

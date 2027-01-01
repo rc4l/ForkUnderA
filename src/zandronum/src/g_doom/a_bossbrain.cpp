@@ -171,7 +171,8 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_BrainSpit)
 			S_Sound(self, CHAN_WEAPON, self->Ext().AttackSound, 1, ATTN_NONE);
 
 			// [BC] If we're the server, tell clients create the sound.
-			if ( NETWORK_GetState( ) == NETSTATE_SERVER )
+			// [MGOOOOOO] features/net-snapshot: unless a sound event has.
+			if (( NETWORK_GetState( ) == NETSTATE_SERVER ) && ( zx::netsnapshot::SoundTaken( self, CHAN_WEAPON, self->Ext().AttackSound ) == false ))
 				SERVERCOMMANDS_SoundPoint((LONG)( self->x), (LONG)self->y, (LONG)self->z, CHAN_WEAPON, self->Ext().AttackSound, 1, ATTN_NONE );
 		}
 		else
@@ -180,7 +181,8 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_BrainSpit)
 			S_Sound (self, CHAN_WEAPON, "brain/spit", 1, ATTN_NONE);
 
 			// [BC] If we're the server, tell clients create the sound.
-			if ( NETWORK_GetState( ) == NETSTATE_SERVER )
+			// [MGOOOOOO] features/net-snapshot: unless a sound event has.
+			if (( NETWORK_GetState( ) == NETSTATE_SERVER ) && ( zx::netsnapshot::SoundTaken( self, CHAN_WEAPON, S_FindSound( "brain/spit" )) == false ))
 				SERVERCOMMANDS_SoundPoint((LONG)( self->x), (LONG)self->y, (LONG)self->z, CHAN_WEAPON, "brain/spit", 1, ATTN_NONE );
 		}
 	}
@@ -217,13 +219,16 @@ static void SpawnFly(AActor *self, const PClass *spawntype, FSoundID sound)
 		fog = Spawn (spawntype, targ->x, targ->y, targ->z, ALLOW_REPLACE);
 		if (fog != NULL) S_Sound (fog, CHAN_BODY, sound, 1, ATTN_NORM);
 	}
+	// [MGOOOOOO] features/net-snapshot: whether a sound event has told the clients already.
+	const bool bHeard = zx::netsnapshot::SoundTaken( fog, CHAN_BODY, sound );
 
 	// [BC] If we're the server, spawn the fire, and tell clients to play the sound.
 	if (( NETWORK_GetState( ) == NETSTATE_SERVER ) && ( fog ))
 	{
 		if ( zx::netsnapshot::ClientEffect( fog, true ) == false )
 			SERVERCOMMANDS_SpawnThing( fog );
-		SERVERCOMMANDS_SoundPoint((LONG)( fog->x), (LONG)fog->y, (LONG)fog->z, CHAN_BODY, S_GetName( sound ), 1, ATTN_NORM );
+		if ( bHeard == false )
+			SERVERCOMMANDS_SoundPoint((LONG)( fog->x), (LONG)fog->y, (LONG)fog->z, CHAN_BODY, S_GetName( sound ), 1, ATTN_NORM );
 	}
 
 	FName SpawnName;

@@ -36,6 +36,9 @@ void SendMugShotState(AActor *viewer, const char *name, bool needsLocalView);
 // [Doruk-Aksoy] features/decorate-uzdoom: A_CopySpriteFrame's look on a networked actor, after its state when the copy is onto the caller, so a client entering that state later keeps the look.
 void SendCopiedLook(AActor *actor, bool ontoCaller);
 
+// [MGOOOOOO] What an actor just spawned took over from its maker and its class doesn't tell, on a server: its picture, alpha, style and roll, each where it did, to every client.
+void SendTakenLook(AActor *actor, bool picture, bool alpha, bool style, bool roll);
+
 // [Doruk-Aksoy] features/decorate-uzdoom: A_SpriteOffset's shift on a networked actor, to every client.
 void SendSpriteOffset(AActor *actor);
 

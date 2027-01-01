@@ -111,6 +111,7 @@
 #include "features/dynlights/dynlight.h"
 #include "features/telemetry/telemetry.h"
 #include "features/music-cache/musiccache.h"   // [Doruk-Aksoy] the level's songs, inflated at its load
+#include "features/fine-chase/finechase.h"
 #include "features/smart-chase/smartchase.h"
 #include "features/bspgrid/bspgrid.h"   // [Doruk-Aksoy] where a subsector walk starts
 #include "features/level-patch/spareslots.h"   // [Doruk-Aksoy] the slots kept free for lines and sectors added in play
@@ -3696,6 +3697,7 @@ void P_FreeLevelData ()
 
 	// [Doruk-Aksoy] Before the nodes go, so no walk starts from a grid of them.
 	zx::bspgrid::ForgetLevel();
+	zx::finechase::ForgetLevel();	// [Doruk-Aksoy] features/fine-chase
 	zx::smartchase::ForgetLevel();	// [Doruk-Aksoy] features/smart-chase
 	zx::levelgeometry::ForgetLevel();
 	zx::leveledit::ForgetLevel();

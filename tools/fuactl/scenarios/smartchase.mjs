@@ -68,7 +68,7 @@ export function buildLanesMap(spec = {}) {
   return m;
 }
 
-export const decorate = (flag, attacks = false, walkers = WALKERS) => Object.entries(walkers).map(([kind, { radius = kind, height = 56, speed, tics, flags }]) => `Actor ZxWalk${kind} ${20000 + Number(kind)}
+export const decorate = (flag, attacks = false, walkers = WALKERS, chase = "A_Chase") => Object.entries(walkers).map(([kind, { radius = kind, height = 56, speed, tics, flags }]) => `Actor ZxWalk${kind} ${20000 + Number(kind)}
 {
   Monster
   Health 1000
@@ -82,7 +82,7 @@ ${flags ? `  ${flags}\n` : ""}  States
     TROO A 10 A_Look
     Loop
   See:
-    TROO AABBCCDD ${tics} A_Chase
+    TROO AABBCCDD ${tics} ${chase}
     Loop
 ${attacks ? `  Missile:
     TROO E 8 ACS_ExecuteAlways(${ATTACK_SCRIPT}, 0)
@@ -106,14 +106,14 @@ export function lanesBehavior(spec = {}) {
 // [Doruk-Aksoy] One map of lanes as wad lumps, its script with it.
 export const lanesMapLumps = (map, spec = {}) => mapLumps(map, buildLanesMap(spec), { behavior: lanesBehavior(spec) });
 // [Doruk-Aksoy] What the lanes' maps need besides themselves: the walkers and a cvar for each lane, with a MAPINFO lump when one is given.
-export function lanesDefinitions(flag, { lanes = LANES, walkers = WALKERS, attacks = false, mapinfo = null } = {}) {
+export function lanesDefinitions(flag, { lanes = LANES, walkers = WALKERS, attacks = false, mapinfo = null, chase } = {}) {
   const cvarinfo = lanes.map((lane) => `server int ${cvarOf(lane)} = -1;\n`).join("") + ATTACK_CVARS.map((v) => `server int ${v} = 0;\n`).join("");
-  return [...(mapinfo ? [{ name: "MAPINFO", data: Buffer.from(mapinfo, "latin1") }] : []), { name: "DECORATE", data: Buffer.from(decorate(flag, attacks, walkers), "latin1") },
+  return [...(mapinfo ? [{ name: "MAPINFO", data: Buffer.from(mapinfo, "latin1") }] : []), { name: "DECORATE", data: Buffer.from(decorate(flag, attacks, walkers, chase), "latin1") },
     { name: "CVARINFO", data: Buffer.from(cvarinfo, "latin1") }];
 }
 // [Doruk-Aksoy] The lanes on each of the maps.
-export function buildLanesWad(flag = "+FUA_SMARTCHASE", { attacks = false, maps = ["MAP01"], mapinfo = null } = {}) {
-  return wad([...maps.flatMap((map) => lanesMapLumps(map)), ...lanesDefinitions(flag, { attacks, mapinfo })]);
+export function buildLanesWad(flag = "+FUA_SMARTCHASE", { attacks = false, maps = ["MAP01"], mapinfo = null, chase } = {}) {
+  return wad([...maps.flatMap((map) => lanesMapLumps(map)), ...lanesDefinitions(flag, { attacks, mapinfo, chase })]);
 }
 
 export const laneCounter = (lane) => ({ command: cvarOf(lane), label: `${lane.name} walkers still out after 90 s`,

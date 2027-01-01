@@ -59,6 +59,7 @@
 #include "features/server-browser/computation/refreshgate_compute.h"   // [Doruk-Aksoy] the registry's repeat window
 #include "features/server-browser/computation/backgroundquery_compute.h"   // [Doruk-Aksoy] who asks at startup
 #include "features/server-browser/computation/rowlifetime_compute.h"  // [rc4l] what keeps a row mortal
+#include "features/server-browser/computation/serverbrowser_compute.h" // [MGOOOOOO] ComputeReplyPing
 #include "features/server-browser/computation/rowstep_compute.h"      // [rc4l] what to do with a row
 #include "features/net/zx_resolve.h"                            // [rc4l] the registry's AAAA
 #include "features/server-browser/computation/registrymemory_compute.h"
@@ -363,6 +364,15 @@ static	void	browser_ResolveServerRegistries( void );
 
 //*****************************************************************************
 //	FUNCTIONS
+
+//*****************************************************************************
+//
+// [MGOOOOOO] A row as if no server had ever held it, so the next one inherits no clock, no group peer and no list of files.
+static void browser_ResetRow( ULONG ulServer )
+{
+	g_BrowserServerList[ulServer] = SERVER_t( );
+	g_BrowserServerList[ulServer].ulCountryIndex = COUNTRY_INDEX_UNKNOWN;
+}
 
 void BROWSER_Construct( void )
 {
@@ -1196,7 +1206,8 @@ void BROWSER_RefreshListedServers( void )
 
 	for ( ULONG ulIdx = 0; ulIdx < MAX_BROWSER_SERVERS; ulIdx++ )
 	{
-		if ( g_BrowserServerList[ulIdx].ulActiveState != AS_ACTIVE )
+		// [MGOOOOOO] A greyed row too, or a server that updates stays greyed and one that closes stays listed.
+		if ( browser_HasReply( ulIdx ) == false )
 			continue;
 
 		// SENT HERE, not queued for BROWSER_QueryAllServers. That pump only runs when the registry
@@ -1278,29 +1289,7 @@ void BROWSER_ClearServerList( void )
 	ULONG	ulIdx;
 
 	for ( ulIdx = 0; ulIdx < MAX_BROWSER_SERVERS; ulIdx++ )
-	{
-		g_BrowserServerList[ulIdx].ulActiveState = AS_INACTIVE;
-		g_BrowserServerList[ulIdx].bRefreshing = false;
-		g_BrowserServerList[ulIdx].lRefreshMS = 0;
-		g_BrowserServerList[ulIdx].lRecheckMisses = 0;
-		g_BrowserServerList[ulIdx].bHasGroupPeer = false;
-		g_BrowserServerList[ulIdx].GroupPeer.Clear();
-
-		g_BrowserServerList[ulIdx].Address.Clear();
-
-		// [rc4l] A reused slot must not inherit the previous occupant's flag or bot flags.
-		g_BrowserServerList[ulIdx].CountryCode = "";
-		g_BrowserServerList[ulIdx].ulCountryIndex = COUNTRY_INDEX_UNKNOWN;
-		g_BrowserServerList[ulIdx].bHasPlayerData = false;
-
-		// [rc4l] Nor a download port. Inheriting one would have us fetch from whoever last held the
-		// slot -- a wrong address at best, and a stale one that happens to answer at worst.
-		g_BrowserServerList[ulIdx].usDirectDownloadPort = 0;
-		g_BrowserServerList[ulIdx].bPrefersMirrors = false;
-		g_BrowserServerList[ulIdx].IWADHash = "";
-		g_BrowserServerList[ulIdx].bForcePassword = false;
-		g_BrowserServerList[ulIdx].bForceJoinPassword = false;
-	}
+		browser_ResetRow( ulIdx );
 }
 
 //*****************************************************************************
@@ -1365,7 +1354,7 @@ static void browser_MirrorAnswerOntoOurOtherRows( LONG lAnswered )
 
 		// Never touch a slot that is not one of ours, and never one already holding a fresh answer:
 		// the row that DID get through this refresh is the better copy.
-		if ( g_BrowserServerList[ulIdx].ulActiveState == AS_ACTIVE )
+		if ( zx::ComputeTakesMirror( g_BrowserServerList[ulIdx].ulActiveState == AS_ACTIVE, g_BrowserServerList[ulIdx].bMirrored ) == false )
 			continue;
 
 		if ( browser_RowIsOurs( static_cast<LONG>( ulIdx ), hostPort, localIp ) == false )
@@ -1394,7 +1383,14 @@ static void browser_MirrorAnswerOntoOurOtherRows( LONG lAnswered )
 			g_BrowserServerList[ulIdx].bRefreshing, g_BrowserServerList[lAnswered].bRefreshing );
 		const LONG keepRefreshMS = g_BrowserServerList[ulIdx].lRefreshMS;
 
+		// [MGOOOOOO] When it was asked itself, which its own answer's ping counts from.
+		const LONG keepMS = g_BrowserServerList[ulIdx].lMSTime;
+		const LONG keepSentMS = g_BrowserServerList[ulIdx].lSentMS;
+
 		g_BrowserServerList[ulIdx] = g_BrowserServerList[lAnswered];
+		g_BrowserServerList[ulIdx].bMirrored = true;
+		g_BrowserServerList[ulIdx].lMSTime = keepMS;
+		g_BrowserServerList[ulIdx].lSentMS = keepSentMS;
 		g_BrowserServerList[ulIdx].Address = keepAddress;
 		g_BrowserServerList[ulIdx].bLAN = keepLAN;
 		g_BrowserServerList[ulIdx].bRefreshing = keepRefreshing;
@@ -1406,19 +1402,6 @@ static void browser_MirrorAnswerOntoOurOtherRows( LONG lAnswered )
 		g_BrowserServerList[ulIdx].CountryCode = "";
 		g_BrowserServerList[ulIdx].ulCountryIndex =
 			NETWORK_GetCountryIndexFromAddress( keepAddress );
-	}
-}
-
-//*****************************************************************************
-//
-void BROWSER_DeactivateAllServers( void )
-{
-	ULONG	ulIdx;
-
-	for ( ulIdx = 0; ulIdx < MAX_BROWSER_SERVERS; ulIdx++ )
-	{
-		if ( g_BrowserServerList[ulIdx].ulActiveState == AS_ACTIVE )
-			g_BrowserServerList[ulIdx].ulActiveState = AS_INACTIVE;
 	}
 }
 
@@ -1464,32 +1447,17 @@ void BROWSER_AddServerToList( const NETADDRESS_s &Address )
 		return;
 	}
 
-	const ULONG ulServer = browser_GetNewListID( );
-	if ( ulServer >= MAX_BROWSER_SERVERS )
-		I_Error( "BROWSER_GetServerList: Server limit exceeded (>=%d servers)", MAX_BROWSER_SERVERS );
+	// [MGOOOOOO] A full list takes no more servers, which is no reason to end the game the player is in.
+	const LONG lServer = browser_GetNewListID( );
+	if ( lServer == -1 )
+		return;
 
 	// This server is now active.
-	g_BrowserServerList[ulServer].ulActiveState = AS_WAITINGFORREPLY;
+	browser_ResetRow( lServer );
+	g_BrowserServerList[lServer].ulActiveState = AS_WAITINGFORREPLY;
 
 	// Set the server address.
-	g_BrowserServerList[ulServer].Address = Address;
-
-	// [rc4l] Nothing is known about it yet, and browser_GetNewListID hands back reused slots.
-	g_BrowserServerList[ulServer].CountryCode = "";
-	g_BrowserServerList[ulServer].ulCountryIndex = COUNTRY_INDEX_UNKNOWN;
-	g_BrowserServerList[ulServer].bHasPlayerData = false;
-	g_BrowserServerList[ulServer].bPunchRequested = false;
-	g_BrowserServerList[ulServer].lPunchResendsSent = 0;
-
-	// A slot arriving here is new, not being re-checked; inheriting a re-check would have this server
-	// culled on the previous occupant's deadline.
-	g_BrowserServerList[ulServer].bRefreshing = false;
-	g_BrowserServerList[ulServer].lRefreshMS = 0;
-	g_BrowserServerList[ulServer].lRecheckMisses = 0;
-
-	// Likewise the previous occupant's verdict about a build that has nothing to do with this one.
-	g_BrowserServerList[ulServer].bVersionMismatch = false;
-	g_BrowserServerList[ulServer].versionRelation = zx::VersionRelation::Unknown;
+	g_BrowserServerList[lServer].Address = Address;
 }
 
 //*****************************************************************************
@@ -1531,7 +1499,7 @@ bool BROWSER_GetServerList( BYTESTREAM_s *pByteStream )
 				// Read in address information.
 				NETADDRESS_s serverAddress;
 				ULONG ulPorts = 0;
-				while (( ulPorts = pByteStream->ReadByte() ))
+				while (( ulPorts = zx::ComputeToldCount( pByteStream->ReadByte() )))
 				{
 					serverAddress.ReadFromStream ( pByteStream, false );
 					for ( ULONG ulIdx = 0; ulIdx < ulPorts; ++ulIdx )
@@ -1629,7 +1597,8 @@ void BROWSER_ParseServerQuerySegment( BYTESTREAM_s *pByteStream, bool bLAN )
 
 //*****************************************************************************
 //
-void BROWSER_ParseServerQuery( BYTESTREAM_s *pByteStream, bool bLAN )
+// [MGOOOOOO] Reads a server's reply into its row, and gives the row, or -1 where nobody asked the sender.
+static LONG browser_ReadReply( BYTESTREAM_s *pByteStream, bool bLAN )
 {
 	GAMEMODE_e	GameMode = GAMEMODE_COOPERATIVE;
 	ULONG		ulIdx;
@@ -1647,7 +1616,11 @@ void BROWSER_ParseServerQuery( BYTESTREAM_s *pByteStream, bool bLAN )
 
 	// If this is a LAN server, and it doesn't exist on the server list, add it.
 	if (( lServer == -1 ) && bLAN )
+	{
 		lServer = browser_GetNewListID( );
+		if ( lServer != -1 )
+			browser_ResetRow( lServer );
+	}
 
 	// [BB] If we didn't find the server, the SERVER_LAUNCHER_CHALLENGE came from an
 	// address we didn't query, so just ignore whatever was sent to us.
@@ -1656,7 +1629,7 @@ void BROWSER_ParseServerQuery( BYTESTREAM_s *pByteStream, bool bLAN )
 		while ( 1 )
 		{
 			if ( pByteStream->ReadByte() == -1 )
-				return;
+				return ( -1 );
 		}
 	}
 
@@ -1668,28 +1641,11 @@ void BROWSER_ParseServerQuery( BYTESTREAM_s *pByteStream, bool bLAN )
 	// that is not.
 	browser_ForgetUnreachable( g_BrowserServerList[lServer].Address );
 
-	// [rc4l] ONE MACHINE, TWO ROWS, ONE ANSWER.
-	//
-	// Your own server is in the list twice: LAN discovery finds it at the private address and the
-	// registry hands back the public one. Querying both means two launcher challenges arriving at one
-	// process from one IP, and a stock server refuses the second for sv_queryignoretime -- ten seconds, keyed
-	// on the address WITHOUT the port, so this is not avoidable by asking from elsewhere.
-	//
-	// Whichever query lands first wins and the other row goes blank. The LAN path is shorter, so it
-	// usually wins, which is why the public row is the one seen flickering in and out on every refresh.
-	//
-	// The refusal cannot be attributed back to the row that lost, either: a hairpinned reply arrives
-	// with the server's LAN source address, so the packet says nothing about which address was asked.
-	// That is what makes reacting to the refusal the wrong shape of fix.
-	//
-	// So the answer is copied instead of asked for twice. One reply describes the machine, and every
-	// row pointing at that machine is that machine, whatever address the row is written with.
-	browser_MirrorAnswerOntoOurOtherRows( lServer );
-
 	// [rc4l] It answered, so any re-check outstanding against it is settled. Clearing this is what
 	// stops BROWSER_QueryTick from dropping a server that replied perfectly well.
 	g_BrowserServerList[lServer].bRefreshing = false;
 	g_BrowserServerList[lServer].lRefreshMS = 0;
+	g_BrowserServerList[lServer].bMirrored = false;
 
 	// The strikes are CONSECUTIVE, so one answer wipes them. A server that misses a datagram now and
 	// then must never accumulate its way off the list over an evening of being perfectly reachable.
@@ -1697,6 +1653,9 @@ void BROWSER_ParseServerQuery( BYTESTREAM_s *pByteStream, bool bLAN )
 
 	// Is this a LAN server?
 	g_BrowserServerList[lServer].bLAN = bLAN;
+
+	// Read in the time we sent to the server.
+	const int lEchoedMS = pByteStream->ReadLong();
 
 	// We heard back from this server, so calculate ping right away.
 	if ( bLAN )
@@ -1706,10 +1665,7 @@ void BROWSER_ParseServerQuery( BYTESTREAM_s *pByteStream, bool bLAN )
 		g_BrowserServerList[lServer].lPing = 0;
 	}
 	else
-		g_BrowserServerList[lServer].lPing = I_MSTime( ) - g_BrowserServerList[lServer].lMSTime;
-
-	// Read in the time we sent to the server.
-	pByteStream->ReadLong();
+		g_BrowserServerList[lServer].lPing = zx::ComputeReplyPing( I_MSTime( ), lEchoedMS, g_BrowserServerList[lServer].lSentMS );
 
 	// Read in the version.
 	g_BrowserServerList[lServer].Version = pByteStream->ReadString();
@@ -1734,8 +1690,6 @@ void BROWSER_ParseServerQuery( BYTESTREAM_s *pByteStream, bool bLAN )
 
 		if ( zx::VersionRelationCanJoin( rel ) == false )
 		{
-			// Kept for the footer's count, which still explains a list holding no JOINABLE servers.
-			g_BrowserServerList[lServer].bVersionMismatch = true;
 			// [rc4l] Flagged and KEPT. Draining the packet here dropped the server, so a release made
 			// every not-yet-updated server vanish at once -- and an empty browser reads as "nobody is
 			// hosting", never as "you are ahead of them". Parsing continues so the row has a name, a
@@ -1772,7 +1726,7 @@ void BROWSER_ParseServerQuery( BYTESTREAM_s *pByteStream, bool bLAN )
 	// Read in the PWAD information.
 	if ( ulFlags & SQF_PWADS )
 	{
-		ULONG ulNumPWADs = static_cast<ULONG>( pByteStream->ReadByte() );
+		ULONG ulNumPWADs = zx::ComputeToldCount( pByteStream->ReadByte() );
 		// [Doruk-Aksoy] Sized even to none, so a server restarted without its PWADs stops listing the old ones.
 		g_BrowserServerList[lServer].PWADNames.Resize( ulNumPWADs );
 		for ( ulIdx = 0; ulIdx < ulNumPWADs; ulIdx++ )
@@ -1781,7 +1735,7 @@ void BROWSER_ParseServerQuery( BYTESTREAM_s *pByteStream, bool bLAN )
 
 	if ( ulFlags & SQF_GAMETYPE )
 	{
-		g_BrowserServerList[lServer].GameMode = (GAMEMODE_e)pByteStream->ReadByte();
+		g_BrowserServerList[lServer].GameMode = (GAMEMODE_e)zx::ComputeToldCount( pByteStream->ReadByte() );
 		pByteStream->ReadByte();
 		pByteStream->ReadByte();
 	}
@@ -1860,8 +1814,13 @@ void BROWSER_ParseServerQuery( BYTESTREAM_s *pByteStream, bool bLAN )
 	}
 
 	// Read in the number of players.
+	// [MGOOOOOO] A reply may list more than a row has seats for, and all of them are read to keep the place in it.
+	ULONG ulNumPlayers = g_BrowserServerList[lServer].lNumPlayers;
 	if ( ulFlags & SQF_NUMPLAYERS )
-		g_BrowserServerList[lServer].lNumPlayers = pByteStream->ReadByte();
+	{
+		ulNumPlayers = zx::ComputeToldCount( pByteStream->ReadByte() );
+		g_BrowserServerList[lServer].lNumPlayers = MIN<ULONG>( ulNumPlayers, MAXPLAYERS );
+	}
 
 	// [rc4l] Recorded per response, not once: a server that stops sending player data must not leave
 	// us counting bot flags left over from an earlier reply.
@@ -1869,34 +1828,35 @@ void BROWSER_ParseServerQuery( BYTESTREAM_s *pByteStream, bool bLAN )
 
 	if ( ulFlags & SQF_PLAYERDATA )
 	{
-		if ( g_BrowserServerList[lServer].lNumPlayers > 0 )
+		SERVERPLAYER_t unseated;
+
+		for ( ulIdx = 0; ulIdx < ulNumPlayers; ulIdx++ )
 		{
-			for ( ulIdx = 0; ulIdx < (ULONG)g_BrowserServerList[lServer].lNumPlayers; ulIdx++ )
+			SERVERPLAYER_t &player = ( ulIdx < MAXPLAYERS ) ? g_BrowserServerList[lServer].Players[ulIdx] : unseated;
+
+			// Read in this player's name.
+			player.Name = pByteStream->ReadString();
+
+			// Read in "fragcount" (could be frags, points, etc.)
+			player.lFragcount = pByteStream->ReadShort();
+
+			// Read in the player's ping.
+			player.lPing = pByteStream->ReadShort();
+
+			// Read in whether or not the player is spectating.
+			player.bSpectating = !!pByteStream->ReadByte();
+
+			// Read in whether or not the player is a bot.
+			player.bIsBot = !!pByteStream->ReadByte();
+
+			if ( GAMEMODE_GetFlags( g_BrowserServerList[lServer].GameMode ) & GMF_PLAYERSONTEAMS )
 			{
-				// Read in this player's name.
-				g_BrowserServerList[lServer].Players[ulIdx].Name = pByteStream->ReadString();
-
-				// Read in "fragcount" (could be frags, points, etc.)
-				g_BrowserServerList[lServer].Players[ulIdx].lFragcount = pByteStream->ReadShort();
-
-				// Read in the player's ping.
-				g_BrowserServerList[lServer].Players[ulIdx].lPing = pByteStream->ReadShort();
-
-				// Read in whether or not the player is spectating.
-				g_BrowserServerList[lServer].Players[ulIdx].bSpectating = !!pByteStream->ReadByte();
-
-				// Read in whether or not the player is a bot.
-				g_BrowserServerList[lServer].Players[ulIdx].bIsBot = !!pByteStream->ReadByte();
-
-				if ( GAMEMODE_GetFlags( g_BrowserServerList[lServer].GameMode ) & GMF_PLAYERSONTEAMS )
-				{
-					// Team.
-					pByteStream->ReadByte();
-				}
-
-				// Time.
+				// Team.
 				pByteStream->ReadByte();
 			}
+
+			// Time.
+			pByteStream->ReadByte();
 		}
 	}
 
@@ -1947,7 +1907,7 @@ void BROWSER_ParseServerQuery( BYTESTREAM_s *pByteStream, bool bLAN )
 	// does not desynchronise us either.
 	if ( ulFlags & SQF_ALL_DMFLAGS )
 	{
-		const ULONG ulNumFlags = pByteStream->ReadByte();
+		const ULONG ulNumFlags = zx::ComputeToldCount( pByteStream->ReadByte() );
 		for ( ULONG ulIdx = 0; ulIdx < ulNumFlags; ulIdx++ )
 			pByteStream->ReadLong( );
 	}
@@ -1996,7 +1956,7 @@ void BROWSER_ParseServerQuery( BYTESTREAM_s *pByteStream, bool bLAN )
 			// Refused rather than half-applied. A block we could not walk tells us nothing, and
 			// whatever this entry already held is more trustworthy than values read from a position
 			// we are no longer sure of.
-			return;
+			return ( lServer );
 		}
 
 		pByteStream->pbStream += consumedBytes;
@@ -2074,6 +2034,33 @@ void BROWSER_ParseServerQuery( BYTESTREAM_s *pByteStream, bool bLAN )
 	// landed. The MVP browser derives its list every tic in serverbrowser_RebuildList(), precisely so
 	// the data and the view cannot fall out of step -- so there is nothing left to poke.
 	(void)bResortList;
+	return ( lServer );
+}
+
+//*****************************************************************************
+//
+void BROWSER_ParseServerQuery( BYTESTREAM_s *pByteStream, bool bLAN )
+{
+	const LONG lServer = browser_ReadReply( pByteStream, bLAN );
+
+	// [rc4l] ONE MACHINE, TWO ROWS, ONE ANSWER.
+	//
+	// Your own server is in the list twice: LAN discovery finds it at the private address and the
+	// registry hands back the public one. Querying both means two launcher challenges arriving at one
+	// process from one IP, and a stock server refuses the second for sv_queryignoretime -- ten seconds, keyed
+	// on the address WITHOUT the port, so this is not avoidable by asking from elsewhere.
+	//
+	// Whichever query lands first wins and the other row goes blank. The LAN path is shorter, so it
+	// usually wins, which is why the public row is the one seen flickering in and out on every refresh.
+	//
+	// The refusal cannot be attributed back to the row that lost, either: a hairpinned reply arrives
+	// with the server's LAN source address, so the packet says nothing about which address was asked.
+	// That is what makes reacting to the refusal the wrong shape of fix.
+	//
+	// So the answer is copied instead of asked for twice. One reply describes the machine, and every
+	// row pointing at that machine is that machine, whatever address the row is written with.
+	// [MGOOOOOO] Once it is read, or the other rows take what this one held before.
+	browser_MirrorAnswerOntoOurOtherRows( lServer );
 }
 
 //*****************************************************************************
@@ -2564,29 +2551,14 @@ bool BROWSER_IsRefreshInFlight( void )
 
 //*****************************************************************************
 //
-// [rc4l] How many servers answered and were hidden for running a different build.
-LONG BROWSER_CountVersionMismatched( void )
-{
-	LONG lCount = 0;
-
-	for ( ULONG ulIdx = 0; ulIdx < MAX_BROWSER_SERVERS; ulIdx++ )
-	{
-		if ( g_BrowserServerList[ulIdx].bVersionMismatch )
-			lCount++;
-	}
-
-	return ( lCount );
-}
-
-//*****************************************************************************
-//
 bool BROWSER_IsAwaitingReplyFrom( const NETADDRESS_s &Address )
 {
 	const LONG lServer = browser_GetListIDByAddress( Address );
 	if ( lServer == -1 )
 		return ( false );
 
-	return ( g_BrowserServerList[lServer].ulActiveState == AS_WAITINGFORREPLY );
+	// [MGOOOOOO] A re-check waits as well, or the server the player is on is dropped from the list after three of them.
+	return ( zx::RowIsAwaitingReply( g_BrowserServerList[lServer].bRefreshing, g_BrowserServerList[lServer].ulActiveState == AS_WAITINGFORREPLY ));
 }
 
 //*****************************************************************************
@@ -2637,6 +2609,7 @@ static void browser_QueryServer( ULONG ulServer )
 
 	// Keep track of the time we queried this server at.
 	g_BrowserServerList[ulServer].lMSTime = I_MSTime( );
+	g_BrowserServerList[ulServer].lSentMS = g_BrowserServerList[ulServer].lMSTime;
 }
 
 //*****************************************************************************

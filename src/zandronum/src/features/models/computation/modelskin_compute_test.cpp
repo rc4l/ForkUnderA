@@ -6,6 +6,7 @@
 #include <gtest/gtest.h>
 
 using zx::models::ComputeModelSurfaceSkin;
+using zx::models::ComputeSurfaceSkinOverride;
 
 namespace {
 
@@ -38,4 +39,14 @@ TEST(ModelSurfaceSkin, FallsBackToTheFilesOwnSkin)
 TEST(ModelSurfaceSkin, NoSkinAnywhereIsNull)
 {
 	EXPECT_EQ(nullptr, ComputeModelSurfaceSkin(nullptr, nullptr, nullptr));
+}
+
+// [Doruk-Aksoy] A model may have more surfaces than MODELDEF's table names, and those past it keep the file's own skin.
+TEST(SurfaceSkinOverride, NamesOnlyTheSurfacesItsTableHolds)
+{
+	FTexture *const overrides[2] = { nullptr, kSurface };
+	EXPECT_EQ(nullptr, ComputeSurfaceSkinOverride(overrides, 0));
+	EXPECT_EQ(kSurface, ComputeSurfaceSkinOverride(overrides, 1));
+	EXPECT_EQ(nullptr, ComputeSurfaceSkinOverride(overrides, 2));
+	EXPECT_EQ(nullptr, ComputeSurfaceSkinOverride(overrides, 35));
 }

@@ -35,6 +35,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_RemoveForceField)
 			line->NoteChanged();	// [Doruk-Aksoy] features/gamecopy
 			line->sidedef[0]->SetTexture(side_t::mid, FNullTextureID());
 			line->sidedef[1]->SetTexture(side_t::mid, FNullTextureID());
+			zx::netreplication::TouchLine(int(line - lines));	// [MGOOOOOO]
 		}
 	}
 }

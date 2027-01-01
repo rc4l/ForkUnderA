@@ -108,6 +108,8 @@ struct SnapGhostSample
 	unsigned int	posMS;
 	// The same clock in game tics, for differencing two records.
 	int				posTic;
+	int				angleTic;	// [MGOOOOOO] and the one its angle and pitch were last told on
+	int				eventTic;	// [MGOOOOOO] and the one an event last placed it on, which no older record's place replaces
 	// The same for appearance in server tics, as old as the last record or
 	// event that carried qstate and qtics.
 	int				appearTic;
@@ -147,6 +149,10 @@ struct SnapSampleGhost
 	// [Kaori-Chani] The last teleport told and its game tic, which no pose is drawn across.
 	bool			haveTeleport;
 	int				teleportTic;
+	// [MGOOOOOO] The tic a missile ended on in flight, till which its path is where its record before leads (ComputeLead), and the tic of the velocity that tells.
+	bool			haveLead;
+	int				leadTo;
+	int				leadVelTic;
 	// [Kaori-Chani] A death event newer than its velocity ended its flight, so it is held where
 	// that said.
 	bool			bFlightOver;
@@ -269,6 +275,9 @@ fixed_t ComputeHeldVelocity(fixed_t held, fixed_t wire);
 // a client watches ticks, and what it held on to would move it.
 fixed_t ComputePawnVelocity(fixed_t held, fixed_t wire);
 
+// [MGOOOOOO] What of a late record's groups is drawn, those of its place only where no event placed its actor since, as one no newer record brought stands still.
+DWORD ComputeLateShown(DWORD groups, int recTic, int eventTic);
+
 // [Kaori-Chani] The record tic to read a missile's path on for `tic`: its place's own from the tic
 // `deadTic` its Death began on, as it stopped there and a record can bring the place tics later.
 int ComputeDeadPlaceTic(bool bWasMissile, const SnapEntityState& now, int deadTic, int posTic,
@@ -279,8 +288,19 @@ int ComputeDeadPlaceTic(bool bWasMissile, const SnapEntityState& now, int deadTi
 // from its place's own), or there once its flight is over, before the oldest back along that one's
 // (c44d16), and on one side of a teleport told between two. With what was heard, one at rest is at
 // the older one up to the last tic that came whole before the newer.
+// [MGOOOOOO] And up to a tic its end is told for, where the older one leads, by the gravity law for its class.
+typedef bool (*SnapLawGravity)(unsigned int classId, fixed_t x, fixed_t y, double& g, bool& bOldZ);
 bool ComputeGhostPathAt(const SnapSampleGhost& g, const SnapHeard* pHeard, int tic, fixed_t& x,
-	fixed_t& y, fixed_t& z);
+	fixed_t& y, fixed_t& z, SnapLawGravity lawGravity = NULL);
+
+// [MGOOOOOO] The tic a record's place is of: that it was told on for one the server leaves places out for, else the record's own, which would have told a newer one.
+int ComputePlacedTic(const SnapGhostSample& s);
+
+// [MGOOOOOO] Where a record's velocity leads its actor `tics` past its place, by the gravity law for its class, whose velocity is told `velTics` before that place.
+void ComputeLead(const SnapEntityState& s, int tics, int velTics, SnapLawGravity lawGravity, double* at);
+
+// [MGOOOOOO] The index of the newest of a ghost's records whose angle was told by the end of server tic `tic`, which a record of the tic after tells, or of its oldest.
+unsigned int ComputeAngleRecord(const SnapGhostSample* hist, unsigned int head, unsigned int count, int tic);
 
 }} // namespace zx::netsnapshot
 

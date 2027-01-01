@@ -198,6 +198,19 @@ char FrameOf(const AActor *actor, const char *state)
 	return ComputeFrameLetter(look.frame);
 }
 
+void WearSprite(AActor *actor, int sprite)
+{
+	const HoldRun run = actor->Ext().FuaHold;
+	if (Held(actor) && (run.owes & kOwesLook) && ComputeSameLook(LookOf(actor), run.pose))
+	{
+		HoldRun &posed = actor->ExtW().FuaHold;
+		posed.pose.sprite = sprite;
+		if (run.own.sprite == run.pose.sprite)
+			posed.own.sprite = sprite;
+	}
+	actor->sprite = sprite;
+}
+
 void Serialize(FArchive &arc, AActor *actor)
 {
 	if (SaveVersion < kSaveVersion || !Held(actor))

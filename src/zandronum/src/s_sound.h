@@ -299,6 +299,9 @@ unsigned int S_SoundStarts ();
 #define CHAN_ABSTIME			1024// internal: Start time is absolute and does not depend on current time.
 #define CHAN_VIRTUAL			2048// internal: Channel is currently virtual
 #define CHAN_QUEUED				0x100000// internal: [Doruk-Aksoy] started by a tic on the game thread and waiting for S_RunDeferredSounds to give it a voice
+#define CHAN_TOLD				0x200000// internal: [MGOOOOOO] a client started it on the server's word
+#define CHAN_SKINVOLUME			0x800000// internal: [MGOOOOOO] A_PlayerScream's, which plays at the $volume of the sound its name stands for in the skin and not the name's own
+#define CHAN_ANYSOUND			0x400000// internal: [MGOOOOOO] with CHAN_NOSTOP, whatever the actor's channel plays keeps the sound from starting, not this sound alone
 
 // sound attenuation values
 #define ATTN_NONE				0.f	// full volume the entire level
@@ -321,6 +324,7 @@ void S_StopSoundID (int sound_id, int channel);
 
 // Stops a sound emanating from one of an emitter's channels.
 void S_StopSound (AActor *ent, int channel);
+void S_StopToldSound (AActor *ent, int channel);	// [MGOOOOOO] as the server tells it, a ping after this client's own player ran it
 void S_StopSound (const sector_t *sec, int channel);
 void S_StopSound (const FPolyObj *poly, int channel);
 
@@ -408,7 +412,8 @@ bool S_AreSoundsEquivalent (AActor *actor, const char *name1, const char *name2)
 int S_LookupPlayerSound (const char *playerclass, int gender, const char *logicalname);
 int S_LookupPlayerSound (const char *playerclass, int gender, FSoundID refid);
 int S_FindSkinnedSound (AActor *actor, FSoundID refid);
-int S_FindSkinnedSoundEx (AActor *actor, const char *logicalname, const char *extendedname);
+// [MGOOOOOO] The logical sound itself, not the one of the actor's class, gender and skin, or 0 where the actor has none, so a client told its name plays its own skin's.
+int S_FindUnskinnedSoundEx (AActor *actor, const char *logicalname, const char *extendedname);
 int S_FindSoundByLump (int lump);
 int S_AddSound (const char *logicalname, const char *lumpname, FScanner *sc=NULL);	// Add sound by lumpname
 int S_AddSoundLump (const char *logicalname, int lump);	// Add sound by lump index

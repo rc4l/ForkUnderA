@@ -504,3 +504,45 @@ TEST(DatabaseWriter, RestartingResetsItsCounters)
 	release = true;
 }
 
+
+TEST(DatabaseWriter, RunsErrandsWhenNudgedAndWhenTheyAreDue)
+{
+	ZX_REQUIRE_FILE_DATABASES();
+	FileDb file("writer_errands");
+	std::atomic<int> runs{0};
+	std::atomic<int> wait{-1};
+	std::atomic<uint64_t> seen{0};
+	zx::DatabaseWriter writer;
+	writer.errands = [&](zx::DatabaseStatements &statements, uint64_t applied) {
+		EXPECT_NE(statements.db, nullptr);
+		seen = applied;
+		++runs;
+		return wait.load();
+	};
+	ASSERT_TRUE(zx::ComputeDatabaseWriterStart(writer, file.path.string().c_str(), "a", {}, 1));
+	EXPECT_TRUE(waitFor([&]() { return runs.load() == 1; }));
+	zx::ComputeDatabaseWriterPush(writer, { batch(4, 10, { set("k", "v") }) });
+	EXPECT_TRUE(waitFor([&]() { return seen.load() == 4; }));
+	const int before = runs.load();
+	wait = 1;
+	zx::ComputeDatabaseWriterNudge(writer);
+	EXPECT_TRUE(waitFor([&]() { return runs.load() > before + 3; }));
+}
+
+// [Doruk-Aksoy] A batch that keeps failing must not keep a joiner from its answer.
+TEST(DatabaseWriter, AnErrandDoesNotWaitForAFailingBatch)
+{
+	ZX_REQUIRE_FILE_DATABASES();
+	FileDb file("writer_errandfail");
+	exec(file.db, "DROP TABLE fua_Applied");
+	std::atomic<int> runs{0};
+	zx::DatabaseWriter writer;
+	writer.failedRetryMs = 60000;
+	writer.errands = [&](zx::DatabaseStatements &, uint64_t) { ++runs; return -1; };
+	ASSERT_TRUE(zx::ComputeDatabaseWriterStart(writer, file.path.string().c_str(), "a", {}, 1));
+	zx::ComputeDatabaseWriterPush(writer, { batch(1, 10, { set("k", "v") }) });
+	EXPECT_TRUE(waitFor([&]() { return writer.failures.load() > 0; }));
+	const int before = runs.load();
+	zx::ComputeDatabaseWriterNudge(writer);
+	EXPECT_TRUE(waitFor([&]() { return runs.load() > before; }));
+}

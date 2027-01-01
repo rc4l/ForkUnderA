@@ -31,7 +31,7 @@ import { SPECIAL } from "../src/doomnums.mjs";
 import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
 import { parseConsoleJson } from "../src/telemetry.mjs";
 import * as cap from "../src/capture.mjs";
-import { atLevel3, LEGACY_SERVER_CVARS, SNAP_SERVER_CVARS } from "../src/netplay.mjs";
+import { LEGACY_SERVER_CVARS, playsPlayers, LEVEL2_SNAP_CVARS, SNAP_SERVER_CVARS } from "../src/netplay.mjs";
 
 // [rc4l] Map units a shot's target may sit apart between the server's rewind and the shooter's client; set from the measured baseline.
 export const OFFSET_BAR = 2;
@@ -360,8 +360,9 @@ export function machineFaults({ threaded = false, secondMoves = false }, tics, m
 
 // [Kaori-Chani] What a fast config's target didn't do: pass FAR_STEP units a tic, by how far each
 // shot was rewound over how many tics.
+// [Doruk-Aksoy] The fastest shot's, since a rewind that spans the target's turn reads slower than it ran.
 export function fastFaults(offsets) {
-  const speed = median(offsets.filter((o) => o.back >= 0.5).map((o) => o.present / o.back));
+  const speed = Math.max(...offsets.filter((o) => o.back >= 1).map((o) => o.present / o.back), 0);
   return (speed > FAR_STEP) ? [] : [`the target ran at ${speed.toFixed(1)} units a tic, not past `
     + `${FAR_STEP}, so their slide tested nothing`];
 }
@@ -408,6 +409,10 @@ export function drawnLine(text) {
 export const threadedOf = async (c) =>
   threadedTics(await cap.exec(c, "fua_gamethread_report", { maxMs: 6000 }));
 
+// [Doruk-Aksoy] Has a client run its tics on its game thread, the default, or inline.
+export const setThreaded = (c, on) =>
+  cap.exec(c, `fua_client_gamethread ${on ? 1 : 0}`, { quietMs: 100 });
+
 // [Kaori-Chani] One aim's fire and what both sides make of it, `aimed` and `other` the movers'
 // seats.
 async function fireAt({ who, yaw, way },
@@ -431,13 +436,10 @@ async function fireAt({ who, yaw, way },
 export async function judgeNetplay(set, label, { config = {} } = {}) {
   const sc = set.server.c;
   const [shooter, target, second, observer] = set.clients;
+  await setThreaded(shooter.c, config.threaded);
+  await cap.waitTics(sc, 35);
   const threadedWas = await threadedOf(shooter.c);
-  // [Kaori-Chani] After the join, as a client takes a dev-mode setting only from a cheats server.
-  if (config.threaded) {
-    await cap.exec(shooter.c, "fua_client_gamethread 1", { quietMs: 100 });
-    await cap.waitTics(sc, 35);
-  }
-  const level3 = atLevel3(config);
+  const played = playsPlayers(config);
   // [Kaori-Chani] A strafing shooter has the second player rest; one a script jumps, all but it.
   const sides = (way) => [{ c: shooter.c, at: (q) => sidesAt(q, way).shooter },
     { c: target.c, at: (q) => sidesAt(q, way).target }];
@@ -471,9 +473,9 @@ export async function judgeNetplay(set, label, { config = {} } = {}) {
       await cap.exec(shooter.c, "turn180", { quietMs: 40 });
       await cap.waitTics(sc, 35);
     }
-    aims.push(await fireAt(aim, { sc, shooter, aimed, other, observer, level3,
+    aims.push(await fireAt(aim, { sc, shooter, aimed, other, observer, level3: played,
       strafers: config.sides ? sides(aim.way) : strafers }));
-    if (config.watches && level3) {
+    if (config.watches && played) {
       const rows = (await shooter.c.rpc("world.actors", { players: true, mirrors: true })).actors;
       unwatched.push(...watchFaults(rows, other));
     }
@@ -482,8 +484,8 @@ export async function judgeNetplay(set, label, { config = {} } = {}) {
   const ran = (threadedNow === null) ? null : threadedNow - (threadedWas ?? 0);
   const extra = machineFaults(config, ran, aims.reduce((n, a) => n + a.secondMoves, 0));
   extra.push(...unwatched);
-  if (config.fast && level3) extra.push(...fastFaults(aims[0].offsets));
-  if (config.gaps && level3) extra.push(...aims.flatMap(gapFaults));
+  if (config.fast && played) extra.push(...fastFaults(aims[0].offsets));
+  if (config.gaps && played) extra.push(...aims.flatMap(gapFaults));
   if (config.wall) extra.push(...wallFaults(aims.flatMap((a) => a.server.shots), target.player));
   if (config.hung) {
     extra.push(...hungFaults(aims.flatMap((a) => a.server.shots), [target.player, second.player]));
@@ -491,11 +493,11 @@ export async function judgeNetplay(set, label, { config = {} } = {}) {
   if (second.player !== SECOND_PLAYER) {
     extra.push(`the second player is number ${second.player}, whom the script doesn't step`);
   }
-  if (config.threaded) await cap.exec(shooter.c, "fua_client_gamethread 0", { quietMs: 100 });
+  await setThreaded(shooter.c, true);
   if (config.body) {
     return judgeBody(label, { ...aims[0], target: target.player, hops: !!config.hops, extra });
   }
-  return judgeUnlagged(label, { aims, level3, extra, judged: !config.reported });
+  return judgeUnlagged(label, { aims, level3: played, extra, judged: !config.reported });
 }
 
 // [rc4l] Cooperative with friendly fire, so each player keeps its own start and a shot still hurts (deathmatch starts are dealt at random and three players on two telefragged one), on loopback and at 100 ms of ping; --side NAME --cvar fua_debug_unlagged_ticoffset=3 shows a screen three tics behind failing it.
@@ -506,6 +508,7 @@ const FRIENDLY_FIRE = { teamdamage: 0.25 };
 export const JITTER_MS = 60;
 const seats = { players: 3, observers: 1 };
 const legacy = { ...LEGACY_SERVER_CVARS, ...FRIENDLY_FIRE };
+const level2 = { ...LEVEL2_SNAP_CVARS, ...FRIENDLY_FIRE };
 const level3 = { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3, ...FRIENDLY_FIRE };
 const LINKS = [["lan", {}], ["ping100", { lag: "100" }],
   ["jitter", { jitter: `${JITTER_MS},${JITTER_MS},${JITTER_MS},0`, secondMoves: true,
@@ -528,6 +531,9 @@ const gaps = { ...turns, ...LINKS.find(([name]) => name === "jitter")[1], gaps: 
 export const CONFIGS = [
   ...LINKS.map(([name, link]) => ({ name: `legacy${name}`, ...seats, ...link,
     serverCvars: legacy, reported: name === "jitter" })),
+  // [MGOOOOOO] Level 2 plays the others as well, held to the same bars.
+  ...LINKS.map(([name, link]) => ({ name: `level2${name}`, ...seats, ...link, serverCvars: level2 })),
+  { name: "level2fast", ...fast, serverCvars: level2 },
   ...[false, true].flatMap((threaded) => LINKS.map(([name, link]) => ({
     name: `snap3${name}${threaded ? "threaded" : ""}`, ...seats, ...link, threaded,
     serverCvars: level3 }))),

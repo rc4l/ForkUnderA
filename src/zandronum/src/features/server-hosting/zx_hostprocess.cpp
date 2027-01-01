@@ -41,6 +41,7 @@ namespace
 HANDLE	g_hJob			= NULL;		// the thing that actually guarantees the kill
 HANDLE	g_hProcess		= NULL;
 HANDLE	g_hReadPipe		= NULL;
+DWORD	g_ProcessId		= 0;
 DWORD	g_ExitCode		= 0;
 bool	g_bStarted		= false;
 bool	g_bExited		= false;
@@ -68,6 +69,18 @@ bool CreateKillOnCloseJob( void )
 	}
 
 	return true;
+}
+
+// [MGOOOOOO] Asks a server that is up to go by itself, which tells its players; false for one still starting, which has none and doesn't listen for this yet.
+bool AskToStop( void )
+{
+	const HANDLE hStop = OpenEventA( EVENT_MODIFY_STATE, FALSE, ComputeHostStopEvent( g_ProcessId ).c_str( ));
+	if ( hStop == NULL )
+		return false;
+
+	const BOOL bAsked = SetEvent( hStop );
+	CloseHandle( hStop );
+	return ( bAsked != FALSE );
 }
 
 void CloseAll( void )
@@ -141,7 +154,8 @@ bool HostProcessStart( const std::vector<std::string> &args, std::string &outErr
 	security.bInheritHandle = TRUE;
 
 	HANDLE hWrite = NULL;
-	if ( CreatePipe( &g_hReadPipe, &hWrite, &security, 0 ) == FALSE )
+	// [MGOOOOOO] 64 KB as on Linux, where the default of 4 KB fills while this game loads one level.
+	if ( CreatePipe( &g_hReadPipe, &hWrite, &security, 1 << 16 ) == FALSE )
 	{
 		CloseAll( );
 		outError = "Could not create a pipe to read the server's output.";
@@ -153,13 +167,26 @@ bool HostProcessStart( const std::vector<std::string> &args, std::string &outErr
 	// would look like a silent one forever.
 	SetHandleInformation( g_hReadPipe, HANDLE_FLAG_INHERIT, 0 );
 
-	STARTUPINFOA startup;
+	STARTUPINFOEXA startup;
 	memset( &startup, 0, sizeof( startup ));
-	startup.cb = sizeof( startup );
-	startup.dwFlags = STARTF_USESTDHANDLES;
-	startup.hStdOutput = hWrite;
-	startup.hStdError = hWrite;
-	startup.hStdInput = GetStdHandle( STD_INPUT_HANDLE );
+	startup.StartupInfo.cb = sizeof( startup );
+	startup.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
+	startup.StartupInfo.hStdOutput = hWrite;
+	startup.StartupInfo.hStdError = hWrite;
+
+	// [MGOOOOOO] That handle alone, as a server holding a copy of every file open here would keep a finished download from its name.
+	SIZE_T listSize = 0;
+	InitializeProcThreadAttributeList( NULL, 1, 0, &listSize );
+	std::vector<char> list( listSize );
+	startup.lpAttributeList = reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST>( list.data( ));
+	if (( InitializeProcThreadAttributeList( startup.lpAttributeList, 1, 0, &listSize ) == FALSE )
+		|| ( UpdateProcThreadAttribute( startup.lpAttributeList, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, &hWrite, sizeof( hWrite ), NULL, NULL ) == FALSE ))
+	{
+		CloseHandle( hWrite );
+		CloseAll( );
+		outError = "Could not set up what the server is given of this game.";
+		return false;
+	}
 
 	std::string commandLine = JoinWindowsCommandLine( args );
 	std::vector<char> mutableLine( commandLine.begin( ), commandLine.end( ));
@@ -171,18 +198,19 @@ bool HostProcessStart( const std::vector<std::string> &args, std::string &outErr
 	// CREATE_SUSPENDED so it joins the job BEFORE it can run -- and therefore before it can spawn
 	// anything of its own that would escape the job it was never in.
 	const BOOL bCreated = CreateProcessA( args[0].c_str( ), &mutableLine[0], NULL, NULL, TRUE,
-		CREATE_SUSPENDED | CREATE_NO_WINDOW, NULL, NULL, &startup, &info );
+		CREATE_SUSPENDED | CREATE_NO_WINDOW | EXTENDED_STARTUPINFO_PRESENT, NULL, NULL, &startup.StartupInfo, &info );
+	const DWORD createError = GetLastError( );
 
+	DeleteProcThreadAttributeList( startup.lpAttributeList );
 	CloseHandle( hWrite );
 
 	if ( bCreated == FALSE )
 	{
-		const DWORD error = GetLastError( );
 		CloseAll( );
 
 		char buffer[128];
 		mysnprintf( buffer, countof( buffer ),
-			"The server could not be started (Windows error %lu).", static_cast<unsigned long>( error ));
+			"The server could not be started (Windows error %lu).", static_cast<unsigned long>( createError ));
 		outError = buffer;
 		return false;
 	}
@@ -203,6 +231,7 @@ bool HostProcessStart( const std::vector<std::string> &args, std::string &outErr
 	CloseHandle( info.hThread );
 
 	g_hProcess = info.hProcess;
+	g_ProcessId = info.dwProcessId;
 	g_ExitCode = 0;
 	g_bStarted = true;
 	g_bExited = false;
@@ -386,9 +415,8 @@ void HostProcessRequestStop( void )
 
 #ifdef _WIN32
 
-	// No polite shutdown to attempt on Windows (see HostProcessStop); Terminate is asynchronous, so
-	// this still returns immediately and HostProcessPoll observes the exit on a later tick.
-	if ( g_hProcess != NULL )
+	// [MGOOOOOO] Asked or ended, this returns at once and HostTick sees the exit on a later tick.
+	if (( g_hProcess != NULL ) && ( AskToStop( ) == false ))
 		TerminateProcess( g_hProcess, 0 );
 
 #else
@@ -443,10 +471,12 @@ void HostProcessStop( void )
 
 	if (( g_hProcess != NULL ) && ( g_bExited == false ))
 	{
-		// No polite shutdown to attempt: the child is a windowless GUI process with no console to
-		// send a break to. Terminate is what we have, and the server writes nothing we would lose.
-		TerminateProcess( g_hProcess, 0 );
-		WaitForSingleObject( g_hProcess, 3000 );
+		// [MGOOOOOO] Ended where it can't be asked or won't go, as SIGKILL follows SIGTERM below.
+		if (( AskToStop( ) == false ) || ( WaitForSingleObject( g_hProcess, 3000 ) != WAIT_OBJECT_0 ))
+		{
+			TerminateProcess( g_hProcess, 0 );
+			WaitForSingleObject( g_hProcess, 3000 );
+		}
 
 		DWORD code = 0;
 		if ( GetExitCodeProcess( g_hProcess, &code ))

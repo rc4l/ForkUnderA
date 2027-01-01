@@ -66,6 +66,12 @@ void P_ClearPortals();
 // [Doruk-Aksoy] Every line's portal fields emptied once its lines load, before the things whose SkyCamCompats copy to walls spawn.
 void P_ClearLinePortals();
 
+// [Doruk-Aksoy] Whether any line portal is on this line or leads to it.
+bool P_IsLinePortalEnd(const line_t *line);
+
+// [Doruk-Aksoy] One line's portal fields emptied.
+void P_ClearLinePortal(line_t *line);
+
 // [Doruk-Aksoy] The slot for a skybox, NULL the plain sky's, made if it has none.
 unsigned P_GetSkyboxPortal(ASkyViewpoint *box);
 
@@ -119,6 +125,24 @@ void P_FinalizePortals();
 
 // [Doruk-Aksoy] A line's portal, NULL for none.
 FLinePortal *P_GetLinePortal(const line_t *line);
+
+// [Doruk-Aksoy] Line_SetPortalTarget on one line, as upstream's ChangePortalLine: its portal now leads to the first other line with id destid (none for 0); false for no portal or a linked one.
+bool P_ChangePortalLine(line_t *line, int destid);
+
+// [Doruk-Aksoy] A line's portal now leads to dst (NULL for nowhere), as P_ChangePortalLine sets it and a client takes it from its server; false for no portal or a linked one.
+bool P_SetLinePortalDestination(line_t *line, line_t *dst);
+
+// [Doruk-Aksoy] The line a line's portal leads to now, -1 for none or no portal, which a server sends its clients (features/net-replication).
+int P_LinePortalDestination(const line_t *line);
+
+// [Doruk-Aksoy] Told of each line whose portal a retarget or a reset changed, so a server can send it.
+typedef void (*LinePortalRetargeted)(line_t *line);
+
+// [Doruk-Aksoy] Every line portal back to the destination and flags map setup gave it, at a map reset.
+void P_ResetLinePortals(LinePortalRetargeted retargeted);
+
+// [Doruk-Aksoy] Line_SetPortalTarget as upstream's ChangePortal: every line with id thisid, or `line` itself for 0; whether any changed.
+bool P_ChangePortal(line_t *line, int thisid, int destid, LinePortalRetargeted retargeted);
 
 // [Doruk-Aksoy] Whether a line portal shows its far side now: a destination and the visible flag.
 bool P_LinePortalShows(const FLinePortal &p);

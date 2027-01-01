@@ -15,6 +15,18 @@
 
 using namespace zx::netsnapshot;
 
+SWORD zx::netsnapshot::ComputeToldWait(int tics)
+{
+	if (tics > SNAPMV_WAIT_LONGEST)
+		return SNAPMV_WAIT_LONGEST;
+	return (SWORD)(tics < -1 ? -1 : tics);
+}
+
+bool zx::netsnapshot::ComputeWaitUntold(int count)
+{
+	return count >= SNAPMV_WAIT_LONGEST;
+}
+
 int zx::netsnapshot::ComputeLinkWriteOrder(int numSectors, const SnapLinkEdge* edges, unsigned int nEdges,
 	int floorBits, int ceilingBits, int* order, BYTE* drivenPlanes)
 {

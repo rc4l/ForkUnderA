@@ -407,7 +407,9 @@ void D_PostEvent (const event_t *ev)
 	}
 	events[eventhead] = *ev;
 	// [rc4l] A mouse move turns the view unless the game is paused or a menu or the console is up.
-	const bool mouseTurnsView = !paused && menuactive == MENU_Off && ConsoleState != c_down && ConsoleState != c_falling;
+	// [Doruk-Aksoy] Nor while a CLIENTSIDE script's UI mode holds the mouse.
+	const bool mouseTurnsView = !paused && menuactive == MENU_Off && ConsoleState != c_down && ConsoleState != c_falling
+		&& (ev->type != EV_Mouse || !zx::keyinput::HoldsView());
 	if (ev->type == EV_Mouse)
 		zx::frame::NoteMouseEvent(mouseTurnsView);   // [rc4l] fua_viewtrace
 	if (ev->type == EV_Mouse && mouseTurnsView)
@@ -1067,6 +1069,7 @@ void D_DisplayBesideTic ()
 {
 	s_displayPrepared = true;
 	s_inputTaken = true;
+	zx::frame::DebugFrameStall ();   // [Doruk-Aksoy] fua_debug_framestall_us, burned beside the tic as a slow frame's drawing is
 	zx::gameloop::FrameBegins ();
 	{
 		const zx::framephase::Scope displayPhase( zx::framephase::kPhaseDisplay );
@@ -1680,6 +1683,7 @@ void D_RunFrame ()
 				// that is not listening yet, and the player is shown a network timeout for what was
 				// really just impatience.
 				SERVER_FUA_AnnounceReadyOnce( );
+				SERVER_FUA_HeedHostStop( );   // [MGOOOOOO] the game that started us may want us gone
 
 				SERVER_Tick( );
 				break;
@@ -3408,6 +3412,8 @@ void D_DoomMain (void)
 
 		// [rc4l] Anonymous accounts: load or create this machine's identity before any join can
 		// need it, so the handshake itself never touches the disk.
+		// [MGOOOOOO] A server joins none, and would keep the account it took from this machine's player.
+		if ( Args->CheckParm( "-host" ) == 0 )
 		{
 			const std::string identityRoot = zx::Identity_ConfigRoot( );
 			zx::Identity_InitClientHere( identityRoot.c_str( ));

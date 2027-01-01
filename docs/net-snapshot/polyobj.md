@@ -34,7 +34,16 @@ the GONE. The body is `format.h`'s `SnapMoverPoly`.
 - `PolyNewGen`: a generation for an action, 0 off the server, so a client's own actions carry none.
 - `PolySendStartSound`, `PolySendStopSound`: the sounds a polyobject's legacy command used to carry,
   sent by polyobject number while the gate is on so a client that runs no legacy handler still hears
-  them; gate off, stock's own bytes stand.
+  them, the start also to a client that joins while it moves (`UpdateToClient`); gate off, stock's
+  own bytes stand.
+- `PolySendSlide`, `PolySendSlideSpot`, `PolySendSlideEnd`: gate off, a move to a place
+  (`DMovePolyTo`) goes to clients as a sliding door does, at its start and to a joiner on the way: a
+  client slides it at the same speeds, takes the server's position while something blocks it, and ends
+  the slide where it arrived or was stopped.
+- `PolyResendSlides`: a client told to end a slide ends its oldest, so the others of that polyobject
+  start again in the server's order.
+- `PolyTellClient`: tells a joiner of every action there is, the slides last, as a client told to end
+  a move ends the first mover it finds.
 - The slot's owner is the `FPolyObj`, so a new action on a polyobject takes the slot over by
   construction. A perpetual rotator is re-emitted every 175 tics, each polyobject on its own phase,
   since nothing it does is a transition.
@@ -79,10 +88,14 @@ the GONE. The body is `format.h`'s `SnapMoverPoly`.
 Each site carries a `[Kaori-Chani]` line. Three stock files call this header:
 - `po_man.cpp`: `PolyLink` and `PolyUnlink` in the actions' constructor, `Serialize` and `Destroy`;
   `SnapCapture` in each action's `Tick`; `SnapHolds` where an action would move; `PolyCapture` when
-  an action is destroyed; `PolyNewGen` for a new action's generation; and `PolySendStartSound` and
-  `PolySendStopSound` where the legacy commands' sounds were. `po_man.h` adds `snapActions` to
-  `FPolyObj`.
-- `g_game.cpp`: `PolyCapture` after a map reset restores each polyobject.
+  an action is destroyed; `PolyNewGen` for a new action's generation; `PolySendStartSound` and
+  `PolySendStopSound` where the legacy commands' sounds were; and `PolySendSlide`,
+  `PolySendSlideSpot`, `PolySendSlideEnd` and `PolyResendSlides` for a move to a place. `po_man.h`
+  adds `snapActions` to `FPolyObj`.
+- `sv_main.cpp`: `PolyTellClient` where a joiner is told of the level's movers, and where they are
+  told again.
+- `g_game.cpp`: `PolySendSlideEnd` where a map reset ends a move, and `PolyCapture` after it
+  restores each polyobject.
 - `cl_main.cpp`: `OwnsPoly` and `PolyCountSuppressed` in `client_SetPolyobjPosition` and
   `client_SetPolyobjRotation`.
 

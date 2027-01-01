@@ -104,9 +104,9 @@ export function copiesText(rows) {
     || "-"}`).join(", ");
 }
 
-// [Doruk-Aksoy] Whether a config's clients are judged: at level 3, read as a number, as --matrix
+// [Doruk-Aksoy] Whether a config's clients are judged: from level 2, read as a number, as --matrix
 // gives the level as a string.
-export const isJudged = (config) => Number(config?.serverCvars?.fua_snap_nolegacy ?? 0) >= 3;
+export const isJudged = (config) => Number(config?.serverCvars?.fua_snap_nolegacy ?? 0) >= 2;
 
 // [Kaori-Chani] Long enough for a copy's enter and props to reach every client.
 export const SETTLE_TICS = 70;

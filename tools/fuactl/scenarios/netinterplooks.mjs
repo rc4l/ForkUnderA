@@ -6,7 +6,7 @@
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
 import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
 import * as cap from "../src/capture.mjs";
-import { addPlayerStarts, actorRows, who, result } from "../src/netacs.mjs";
+import { addPlayerStarts, actorRows, drawnRows, who, result } from "../src/netacs.mjs";
 import { SNAP_SERVER_CVARS } from "../src/netplay.mjs";
 
 export const SPINNER = "ZxSpinner", SPINNER_ED = 20451;
@@ -176,7 +176,7 @@ export async function judgeNetplay(set, label) {
   await cap.waitTics(sc, SETTLE_TICS);
   for (let n = 0; n < READS; n++) {
     for (const m of readOrder(set.clients, n)) {
-      const rows = await actorRows(m.c, { all: true });
+      const rows = drawnRows(await actorRows(m.c, { all: true, mirrors: true }));
       reads.get(m).flagged.push(rows.find((r) => r.c === SPINNER) ?? null);
       reads.get(m).plain.push(rows.find((r) => r.c === PLAIN) ?? null);
     }

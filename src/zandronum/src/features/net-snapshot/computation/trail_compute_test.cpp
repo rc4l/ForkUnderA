@@ -80,6 +80,29 @@ TEST(SnapshotTrail, AJumpPastTheTravelSpawnsNothing)
 	EXPECT_EQ(0u, ComputeTrailPoints(true, 400.0, 5.0, 0.0, 30).count);
 }
 
+// [MGOOOOOO] Straight on, sixteen tics' travel and one tic more is flight whatever tics went by, as a far mirror's, moved one frame in eight.
+TEST(SnapshotTrail, StraightOnTheTravelOfSixteenTicsIsFlight)
+{
+	EXPECT_EQ(64u, ComputeTrailPoints(true, 320.0, 5.0, 0.0, 1, SNAP_TRAIL_TICS, true).count);
+	EXPECT_EQ(136u, ComputeTrailPoints(true, 680.0, 5.0, 0.0, 1, SNAP_TRAIL_TICS, true).count);
+	EXPECT_EQ(0u, ComputeTrailPoints(true, 681.0, 5.0, 0.0, 1, SNAP_TRAIL_TICS, true).count);
+	EXPECT_EQ(0u, ComputeTrailPoints(true, 320.0, 5.0, 0.0, 1, false).count);
+}
+
+// [MGOOOOOO] Forward within a sixteenth to either side; not back, across, still, or with no velocity.
+TEST(SnapshotTrail, StraightOnIsAlongTheVelocity)
+{
+	EXPECT_TRUE(ComputeTrailStraightOn(320.0, 0.0, 40.0, 0.0));
+	EXPECT_TRUE(ComputeTrailStraightOn(-240.0, 320.0, -24.0, 32.0));
+	EXPECT_TRUE(ComputeTrailStraightOn(160.0, 10.0, 40.0, 0.0));
+	EXPECT_TRUE(ComputeTrailStraightOn(160.0, -10.0, 40.0, 0.0));
+	EXPECT_FALSE(ComputeTrailStraightOn(160.0, 11.0, 40.0, 0.0));
+	EXPECT_FALSE(ComputeTrailStraightOn(-320.0, 0.0, 40.0, 0.0));
+	EXPECT_FALSE(ComputeTrailStraightOn(0.0, 320.0, 40.0, 0.0));
+	EXPECT_FALSE(ComputeTrailStraightOn(0.0, 0.0, 40.0, 0.0));
+	EXPECT_FALSE(ComputeTrailStraightOn(320.0, 0.0, 0.0, 0.0));
+}
+
 // [Kaori-Chani] A carry out of range, from a step that shrank, starts the spacing over.
 TEST(SnapshotTrail, ACarryOutOfRangeStartsOver)
 {

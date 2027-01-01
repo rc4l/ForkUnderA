@@ -164,25 +164,32 @@ int ComputeStackWalkSlot(int stackSlot);
 // [Doruk-Aksoy] How many stacked views deep a view seen through stacked views goes, the player's own being the first.
 enum { kStackNestLevels = 4 };
 
-// [Doruk-Aksoy] The stacked views a level with `portals` stacked-sector portals can show at once, each portal once on every level.
-int ComputeStackViewCapacity(int portals);
+// [Doruk-Aksoy] The stacked views the reflections of a level with `mirrors` line mirrors can show at once, on top of its others: as deep a chain of mirrors for each of a few, at most kStackMirrorViewsMost since every slot is a bit on every id.
+enum { kStackMirrorsCounted = 4, kStackMirrorChain = 4, kStackMirrorViewsMost = 64 };
+int ComputeStackMirrorViews(int portals, int mirrors);
 
-// [Doruk-Aksoy] How many stacked-view pictures to hold: one per portal made ahead so no view in sight waits on one, more as nested views use them (`used` of `capacity`), never fewer than `held`.
-int ComputeStackPicturesWanted(int capacity, int used, int held);
+// [Doruk-Aksoy] The stacked views a level with `portals` stacked-sector portals can show at once, each portal once on every level, and its mirrors' (ComputeStackMirrorViews).
+int ComputeStackViewCapacity(int portals, int mirrors);
 
-// [Doruk-Aksoy] A stacked view's slot key: its portal, and the slot of the stacked view it is seen through, -1 for the player's view.
+// [Doruk-Aksoy] The slots open to a stacked view standing in `view`, of `capacity` with `used` taken: a mirror's view takes no new one past the mirrors' share, so the player's own never waits on a reflection's.
+int ComputeStackSlotsOpen(int view, int mirrorUsed, int mirrorViews, int used, int capacity);
+
+// [Doruk-Aksoy] How many stacked-view pictures to hold: one per portal made ahead so no view in sight waits on one, more as the views alive at once use them, never fewer than `held`.
+int ComputeStackPicturesWanted(int portals, int used, int held);
+
+// [Doruk-Aksoy] A stacked view's slot key: its portal, the view it stands in (-1 the player's, a mirror view's id, or the player's own skybox's step), and the stacked view it is seen through there, or -1.
 struct StackViewKey
 {
 	const void *portal;
-	int parent;
-	bool operator==(const StackViewKey &o) const { return portal == o.portal && parent == o.parent; }
+	int view, parent;
+	bool operator==(const StackViewKey &o) const { return portal == o.portal && view == o.view && parent == o.parent; }
 };
 
 // [Doruk-Aksoy] Whether a walk through a stacked view of plane walkPlane (-1 for none) `depth` levels deep makes a view of a stack on `plane`, as HWWall::SkyPlane skips the other plane's inside a stack (screen->instack).
 bool ComputeStackNests(int walkPlane, int plane, int depth);
 
-// [Doruk-Aksoy] Whether a pass paints a stacked view seen through `parent` (-1 for the player's view): the player's pass its own, a stacked view's pass (passSlot) those seen through it.
-bool ComputeStackPaintedInPass(int parent, bool mainView, int passSlot);
+// [Doruk-Aksoy] Whether a pass paints a stacked view standing in `view` and seen through `parent` (StackViewKey): only the pass of that view (passView, kNoMirrorView for one showing none) and of that stacked view in it (passSlot).
+bool ComputeStackPaintedInPass(int view, int parent, int passView, int passSlot);
 
 // [rc4l] The sky-surface lists a GL scene walk can fill: the player's view, a camera texture's, every mirror walk's together, every skybox walk's together, one per stacked view from kSkyCaptureStack, or none.
 enum { kSkyCaptureNone = -1, kSkyCaptureMain = 0, kSkyCaptureCamera = 1, kSkyCaptureMirror = 2, kSkyCaptureSkybox = 3, kSkyCaptureStack = 4 };
@@ -342,8 +349,8 @@ int ComputeSkyboxStep(int record);
 // [Doruk-Aksoy] The skyboxes the view down the path of `depth` steps looks into, those of the paths one step longer, in the order they were added: their records into out, at most max; returns how many.
 int ComputeSkyboxesUnder(const std::vector<std::vector<int> > &paths, const int *path, int depth, int *out, int max);
 
-// [Doruk-Aksoy] Whether the view down the path of `depth` steps is seen left to right, an odd number of mirrors deep.
-bool ComputePathMirrored(const int *path, int depth);
+// [Doruk-Aksoy] Whether the view down the path of `depth` steps is seen left to right, an odd number of mirrors deep, a line for which `portal` holds being a line portal, which turns nothing over.
+bool ComputePathMirrored(const int *path, int depth, bool (*portal)(int line));
 
 // [Doruk-Aksoy] A path through a skybox takes no ray, whose sky is the frame's picture of it.
 // [rc4l] How a traced ray goes from one mirror view to the next, three ints a step: the view it is in, the line mirror it bounces off, and the view it is in after, for each deeper view whose outer view is among the paths.

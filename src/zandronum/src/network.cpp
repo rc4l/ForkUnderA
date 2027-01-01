@@ -122,6 +122,7 @@
 #include "features/net-transport/computation/zstdwire_compute.h"   // [KI] the pure zstd wire decisions
 #include "features/dev-mode/devmode.h"   // [rc4l] a change of role opens or closes the dev-mode gate
 #include "features/stock-extras/computation/stockextras_compute.h"   // [Doruk-Aksoy] stock extras hash apart in the join checksum
+#include "features/mapinfo-auth/computation/mapinfoauth_compute.h"   // [Doruk-Aksoy] ComputeUMapInfoCompared
 #include <cstddef>
 #include <climits>   // [Doruk-Aksoy] LLONG_MAX, every deferred datagram due
 #include <future>
@@ -291,6 +292,7 @@ static ZSTD_DDict *g_zstdDdict = nullptr;
 // [Kaori-Chani] features/net-snapshot: what the last launch cost on the wire, which only the
 // launch knows, read back by NETWORK_GetLastLaunchWireSize.
 static unsigned	g_lastLaunchWireSize = 0;
+static unsigned	g_receivedWireSize = 0;
 static bool		g_lastLaunchUsedZstd = false;
 
 // [SB] Hashes for Freedoom lumps that must be detected for Doom network compatibility.
@@ -564,6 +566,9 @@ void NETWORK_Construct( USHORT usPort, bool bAllocateLANSocket )
 		{ "DEHACKED", ALL_LUMPS, ns_global },
 		{ "GAMEMODE", ALL_LUMPS, ns_global },
 		{ "MAPINFO", ALL_LUMPS, ns_global },
+		// [Doruk-Aksoy] Read in place of the same file's MAPINFO (G_ParseMapInfo), so it is protected as well.
+		{ "ZMAPINFO", ALL_LUMPS, ns_global },
+		{ "UMAPINFO", ALL_LUMPS, ns_global },
 		{ "AUTHINFO", ALL_LUMPS, ns_global },
 		{ "VOTEINFO", ALL_LUMPS, ns_global },
 		{ "MEDALDEF", ALL_LUMPS, ns_global },
@@ -783,6 +788,11 @@ void NETWORK_Construct( USHORT usPort, bool bAllocateLANSocket )
 						continue;
 
 					if ( network_HashStockExtraLump( workingLump, extraChecksums ))
+						continue;
+
+					// [Doruk-Aksoy] features/mapinfo-auth -- an IWAD's own UMAPINFO keeps no one out.
+					if ( stricmp( it->Name.c_str(), "UMAPINFO" ) == 0
+						&& !zx::mapinfoauth::ComputeUMapInfoCompared( Wads.GetParentWad( Wads.GetWadnumFromLumpnum( workingLump )), FWadCollection::IWAD_FILENUM ))
 						continue;
 
 					if ( !network_GenerateLumpMD5HashAndWarnIfNeeded( workingLump, it->Name.c_str(), checksum ) )
@@ -1066,6 +1076,7 @@ static LONG network_TakeHeldInbound( sockaddr_storage &From, INT &iFromLength )
 // [KI] Ported from zandronum@4d4ee5553ee0d2e8e22fdc0b3578f9d1e69a39e7 with zandronum@7ca4cb9b4d9b98e27b09341b15c83f3acaaa595e: one received datagram into g_NetworkMessage, decompressed as zstd when its first four bytes say so and Huffman-decoded otherwise.
 static ULONG network_DecodeDatagram( LONG lNumBytes )
 {
+	g_receivedWireSize = static_cast<unsigned>( lNumBytes );
 	if ( zx::nettransport::ComputeIsZstdFrame( g_ucHuffmanBuffer, lNumBytes ))
 	{
 		size_t zstdResult;
@@ -1642,6 +1653,13 @@ unsigned NETWORK_GetArrivalMS( void )
 unsigned NETWORK_GetLastLaunchWireSize( void )
 {
 	return ( g_lastLaunchWireSize );
+}
+
+//*****************************************************************************
+//
+unsigned NETWORK_GetReceivedWireSize( void )
+{
+	return ( g_receivedWireSize );
 }
 
 //*****************************************************************************

@@ -1,6 +1,6 @@
 # clienttrack: the per-client pass
 
-Covers: src/zandronum/src/features/net-snapshot/clienttrack.h, src/zandronum/src/features/net-snapshot/clienttrack.cpp, src/zandronum/src/features/net-snapshot/computation/interest_compute.h, src/zandronum/src/features/net-snapshot/computation/interest_compute.cpp, src/zandronum/src/features/net-snapshot/computation/interest_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/ack_compute.h, src/zandronum/src/features/net-snapshot/computation/ack_compute.cpp, src/zandronum/src/features/net-snapshot/computation/ack_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/inflight_compute.h, src/zandronum/src/features/net-snapshot/computation/inflight_compute_test.cpp
+Covers: src/zandronum/src/features/net-snapshot/clienttrack.h, src/zandronum/src/features/net-snapshot/clienttrack.cpp, src/zandronum/src/features/net-snapshot/computation/interest_compute.h, src/zandronum/src/features/net-snapshot/computation/interest_compute.cpp, src/zandronum/src/features/net-snapshot/computation/interest_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/ack_compute.h, src/zandronum/src/features/net-snapshot/computation/ack_compute.cpp, src/zandronum/src/features/net-snapshot/computation/ack_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/inflight_compute.h, src/zandronum/src/features/net-snapshot/computation/inflight_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/groupmarks_compute.h, src/zandronum/src/features/net-snapshot/computation/groupmarks_compute.cpp, src/zandronum/src/features/net-snapshot/computation/groupmarks_compute_test.cpp
 
 ## Responsibility
 
@@ -54,6 +54,9 @@ counted once on the datagram delivery line as "set after declared lost" (`Comput
 client refuses a datagram that arrives after the server would declare it lost, or past the history
 (`ComputeAckTooLate`, [apply.md](apply.md)), so the count reads 0 bar datagrams declared lost
 without proof, behind an ack gap wider than the history, that had arrived.
+
+Who the server keeps from a client is out of that client's world: a fighter from the dead of last man
+standing under `lms_spectatorview 0`, as legacy's `MovePlayer` hides one (`snapcl_KeptFrom`, netlmsview).
 
 The ack and every loss test count datagrams (`seq`); ages and deadlines count frames. A frame of
 several datagrams has several sequences, and a frame-keyed ack would fold records from datagrams
@@ -142,7 +145,8 @@ Two suppressions shrink records rather than move them: appearance suppression wi
 `AppearDerivable` says the client gets there itself (`fua_snap_appear_predict`, with one id in
 `SNAP_APPEAR_EXEMPT_STRIDE` exempt as the control group, `fua_snap_appear_exempt`), and missile
 prediction withholds position while the client's own extrapolation stays within
-`fua_snap_missile_predict` units, bridging at most `SNAP_BALLISTIC_MAX_TICS`. The gravity class is
+`fua_snap_missile_predict` units, bridging at most `SNAP_BALLISTIC_MAX_TICS`, but not where its
+velocity changed, which its place goes with (`LaunchOwes`). The gravity class is
 bridged by the law ([Interest management and
 bandwidth](design.md#5-interest-management-and-bandwidth)).
 
@@ -150,7 +154,7 @@ Neither withholds APPEAR for an actor held still (`features/actor-hold`, `FUAF_H
 the client's walk would run on from the state it holds, so it is told every state change during a
 hold, and the state again as one begins and ends: `toldHoldEdge` keeps the count of the actor's holds
 begun and ended (`HoldEdgeOf`) that its last APPEAR went out with, and any other count owes it
-(`ComputeHoldOwesState`). As a record is lost it goes back, with `sent`, to the count last
+(`ComputeHoldOwesState`), a change of the picture told for it among them. As a record is lost it goes back, with `sent`, to the count last
 acknowledged (`ackedHoldEdge`), or the resend would tell a release without the state it runs on from.
 
 `lastAppearFrame`, the frame APPEAR last went out, is where that walk starts, so it goes back with
@@ -165,16 +169,19 @@ path a few tics late.
 ## Data structures
 
 - `freezeBelieved`, in each `SnapClientState`: the newest freeze record its client acknowledged.
-- `SnapClientState`, one per slot: `believed`, `sent` and `present` by id; `unackedMask`, the groups
+- `SnapClientState`, one per slot: `believed`, `sent` and `present` by id; `unacked`, the groups
   emitted since the newest ack (each ack clears it, each emit sets it), which are re-sent even when
   the value matches, but only once the pending depth plus one frame has passed since the entity was
-  last sent; `pending`; `believedIds`; the leave markers, set from a leave's send until it or a
+  last sent; `doubted` and `psprDoubted`, the groups and psprite rows a datagram lost without proof
+  carried, re-sent the same way until one the client got has carried them; `pending`; `believedIds`; the leave markers, set from a leave's send until it or a
   later enter folds, during which an entity back in the world is sent enters; `maybe`, the ids
   whose enter rode a datagram lost without proof, each sent a leave once out of the world;
   `enterFrame`, the frame each id's enter went out; the psprite and mover sent and believed pairs
   (`moverBelievedSeq`); `propSentGen` and `propBelievedGen`, one generation a property slot
   (`SNAPPROP_MAXSLOTS`, a kilobyte a client); the per-band cursors; and `lastAckedSeq` and
   `nextSeq`, which starts at 1 and is never rewound.
+- `SnapGroupMarks` (`computation/groupmarks_compute.h`): field groups by id with the marked ids listed
+  beside them, once each however often one is marked, so an ack clears what was marked rather than a word for each of the 65,536 ids.
 - `SnapPendingFrame`: one datagram in flight, with its `seq`, its frame and the rows it carried
   (`SnapSentEntity`, `SnapSentPSprite`, `SnapSentMover`, `SnapSentProps`, `SnapToldFreeze`).
 - `SnapPendingEvent`: one branch event queued for one client. One marked terminal, a death or a
@@ -216,6 +223,8 @@ Lifecycle and acks:
 - `EnterInFlight`: whether an enter for an id is in a client's unacked frames, the newest of its
   records an enter and a frame proven lost skipped (`ComputeEnterInFlight`), so the client may hold it
   once they land; a walk of up to `SNAPCL_MAX_PENDING` frames, for a caller `Believes` refused.
+- `PropsTellAgain`: forgets what every client was told of an id's property set, so the walk tells it
+  as it now is; for a change that finds the property table full (the netmanylooks scenario).
 - `MoverAcked`, `StreamStarted`: the mover sweep's release test, and whether this connection has
   acked anything.
 - `AckLag`, `NewestSentSeq`: the ack lag a datagram to this client echoes (`ComputeAckLag`), and
@@ -274,8 +283,10 @@ Report readings, per frame or per window (each feeds a `[snap]` line):
 - `RecordTold`: whether a client has acknowledged all of a record, which a kept last record asks
   ([ended.md](ended.md)).
 - `TicsInDoubt`: the game tics whose datagrams a client has not acknowledged, in flight or lost
-  (`SnapTicSet`, by `ComputeTicAdd`, `ComputeTicsJoin` and `ComputeTicHas`), by which the way an
-  actor went is kept to tell ([ended.md](ended.md)).
+  (`SnapTicSet`, by `ComputeTicAdd`, `ComputeTicsJoin` and `ComputeTicHas`), or acknowledged too
+  lately to have walked (`SnapAckTics`, by `ComputeAckTicAdd` and `ComputeAckUnwalked`), by which
+  the way an actor went is kept to tell ([ended.md](ended.md)). A server catching up runs several
+  tics and sends one datagram, which stands for each of them (`ComputeTicSpanAdd`).
 - `AcksAhead`: acks ignored for naming a datagram not yet sent, on the datagram delivery line.
 - `RepairStats`, `AckLossStats`, `MaybeStats`, `PresenceStats`: what repair reverted -- frames,
   entities, movers and property slots -- frames resolved and lost, unconfirmed enters, and enters

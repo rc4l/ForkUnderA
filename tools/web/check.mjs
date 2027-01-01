@@ -357,6 +357,13 @@ export function folderUsed({ said, files }) {
   return files.includes('fetched.pk3') ? '' : `the folder held ${files.join(', ')} after a download`;
 }
 
+// [rc4l] Why a WAD on the page's own site did not come from it, or '': the site not asked, or its copy not all there.
+export function siteUsed({ said, asked, size }) {
+  if (!asked.some((url) => url.endsWith('/wads/sitemod.wad'))) return 'the page\'s site was not asked for the mod';
+  if (!/Downloaded sitemod\.wad/.test(said)) return 'the mod on the page\'s site did not reach the engine';
+  return size === 12 ? '' : `the engine was given ${size} of its 12 bytes`;
+}
+
 export const CHECKS = [
   // [rc4l] Judged from the engine's screenshot, which the page downloads from the canvas just after a frame, since a browser's WebGPU reads nothing back at once; headless Chrome on Linux composites no WebGPU canvas into a screenshot of the page.
   {
@@ -751,6 +758,23 @@ export const CHECKS = [
     })()`,
     until: EVAL,
     expect: folderUsed,
+  },
+  {
+    name: 'a WAD on the page\'s own site is downloaded from it',
+    evaluate: inPage(`
+      ${CONSOLE_AFTER}
+      const real = window.fetch, asked = [];
+      window.fetch = async (url, options) => {
+        if (!String(url).includes('/wads/')) return real(url, options);
+        asked.push(String(url));
+        return new Response(new TextEncoder().encode('PWAD\\0\\0\\0\\0\\x0c\\0\\0\\0'));
+      };
+      Module.fuaCommand('cl_fua_downloadsites ' + location.origin + '/wads/');
+      const said = await consoleAfter('fua_download sitemod.wad', 3000);
+      const file = FuaHome.find(Module.FS, 'sitemod.wad');
+      return { said, asked, size: file ? Module.FS.stat(file).size : 0 };`),
+    until: EVAL,
+    expect: siteUsed,
   },
   // [rc4l] A browser's OpenAL reports a finished sound's whole length, often a sample short, so the channel took it for cut off and played it again: Doom 2's rocket blast after every BFG ball, its doors, the shotgun's cock; Freedoom's brain cube is one such sound.
   {

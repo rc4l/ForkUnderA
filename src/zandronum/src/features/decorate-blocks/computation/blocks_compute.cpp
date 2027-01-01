@@ -172,7 +172,7 @@ bool ComputeCallReturnsState(const char *action, bool takesState)
 		{ "A_GunFlashTo" }, { "A_LookEx" }, { "A_Overlay" }, { "A_ReFire" }, { "A_RefireTo" }, { "MBF21_CheckAmmo" },
 		{ "MBF21_GunFlashTo" }, { "MBF21_HealChase" }, { "MBF21_JumpIfFlagsSet" }, { "MBF21_JumpIfHealthBelow" },
 		{ "MBF21_JumpIfTargetCloser" }, { "MBF21_JumpIfTargetInSight" }, { "MBF21_JumpIfTracerCloser" },
-		{ "MBF21_JumpIfTracerInSight" }, { "MBF21_RefireTo" }, { "MBF21_WeaponJump" },
+		{ "MBF21_JumpIfTracerInSight" }, { "MBF21_RefireTo" }, { "MBF21_WeaponJump" }, { "A_fua_Chase" },
 	};
 	return takesState && FindNamed(kActsOnState, action) == nullptr;
 }

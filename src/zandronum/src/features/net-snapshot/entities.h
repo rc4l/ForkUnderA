@@ -138,9 +138,6 @@ struct BYTESTREAM_s;
 
 namespace zx { namespace netsnapshot {
 
-// Reads a whole-unit position on axis k in the map's frame, for commands
-// carrying one outside the payload.
-fixed_t ReadFramePos(BYTESTREAM_s* pByteStream, unsigned int k);
 // The joined stamp, read and set without the recorder's hook, for the spawning
 // mode of fua_snap_fuzz, which joins offline and puts the state back.
 bool JoinedStamp(BYTE& stamp);
@@ -167,10 +164,7 @@ unsigned int PresentCount();
 // one by default and after ClientReset.
 void SetStreamVersion(unsigned int version);
 
-// Lists present entity ids into pIds, up to maxIds, returning how many.
-unsigned int ListPresent(unsigned int* pIds, unsigned int maxIds);
-
-// The same list without the copy, valid until the next apply or reset.
+// The present entity ids, valid until the next apply or reset.
 const unsigned int* PresentIds(unsigned int& count);
 
 // The newest GAME tic this client has been told about, for anything stamping
@@ -219,10 +213,8 @@ int GhostLeftTic(unsigned int id);
 // frames heard before it left (ComputeLastOver).
 int GhostLastOver(unsigned int id, int overTic);
 
-// Where a recently departed id last was, for the positional fallback that
-// keeps a late sound audible instead of dropping it.
-bool DepartedOrigin(unsigned int id, unsigned int withinMS,
-	fixed_t& x, fixed_t& y, fixed_t& z);
+// [MGOOOOOO] How far before `tic` the last frame heard whole is, 1 where none before it was lost.
+int GhostUnheardBefore(int tic);
 
 }} // namespace zx::netsnapshot
 
@@ -258,6 +250,8 @@ bool GhostPosition(unsigned int id, fixed_t& x, fixed_t& y, fixed_t& z);
 // [Kaori-Chani] Has what reads a present ghost's records read those of `id`, one that left, till
 // told 0, as a mirror takes a record read with its leave.
 void ReadLeftGhost(unsigned int id);
+// [MGOOOOOO] The tics since that one's last record, which its actor was gone for: 0 where a present ghost is read.
+int ReadLeftFor();
 
 // [Kaori-Chani] A present ghost's last records' states, newest first, each with the game tic it was
 // captured on, up to max, each its record's, not an event's; 0 for a ghost not present (c44d13b).
@@ -276,6 +270,9 @@ bool GhostHeadEntry(unsigned int id, WORD& stateIdx, int& entryTic);
 // it was entered on; false for none, or an actor's end.
 bool GhostStateEntry(unsigned int id, WORD& stateIdx, int& entryTic);
 
+// [MGOOOOOO] The angle and pitch a present ghost's actor, or with bLeft one's that left, had after server tic `tic`, and the game tic they were told on, up to `tic` where none was told since, as a branch's event has neither; false for no ghost.
+bool GhostAngleAt(unsigned int id, int tic, angle_t& angle, fixed_t& pitch, int& toldTic, bool bLeft = false);
+
 // [Kaori-Chani] Whether a present ghost's actor is told dead: a corpse, or one whose death event is
 // of server tic `tic` or within a second after it.
 bool GhostDied(unsigned int id, int tic);
@@ -285,6 +282,9 @@ bool GhostFlightOver(unsigned int id);
 
 // [Kaori-Chani] The turns a present ghost's end told in its head's place, false for none.
 bool GhostEndTurns(unsigned int id, unsigned int& turns);
+
+// [MGOOOOOO] How far on from a present ghost's end's first state its actor ended, 0 on its tic or for no end (ComputeEndSpan).
+unsigned int GhostEndSpan(unsigned int id);
 
 // [Doruk-Aksoy] features/actor-hold: whether a mirror whose flags say held stands still, false once a death was told after them.
 bool GhostHeld(unsigned int id, bool flagged);
@@ -334,9 +334,12 @@ struct SnapGhostFlight
 	int		tics;
 	int		origin;
 	bool	bEnded;		// it had died by its enter
+	int		cut;		// [MGOOOOOO] what a random start took off its first stay, 0 to 3, told with no tics too
 };
 // [Kaori-Chani] That, once, for a mirror just made; false for an id whose enter told none.
 bool TakeGhostFlight(unsigned int id, SnapGhostFlight& out);
+// [MGOOOOOO] What a random start took off its actor's first stay, 0 for nothing told.
+int GhostSpawnCut(unsigned int id);
 
 // How many present ghosts carry a nonzero effects byte.
 unsigned int GhostsWithEffects();
@@ -565,6 +568,8 @@ ClentDetourFn SetDetourSink(ClentDetourFn fn);
 // Property events applied, and ones refused for a body that did not hold what its flags
 // claimed; for the client's census line.
 void PropsEventStats(unsigned int & applied, unsigned int & bad, bool reset);
+// [MGOOOOOO] The property sets passed over on this map as older than the one held.
+unsigned int PropsLate();
 // [Doruk-Aksoy] features/subtic: records applied with a phase and carry, and property sets with timing values and their bytes.
 void SubTicWireStats(unsigned int & records, unsigned int & sets, unsigned int & setBytes, bool reset);
 

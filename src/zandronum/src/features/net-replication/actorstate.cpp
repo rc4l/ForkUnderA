@@ -11,6 +11,7 @@
 #include "a_pickups.h"   // [Doruk-Aksoy] AInventory, for SendModelData
 #include "p_acs.h"   // [Kaori-Chani] APROP_Alpha, for SendFadedAlpha
 #include "p_local.h"
+#include "network/servercommands.h"   // [MGOOOOOO] FuaSetThingMaster, for SendHiddenFrom
 #include "sv_commands.h"
 #include "sv_main.h"
 
@@ -78,6 +79,20 @@ void SendThingProperty(AActor *actor, int property)
 void SendThingGravity(AActor *actor)
 {
 	if (actor != NULL && zx::net::IsServer()) SERVERCOMMANDS_SetThingGravity(actor);
+}
+
+void SendHiddenFrom(AActor *actor, int client)
+{
+	if (actor == NULL || !zx::net::IsServer() || actor->NetID == 0 || (actor->flags8 & MF8_MASTERNOSEE) == 0
+		|| zx::netsnapshot::SuppressesLegacy(actor, SNAPLEGACY_ANIM))
+		return;
+	ServerCommands::FuaSetThingMaster command;
+	command.SetActor(actor);
+	command.SetMaster(actor->master);
+	if (client < 0)
+		command.sendCommandToClients();
+	else
+		command.sendCommandToClients(client, SVCF_ONLYTHISCLIENT);
 }
 
 void SendFadedAlpha(AActor *actor)
@@ -254,6 +269,13 @@ void SendWalkerTurned(AActor *actor)
 	// [Doruk-Aksoy] As every other dropped direction in P_Move's callers, so a client stops walking the old way.
 	if (actor != NULL && zx::net::IsServer())
 		SERVERCOMMANDS_MoveThing(actor, CM_X | CM_Y | CM_Z | CM_MOVEDIR);
+}
+
+void SendSoared(AActor *actor)
+{
+	// [Doruk-Aksoy] As the engine's own floating sends it.
+	if (actor != NULL && zx::net::IsServer())
+		SERVERCOMMANDS_MoveThingExact(actor, CM_Z | CM_VELZ);
 }
 
 void SendCorpseSlide(AActor *actor)

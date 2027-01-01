@@ -301,7 +301,7 @@ void DrawCopy(Diligent::IDeviceContext *ctx, Diligent::ITexture *from, Diligent:
 		b.from = from;
 	}
 	Diligent::ITextureView *rtv = to->GetDefaultView(Diligent::TEXTURE_VIEW_RENDER_TARGET);
-	ctx->SetRenderTargets(1, &rtv, nullptr, Diligent::RESOURCE_STATE_TRANSITION_MODE_TRANSITION);
+	BindTargets(ctx, 1, &rtv, nullptr);
 	Diligent::Viewport vp;
 	vp.Width = (float)w;
 	vp.Height = (float)h;
@@ -340,7 +340,7 @@ void RunPass(Diligent::IDeviceContext *ctx, int i, int slot, Diligent::ITexture 
 		Diligent::MapHelper<Diligent::Uint8> cb(ctx, p.userCB, Diligent::MAP_WRITE, Diligent::MAP_FLAG_DISCARD);
 		memcpy((Diligent::Uint8 *)cb, p.block.data(), p.block.size());
 	}
-	ctx->SetRenderTargets(1, &target, nullptr, Diligent::RESOURCE_STATE_TRANSITION_MODE_TRANSITION);
+	BindTargets(ctx, 1, &target, nullptr);
 	const Diligent::TextureDesc &td = target->GetTexture()->GetDesc();
 	Diligent::Viewport vp;
 	vp.Width = (float)outW;

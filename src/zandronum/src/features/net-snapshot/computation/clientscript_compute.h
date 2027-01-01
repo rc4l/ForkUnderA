@@ -66,9 +66,6 @@ struct SnapEntryNode
 // [Doruk-Aksoy] The nodes from node 0 to the first wire node reached, passing on or taking a jump the action names, the pass tried first; fills out (up to maxOut) and returns the count, 0 when none lands.
 int ComputeEntryPath(const SnapEntryNode *nodes, int count, const int *jumps, int jumpTotal, int *out, int maxOut);
 
-// [Doruk-Aksoy] Whether the entry walk follows the jumps actions name: for a cosmetic copy, whose legacy commands never go, or a mirror where the server sends no legacy frame for a jump (existence level up), since a legacy copy runs the frame it is told.
-bool ComputeEntryFollowsJumps(bool bCosmeticCopy, int legacyLevel, int existenceLevel);
-
 // [Doruk-Aksoy] Whether an action's DECORATE argument letters end in '+', which puts the count of arguments given in its first parameter slot.
 bool ComputeArgsVariadic(const char *letters);
 

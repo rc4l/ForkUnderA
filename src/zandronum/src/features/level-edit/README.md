@@ -34,7 +34,7 @@ reference: [`docs/modding/acs/Changing_the_level.html`](../../../../../docs/modd
     `meshmove_compute`) and those alone are sent. A piece that comes takes a place in the scene buffer that one of its material and size left (`SpareSlots`).
   - Everything points at the same `line_t`, `side_t` and `sector_t` as before.
 - **The whole level** is made again, as a load does (`CommitWhole`), when a save is loaded or a part can't be made. The renderer's data alone is, on a map
-  with portals or polyobjects or for a mirror or horizon line. `leveledit/renderer_whole` counts those.
+  with stacked sectors or polyobjects or for a mirror, a horizon line or either end of a line portal. `leveledit/renderer_whole` counts those.
   - New lines, sides and sectors go in slots the load keeps free (`kSpareLines`, `kSpareSides`, `kSpareSectors`), so no array moves.
   - The vertices do move, into a new array: the map's own keep their indexes, and those the node builder makes come after them.
   - The game and the renderer share one tree, whatever nodes the map came with.
@@ -48,7 +48,7 @@ reference: [`docs/modding/acs/Changing_the_level.html`](../../../../../docs/modd
   (`ComputeGoesOn`), so the ground under a 3D floor doesn't slide with it. A sector whose corners are all home again (`ResetVertex`) gets everything back.
 - **A view on board** steps with the sector, since walls are drawn where they are now, and eases only the rider's own steps (`RideOf`).
 - **A saved game** keeps the splits and added sectors in the order made and every moved vertex, the 3D floors added and removed and what each sector carried along, near the start of the level, and a load makes
-  them again before anything that names a line or a sector (`SAVEVER` 4586). Pits are saved with their digs and the map's walls they reach (4587).
+  them again before anything that names a line or a sector (`SAVEVER` 4587). Pits are saved with their digs and the map's walls they reach (4588).
 - **A damaged save** is refused before anything is made from it: `ComputeSavedSound` and the counts' limits keep every number inside the map's arrays and their spare slots.
 - **Not in netgames**: nothing sends the changes, so `Allowed` refuses them there and says so once. `PrepareLevel` makes no spare room there either: a server without GL nodes
   couldn't, and a client that did would make its own blockmap while the server uses the map's.
@@ -62,6 +62,7 @@ reference: [`docs/modding/acs/Changing_the_level.html`](../../../../../docs/modd
   and `ForgetLevel` in `P_FreeLevelData`.
 - `po_man.cpp`: `PO_DropLinks` and `PO_MakeLinks`. `features/dynlights`: `ADynamicLight::DropLinks` and `MakeLinks`.
 - `nodebuild.cpp`: no part deeper than `DEEPEST_NODE` is parted again, since a very short wall cut near its end stays as it was, and `CreateNode` went on until the stack ended (`nodes/too_deep` counts them).
+- `features/portals`: `P_ClearLinePortal` for an added or removed line, and `P_IsLinePortalEnd`, since neither end of a line portal can be split.
 - `r_utility.cpp`: `RideOf` in the view's setup. `features/levelmesh/flatmesh.cpp` and `am_map.cpp`: `PlaceOnFloor`.
 - `r_renderer.h`, `features/frame/levelrenderer.cpp`, `features/levelprep`: `PatchGeometry`, and `ForgetGeometry` and `PrepareGeometry` for a whole level.
 - `features/gamecopy`, `features/levelmesh`, `features/visibility`: `PatchLevel` and `PatchWalk`, called by `PatchGeometry`.
@@ -87,4 +88,5 @@ reference: [`docs/modding/acs/Changing_the_level.html`](../../../../../docs/modd
   player and passengers aboard, over a save.
 - `fuactl scenarios nodesdeep`: a map with two crossing walls a thirtieth of a unit long, which overran the stack at load before `DEEPEST_NODE`.
 - `fuactl scenarios leveleditchase`: walkers led by `features/smart-chase` past walls that move and sectors that come and go, its maps against a full reading after each.
+- `fuactl scenarios leveleditportal`: a line portal moved at both ends and a sector added beside it, against a map built in that shape, on every renderer.
 - `fuactl scenarios leveleditwhole`: a real map changed all over, patched against made again whole, on every renderer.

@@ -16,6 +16,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { scaled, levelLoadScale } from "./timeouts.mjs";
+import { slashed } from "./launch.mjs";
 
 // [rc4l] Waits ms milliseconds; every module that waits on an engine takes it from here.
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -26,6 +27,9 @@ export const SLOW_COMMAND = { quietMs: 400, maxMs: 20000 };
 // ---------------------------------------------------------------------------------------------
 // Console, with its output
 // ---------------------------------------------------------------------------------------------
+
+// [MGOOOOOO] The command that saves the backend's picture to file, in quotes since the console ends an argument at a space, and with slashes since it reads a quoted \c as a colour code.
+export function shotCommand(file) { return `fua_diligent_shot "${slashed(file)}"`; }
 
 // [rc4l] Run a console command and RETURN WHAT IT PRINTED.
 //

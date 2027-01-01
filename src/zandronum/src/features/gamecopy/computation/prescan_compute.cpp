@@ -10,7 +10,7 @@ namespace zx { namespace gamecopy {
 bool ComputePrescanFresh(const PrescanStamp &found, const PrescanStamp &now, bool client)
 {
 	return found.found && !client && found.fill == now.fill && found.level == now.level && found.effects == now.effects &&
-		found.sectors == now.sectors && found.sides == now.sides && found.lines == now.lines && found.mapWrites == now.mapWrites;
+		found.sectors == now.sectors && found.sides == now.sides && found.lines == now.lines && found.mapWrites == now.mapWrites && found.notes == now.notes;
 }
 
 bool ComputeActorScanFresh(const PrescanStamp &found, const PrescanStamp &now, bool client)

@@ -37,7 +37,7 @@ import { addClient, atLevel3, LEGACY_SERVER_CVARS, readEngineLog,
   SNAP_SERVER_CVARS } from "../src/netplay.mjs";
 import { endsReport, serverReport } from "./netdeathloss.mjs";
 import { silentWav } from "./netmusic.mjs";
-import { machineFaults, threadedOf } from "./unlaggedhit.mjs";
+import { machineFaults, setThreaded, threadedOf } from "./unlaggedhit.mjs";
 
 // [Kaori-Chani] The speeds in units a tic, those from FAST up being fast projectiles.
 export const SPEEDS = [20, 40, 50, 60, 80, 100, 180], FAST = 80;
@@ -694,8 +694,9 @@ export function verdict(label, { faults, figures }, reported) {
 export async function judgeNetplay(set, label, { config = {} } = {}) {
   const sc = set.server.c;
   const [shooter, target] = set.clients;
+  await setThreaded(shooter.c, config.threaded);
+  await cap.waitTics(sc, 35);
   const threadedWas = await threadedOf(shooter.c);
-  if (config.threaded) await cap.exec(shooter.c, "fua_client_gamethread 1", { quietMs: 100 });
   for (const name of [ROWGUN, FLIGHTS]) await cap.exec(shooter.c, `give ${name}`, { quietMs: 60 });
   const parts = [], arm = async (name) => {
     if (!await armWith(sc, shooter.c, name)) {
@@ -713,7 +714,7 @@ export async function judgeNetplay(set, label, { config = {} } = {}) {
   }
   const threadedNow = await threadedOf(shooter.c);
   const ran = (threadedNow === null) ? null : threadedNow - (threadedWas ?? 0);
-  if (config.threaded) await cap.exec(shooter.c, "fua_client_gamethread 0", { quietMs: 100 });
+  await setThreaded(shooter.c, true);
   return verdict(label, { faults: [...parts.flatMap((p) => p.faults),
     ...machineFaults({ threaded: config.threaded }, ran, 0)],
   figures: parts.flatMap((p) => p.figures) }, config.reported);

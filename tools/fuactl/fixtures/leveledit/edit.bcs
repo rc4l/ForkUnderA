@@ -347,6 +347,24 @@ script 930 ( void ) {
    fua_MoveSector( Tagged( 6 ), 20.0, 12.0 );
 }
 
+// leveleditportal: a wall that shows a far room moved with the far room's own wall, a pillar added beside it, and the far floor raised after that.
+script 932 ( void ) {
+   int shown = fua_LineWithId( 1, 0 ), far = fua_LineWithId( 2, 0 );
+   // Neither may be split, and a split would show.
+   fua_MoveVertex( fua_SplitLine( shown, 0.5 ), 512.0, 800.0 );
+   fua_MoveVertex( fua_SplitLine( far, 0.5 ), 4512.0, 200.0 );
+   fua_MoveLine( shown, 0.0, -128.0 );
+   fua_MoveLine( far, 0.0, 64.0 );
+   Delay( 2 );
+   fua_AddSector( 200.0, 780.0, 48.0, 6, 18 );
+   fua_AddSector( 4700.0, 500.0, 64.0, 6, 19 );
+   Delay( 1 );
+   Floor_RaiseByValue( 18, 2048, 64 );
+   Floor_RaiseByValue( 19, 2048, 72 );
+   Delay( 3 );
+   Floor_RaiseByValue( 3, 2048, 24 );
+}
+
 int g_seed = 7;
 
 int Pick( int count ) {

@@ -821,7 +821,7 @@ else()
 endif()
 # [rc4l] The folder a player gives the browser page, which a desktop build has none of.
 if( EMSCRIPTEN )
-	set( FUA_PAGEFOLDER_SOURCES features/wad-folders/zx_pagefolder_web.cpp )
+	set( FUA_PAGEFOLDER_SOURCES features/wad-folders/zx_pagefolder_web.cpp features/net/zx_pagecopy_web.cpp )
 else()
 	set( FUA_PAGEFOLDER_SOURCES features/wad-folders/zx_pagefolder_none.cpp )
 endif()
@@ -1612,6 +1612,7 @@ add_executable( zdoom WIN32
 	features/stackportals/stackportals.cpp
 	features/portals/portals.cpp
 	features/portals/computation/portals_compute.cpp
+	features/portals/computation/portaleye_compute.cpp
 	features/materials/computation/texcoord_compute.cpp
 	features/materials/computation/materiallayout_compute.cpp
 	features/hwrender/rendererrate.cpp
@@ -1719,6 +1720,7 @@ add_executable( zdoom WIN32
 	features/hud-hidden/hudhidden.cpp
 	features/acs-keyinput/keyinput.cpp
 	features/acs-keyinput/uicursor.cpp
+	features/acs-keyinput/uipointer.cpp
 	features/sprites/spritebuild.cpp
 	features/sprites/modelbuild.cpp
 	features/sprites/pspritebuild.cpp
@@ -1880,6 +1882,9 @@ add_executable( zdoom WIN32
 	features/crosshair/crosshair.cpp
 	features/corpse-slide/corpseslide.cpp
 	features/level-exit/levelexit.cpp
+	features/account-sessions/accountsessions.cpp
+	features/join-admission/joinadmission.cpp
+	features/player-leaving/playerleaving.cpp
 	features/tic-pain/ticpain.cpp
 	features/event-scripts/eventscripts.cpp
 	features/slope-walk/slopewalk.cpp
@@ -1891,6 +1896,10 @@ add_executable( zdoom WIN32
 	features/smart-chase/tools.cpp
 	features/smart-chase/ways.cpp
 	features/smart-chase/world.cpp
+	features/fine-chase/finechase.cpp
+	features/fine-chase/dodge.cpp
+	features/fine-chase/fly.cpp
+	features/fine-chase/roam.cpp
 	features/smooth-steps/smoothsteps.cpp
 	features/swept-missiles/sweptmove.cpp
 	features/blockmap-filter/cellarrays.cpp
@@ -1906,11 +1915,15 @@ add_executable( zdoom WIN32
 	features/net-session/syncedcvars.cpp
 	features/net-replication/mapstate.cpp
 	features/net-replication/actorstate.cpp
+	features/net-replication/statechange.cpp
+	features/net-replication/stateprints.cpp
+	features/net-replication/statesounds.cpp
 	features/net-replication/playerstate.cpp
 	features/net-replication/rotation.cpp
 	features/net-replication/translations.cpp
 	features/net-replication/effects.cpp
 	features/net-client/netclient.cpp
+	features/net-client/ownstops.cpp
 	features/net-client/rejoin.cpp
 	features/dev-mode/devmode.cpp
 	features/latency/latency.cpp

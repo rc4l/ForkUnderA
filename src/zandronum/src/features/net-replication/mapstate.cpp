@@ -15,8 +15,10 @@
 
 #include "features/net-protocol/lineflags.h"
 #include "features/net-replication/actorstate.h"
+#include "features/net-replication/statechange.h"   // [MGOOOOOO] SendStateChanges
 #include "features/net-replication/computation/mapstate_compute.h"
 #include "features/net-session/netrole.h"
+#include "features/portals/portals.h"
 #include "features/telemetry/telemetry.h"
 
 #include <vector>
@@ -84,6 +86,7 @@ LineLook ReadLine(int i)
 			look.textures[side * 3 + part] = l.sidedef[side] != NULL ? l.sidedef[side]->GetTexture(part).GetIndex() : -1;
 	look.automapStyle = l.automapstyle;
 	look.health = l.health;
+	look.portalDestination = P_LinePortalDestination(&l);
 	return look;
 }
 
@@ -118,6 +121,7 @@ void SendLine(int i, unsigned bits, ULONG extra, ServerCommandFlags flags)
 	if (const unsigned parts = ComputeLineTextureParts(bits)) SERVERCOMMANDS_SetLineTextureParts(i, parts, extra, flags);
 	if (bits & kLineAutomapStyle) SERVERCOMMANDS_SetLineAutomapStyle(i, extra, flags);
 	if (bits & kLineHealth) SERVERCOMMANDS_SetLineHealth(i, extra, flags);
+	if (bits & kLinePortalTarget) SERVERCOMMANDS_SetLinePortalTarget(i, extra, flags);
 }
 
 void SendSide(int i, unsigned, ULONG extra, ServerCommandFlags flags) { SERVERCOMMANDS_SetSideFlags(i, extra, flags); }
@@ -241,6 +245,7 @@ void BeginLevel()
 void TouchSector(int index) { g_sectors.Touch(index); }
 void TouchLine(int index) { g_lines.Touch(index); }
 void TouchSide(int index) { g_sides.Touch(index); }
+void TouchRetargetedLine(line_t *line) { TouchLine(int(line - lines)); }
 void NoteSentSector(int index, unsigned families) { g_sectors.NoteSent(index, families); }
 void NoteSentLine(int index, unsigned families) { g_lines.NoteSent(index, families); }
 
@@ -248,12 +253,20 @@ void SendChanges()
 {
 	if (!zx::net::IsServer()) return;
 	SendWoundedHealth();
+	SendStateChanges();
 	SendChangedTotals();
 	EachKind([](auto &rows) {
 		if (!rows.Ready()) rows.Begin();
 		rows.SendTouched();
 		rows.Audit();
 	});
+}
+
+void SendDarkenedFloor(int index)
+{
+	if (!zx::net::IsServer()) return;
+	SERVERCOMMANDS_SetSectorLightLevel(index);
+	SERVERCOMMANDS_SetSectorFloorPlane(index);
 }
 
 void SendToJoiner(unsigned client)

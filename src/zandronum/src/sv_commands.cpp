@@ -71,6 +71,9 @@
 #include "features/net-snapshot/capture.h"   // [Kaori-Chani] what the snapshot carries instead
 #include "features/net-snapshot/computation/modeltext_compute.h"   // [Kaori-Chani] model text
 #include "features/net-protocol/lineflags.h"
+#include "features/net-replication/statechange.h"   // [MGOOOOOO] FlagsTold, SizeTold
+#include "features/net-replication/statesounds.h"   // [MGOOOOOO] StateSoundScope
+#include "features/portals/portals.h"   // [Doruk-Aksoy] P_LinePortalDestination
 #include "features/skywire/computation/sky_wire_compute.h"
 #include "features/hitboxviz/hitboxviz.h"
 #include "features/quake-movement/quakemove.h"
@@ -537,6 +540,7 @@ void SERVERCOMMANDS_FuaSoundActorAt( AActor *pActor, int channel, const char *ps
 	if ( EnsureActorHasNetID( pActor ) == false )
 		return;
 
+	zx::netreplication::StateSoundScope::Told( pActor, channel, pszSound );
 	ServerCommands::FuaSoundActorAt command;
 	command.SetActor( pActor );
 	command.SetChannel( channel );
@@ -2425,6 +2429,8 @@ void SERVERCOMMANDS_SetThingFlags( AActor *pActor, FlagSet flagset, ULONG ulPlay
 	command.SetFlagset( flagset );
 	command.SetFlags( actorFlags );
 	command.sendCommandToClients( ulPlayerExtra, flags );
+	if ( ulPlayerExtra == MAXPLAYERS )
+		zx::netreplication::StateChangeScope::FlagsTold( pActor, flagset );
 }
 
 //*****************************************************************************
@@ -2715,8 +2721,9 @@ void SERVERCOMMANDS_SetThingSpecial( AActor *pActor, ULONG ulPlayerExtra, Server
 {
 	// [Kaori-Chani] features/net-snapshot: not sent for an actor the snapshot carries instead,
 	// whose props carry the special a send to everyone sets.
+	// [MGOOOOOO] A joiner's too where the props are all that tells it, as a sector action's is.
 	if ( zx::netsnapshot::SuppressesLegacyMember( pActor, SNAP_PROPSM_SPECIAL,
-		( flags & SVCF_ONLYTHISCLIENT ) == 0 ))
+		(( flags & SVCF_ONLYTHISCLIENT ) == 0 ) || zx::netsnapshot::SuppressesLegacy( pActor, SNAPLEGACY_EXISTENCE )))
 		return;
 
 	if ( !EnsureActorHasNetID (pActor) )
@@ -3740,6 +3747,7 @@ void SERVERCOMMANDS_WeaponSound( ULONG ulPlayer, const char *pszSound, ULONG ulP
 	if ( PLAYER_IsValidPlayer( ulPlayer ) == false )
 		return;
 
+	zx::netreplication::StateSoundScope::Told( players[ulPlayer].mo, CHAN_WEAPON, pszSound );
 	ServerCommands::WeaponSound command;
 	command.SetPlayer( &players[ulPlayer] );
 	command.SetSound( pszSound );
@@ -4163,6 +4171,20 @@ void SERVERCOMMANDS_SetLineHealth( ULONG ulLine, ULONG ulPlayerExtra, ServerComm
 	ServerCommands::SetLineHealth command;
 	command.SetLine( &lines[ulLine] );
 	command.SetHealth( lines[ulLine].health );
+	command.sendCommandToClients( ulPlayerExtra, flags );
+}
+
+//*****************************************************************************
+// [Doruk-Aksoy] features/portals: the line a line's portal leads to now, NULL for nowhere.
+void SERVERCOMMANDS_SetLinePortalTarget( ULONG ulLine, ULONG ulPlayerExtra, ServerCommandFlags flags )
+{
+	if ( ulLine >= (ULONG)numlines )
+		return;
+
+	const int destination = P_LinePortalDestination( &lines[ulLine] );
+	ServerCommands::FuaSetLinePortalTarget command;
+	command.SetLine( &lines[ulLine] );
+	command.SetDestination( destination >= 0 ? &lines[destination] : NULL );
 	command.sendCommandToClients( ulPlayerExtra, flags );
 }
 
@@ -4614,6 +4636,7 @@ void SERVERCOMMANDS_SoundActor( AActor *pActor, LONG lChannel, const char *pszSo
 		return;
 	}
 
+	zx::netreplication::StateSoundScope::Told( pActor, lChannel, pszSound );
 	ServerCommands::SoundActor normalCommand;
 	ServerCommands::SoundActorIfNotPlaying commandIfNotPlaying;
 	ServerCommands::SoundActor &command = bRespectActorPlayingSomething ? commandIfNotPlaying : normalCommand;
@@ -5327,6 +5350,8 @@ void SERVERCOMMANDS_SetThingSize( AActor* pActor, unsigned int sizeFlags, ULONG 
 	if ( sizeFlags & ACTORSIZE_HITSIDES )
 		command.addByte( pActor->GetAttackSides( ));
 	command.sendCommandToClients( ulPlayerExtra, flags );
+	if ( ulPlayerExtra == MAXPLAYERS )
+		zx::netreplication::StateChangeScope::SizeTold( pActor, sizeFlags );
 }
 
 //*****************************************************************************

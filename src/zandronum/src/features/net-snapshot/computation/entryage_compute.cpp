@@ -45,10 +45,22 @@ int ComputeNotedSpawnTic(bool bNoted, int notedTic, int now)
 	return bNoted ? notedTic : now;
 }
 
-int ComputeHeadAge(bool bDying, bool bNoted, bool bOnHead, int headTic, int now)
+bool ComputeTellsHead(bool bDying, int headTic, int spawnTic)
+{
+	return bDying || (headTic == spawnTic);
+}
+
+int ComputeHeadAge(bool bTells, bool bNoted, bool bOnHead, int headTic, int now)
 {
 	const int age = ComputeNotedAge(headTic, now);
-	return (bDying && bNoted && (bOnHead == false) && (age <= SNAP_HEAD_HORIZON)) ? age + 1 : 0;
+	return (bTells && bNoted && (bOnHead == false) && (age <= SNAP_HEAD_HORIZON)) ? age + 1 : 0;
+}
+
+bool ComputeStateToldAgain(bool bSame, int wasEntry, int entry, bool bRests, bool bHeld,
+	bool bAgeCapped)
+{
+	return bSame && (entry - wasEntry > 1) && (bRests == false) && (bHeld == false)
+		&& (bAgeCapped == false);
 }
 
 }} // namespace zx::netsnapshot

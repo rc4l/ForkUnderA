@@ -65,6 +65,8 @@
 #include "features/decorate-uzdoom/computation/physicsprops_compute.h"   // [Doruk-Aksoy] ComputeBobPosition, ComputeBobStrength
 #include "features/decorate-uzdoom/computation/exactvalue_compute.h"   // [Doruk-Aksoy] ExactValue
 #include "features/attach-light/computation/attachlight_compute.h"   // [Doruk-Aksoy] UserLight
+#include "features/fine-chase/computation/fly_compute.h"
+#include "features/fine-chase/computation/steer_compute.h"   // [Doruk-Aksoy] Course
 #include "features/smooth-steps/computation/stepglide_compute.h"   // [Doruk-Aksoy] StepGlide
 #include "features/burrow/computation/burrow_compute.h"   // [MGOOOOOO] zx::burrow::BurrowRun
 #include "features/actor-hold/computation/hold_compute.h"   // [Doruk-Aksoy] HoldRun
@@ -734,6 +736,7 @@ enum
 	FUAF_HELD			= 0x08000000,	// [Doruk-Aksoy] features/actor-hold: its state clock stands still, set by fua_HoldActor alone and by no flag name
 	FUAF_SMOOTHSTEPS	= 0x10000000,	// [Doruk-Aksoy] FUA_SMOOTHSTEPS: its steps are drawn as one even motion, with features/smooth-steps
 	FUAF_NOSMOOTHSTEPS	= 0x20000000,	// [Doruk-Aksoy] FUA_NOSMOOTHSTEPS: drawn step by step even where cl_fua_smoothsteps 2 smooths every monster
+	FUAF_FLANKS			= 0x40000000,	// [Doruk-Aksoy] FUA_FLANKS: a group of them spreads over ways of about the same length and comes at its target from more sides (features/fine-chase)
 };
 
 // [rc4l] Ported from qzandronum@397272811e4f71b168f1949d21369d3e91a7146c: the movement-model flag
@@ -976,6 +979,13 @@ enum
 	AMETA_LookScale,			// fixed, 0 (no adjustment) by default
 	AMETA_ShadowAimFactor,		// fixed, 1.0 by default
 	AMETA_ShadowPenaltyFactor,	// fixed, 1.0 by default
+	AMETA_FuaTrackingError,		// [Doruk-Aksoy] int, 0 by default, and the other end of its range (features/fine-chase)
+	AMETA_FuaTrackingErrorMost,
+	AMETA_FuaDodgeChance,		// [Doruk-Aksoy] the same
+	AMETA_FuaDodgeChanceMost,
+	AMETA_FuaLookAroundTics,	// [Doruk-Aksoy] int, -1 by default for by its tracking error, and the other end of its range
+	AMETA_FuaLookAroundTicsMost,
+	AMETA_FuaCruiseHeight,		// [Doruk-Aksoy] int, map units, 0 by default
 };
 
 struct FDropItem 
@@ -1182,6 +1192,8 @@ public:
 	virtual void Deactivate (AActor *activator);
 	// [BC]
 	virtual bool IsActive( void ) const;
+	// [MGOOOOOO] features/net-snapshot: whether what this thing does, it does on each client by its own start or switching, so a client keeps its copy at every level.
+	virtual bool ActsOnClient( ) const { return false; }
 
 	virtual void Tick ();
 
@@ -1540,7 +1552,10 @@ public:
 
 	// [BB] Last xyz-position that was sent to the client.
 	fixed_t lastX, lastY, lastZ;
+	zx::finechase::Course FuaCourse;	// [Doruk-Aksoy] features/fine-chase: where A_fua_Chase has it headed
+	zx::finechase::Bank FuaBank;	// [Doruk-Aksoy] features/fine-chase: how far a flyer is drawn leaning
 	zx::smoothsteps::StepGlide FuaStep;	// [Doruk-Aksoy] features/smooth-steps: the step it is drawn along
+	zx::smoothsteps::TurnGlide FuaTurn;	// [Doruk-Aksoy] features/smooth-steps: the turn it is drawn along
 
 	FTextureID		picnum;				// Draw this instead of sprite if valid
 

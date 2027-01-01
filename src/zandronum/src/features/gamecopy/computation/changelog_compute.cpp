@@ -31,6 +31,11 @@ void ComputeLogNote(ChangeLog &log, int index)
 	log.list.push_back(index);
 }
 
+bool ComputeLogHolds(const ChangeLog &log, int index)
+{
+	return index >= 0 && index < (int)log.noted.size() && log.noted[index] != 0;
+}
+
 void ComputeLogClear(ChangeLog &log)
 {
 	for (int i : log.list) log.noted[i] = 0;

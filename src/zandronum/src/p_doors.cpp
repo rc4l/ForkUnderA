@@ -514,6 +514,9 @@ DDoor::DDoor (sector_t *sector)
 {
 	// [EP]
 	m_DoorID = -1;
+	// [MGOOOOOO] Its own ID as below, as a client told of two doors by the same one finds only the first.
+	if ( zx::net::IsServer( ))
+		m_DoorID = P_GetFirstFreeDoorID( );
 }
 
 //============================================================================
@@ -788,20 +791,13 @@ bool EV_DoDoor (DDoor::EVlDoor type, line_t *line, AActor *thing,
 
 void P_SpawnDoorCloseIn30 (sector_t *sec)
 {
-	// [Kaori-Chani] features/net-snapshot: a gated client takes timed doors from their records,
-	// so it builds none of its own and clears the special as the spawn would have (7.1).
-	if ( zx::net::InClientMode( ) && zx::netsnapshot::MoverSuppressesLegacy( SNAPMV_DOOR ))
-	{
-		sec->special = 0;
+	sec->special = 0;
+	// [MGOOOOOO] The server tells each client of its timed doors, and a copy the client built itself would stand in their way without their ID.
+	if ( zx::net::InClientMode( ))
 		return;
-	}
 
 	fixed_t height;
 	DDoor *door = new DDoor (sec);
-	// [Kaori-Chani] A client's own copy, which a mover gate-on then drops.
-	zx::netsnapshot::MoverMadeByLegacy( door );
-
-	sec->special = 0;
 
 	door->m_Sector = sec;
 	door->m_Direction = 0;
@@ -827,11 +823,10 @@ void P_SpawnDoorCloseIn30 (sector_t *sec)
 void P_SpawnDoorRaiseIn5Mins (sector_t *sec)
 {
 	sec->special = 0;
-	// [Kaori-Chani] features/net-snapshot: as P_SpawnDoorCloseIn30.
-	if ( zx::net::InClientMode( ) && zx::netsnapshot::MoverSuppressesLegacy( SNAPMV_DOOR ))
+	// [MGOOOOOO] As P_SpawnDoorCloseIn30.
+	if ( zx::net::InClientMode( ))
 		return;
-	DDoor *door = new DDoor (sec, DDoor::doorRaiseIn5Mins, 2*FRACUNIT, TICRATE*30/7, 0, false, 5 * 60 * TICRATE);
-	zx::netsnapshot::MoverMadeByLegacy( door );
+	new DDoor (sec, DDoor::doorRaiseIn5Mins, 2*FRACUNIT, TICRATE*30/7, 0, false, 5 * 60 * TICRATE);
 }
 
 //============================================================================

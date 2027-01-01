@@ -74,6 +74,7 @@ already takes. Same asymmetry `headerreach_compute` settles for "Play Online!".
 
 * `continuerecord_compute` — the on-disk format, versioned, refusing anything newer.
 * `continueshow_compute` — whether the button exists.
+* `continuedepart_compute` — whether leaving a server takes the player back at all: not on the way to somewhere else, and not onto a server of his own that he has just stopped or replaced.
 * `continuewrite_compute` — whether this shutdown is worth remembering; never on a dedicated server, which has no player to snapshot.
 * `continuetext_compute` — the pill's label and its two-line tooltip: what a press does now and where it lands, with server names' colour codes stripped.
-* `continuerehost_compute` — whether a remembered server can be started as we are, needs a reload first, or is missing.
+* `continuerehost_compute` — whether a remembered server can be started as we are, needs a reload first, or is missing, and which files that is asked of: the ones the server is started with, not the ones the game had open (a catalogue entry brings its own). A file whose recorded path still exists is that very file; one that moved goes by its name and digest.

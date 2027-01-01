@@ -50,6 +50,7 @@
 #include "doomstat.h"
 #include "v_video.h"
 #include "features/acs-keyinput/keyinput.h"   // [Doruk-Aksoy] A CLIENTSIDE script's UI mode
+#include "features/acs-keyinput/uipointer.h"   // [Doruk-Aksoy] its pointer
 
 #undef Class
 
@@ -187,7 +188,21 @@ void CheckNativeMouse()
 			&& (MENU_On == menuactive || MENU_OnNoPause == menuactive)) || zx::keyinput::WantsCursor();
 	}
 
-	I_SetNativeMouse(wantNative);
+	// [Doruk-Aksoy] FUA_UI_POINTER frees the pointer over a game that would hold the mouse, and gives it back before the mouse is held again.
+	int session = 0;
+	const bool point = !wantNative && [NSApp isActive] && use_mouse && zx::keyinput::WantsPointer(&session);
+
+	if (!point)
+	{
+		zx::keyinput::HoldUiPointer(false);
+	}
+
+	I_SetNativeMouse(wantNative || point);
+
+	if (point)
+	{
+		zx::keyinput::HoldUiPointer(true);
+	}
 }
 
 } // unnamed namespace
@@ -196,6 +211,8 @@ void CheckNativeMouse()
 void I_GetEvent()
 {
 	[[NSRunLoop currentRunLoop] limitDateForMode:NSDefaultRunLoopMode];
+
+	zx::keyinput::PumpUiPointer();
 }
 
 void I_StartTic()
@@ -217,6 +234,84 @@ void I_SetMouseCapture()
 }
 
 void I_ReleaseMouseCapture()
+{
+}
+
+// [Doruk-Aksoy] The pointer over a script's UI mode, for features/acs-keyinput, in the content view's points from its top left, where Cocoa counts from the bottom.
+bool I_CanPlaceUiPointer()
+{
+	return true;
+}
+
+void I_GetUiPointerArea(int* width, int* height)
+{
+	const NSWindow* const window = [NSApp keyWindow];
+	const NSSize size = nil == window ? NSMakeSize(0, 0) : [[window contentView] frame].size;
+
+	*width  = static_cast<int>(size.width);
+	*height = static_cast<int>(size.height);
+}
+
+bool I_GetUiPointer(int* x, int* y)
+{
+	const NSWindow* const window = [NSApp keyWindow];
+
+	if (nil == window)
+	{
+		return false;
+	}
+
+	const NSPoint inWindow = [window convertScreenToBase:[NSEvent mouseLocation]];
+	const NSPoint inView   = [[window contentView] convertPoint:inWindow fromView:nil];
+
+	*x = static_cast<int>(floor(inView.x));
+	*y = static_cast<int>(floor([[window contentView] frame].size.height - inView.y));
+
+	return true;
+}
+
+bool I_PlaceUiPointer(int x, int y)
+{
+	const NSWindow* const window = [NSApp keyWindow];
+
+	if (nil == window)
+	{
+		return false;
+	}
+
+	// [Doruk-Aksoy] The middle of the point, so that reading it back gives the same one.
+	const NSPoint inView   = NSMakePoint(x + 0.5, [[window contentView] frame].size.height - y - 0.5);
+	const NSPoint inWindow = [[window contentView] convertPoint:inView toView:nil];
+	const NSPoint onScreen = [window convertBaseToScreen:inWindow];
+
+	// [Doruk-Aksoy] Quartz counts from the top of the first screen.
+	const NSRect first = [[[NSScreen screens] objectAtIndex:0] frame];
+	const bool placed = kCGErrorSuccess == CGWarpMouseCursorPosition(CGPointMake(onScreen.x, NSMaxY(first) - onScreen.y));
+
+	// [Doruk-Aksoy] Said again after a warp, this ends the pause macOS puts on real movement.
+	CGAssociateMouseAndMouseCursorPosition(true);
+
+	return placed;
+}
+
+void I_UiPointerToRender(int* x, int* y)
+{
+	int width = 0, height = 0;
+	I_GetUiPointerArea(&width, &height);
+
+	if (NULL != screen && width > 0 && height > 0)
+	{
+		*x = *x * screen->GetWidth()  / width;
+		*y = *y * screen->GetHeight() / height;
+	}
+}
+
+// [Doruk-Aksoy] CheckNativeMouse shows and frees the pointer, and PumpUiPointer puts one that leaves the window back in it.
+void I_HoldUiPointer(bool)
+{
+}
+
+void I_ConfineUiPointer()
 {
 }
 
@@ -453,8 +548,22 @@ void ProcessKeyboardEventInMenu(NSEvent* theEvent)
 }
 
 
-void NSEventToGameMousePosition(NSEvent* inEvent, event_t* outEvent)
+// [Doruk-Aksoy] Whether the event moved the pointer, which is placed on by the player's fua_uicursor_speed in a script's UI mode.
+bool NSEventToGameMousePosition(NSEvent* inEvent, event_t* outEvent)
 {
+	int x = 0, y = 0;
+	bool still = false;
+
+	if (zx::keyinput::ScaleUiPointer(&x, &y, &still))
+	{
+		I_UiPointerToRender(&x, &y);
+
+		outEvent->data1 = x;
+		outEvent->data2 = y;
+
+		return !still;
+	}
+
 	const NSWindow* window = [inEvent window];
 	const NSView*     view = [window contentView];
 
@@ -488,6 +597,8 @@ void NSEventToGameMousePosition(NSEvent* inEvent, event_t* outEvent)
 
 	outEvent->data1 = static_cast<int>(posX);
 	outEvent->data2 = static_cast<int>(posY);
+
+	return true;
 }
 
 void ProcessMouseMoveInMenu(NSEvent* theEvent)
@@ -497,14 +608,16 @@ void ProcessMouseMoveInMenu(NSEvent* theEvent)
 	event.type    = EV_GUI_Event;
 	event.subtype = EV_GUI_MouseMove;
 
-	NSEventToGameMousePosition(theEvent, &event);
-
-	D_PostEvent(&event);
+	if (NSEventToGameMousePosition(theEvent, &event))
+	{
+		D_PostEvent(&event);
+	}
 }
 
 void ProcessMouseMoveInGame(NSEvent* theEvent)
 {
-	if (!use_mouse)
+	// [Doruk-Aksoy] The movement is the pointer's while FUA_UI_POINTER holds it.
+	if (!use_mouse || zx::keyinput::UiPointerHeld())
 	{
 		return;
 	}
@@ -703,6 +816,8 @@ void ProcessMouseButtonEvent(NSEvent* theEvent)
 			default:
 				break;
 		}
+
+		zx::keyinput::PumpUiPointer();   // [Doruk-Aksoy] so a click knows where it was
 
 		event.data1 = MIN(KEY_MOUSE1 + [theEvent buttonNumber], NSInteger(KEY_MOUSE8));
 

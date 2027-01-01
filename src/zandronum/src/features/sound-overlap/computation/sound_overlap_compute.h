@@ -27,6 +27,8 @@ enum
 	ZX_CHAN_RUMBLE     = 0x40000,
 	ZX_CHAN_NORUMBLE   = 0x80000,
 	ZX_CHAN_QUEUED     = 0x100000,   // [Doruk-Aksoy] internal: started by a tic on the game thread, waiting for its voice
+	ZX_CHAN_TOLD       = 0x200000,   // [MGOOOOOO] internal: a client started it on the server's word
+	ZX_CHAN_ANYSOUND   = 0x400000,   // [MGOOOOOO] internal: CHAN_NOSTOP weighs whatever the channel plays
 };
 
 // [Doruk-Aksoy] A sound's channel flags once its channel is known: a CHAN_AUTO sound overlaps, playing on channel 0 beside its source's others instead of taking a free channel.
@@ -42,6 +44,9 @@ bool ComputeRefusedStartCutsLoop(int channel, int chanflags, bool hasSource, boo
 // [Doruk-Aksoy] uzdoom@e82565373f: whether CHAN_NOSTOP keeps a sound from starting, which it does while the actor already plays that sound on the slot.
 bool ComputeNoStopBlocks(int chanflags, bool alreadyPlaying);
 
+// [MGOOOOOO] The sound CHAN_NOSTOP asks a channel about: the one starting, or any (0) with CHAN_ANYSOUND.
+int ComputeNoStopSound(int chanflags, int soundId);
+
 // [Doruk-Aksoy] Whether a channel counts toward a sound's near limit: one with a voice, or, when the asking tic counts them, one a tic queued that waits for its voice, as it counts as playing for the rest of the tic.
 bool ComputeCountsTowardLimit(int chanflags, bool countQueued);
 
@@ -56,6 +61,9 @@ bool ComputeChannelSaved(int chanflags);
 
 // [Doruk-Aksoy] Whether a channel on entChannel playing orgId answers a question about slot (0 any) and soundId (0 or less any).
 bool ComputeChannelPlays(int slot, int soundId, int entChannel, int orgId);
+
+// [MGOOOOOO] Whether a stop of slot (below 0 any, as every stop is under compat_silence's everySlot) ends a channel, one the client began itself left alone when toldOnly.
+bool ComputeStopEnds(int slot, bool everySlot, bool toldOnly, int entChannel, int chanflags);
 
 // [Doruk-Aksoy] Whether a channel started with orgId keeps a $singular soundId from starting: one playing it or a tic queued does, not the channel being started nor an evicted copy.
 bool ComputeSingularBlocks(int orgId, int soundId, bool isStarting, int chanflags);
@@ -110,6 +118,9 @@ void ComputeLoopingSoundPitch(std::vector<ZxLoopingSound> &list, const void *act
 
 // [Doruk-Aksoy] Whether actor already loops soundId on slot.
 bool ComputeIsLooping(const std::vector<ZxLoopingSound> &list, const void *actor, int slot, int soundId);
+
+// [MGOOOOOO] Whether actor loops what S_IsActorPlayingSomething asks about: soundId, or any at 0 and below, on slot, or on any at 0.
+bool ComputeActorLoops(const std::vector<ZxLoopingSound> &list, const void *actor, int slot, int soundId);
 
 // [Doruk-Aksoy] The record without actor's loops, or empty when actor is null.
 void ComputeForgetLooping(std::vector<ZxLoopingSound> &list, const void *actor);

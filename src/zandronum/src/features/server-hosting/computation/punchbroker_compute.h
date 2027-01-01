@@ -41,6 +41,9 @@
 #ifndef ZX_PUNCHBROKER_COMPUTE_H
 #define ZX_PUNCHBROKER_COMPUTE_H
 
+#include <string>
+#include <vector>
+
 namespace zx
 {
 
@@ -80,6 +83,24 @@ struct PunchAsk
 // nothing to reach.
 PunchVerdict DecidePunch(const PunchAsk &ask, int maxRequests);
 
+// [MGOOOOOO] How many introductions one address gets in a window: four players behind one router who each refresh twice, a refresh asking for up to four, and a few joins beside them.
+const int kMaxPunchesPerWindow = 40;
+const long kPunchWindowSeconds = 10;
+
+// [MGOOOOOO] The introductions given to one address, named without its port, which costs nothing to change.
+struct PunchTally
+{
+	std::string address;
+	long sinceSeconds;
+	int given;
+};
+
+// [MGOOOOOO] How many an address was given in its window, every tally whose window is over dropped first.
+int ComputePunchesGiven(std::vector<PunchTally> &tallies, const std::string &address, long nowSeconds);
+
+// [MGOOOOOO] Counts one just given, and only that, as an ask that proves no address could spend somebody else's share.
+void ComputePunchGiven(std::vector<PunchTally> &tallies, const std::string &address, long nowSeconds);
+
 // Whether a joining client should ask at all.
 enum class PunchIntent
 {
@@ -94,6 +115,26 @@ enum class PunchIntent
 // router at all, so there is no hole to open, and involving a server on the internet to introduce two
 // machines in the same house would be absurd.
 PunchIntent DecidePunchIntent(bool fromList, bool lan, bool registryAnswering);
+
+// [MGOOOOOO] A server a registry was asked about, waiting for the cookie that earns the punch.
+struct PunchWait
+{
+	std::string target;
+	std::string registry;
+	int askedMs;
+};
+
+// [MGOOOOOO] One refresh asks about a handful, so a list this long is something looping.
+const int kMaxPunchWaits = 8;
+
+// [MGOOOOOO] A cookie later than this was lost, and the join or the row that wanted it has given up.
+const int kPunchWaitMs = 5000;
+
+// [MGOOOOOO] Puts an ask on the list or renews the one already there, and refuses only while the list is full of asks still in time.
+bool ComputePunchWait(std::vector<PunchWait> &waits, const PunchWait &ask);
+
+// [MGOOOOOO] Takes off the list every server waiting on this registry, as its cookie names none and proves our address for them all, so a lost one costs no other server its punch.
+std::vector<std::string> ComputePunchTargets(std::vector<PunchWait> &waits, const std::string &registry, int nowMs);
 
 // [rc4l] How many punches to send, and when.
 //

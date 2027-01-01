@@ -57,6 +57,17 @@ bool StraightClear(const Look &look, const Cells &target)
 	return false;
 }
 
+// [Doruk-Aksoy] Whether the line to the target itself is open on some layer.
+bool LineClear(const Look &look, const Cells &target, const AActor &to)
+{
+	for (int k = 0; k < look.cells.count; k++)
+		for (int t = 0; t < target.count; t++)
+			if (g_grid.LayerOf(look.cells.at[k]) == g_grid.LayerOf(target.at[t]) &&
+				ComputeLineOpen(g_grid, look.group->links, g_grid.LayerOf(target.at[t]), look.x, look.y, Sixteenths(to.x), Sixteenths(to.y), 2 * kStraightCells))
+				return true;
+	return false;
+}
+
 // [Doruk-Aksoy] Keeps the cells the target is nearest from, and their distance.
 void KeepNearest(const Group &group, int player, Look &look)
 {
@@ -128,7 +139,8 @@ void FindWay(AActor *actor, Group &group, int player, Look &look)
 
 bool Follows(const AActor *actor)
 {
-	return ComputeFollows(Setting(), (actor->fua_flags & FUAF_SMARTCHASE) != 0, (actor->fua_flags & FUAF_NOSMARTCHASE) != 0);
+	// [Doruk-Aksoy] Choosing A_fua_Chase stands for the flag (features/fine-chase), so its jams are settled by the same rules.
+	return ComputeFollows(Setting(), (actor->fua_flags & FUAF_SMARTCHASE) != 0 || actor->FuaCourse.awake, (actor->fua_flags & FUAF_NOSMARTCHASE) != 0);
 }
 
 bool MapsServe(AActor *actor)
@@ -144,7 +156,7 @@ bool MapsServe(AActor *actor)
 }
 
 // [Doruk-Aksoy] Looks the monster up, noting it as a user of its size's maps; false without a way to its target.
-bool LookUp(AActor *actor, Look &look)
+bool LookUp(AActor *actor, Look &look, bool anyAngle)
 {
 	const int64_t start = CallNs();
 	g_stats.asks++;
@@ -216,7 +228,7 @@ bool LookUp(AActor *actor, Look &look)
 		g_stats.askNs += CallNs() - start;
 		return false;
 	}
-	look.straight = StraightClear(look, target);
+	look.straight = anyAngle ? LineClear(look, target, *actor->target) : StraightClear(look, target);
 	if (look.straight && !fua_dev_smartchase)
 	{
 		g_stats.routes++;

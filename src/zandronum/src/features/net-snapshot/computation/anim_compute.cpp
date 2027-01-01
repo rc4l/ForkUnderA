@@ -88,10 +88,30 @@ int zx::netsnapshot::ComputeMsToldFloor(int floorTic, bool bTold, int toldTic)
 	return bTold ? toldTic : floorTic;
 }
 
+bool zx::netsnapshot::ComputeMsRingRestarts(bool made, bool animated, int gap, int frameTics,
+	int behind)
+{
+	if (made || (animated == false))
+		return true;
+	return (gap > SNAP_MS_CATCHUP) && ((gap > frameTics) || (behind > SNAP_HEAD_HORIZON));
+}
+
+bool zx::netsnapshot::ComputeMsRestartSeeds(bool made, bool rests, bool told)
+{
+	return made || (rests == false) || (told == false);
+}
+
 int zx::netsnapshot::ComputeMsSpawnReplay(bool fresh, int spawnAgeTics, int frameTics, int most)
 {
 	const int replay = spawnAgeTics - frameTics;
 	return (fresh && (replay > 0) && (replay <= most)) ? replay : 0;
+}
+
+int zx::netsnapshot::ComputeMsFirstLate(bool fresh, int mirrorLeaves, int toldLeaves, int most)
+{
+	const int late = mirrorLeaves - toldLeaves;
+	return (fresh && (mirrorLeaves >= 0) && (toldLeaves >= 0) && (late > 0) && (late <= most))
+		? late : 0;
 }
 
 bool zx::netsnapshot::ComputeMsReplayPlaced(bool bMissile, bool bMoving)
@@ -100,10 +120,29 @@ bool zx::netsnapshot::ComputeMsReplayPlaced(bool bMissile, bool bMoving)
 }
 
 bool zx::netsnapshot::ComputeMsSeedRuns(bool fresh, bool seededThisTic, int ageTics,
-	bool bSpawnLands)
+	bool bFirstTic)
 {
 	return fresh && seededThisTic && (ageTics >= 0) && (ageTics <= SNAP_MS_SLACK)
-		&& (bSpawnLands == false);
+		&& (bFirstTic == false);
+}
+
+zx::netsnapshot::SnapLeadIn zx::netsnapshot::ComputeLeadIn(const SnapLeadInFacts &facts, int window)
+{
+	const int last = facts.newestTic - 1;
+	SnapLeadIn lead = { false, last, 0, SNAP_MS_NORUN };
+	if (facts.bLands == false)
+		return lead;
+	const bool bRecent = (facts.spawnAge > 0) && (facts.spawnAge <= window);
+	if (bRecent)
+	{
+		const int spawned = facts.newestTic - facts.spawnAge;
+		lead.tic = (facts.bNamed && (facts.bLaps == false) && (facts.bSpawn == false) && (facts.entryTic == spawned + 1)) ? spawned + 1 : spawned;
+		lead.owed = (unsigned int)(last - lead.tic);
+	}
+	if (bRecent || facts.bNamed)
+		lead.lastEntry = lead.tic;
+	lead.bRuns = (facts.bSeen == false) && (facts.bCopyTicked == false) && (bRecent || (facts.bMoves == false));
+	return lead;
 }
 
 bool zx::netsnapshot::ComputeMsSeedDies(bool bNamesChain, bool bInChain, int ageTics,
@@ -133,6 +172,11 @@ int zx::netsnapshot::ComputeMsLappedSlack(int slack, int ranClock, int clock, bo
 	return (lapped && (ranClock < clock) && (ranClock >= clock - slack)) ? clock - ranClock - 1 : slack;
 }
 
+bool zx::netsnapshot::ComputeMsSetOnPath(bool missile, bool stopped)
+{
+	return (missile == false) || stopped;
+}
+
 bool zx::netsnapshot::ComputeMsLoopBegan(int headTic, int entryTic)
 {
 	return (headTic < entryTic) && (entryTic - headTic <= SNAP_MS_CATCHUP);
@@ -151,6 +195,16 @@ int zx::netsnapshot::ComputeMsBehindTicsLeft(bool bJumps, int ticsLeft)
 int zx::netsnapshot::ComputeMsEntryPlace(bool recordRests, int entered)
 {
 	return recordRests ? SNAP_MS_NOPOS : entered;
+}
+
+bool zx::netsnapshot::ComputeMsPastEnd(int overTic, int tic)
+{
+	return (overTic > 0) && (tic > overTic);
+}
+
+bool zx::netsnapshot::ComputeMsStepRan(bool bHeld, int overTic, int tic)
+{
+	return (bHeld == false) && (ComputeMsPastEnd(overTic, tic) == false);
 }
 
 int zx::netsnapshot::ComputeMsRunSlack(int shortest)
@@ -219,7 +273,7 @@ int zx::netsnapshot::ComputeAnimCatchUp(int sinceTics, int framesSince, int fram
 
 bool zx::netsnapshot::ComputeFarSkips(bool bOffPhase, int sinceTics, int framesSince)
 {
-	return bOffPhase && ((sinceTics < 2) || (framesSince < 2));
+	return bOffPhase && ((sinceTics < 2) || (framesSince < 2)) && (sinceTics <= SNAP_ANIM_CAP_TICS);
 }
 
 bool zx::netsnapshot::ComputeFarSkipsEarly(const SnapFarEarly& f)
@@ -313,8 +367,17 @@ int zx::netsnapshot::ComputeSetOwed(int owedBefore, int clock, int walkClock)
 {
 	const int past = clock - walkClock;
 	if (past <= 0)
-		return 0;
-	return (past < owedBefore) ? past : owedBefore;
+		return past;
+	const int most = (owedBefore > 0) ? owedBefore : 0;
+	return (past < most) ? past : most;
+}
+
+int zx::netsnapshot::ComputeWalkSince(int clock, unsigned int walkTic)
+{
+	const int since = (int)(short)(unsigned short)((unsigned int)clock - walkTic);
+	// [Kaori-Chani] Further past than that is another stream's tic, which the catch-up soon mends.
+	const bool bPast = (since < 0) && (since >= -SNAP_ANIM_CAP_TICS * SNAP_ANIM_CAP_FRAMES);
+	return bPast ? since : (int)(unsigned short)since;
 }
 
 int zx::netsnapshot::ComputeMirrorClock(int clock, int ticsSince, int newestTic)
@@ -325,12 +388,19 @@ int zx::netsnapshot::ComputeMirrorClock(int clock, int ticsSince, int newestTic)
 		return lo;
 	if (next < lo)
 	{
-		const int toward = (lo < clock + SNAP_ANIM_CAP_TICS) ? lo : clock + SNAP_ANIM_CAP_TICS;
-		return (next > toward) ? next : toward;
+		if (lo - clock <= SNAP_HEAD_HORIZON)
+			return lo;
+		return (next > clock + SNAP_ANIM_CAP_TICS) ? next : clock + SNAP_ANIM_CAP_TICS;
 	}
 	if (next > hi)
 		return (hi > clock) ? hi : clock;
 	return next;
+}
+
+int zx::netsnapshot::ComputeMirrorFrameTics(int frameTics, int clockStep)
+{
+	return ((clockStep > frameTics) && (clockStep <= SNAP_ANIM_CAP_TICS * SNAP_ANIM_CAP_FRAMES))
+		? clockStep : frameTics;
 }
 
 int zx::netsnapshot::ComputeNewMirrorTics(int classTics, int wireTics, int ageTics)
@@ -376,4 +446,22 @@ LookKeeps ComputeLookKeeps(bool keepsBoth, bool keepsSprite, bool keepsFrame)
 StateLook ComputeShownLook(const StateLook &own, const LookKeeps &keeps, const StateLook &held)
 {
 	return { keeps.sprite ? held.sprite : own.sprite, keeps.frame ? held.frame : own.frame };
+}
+
+bool ComputeLookKept(const StateLook &own, const LookKeeps &keeps, const StateLook &shown)
+{
+	return (keeps.sprite || keeps.frame) && (keeps.sprite || (shown.sprite == own.sprite))
+		&& (keeps.frame || (shown.frame == own.frame));
+}
+
+bool ComputeSkinKept(int stateSprite, int spawnSprite, int emptySprite, bool noSkin, bool playerBody)
+{
+	return (stateSprite == spawnSprite) && (stateSprite != emptySprite) && !noSkin && !playerBody;
+}
+
+unsigned char ComputeKeptRest(unsigned char rested, const StateLook &shown, const StateLook &fresh)
+{
+	if ((shown.sprite == fresh.sprite) && (shown.frame == fresh.frame))
+		return 0;
+	return (rested < SNAP_KEPT_REST) ? (unsigned char)(rested + 1) : (unsigned char)SNAP_KEPT_REST;
 }

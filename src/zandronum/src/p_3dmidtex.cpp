@@ -47,6 +47,18 @@
 //
 //============================================================================
 
+// [MGOOOOOO] Fits the actors in every sector that holds one of the plane's lines after its textures moved; true when one is in the way.
+static bool P_FitTo3dMidtex(const extsector_t::midtex::plane &scrollplane, int crush, fixed_t move)
+{
+	bool res = false;
+
+	for(unsigned i = 0; i < scrollplane.AttachedSectors.Size(); i++)
+	{
+		res |= P_ChangeSector(scrollplane.AttachedSectors[i], crush,(int)( move), 2, true);
+	}
+	return res;
+}
+
 bool P_Scroll3dMidtex(sector_t *sector, int crush, fixed_t move, bool ceiling)
 {
 	extsector_t::midtex::plane &scrollplane = ceiling? sector->e->Midtex.Ceiling : sector->e->Midtex.Floor;
@@ -64,13 +76,16 @@ bool P_Scroll3dMidtex(sector_t *sector, int crush, fixed_t move, bool ceiling)
 	}
 
 	// Second step: Check all sectors whether the move is ok.
-	bool res = false;
+	return !P_FitTo3dMidtex(scrollplane, crush, move);
+}
 
-	for(unsigned i = 0; i < scrollplane.AttachedSectors.Size(); i++)
-	{
-		res |= P_ChangeSector(scrollplane.AttachedSectors[i], crush,(int)( move), 2, true);
-	}
-	return !res;
+void P_Settle3dMidtex(sector_t *sector, bool ceiling)
+{
+	extsector_t::midtex::plane &scrollplane = ceiling? sector->e->Midtex.Ceiling : sector->e->Midtex.Floor;
+	const fixed_t back = -scrollplane.MoveDistance;
+
+	scrollplane.MoveDistance = 0;
+	P_FitTo3dMidtex(scrollplane, 0, back);
 }
 
 //============================================================================

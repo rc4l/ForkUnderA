@@ -5,6 +5,7 @@ import { buildNetPk3, judgeLogs, judgeNetplay } from "../scenarios/netleveledit.
 import { buildMap, buildPk3 as buildPicturePk3 } from "../scenarios/leveleditpictures.mjs";
 import * as made from "../scenarios/leveledit3dfloor.mjs";
 import { SIDES, BOXES, VANTAGES } from "../scenarios/leveleditwhole.mjs";
+import * as portal from "../scenarios/leveleditportal.mjs";
 
 const said = (n) => WANT[n].map(([what, value]) => `GEO ${what} ${value}`).join("\n");
 
@@ -64,4 +65,12 @@ test("the whole map's picture is compared against the patched one, and both agai
   for (const { pair = [] } of Object.values(BOXES.MAP01)) for (const side of pair) assert.ok(names.includes(side));
   assert.equal(SIDES.find((s) => s.name === "plain").commands, undefined);
   assert.equal(new Set(VANTAGES.map((v) => v.name)).size, VANTAGES.length);
+});
+
+test("the portal map is built with its walls moved and the added sectors there, and judged against the edited one", () => {
+  assert.equal(portal.buildMap(true).sectors.length - portal.buildMap(false).sectors.length, 2);
+  assert.equal(portal.buildMap(true).lines.length - portal.buildMap(false).lines.length, 12);
+  assert.ok(portal.buildPk3(true).includes("acs/edit.o"));
+  assert.deepEqual(portal.SIDES.map((s) => Boolean(s.commands)), [false, true, false]);
+  assert.ok(portal.BOXES.MAP01.changed.floor > portal.BOXES.MAP01.frame.ceiling);
 });

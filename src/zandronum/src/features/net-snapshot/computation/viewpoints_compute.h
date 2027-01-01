@@ -50,8 +50,9 @@ struct SnapView
 	double		cosA, sinA;		// its facing
 	long long	ux, uy;			// its place in whole units, as records hold theirs
 	BYTE		kind;			// SNAP_VIEW_*
-	BYTE		level;			// how many portals, mirrors or stacks deep
+	BYTE		level;			// how many portals, mirrors, stacks or skyboxes deep
 	SBYTE		plane;			// a stack's plane
+	int			sky;			// the skybox it is in, by its place in the map's list, or -1
 	bool		bClip;
 	zx::portaltable::PortalLineEnds clip;
 	double		nearest;		// what it sees counts as no nearer than this
@@ -124,7 +125,8 @@ struct SnapViewLimits
 SnapView ComputeEyeView(double x, double y, double z, DWORD angle);
 
 // [Kaori-Chani] The eye's view points into `out`, which holds SNAP_VIEWS_MAX, nearest first after
-// the eye at 0; returns how many.
+// the eye at 0, and in the room left the skyboxes its portals and mirrors show and the mirrors and
+// stacks in skyboxes; returns how many.
 unsigned int ComputeViews(const SnapView& eye, const SnapViewMap& map, const SnapViewLimits& limits,
 	SnapView* out);
 

@@ -39,7 +39,8 @@ Its quantizers carry 16.16 through 64-bit arithmetic, so they hold for this engi
   Death being 0, and bit 15 (`SNAPMISC_RIDDEN`, within v42) whether something rides it, a
   sticky host's `StuckCount`, which a client's own count misses for a stick that came before
   its mirror.
-- The mask byte: `SNAPGRP_POS`, `SNAPGRP_POSZ`, `SNAPGRP_ANG`, `SNAPGRP_VELMISC`, `SNAPGRP_APPEAR`,
+- The mask byte: `SNAPGRP_POS` (x and y), `SNAPGRP_POSZ`, either of which dates the actor's place
+  (`CarriesPlace`), `SNAPGRP_ANG`, `SNAPGRP_VELMISC`, `SNAPGRP_APPEAR`,
   `SNAPGRP_RENDER`, plus `SNAPGRP_EXT` (a second mask byte follows) and `SNAPGRP_EVENT` (the low
   five bits are an event type). All eight bits are used, and `SNAP_GROUP_COUNT` sizes every
   per-group report. The second byte's bits are the record mask's 8 to 15, and the third's its 16
@@ -86,11 +87,14 @@ Its quantizers carry 16.16 through 64-bit arithmetic, so they hold for this engi
   16-bit words in half units, and a byte, the tics it flew from there, to where it died if it has.
   It is sent under `SNAPGRP_FLIGHT` (`CarriesFlight`), not a group, only with EXACTVEL, whose
   remainders may then all be 0, and within the spawn age's horizon. A reader that meets the bit
-  without EXACTVEL stops.
+  without EXACTVEL stops. The byte's two highest bits, 0 in an older stream, are the tics a
+  `+RANDOMIZE` start took off its first stay (`ComputeFlightPack`), which a missile that didn't fly
+  tells too, with no tics, where its mirror runs its spawners.
 - A record's chain head (within v45) follows an enter's bytes, or the mask on any other record:
   a dying actor's head, the state its branch entered, as a qstate word, and a byte, the tics since,
   sent under `SNAPGRP_HEAD` (`CarriesHead`), not a group, only with an APPEAR past the head, a
-  missile's death or a corpse's, up to `SNAP_HEAD_HORIZON` (35) tics (`ComputeHeadAge`), so
+  missile's death, a corpse's or a state's given on the tic of the spawn (`ComputeTellsHead`), up to
+  `SNAP_HEAD_HORIZON` (35) tics (`ComputeHeadAge`), so
   a record on the head or of the living pays nothing, and one past it 3 bytes (an actor's end sends
   the turns its Death took there instead, [ended.md](ended.md)), and up
   to 2 more for the mask's third byte. From v47 the byte is the tics since plus one, so a head
@@ -98,7 +102,8 @@ Its quantizers carry 16.16 through 64-bit arithmetic, so they hold for this engi
   (`HeadAgeTics`); v45's and v46's start at 1. A mirror sets the head on the server's tic from it
   ([ghostactor.md](ghostactor.md)). A reader that meets the bit off an APPEAR stops.
   From v53 the byte's top bit (`SNAP_HEAD_WAY`, `HeadTellsWay`) says the head is where a Death began,
-  with the turns it took to its last branch in 2 bytes after it ([ended.md](ended.md)). `HeadBytes`
+  with the turns it took to its last branch in 2 bytes after it ([ended.md](ended.md)), or on an
+  actor's end how far on from that state it ended (`ComputeEndSpan`). `HeadBytes`
   gives a head's bytes and `ReadHead` reads one, 0 where it is cut.
 - A record's phase and carry (v54, features/subtic) follow the head's bytes: two bytes,
   the state's phase (0 to 30, or 31 for an actor tracking none yet) and its carry in 1/256 tic,
@@ -217,7 +222,7 @@ Its quantizers carry 16.16 through 64-bit arithmetic, so they hold for this engi
   `SNAP_PROPS_STENCIL` (three RGB bytes), `SNAP_PROPS_GRAVITY` (a signed 8.8) and `SNAP_PROPS_MORE`,
   a second flags byte after every first-byte field, whose `SNAP_PROPS2_ALPHA` carries an exact alpha
   in 16 bits, `SNAP_PROPS2_SPRITE` a copied sprite, its frame and the qstate it is drawn in (5
-  bytes), or a player's kept look with `SNAP_STATE_KEPT` for the qstate, `SNAP_PROPS2_OFFSET` the sprite offset as two floats, `SNAP_PROPS2_VIEW` and
+  bytes), or a kept look with `SNAP_STATE_KEPT` or `SNAP_STATE_KEPT_BARE` for the qstate, `SNAP_PROPS2_OFFSET` the sprite offset as two floats, `SNAP_PROPS2_VIEW` and
   `SNAP_PROPS2_SPRITEANGLES` the three view angles and the two sprite angles in signed 1/64ths of a
   degree, and `SNAP_PROPS2_TEAM` and `SNAP_PROPS2_FRIEND` a non-player's `DesignatedTeam` and
   `FriendPlayer`, a byte each. The second byte's `SNAP_PROPS2_MORE` announces a third after its
@@ -259,7 +264,9 @@ Its quantizers carry 16.16 through 64-bit arithmetic, so they hold for this engi
   as `TimingWeaponRoom` leaves past the words and the actor's own blocks, so the widest set still
   fits one payload. A list without MORE is the pawn's whole: a weapon it leaves out has no values.
   The set keeps each block's `PropsBytesHash` (`TimingHashes`), so a value moving moves the set's
-  bit for that block, and the writer drops a timing flag no bytes back. An older writer's `SNAP_PROPS4_USERVARS`, a one-byte count of 8 at most
+  bit for that block, and the writer drops a timing flag no bytes back. Last, `SNAP_PROPS4_HIDDENFROM` names in two
+  bytes the actor whose own view leaves this one out, a `MASTERNOSEE` actor's master, which no client
+  is told otherwise. An older writer's `SNAP_PROPS4_USERVARS`, a one-byte count of 8 at most
   before the marine's sprite, still reads, as this build's flag. A reader older than a third- or
   fourth-byte flag skips its field with the bytes after it, so none takes a version. The writer sets
   each MORE from the byte after it alone and the reader strips it; `SNAP_PROPS2_KNOWN`,
@@ -377,6 +384,11 @@ Its quantizers carry 16.16 through 64-bit arithmetic, so they hold for this engi
     head (`ZSNAP_VERSION_SUBTIC`), and a property set's fourth byte carries the timing values. An
     older reader refuses the bit, so the version moves; an older stream has none, and its records
     read as telling none, so the oldest readable version stays.
+  - v55: a flight's two highest bits are the tics its first stay was cut by, an actor's end may tell
+    under `SNAP_HEAD_WAY` how far on it ended, and a property set's fourth byte names the actor whose
+    view leaves this one out (`SNAP_PROPS4_HIDDENFROM`). An older reader would take a cut for a longer
+    flight and the tics for turns, so the version moves; an older stream has those bits clear, so the
+    oldest readable version stays.
 
   `SNAPEV_PROPS` arrived after v34 and moved no version: a self-describing type is skipped by a
   reader that does not know it, which is what the version rule below means by not a break.
@@ -430,7 +442,10 @@ The map's position frame:
 - `ZsnapHeaderBytes`: the `.zsnap` header's size for a file's version.
 
 Entity records:
-- `DiffMask`: the one definition of what changed between two states.
+- `DiffMask`: the one definition of what changed between two states. `LaunchOwes` adds a missile's
+  place to its new velocity, or a client would fly one that had stood on from the tic it was last
+  told its place, all at once. `EndOwes` is that for an actor's
+  last record, which tells its state and the way from it even to a client that had it in that state.
 - `EnterMask`: an enter's mask, every group with HEALTH only off the class base, TID, SYNCKEYS
   only when set and FLAGS only off the class's.
 - `StartEnter`: the zero, but for its id and class, that every side lands an enter's groups on.

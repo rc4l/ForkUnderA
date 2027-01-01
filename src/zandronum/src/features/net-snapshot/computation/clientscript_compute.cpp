@@ -69,11 +69,6 @@ int ComputeEntryPath(const SnapEntryNode *nodes, int count, const int *jumps, in
 	return snap_EntryWalk(nodes, count, jumps, jumpTotal, 0, 0, seen.data(), out, maxOut);
 }
 
-bool ComputeEntryFollowsJumps(bool bCosmeticCopy, int legacyLevel, int existenceLevel)
-{
-	return bCosmeticCopy || (legacyLevel >= existenceLevel);
-}
-
 bool ComputeArgsVariadic(const char *letters)
 {
 	if ((letters == NULL) || (letters[0] == '\0'))
