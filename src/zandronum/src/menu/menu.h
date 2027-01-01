@@ -358,6 +358,8 @@ public:
 	virtual void Enable(bool on);
 	virtual bool MenuEvent (int mkey, bool fromcontroller);
 	virtual bool MouseEvent(int type, int x, int y);
+	// [rc4l] MENUDEF's fua_MouseStep, taken by a slider and refused by anything else (features/slider-mouse-step).
+	virtual bool SetMouseStep(double) { return false; }
 	virtual bool CheckHotkey(int c);
 	virtual int GetWidth();
 	// [rc4l] Where the item actually PAINTS, which is not always where it is positioned.
@@ -591,6 +593,7 @@ class FSliderItem : public FListMenuItemSelectable
 	EColorRange mFontColor;
 	int mMinrange, mMaxrange;
 	int mStep;
+	double mMouseStep = 0;	// [rc4l] fua_MouseStep, 0 to drag freely
 	int mSelection;
 
 	void DrawSlider (int x, int y);
@@ -604,6 +607,7 @@ public:
 	bool MenuEvent (int mkey, bool fromcontroller);
 	void Drawer(bool selected);
 	bool MouseEvent(int type, int x, int y);
+	bool SetMouseStep(double step) override { mMouseStep = step; return true; }
 };
 
 //=============================================================================

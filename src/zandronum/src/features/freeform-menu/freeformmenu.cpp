@@ -50,6 +50,7 @@
 // [rc4l] Pure layout math lives in a dependency-free, unit-tested computation unit.
 #include "features/freeform-menu/computation/freeform_layout_compute.h"
 #include "features/net-session/netrole.h"
+#include "features/slider-mouse-step/computation/slidermousestep_compute.h"
 
 EXTERN_CVAR(Int, m_show_backbutton)
 
@@ -1833,6 +1834,7 @@ bool FFreeformMenuSliderBase::CopyTo(FFreeformMenuItem* other)
 	{
 		FFreeformMenuItem::CopyTo(other);
 		theOther->SetRange(mMinimum, mMaximum, mStep);
+		theOther->SetMouseStep(mMouseStep);	// [rc4l]
 		theOther->SetGrayCheck(mGrayCheck != NULL ? mGrayCheck->GetName() : NULL, mGrayCheckMin, mGrayCheckMax);
 		theOther->SetTextures(mBackground, mSlider, mSliderSelected, mSliderWidth, mSliderHeight);
 		theOther->SetSelectable(mSelectable);
@@ -1977,7 +1979,9 @@ bool FFreeformMenuSliderBase::MouseEvent(int type, int x, int y)
 	float v = mMinimum + ((x - slide_left) * (mMaximum - mMinimum)) / (slide_right - slide_left);
 	if (v != GetSliderValue())
 	{
-		SetSliderValue(round(v / mStep) * mStep);
+		// [rc4l] Zandronum's own drag already goes by mStep, so that stays for a slider with no fua_MouseStep.
+		SetSliderValue(mMouseStep < 0 ? round(v / mStep) * mStep
+			: (float)zx::slidermousestep::ComputeSliderMouseValue(v, mMinimum, mMaximum, mMouseStep));
 		//S_Sound (CHAN_VOICE | CHAN_UI, "menu/change", snd_menuvolume, ATTN_NONE);
 	}
 	if (type == DMenu::MOUSE_Click)

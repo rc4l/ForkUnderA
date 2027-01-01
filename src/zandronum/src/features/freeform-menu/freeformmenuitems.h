@@ -557,6 +557,7 @@ class FFreeformMenuSliderBase : public FFreeformMenuItem
 	float mMinimum;
 	float mMaximum;
 	float mStep;
+	double mMouseStep = -1;	// [rc4l] fua_MouseStep, 0 to drag freely and negative to drag by mStep
 	bool mSelectable;
 	FString mSliderText;
 	FTextureID mBackground;
@@ -620,6 +621,7 @@ public:
 		mSliderWidth = width;
 		mSliderHeight = height;
 	}
+	bool SetMouseStep(double step) override { mMouseStep = step; return true; }	// [rc4l]
 	void SetSelectable(bool selectable) { mSelectable = selectable; }
 	bool Selectable();
 	bool IsEnabled();

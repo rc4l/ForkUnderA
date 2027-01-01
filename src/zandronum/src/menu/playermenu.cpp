@@ -50,6 +50,7 @@
 // [BB] New #includes.
 #include "team.h"
 #include "menu/playerclass_compute.h"
+#include "features/slider-mouse-step/computation/slidermousestep_compute.h"
 
 EXTERN_CVAR (String, playerclass)
 EXTERN_CVAR (String, name)
@@ -460,6 +461,7 @@ bool FSliderItem::MouseEvent(int type, int x, int y)
 
 	x = clamp(x, slide_left, slide_right);
 	int v = mMinrange + Scale(x - slide_left, mMaxrange - mMinrange, slide_right - slide_left);
+	v = zx::slidermousestep::ComputeSliderMouseValueInt(v, mMinrange, mMaxrange, mMouseStep);	// [rc4l]
 	if (v != mSelection)
 	{
 		mSelection = v;

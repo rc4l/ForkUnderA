@@ -176,6 +176,7 @@ static bool CheckSkipOptionBlock(FScanner &sc)
 		sc.MustGetString();
 		if (sc.Compare("ReadThis")) filter |= gameinfo.drawreadthis;
 		else if (sc.Compare("Swapmenu")) filter |= gameinfo.swapmenu;
+		else if (sc.Compare("fua")) filter = true;	// [rc4l] no other port knows the word, so each skips the block
 		else if (zx::ComputeIsMenuPlatformKeyword(sc.String)) filter |= zx::ComputeMenuPlatformMatches(sc.String, CurrentMenuPlatform());
 		else if (sc.Compare("OpenAL")) // [rc4l] the OpenAL backend is present (always, unless NO_OPENAL)
 		{
@@ -192,6 +193,20 @@ static bool CheckSkipOptionBlock(FScanner &sc)
 		return !sc.CheckString("else");
 	}
 	return false;
+}
+
+//=============================================================================
+//
+//
+//
+//=============================================================================
+
+// [rc4l] fua_MouseStep: what dragging the slider just above moves by, apart from the step its arrow keys use (features/slider-mouse-step).
+template<class Descriptor> static void ParseMouseStep(FScanner &sc, Descriptor *desc)
+{
+	sc.MustGetFloat();
+	if (sc.Float < 0) sc.ScriptError("fua_MouseStep can't be negative");
+	if (desc->mItems.Size() == 0 || !desc->mItems.Last()->SetMouseStep(sc.Float)) sc.ScriptError("fua_MouseStep has to follow a Slider");
 }
 
 //=============================================================================
@@ -477,6 +492,7 @@ static void ParseListMenuBody(FScanner &sc, FListMenuDescriptor *desc)
 			desc->mYpos += desc->mLinespacing;
 			if (desc->mSelectedItem == -1) desc->mSelectedItem = desc->mItems.Size()-1;
 		}
+		else if (sc.Compare("fua_MouseStep")) ParseMouseStep(sc, desc);	// [rc4l]
 		else
 		{
 			sc.ScriptError("Unknown keyword '%s'", sc.String);
@@ -1437,6 +1453,7 @@ static void ParseFreeformMenuBody(FScanner &sc, FFreeformMenuDescriptor *desc, F
 
 			addedItem = it;
 		}
+		else if (sc.Compare("fua_MouseStep")) ParseMouseStep(sc, desc);	// [rc4l]
 		// [TP] Flags the menu as multiplayer-only
 		else if ( sc.Compare ( "NetgameOnly" ))
 		{
@@ -1858,6 +1875,7 @@ static void ParseOptionMenuBody(FScanner &sc, FOptionMenuDescriptor *desc)
 			FOptionMenuItem *it = new FOptionMenuSliderCVar(text, action, min, max, step, showvalue, deferApply);
 			desc->mItems.Push(it);
 		}
+		else if (sc.Compare("fua_MouseStep")) ParseMouseStep(sc, desc);	// [rc4l]
 		else if (sc.Compare("screenresolution"))
 		{
 			sc.MustGetString();

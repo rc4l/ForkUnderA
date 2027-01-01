@@ -34,6 +34,7 @@
 
 #include <cfloat>
 #include "menu/restartnote_compute.h"
+#include "features/slider-mouse-step/computation/slidermousestep_compute.h"
 
 void M_DrawConText (int color, int x, int y, const char *str);
 void M_SetVideoMode();
@@ -560,6 +561,7 @@ class FOptionMenuSliderBase : public FOptionMenuItem
 {
 	// action is a CVAR
 	double mMin, mMax, mStep;
+	double mMouseStep = 0;	// [rc4l] fua_MouseStep, 0 to drag freely
 	int mShowValue;
 	int mDrawX;
 	int mSliderShort;
@@ -701,6 +703,7 @@ public:
 
 		x = clamp(x, slide_left, slide_right);
 		double v = mMin + ((x - slide_left) * (mMax - mMin)) / (slide_right - slide_left);
+		v = zx::slidermousestep::ComputeSliderMouseValue(v, mMin, mMax, mMouseStep);	// [rc4l]
 
 		// [rc4l] Held rather than written, for a slider whose CVAR resizes what we are drawing on.
 		// See the note on mDeferApply.
@@ -726,6 +729,8 @@ public:
 		}
 		return true;
 	}
+
+	bool SetMouseStep(double step) override { mMouseStep = step; return true; }	// [rc4l]
 
 	// [TP]
 	enum { SLIDER_MAXIMUM = 0x40001 };

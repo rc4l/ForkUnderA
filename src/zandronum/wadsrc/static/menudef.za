@@ -68,7 +68,8 @@ OptionMenu ZA_MultiplayerOptions
 	Option		"Free chasecam",		"cl_freechase",			"YesNo"
 	Option		"Teleport to spied player",	"cl_telespy",			"YesNo"
 	Option		"Spectator mode",		"cl_spectatormode",		"ZA_SpectatorMode"
-	Slider		"Spectator move speed",		"cl_spectatormove",		0.1, 5.0, 0.1
+	Slider		"Spectator move speed",		"cl_spectatormove",		0.1, 5.0, 0.1, 2
+	fua_MouseStep 0.05
 	StaticText	" "
 	Option		"Override player colors",	"cl_overrideplayercolors",	"ZA_OverridePlayerColors"
 	ColorPicker	"Ally color",			"cl_allycolor"
@@ -188,9 +189,12 @@ OptionMenu "ZA_VoiceChatOptions"
 	}
 
 	Option		"Input device",			"voice_recorddriver",		"ZA_RecordDrivers"
-	Slider		"Input volume",			"voice_recordvolume",		0.0, 2.0, 0.05, 2
-	Slider		"Output volume",		"voice_outputvolume",		0.0, 1.0, 0.05, 2
+	Slider		"Input volume",			"voice_recordvolume",		0.0, 2.0, 0.05, 3
+	fua_MouseStep 0.025
+	Slider		"Output volume",		"voice_outputvolume",		0.0, 1.0, 0.05, 3
+	fua_MouseStep 0.025
 	Slider		"Voice sensitivity (dB)",	"voice_recordsensitivity",	-100, 0, 5
+	fua_MouseStep 2.5
 	Option		"Use noise suppression",	"voice_suppressnoise",		"YesNo"
 	TextField	"RNNoise model file",		"voice_noisemodelfile",		"voice_suppressnoise"
 	StaticText	" "
@@ -493,7 +497,8 @@ OptionMenu ZA_PlayerListMenu
 	StaticText	" "
 	StaticText	"Adjust their VoIP channel volume", 1
 	StaticText	" "
-	Slider		"Volume",			"menu_voicevolume",		0.0, 2.0, 0.1
+	Slider		"Volume",			"menu_voicevolume",		0.0, 2.0, 0.1, 2
+	fua_MouseStep 0.05
 }
 
 // =================================================================================================
@@ -629,21 +634,30 @@ OptionMenu ZA_WeaponSetup
 	Option		"Allow screen bob",		"cl_viewbob",			"YesNo"
 	Option		"Use custom bob",		"cl_usecustombob",		"YesNo"
 	Option		"Bob style",			"cl_bobstyle",			"ZA_WeaponBobStyle"
-	Slider		"Bob speed",			"cl_bobspeed",			0.0, 2.0, 0.1
-	Slider		"Bob x-range",			"cl_bobrangex",			0.0, 2.0, 0.1
-	Slider		"Bob y-range",			"cl_bobrangey",			0.0, 2.0, 0.1
-	Slider		"Still bob speed",		"cl_stillbobspeed",		0.0, 2.0, 0.1
-	Slider		"Still bob range",		"cl_stillbobrange",		0.0, 2.0, 0.1
+	Slider		"Bob speed",			"cl_bobspeed",			0.0, 2.0, 0.1, 2
+	fua_MouseStep 0.05
+	Slider		"Bob x-range",			"cl_bobrangex",			0.0, 2.0, 0.1, 2
+	fua_MouseStep 0.05
+	Slider		"Bob y-range",			"cl_bobrangey",			0.0, 2.0, 0.1, 2
+	fua_MouseStep 0.05
+	Slider		"Still bob speed",		"cl_stillbobspeed",		0.0, 2.0, 0.1, 2
+	fua_MouseStep 0.05
+	Slider		"Still bob range",		"cl_stillbobrange",		0.0, 2.0, 0.1, 2
+	fua_MouseStep 0.05
 	StaticText	" "
 	Option		"Use custom sway",		"cl_usecustomsway",		"YesNo"
 	Option		"Sway weapon",			"cl_swaystyle",			"ZA_WeaponSwayStyle"
-	Slider		"View sway speed",		"cl_viewswayspeed",		-5.0, 5.0, 0.5
-	Slider		"Motion sway speed",		"cl_motionswayspeed",		-5.0, 5.0, 0.5
-	Slider		"Jump sway speed",		"cl_jumpswayspeed",		-5.0, 5.0, 0.5
+	Slider		"View sway speed",		"cl_viewswayspeed",		-5.0, 5.0, 0.5, 2
+	fua_MouseStep 0.25
+	Slider		"Motion sway speed",		"cl_motionswayspeed",		-5.0, 5.0, 0.5, 2
+	fua_MouseStep 0.25
+	Slider		"Jump sway speed",		"cl_jumpswayspeed",		-5.0, 5.0, 0.5, 2
+	fua_MouseStep 0.25
 	StaticText	" "
 	Option		"Use custom pitch",		"cl_usecustompitch",		"YesNo"
 	Option		"Offset weapon pitch",		"cl_viewpitchstyle",		"ZA_WeaponPitchStyle"
 	Slider		"Offset multiplier",		"cl_viewpitchoffset",		-16.0, 16.0, 1.0
+	fua_MouseStep 0.5
 
 	Class WeaponSetupMenu
 }
@@ -714,10 +728,14 @@ OptionMenu ZA_ServerSetupMenu
 	Option		"Allow voice chat",		"sv_allowvoicechat",		"ZA_AllowVoiceChat"
 	Option		"Use proximity chat",		"sv_proximityvoicechat",	"YesNo"
 	Slider		"Min rolloff distance",		"sv_minproximityrolloffdist",	0, 2400, 50
+	fua_MouseStep 25
 	Slider		"Max rolloff distance",		"sv_maxproximityrolloffdist",	0, 2400, 50
+	fua_MouseStep 25
 	StaticText	" "
 	Slider		"Min FOV",			"sv_minfov",			5, 179, 1
+	fua_MouseStep 0.5
 	Slider		"Max FOV",			"sv_maxfov",			5, 179, 1
+	fua_MouseStep 0.5
 	StaticText	" "
 	NumberField	"Max connected clients",	"sv_maxclients",		0, 64
 	NumberField	"Max players",			"sv_maxplayers",		0, 64

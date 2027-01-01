@@ -776,6 +776,27 @@ test("the upmenu template ships its menus and the script that goes back, and its
   assert.match(judgeUpMenuFrom("x", right, false).line, /stayed paused/);
 });
 
+test("the slider-mouse-step template gives its sliders their lines, and its verdict wants each slider's own steps and both its ends", async () => {
+  const { buildMouseStepWad, judgeMouseStepFrom, sliderProblems, SLIDERS } = await import("../scenarios/slidermousestep.mjs");
+  const lumps = readWad(buildMouseStepWad());
+  const menudef = lumps.find((l) => l.name === "MENUDEF").data.toString("latin1"), cvarinfo = lumps.find((l) => l.name === "CVARINFO").data.toString("latin1");
+  assert.match(menudef, /IfOption\(zxotherport\)\n\t\{\n\t\tzx_NoSuchKeyword 1/);
+  assert.match(menudef, /"zx_ms_plain", 0, 1, 0.05, 3\n\tSlider "Halved", "zx_ms_halved", 0, 1, 0.05, 3\n\tIfOption\(fua\)\n\t\{\n\t\tfua_MouseStep 0.025\n/);
+  assert.match(menudef, /CVar "zx_ms_ffine"\n\t\tRange 0, 1, 0.25\n\t\}\n\tfua_MouseStep 0.125\n/);
+  assert.match(menudef, /CVar "zx_ms_fzero"[^}]*\}\n\tfua_MouseStep 0\n/);
+  assert.match(cvarinfo, /^user float zx_ms_plain = 1;$/m);
+  assert.match(cvarinfo, /^user int zx_ms_whole = 100;$/m);
+  const at = (s) => ({ clicked: s.mouse ? [s.min, s.min < s.mouse ? s.mouse : 2 * s.mouse, s.max] : [0.11, 0.33, 0.77], low: s.min, high: s.max, from: s.min, to: s.min + s.step });
+  const right = SLIDERS.map(at), [plain, halved] = SLIDERS;
+  assert.equal(judgeMouseStepFrom("x", right).failed, 0);
+  assert.match(judgeMouseStepFrom("x", right.with(2, null)).line, /^FAIL x: Coarse was not on screen$/);
+  assert.match(sliderProblems(halved, { ...right[1], clicked: [0.1, 0.13, 0.2] })[0], /Halved was dragged to 0.13, off its step of 0.025/);
+  assert.match(sliderProblems(halved, { ...right[1], clicked: [0.1] })[0], /took only 1 values/);
+  assert.match(sliderProblems(halved, { ...right[1], high: 0.975 })[0], /from 0 to 0.975, not 0 to 1/);
+  assert.match(sliderProblems(halved, { ...right[1], to: 0.025 })[0], /arrow key moved it by 0.0250, not 0.05/);
+  assert.match(sliderProblems(plain, { ...right[0], clicked: [0.1, 0.15, 0.2] })[0], /Plain landed only on its keyboard step/);
+});
+
 test("the property-constants template writes its integer properties with constants and a flag line after them, and judges by its markers", async () => {
   const { buildPropertyConstantsWad, propertyConstantsDecorate, judgePropertyConstantsFrom, PROPS, PASS, FAIL } = await import("../scenarios/propertyconstants.mjs");
   const lumps = readWad(buildPropertyConstantsWad());
