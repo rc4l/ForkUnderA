@@ -10756,6 +10756,9 @@ static void ghost_KeepShown()
 	for (unsigned int k = 0; k < g_mirrorIds.Size(); ++k)
 	{
 		const unsigned int id = g_mirrorIds[k];
+		// [Kaori-Chani] One at rest has no looks to blend, its actor left unread.
+		if (g_hot[id].restTics != 0)
+			continue;
 		AActor* const pM = g_mirror[id];
 		if (pM == NULL)
 			continue;
@@ -10839,6 +10842,15 @@ static void ghost_SmokeFlags(unsigned int id, const AActor* pMirror, const AActo
 	bNoInteraction = (flags5 & MF5_NOINTERACTION) != 0;
 	bNoTimeFreeze = (flags5 & MF5_NOTIMEFREEZE) != 0;
 	bUnmorphed = (ghost_ServerWord(id, pMirror, pLegacy, SNAPFW_FLAGS) & MF_UNMORPHED) != 0;
+}
+
+// [Kaori-Chani] Whether the start of a tic may draw a trail or smoke behind a mirror, which smokes
+// where it lies still too, so it never rests (ghost_DeriveTrail).
+static bool ghost_Trails(const AActor* pMirror)
+{
+	return pMirror->IsKindOf(RUNTIME_CLASS(AFastProjectile))
+		|| (ComputeSmokePeriod((pMirror->effects & FX_ROCKET) != 0,
+			(pMirror->effects & FX_GRENADE) != 0) != 0);
 }
 
 // [Kaori-Chani] A mirror's trail step, by its flight where it lies dead at the end of one.
@@ -11854,6 +11866,9 @@ static void ghost_RestExpect(unsigned int id)
 	ghost_RestPose(id, g_mirror[id], g_restExpect);
 	g_restExpect.tics = ComputeRestPaid(g_restExpect.tics, owed);
 	g_restExpect.clock += (ms_RingOf(id) != NULL) ? owed : 0;
+	// [Kaori-Chani] Its start where it stands, as the tics' starts it slept through would leave it.
+	memcpy(g_restExpect.start, g_restExpect.at, sizeof(g_restExpect.start));
+	g_restExpect.startAngle = g_restExpect.angle;
 	g_restCheckId = id;
 }
 
@@ -12383,6 +12398,10 @@ void zx::netsnapshot::GhostFrame()
 		}
 		for (unsigned int k = 0; k < g_mirrorIds.Size(); ++k)
 		{
+			// [Kaori-Chani] One at rest starts where it stands and makes nothing here
+			// (ghost_TakeRest), its actor left unread.
+			if (g_hot[g_mirrorIds[k]].restTics != 0)
+				continue;
 			AActor * const pM = g_mirror[g_mirrorIds[k]];
 			if (pM == NULL)
 				continue;
@@ -13705,7 +13724,10 @@ void zx::netsnapshot::GhostFrame()
 				|| (ComputeHeldSampleKeeps(sampleExit, renderMS, GhostEnterMS(id)) == false)
 				|| g_mirrorWireLooks[id].alphaOwed || g_mirrorWireLooks[id].faded
 				|| zx::decorateuzdoom::ComputeKeepsShownStart(pActor->renderflags,
-					pActor->renderflags2);
+					pActor->renderflags2)
+				// [Kaori-Chani] A turn the next tic's start ends, or looks a flag just dropped.
+				|| (pActor->PrevAngle != pActor->angle)
+				|| ((g_shown.CountUsed() > 0) && (ghost_ShownOf(id) != NULL));
 			rest.bOwed = bTargetWaits || ghost_UvWaits(id) || (g_held[id] != 0)
 				|| (g_hot[id].animTic != (WORD)g_mirrorClock)
 				|| ((pose.stateIdx != g_mirrorHardFrame[id])
@@ -13713,7 +13735,7 @@ void zx::netsnapshot::GhostFrame()
 			rest.bDriven = (id <= MAXPLAYERS) || (pFlight != NULL) || bEnds || bStuck
 				|| ghost_InChain(pActor) || (g_wasHeld[id] != 0)
 				|| ((pActor->fua_flags & FUAF_HELD) != 0) || (g_hidLegacy[id] != 0)
-				|| ((pExactVel != NULL) && (pExactVel != pActor));
+				|| ((pExactVel != NULL) && (pExactVel != pActor)) || ghost_Trails(pActor);
 			ghost_TakeRest(id, pActor, rest);
 		}
 		segs.Mark(kSegShow);

@@ -1316,12 +1316,15 @@ tic and past the mirror's tic.
 Most of a tic fill's visits find nothing to do: a monster asleep, a decoration, a body, a frame
 with tics to go. Such a visit only counts the tics down, so the mirror falls asleep at its end
 (`ghost_TakeRest`, `ComputeMayRest`) and the next fills pass over it, reading its `GhostHot` alone,
-24 bytes that hold where it stands, its tier and how long it rests. It sleeps to the tic its frame
+24 bytes that hold where it stands, its tier and how long it rests, as do the start of each tic
+(`ghost/slide`) and `ghost_KeepShown`. It sleeps to the tic its frame
 ends, or to a cap for a frame that never does, 33 to 64 tics by its id (`ComputeRestCap`,
 `ComputeRestTics`), as mirrors that all fell asleep on one tic, after a freeze or a reset, would
 else all wake on one. It doesn't fall asleep while time alone could change it (an extrapolated or
 unsettled sample, a fade, looks its flags blend, a model that blends into the next frame by the
 frame's tics, `SetMirrorModelBlends`, asked of features/change-model's `changemodel.cpp`), while
+the next tic's start has work for it (a turn to end, looks a flag just dropped, a trail or a
+rocket's smoke, which it makes lying still too, `ghost_Trails`), while
 its walk crosses tics a freeze held (`ghost_FreezeOver`), while something is still owed it (a
 target to resolve, user words its clock hasn't reached, held tics, a wire frame waiting for the
 hard resync) or while something else drives it (a player's, a flight, an actor hold, a stick, a
