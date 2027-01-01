@@ -29,10 +29,9 @@
 // compared by == (the engine's const FState*).
 static const unsigned int SNAP_MS_RING = 16;
 static const int SNAP_MS_SLACK = 4;			// tics a mirror may predict early
-// [Kaori-Chani] A mirror's advance is capped at 8 tics a frame since its last, 8 frames at most,
-// and a stall's backlog is caught up whole, running all it passes, to the two together.
-static const int SNAP_ANIM_CAP_TICS = 8, SNAP_ANIM_CAP_FRAMES = 8;
-static const int SNAP_STALL_MOST = SNAP_ANIM_CAP_TICS * SNAP_ANIM_CAP_FRAMES;
+// [Kaori-Chani] The most tics a mirror makes up at once, running all it passes (A13), and the most
+// one may be owed and still be skipped by the rotor.
+static const int SNAP_STALL_MOST = 64, SNAP_FAR_OWED_MOST = 8;
 static const int SNAP_MS_BEHIND = 8;		// tics past a record's age a mirror may run behind
 static const int SNAP_MS_CATCHUP = 16;		// tics a record walks a mirror its clamp left short
 // [Kaori-Chani] The most tics +RANDOMIZE takes off a missile's first stay, P_CheckMissileSpawn's
@@ -837,13 +836,16 @@ int ComputeWalkTics(int tics, bool bFastState, bool bSlowState, bool bFast, bool
 // ALWAYSFAST first, then NEVERFAST, else the skill's.
 bool ComputeWalkFast(bool bAlwaysFast, bool bNeverFast, bool bSkillFast);
 
-// [Kaori-Chani] A mirror's advance this frame: the tics since its last, capped at 8 for each frame
-// since then, counted to 8, or at the client's own tics this frame where more, so none is lost.
-int ComputeAnimCatchUp(int sinceTics, int framesSince, int frameTics);
+// [Kaori-Chani] A mirror's advance this frame: the tics since its last, whole up to 64, else none.
+int ComputeAnimCatchUp(int sinceTics);
+
+// [Kaori-Chani] Those it walks with no effects instead: all of them where they are over 64 (A13).
+// None for a tic over half the word off, another stream's (ComputeWalkSince).
+int ComputePastTics(int sinceTics);
 
 // [Kaori-Chani] Whether the rotor skips a FAR mirror this frame: off its phase, while it is under 2
 // tics or under 2 frames since its last advance, the whole off tic at high rates. Not one owed more
-// than a frame's 8 tics, which only the frame its clock made them up in runs whole.
+// than 8 tics, which would stand that far behind for a frame more.
 bool ComputeFarSkips(bool bOffPhase, int sinceTics, int framesSince);
 
 // [Kaori-Chani] What the rotor's earlier test reads of a mirror as last drawn, its distances from
@@ -915,10 +917,6 @@ int ComputeWalkSince(int clock, unsigned int walkTic);
 // [Kaori-Chani] The tic mirrors advance to this frame: the client's tics on, held 1 behind to 4
 // past the newest server tic told, caught up at once.
 int ComputeMirrorClock(int clock, int ticsSince, int newestTic);
-
-// [Kaori-Chani] The tics a mirror keeping up is owed whole this frame: the client's own, or those
-// the mirrors' clock went since the last tic's run where more, but not past 64 behind (A13).
-int ComputeMirrorFrameTics(int frameTics, int clockStep);
 
 // [Kaori-Chani] A new mirror's tics in the state the wire names: the wire's remaining less their
 // age, at least 1, as +RANDOMIZE cuts a missile's first state on the server; else the class's.

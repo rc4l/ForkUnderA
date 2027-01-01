@@ -1124,8 +1124,6 @@ static TArray<GhostDetour> g_detours;
 static WORD g_ghostFrames = 0;
 // [Kaori-Chani] The tic mirrors advance to (ComputeMirrorClock), and the gametic it was taken on.
 static int g_mirrorClock = 0, g_mirrorClockGametic = 0;
-// [Kaori-Chani] That clock as the last tic's run left it, which a run within a tic can move on.
-static int g_mirrorClockTic = 0;
 // [Kaori-Chani] The newest tic fill and the one before, which a waking mirror is paid up to
 // (ghost_WakeRest): the mirror clock, the gametic and the frame each ran on.
 struct GhostRestRun { int clock; int tic; WORD frame; };
@@ -1139,7 +1137,7 @@ static unsigned int g_restCount = 0, g_restTurn = 0, g_restWakes = 0, g_restMode
 static SnapFreezeHist g_walkFreeze = { false, 0, 0, { 0 } };
 // [Kaori-Chani] The tic past which wrong ones are still paid back (ComputeFreezeWalk sets it).
 static int g_walkOwedFrom = 0;
-// [Kaori-Chani] The client's tics in the frame the clock was last taken on (ComputeAnimCatchUp).
+// [Kaori-Chani] The client's tics in the frame the clock was last taken on (ComputeMsRingRestarts).
 static int g_mirrorFrameTics = 0;
 // [Kaori-Chani] How far the server was past the mirrors' clock as the frame came, in its tics, as
 // the net layer runs no more than 34 of the client's after a freeze of any length.
@@ -3452,7 +3450,6 @@ void zx::netsnapshot::LevelUnloaded()
 	// [Kaori-Chani] The mirror clock starts again at the next map's newest server tic.
 	g_mirrorClock = 0;
 	g_mirrorClockGametic = 0;
-	g_mirrorClockTic = 0;
 	g_mirrorFrameTics = 0;
 	g_mirrorFrameBehind = 0;
 	ComputeFreezeReset(g_walkFreeze);
@@ -8522,6 +8519,21 @@ static int ghost_AdvanceAnim(AActor* pActor, int tics, MsRing* pRing, bool bHold
 	return 0;
 }
 
+// [Kaori-Chani] The tics of a stall too long to make up: the state and the ring's clock go through
+// them as the server's did, past a freeze too, with no effects, as those are long over (A13).
+static void ghost_WalkPast(unsigned int id, AActor* pActor, MsRing* pRing, int pastTics,
+	int& animTics)
+{
+	// [Kaori-Chani] One held still walks on from its record once it is released (ghost_HoldStep).
+	if ((pRing != NULL) && (g_wasHeld[id] != 0))
+		pRing->clockTic += pastTics;
+	else if (pRing != NULL)
+		ghost_AdvanceAnim(pActor, pastTics, pRing, true, INT_MIN);
+	// [Kaori-Chani] With no ring there are no effects to leave out.
+	else
+		animTics += pastTics;
+}
+
 namespace {
 // [Kaori-Chani] The engine's states for ComputeLastLeft, a mirror's.
 struct MsLastOps
@@ -11814,12 +11826,6 @@ static void ghost_TakeRest(unsigned int id, AActor * pActor, const SnapRestVisit
 	const int rest = ComputeMayRest(v) ? ComputeRestTics(pActor->tics, ComputeRestCap(id)) : 0;
 	if (rest == 0)
 		return;
-	// [Kaori-Chani] A walk over tics a freezer held counts only the others, as one left behind by
-	// a stall still does long after.
-	const MsRing * const pRing = ms_RingOf(id);
-	if ((pActor->tics > 0) && (pRing != NULL)
-		&& ghost_FreezeOver(pActor, pRing->clockTic, pRing->clockTic + rest))
-		return;
 	// [Kaori-Chani] A frame's tics are what its model blends by, so they can't stand still.
 	if ((pActor->tics > 0) && (g_modelBlends != NULL) && g_modelBlends(pActor))
 	{
@@ -12135,7 +12141,8 @@ bool zx::netsnapshot::ServerTellsFreeze()
 static void ghost_TakeFreeze()
 {
 	// [Kaori-Chani] A clock put back or far on is another stream's, whose tics start over.
-	if ((g_mirrorClock < g_walkFreeze.last) || (g_mirrorClock - g_walkFreeze.last > SNAP_STALL_MOST))
+	if ((g_mirrorClock < g_walkFreeze.last)
+		|| (g_mirrorClock - g_walkFreeze.last > SNAP_STALL_MOST))
 		ComputeFreezeReset(g_walkFreeze);
 	for (int tic = g_walkFreeze.bHave ? g_walkFreeze.last + 1 : g_mirrorClock;
 		tic <= g_mirrorClock; ++tic)
@@ -12385,16 +12392,11 @@ void zx::netsnapshot::GhostFrame()
 	// [Kaori-Chani] The mirrors' clock, which a server dilating its game time holds to its rate.
 	g_mirrorClock = ComputeMirrorClock(g_mirrorClock, gametic - g_mirrorClockGametic,
 		NewestGameTic());
-	// [Kaori-Chani] The client's own tics this frame, which a mirror keeping up is owed whole.
+	// [Kaori-Chani] The client's own tics this frame (ComputeMsRingRestarts).
 	g_mirrorFrameTics = gametic - g_mirrorClockGametic;
 	g_mirrorClockGametic = gametic;
-	// [Kaori-Chani] And what the clock made up, as a threaded client reads all a stall held at
-	// once and may run its tics over several fills (A13).
-	const int owedTics = ComputeMirrorFrameTics(g_mirrorFrameTics,
-		g_mirrorClock - g_mirrorClockTic);
 	if (bSameTic == false)
 	{
-		g_mirrorClockTic = g_mirrorClock;
 		g_restWas = g_restNow;
 		g_restNow = { g_mirrorClock, gametic, g_ghostFrames };
 		++g_restFill;
@@ -13140,9 +13142,9 @@ void zx::netsnapshot::GhostFrame()
 		}
 
 		// This mirror's elapsed tics, clamped, for the local state machine.
-		// [Kaori-Chani] The clamp is 8 tics a frame since its last, as the rotor skips a FAR
-		// one's, or the frame's own tics where more.
 		int animTics = 0;
+		// [Kaori-Chani] Or all of them where they are over 64, walked with no effects (A13).
+		int pastTics = 0;
 		// [Kaori-Chani] Within a tic, one with nothing new keeps its clock, which the tic's run
 		// catches up (ghostactor.md, The packet pass).
 		const bool bTouchedNew = PassTouchedRecord(id);
@@ -13153,8 +13155,8 @@ void zx::netsnapshot::GhostFrame()
 		{
 			// [Kaori-Chani] A walk set past the clock keeps its tic till the clock is there.
 			const int since = ComputeWalkSince(g_mirrorClock, g_hot[id].animTic);
-			const int frames = (int)(WORD)(g_ghostFrames - g_hot[id].animFrame);
-			animTics = (since > 0) ? ComputeAnimCatchUp(since, frames, owedTics) : 0;
+			animTics = ComputeAnimCatchUp(since);
+			pastTics = bCreated ? 0 : ComputePastTics(since);
 			if (since > 0)
 				g_hot[id].animTic = (WORD)g_mirrorClock;
 			g_hot[id].animFrame = g_ghostFrames;
@@ -13192,10 +13194,12 @@ void zx::netsnapshot::GhostFrame()
 					// [Kaori-Chani] A new ring's clock, until a record sets it: the newest
 					// tic less this frame's advance; a gap's keeps counting, as its animation.
 					if (pRing->lastAnim == 0)
-						pRing->clockTic = NewestGameTic() - 1 - animTics;
+						pRing->clockTic = NewestGameTic() - 1 - animTics - pastTics;
 				}
 				pRing->lastAnim = gametic;
 			}
+			if (pastTics > 0)
+				ghost_WalkPast(id, pActor, pRing, pastTics, animTics);
 			// [MGOOOOOO] A new mirror has its told look before its first states run, as what they spawn may take it over.
 			if (bCreated)
 				ghost_TakeLooks(id, pActor, pose, pTicLooks);

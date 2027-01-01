@@ -361,12 +361,13 @@ whose two folds, at the frame's moment or on to the tic's end, would draw them e
 ## Appearance and local animation
 
 On a tier below `fua_csnap_localanim`, the mirror runs its own state machine on the tic clock,
-advancing by the mirror clock's tics since its last visit, at most 8 for each frame since it, up to
-8 frames, or the tics the client or that clock made this frame where more (`ComputeAnimCatchUp`,
-`ComputeMirrorFrameTics`), so a mirror at a
-low frame rate and a FAR mirror the rotor skips still owe every tic (A13), with action functions
-skipped. A ring's advance holds before a frame whose action a mirror runs (`ms_RunsAhead`, a
-setter of told user variables among them) on a tic past the newest snapshot's, or past a new
+advancing by the mirror clock's tics since its last visit, up to 64 (`ComputeAnimCatchUp`), so a
+mirror at a low frame rate and a FAR mirror the rotor skips still owe every tic (A13), with action
+functions skipped. More than that, a long stall's or a client's load as it joins, it walks whole in
+the same visit with no effects (`ComputePastTics`, `ghost_WalkPast`): left owing, a mirror no later
+record set stayed that far behind, and skipped the tics of a freeze that had ended. A ring's advance
+holds before a frame whose action a mirror runs (`ms_RunsAhead`, a setter of told user variables
+among them) on a tic past the newest snapshot's, or past a new
 record's entry, and owes the tics it held (A14). A record set in the same visit ages the state to
 its told tic and moves the walk's clock there, so the mirror then owes only the clock's tics past
 it, no more than it owed (`ComputeSetOwed`), its fade's tic moving with it. A mirror a record sets
@@ -399,8 +400,7 @@ the newest record by a few tics, and a mirror set to the record would trail thos
 The rotor skips a FAR mirror off its phase while it is under 2 tics or 2 frames since its last
 advance (`ComputeFarSkips`): the whole off tic at high rates, and every other frame where frames
 of two tics each hold the tic's parity, which would otherwise lock one phase out.
-One owed more than 8 tics is never skipped, as only the frame its clock made them up in runs them
-all.
+One owed more than 8 tics is never skipped, or it would stand that far behind for a frame more.
 A standing FAR mirror it would skip is skipped at the loop's top, before its sample, while the
 camera is still past the far band's inner edge from where the mirror was last drawn
 (`ComputeFarSkipsEarly`), all of it read from the mirror's hot record (`GhostHot`), never from the
@@ -1309,7 +1309,7 @@ ends, or to a cap for a frame that never does, 33 to 64 tics by its id (`Compute
 else all wake on one. It doesn't fall asleep while time alone could change it (an extrapolated or
 unsettled sample, a fade, looks its flags blend, a model that blends into the next frame by the
 frame's tics, `SetMirrorModelBlends`, asked of features/change-model's `changemodel.cpp`), while
-its walk crosses tics a freeze held (`ghost_FreezeOver`), while something is still owed it (a
+something is still owed it (a
 target to resolve, user words its clock hasn't reached, held tics, a wire frame waiting for the
 hard resync) or while something else drives it (a player's, a flight, an actor hold, a stick, a
 legacy copy).
@@ -2243,6 +2243,8 @@ The lane `tools/fuactl/scenarios/netstallwalk.mjs` has a fast player run at a so
 a stall of 1.2 s, begun outside the band: none of the tics made up after it may have them inside.
 The lane `tools/fuactl/scenarios/netstallmarks.mjs` holds a client still for 1.2 s, four times, by
 monsters that make effects in turn: it must make each the other client does, once.
+The lane `tools/fuactl/scenarios/netstallclock.mjs` holds one still for eight seconds from early in
+a time freeze: it must then make the monsters' effects when the other client does.
 The lane `tools/fuactl/scenarios/netclimbframes.mjs` has actors make effects as they go straight
 up, each at the height the server's was at on its tic, one as soon as its climb begins.
 The lane `tools/fuactl/scenarios/netlapframes.mjs` has trails, barrels and monsters go round a loop

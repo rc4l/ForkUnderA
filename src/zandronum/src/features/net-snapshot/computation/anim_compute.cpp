@@ -262,18 +262,19 @@ int zx::netsnapshot::ComputeWalkTics(int tics, bool bFastState, bool bSlowState,
 	return tics;
 }
 
-int zx::netsnapshot::ComputeAnimCatchUp(int sinceTics, int framesSince, int frameTics)
+int zx::netsnapshot::ComputeAnimCatchUp(int sinceTics)
 {
-	const int frames = (framesSince < 1) ? 1
-		: ((framesSince > SNAP_ANIM_CAP_FRAMES) ? SNAP_ANIM_CAP_FRAMES : framesSince);
-	const int perFrame = SNAP_ANIM_CAP_TICS * frames;
-	const int cap = (frameTics > perFrame) ? frameTics : perFrame;
-	return (sinceTics > cap) ? cap : sinceTics;
+	return ((sinceTics > 0) && (sinceTics <= SNAP_STALL_MOST)) ? sinceTics : 0;
+}
+
+int zx::netsnapshot::ComputePastTics(int sinceTics)
+{
+	return ((sinceTics > SNAP_STALL_MOST) && (sinceTics < 0x8000)) ? sinceTics : 0;
 }
 
 bool zx::netsnapshot::ComputeFarSkips(bool bOffPhase, int sinceTics, int framesSince)
 {
-	return bOffPhase && ((sinceTics < 2) || (framesSince < 2)) && (sinceTics <= SNAP_ANIM_CAP_TICS);
+	return bOffPhase && ((sinceTics < 2) || (framesSince < 2)) && (sinceTics <= SNAP_FAR_OWED_MOST);
 }
 
 bool zx::netsnapshot::ComputeFarSkipsEarly(const SnapFarEarly& f)
@@ -389,12 +390,6 @@ int zx::netsnapshot::ComputeMirrorClock(int clock, int ticsSince, int newestTic)
 	if (next > hi)
 		return (hi > clock) ? hi : clock;
 	return next;
-}
-
-int zx::netsnapshot::ComputeMirrorFrameTics(int frameTics, int clockStep)
-{
-	return ((clockStep > frameTics) && (clockStep <= SNAP_STALL_MOST))
-		? clockStep : frameTics;
 }
 
 int zx::netsnapshot::ComputeNewMirrorTics(int classTics, int wireTics, int ageTics)
