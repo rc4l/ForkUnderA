@@ -1,7 +1,7 @@
 // [Kaori-Chani] Monsters that stand over 64 tics and then act, by their own long frames at three
 // speeds, by a server's and by a client's script, through a freeze, on a lift, one a player walks
-// up to and one a client's script turns by a kept handle: exit 0 when each acts on its tic on every
-// client, the turned one faces as the server's again, and its mirror rested before.
+// up to and one a client's script pushes by a kept handle: exit 0 when each acts on its tic on every
+// client, the pushed one stands still as the server's again, and its mirror rested before.
 //
 // usage:  node scenarios/netlongrest.mjs
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
@@ -31,7 +31,7 @@ export const KINDS = [clock("plain", 1), clock("half", 0.5), clock("double", 2),
   { name: "record", every: SET_EVERY, set: "server" },
   { name: "script", every: SET_EVERY, set: "client" }];
 export const CANARY = "ZxRestCanary", RIDER = "ZxRestRider", POST = "ZxRestPost";
-export const TURNED_TID = 99, FACING = 0.75 * 65536;
+export const PUSHED_TID = 99, PUSH = 5 * 65536;
 export const CANARY_TID = 90, KIND_TID = 91, PLAYER_TID = 200, LIFT_TAG = 7, RISE = 64;
 // [Kaori-Chani] The walk, from where the post's mirror isn't solid yet up to touching it.
 export const WALK = { x: 1792, from: 128, post: 1400, radius: 32, tics: 220 };
@@ -58,9 +58,9 @@ Actor ${CANARY} 20620\n{\n  +CLIENTSIDEONLY\n  +NOINTERACTION\n  -NOTIMEFREEZE
     TNT1 A 1 A_SetUserVar("user_ran", user_ran + 1)\n    Loop\n  }\n}
 ${KINDS.map(kindText).join("")}${monster(RIDER, 20621, "", STAND)}
 ${monster(POST, 20622, `  Radius ${WALK.radius}\n  Height 128\n  +SOLID\n`, STAND)}
-${monster("ZxRestTurned", 20623, "", STAND)}`;
+${monster("ZxRestPushed", 20623, "", STAND)}`;
 
-export const STRINGS = ["user_ran", "zxmark ", "zxset ", "zxwalk ", "zxturn ", " ", "Act",
+export const STRINGS = ["user_ran", "zxmark ", "zxset ", "zxwalk ", "zxpush ", " ", "Act",
   "ZxRestFreezer",
   ...KINDS.map((_, k) => markOf(k))];
 const S = (s) => STRINGS.indexOf(s);
@@ -80,13 +80,14 @@ const setScript = (k) => (at) => new AcsScript().label("set").emit(PCD.DELAYDIRE
   .emit(...(KINDS[k].set === "client" ? log("zxset ", k, ran) : []))
   .emit(...num(KIND_TID + k), ...num(S("Act")), ...num(1), PCD.SETACTORSTATE, PCD.DROP)
   .jump(PCD.GOTO, "set").words(at);
-// [Kaori-Chani] By a handle taken once: turned mid-rest, which the next visit undoes, then read.
-const turnScript = (at) => new AcsScript()
-  .emit(...callFunc(ACSF.fua_GetActorHandle, [TURNED_TID]), PCD.ASSIGNSCRIPTVAR, 0)
-  .label("turn").emit(PCD.DELAYDIRECT, 100)
-  .emit(PCD.PUSHSCRIPTVAR, 0, ...num(FACING / 3), PCD.SETACTORANGLE, PCD.DELAYDIRECT, 8)
-  .emit(...log("zxturn ", 0, [PCD.PUSHSCRIPTVAR, 0, PCD.GETACTORANGLE]))
-  .jump(PCD.GOTO, "turn").words(at);
+// [Kaori-Chani] By a handle taken once: pushed mid-rest, which the next visit undoes, then read.
+const HANDLE = [PCD.PUSHSCRIPTVAR, 0];
+const pushScript = (at) => new AcsScript()
+  .emit(...callFunc(ACSF.fua_GetActorHandle, [PUSHED_TID]), PCD.ASSIGNSCRIPTVAR, 0)
+  .label("push").emit(PCD.DELAYDIRECT, 100)
+  .emit(...callFunc(ACSF.SetActorVelocity, [HANDLE, PUSH, 0, 0, 0, 0]), PCD.DROP)
+  .emit(PCD.DELAYDIRECT, 8, ...log("zxpush ", 0, callFunc(ACSF.GetActorVelX, [HANDLE])))
+  .jump(PCD.GOTO, "push").words(at);
 const walkScript = (at) => new AcsScript().label("tic")
   .emit(...log("zxwalk ", 0, [...num(PLAYER_TID), PCD.GETACTORY]), PCD.DELAYDIRECT, 1)
   .jump(PCD.GOTO, "tic").words(at);
@@ -102,7 +103,7 @@ export const SCRIPTS = [
     PCD.LSPEC1 + 2, SPECIAL.Floor_RaiseByValue, PCD.TERMINATE] },
   { number: 4, type: SCRIPT.ENTER, code: nameByNumber(PLAYER_TID) },
   { number: 5, ...local, code: walkScript },
-  { number: 6, ...local, code: turnScript },
+  { number: 6, ...local, code: pushScript },
   ...KINDS.map((_, k) => ({ number: 10 + k, ...local, code: watchScript(k) })),
   ...SETS.map((c) => ({ number: 20 + c.k, ...(c.set === "client" ? local : { type: SCRIPT.CLOSED }),
     code: setScript(c.k) })),
@@ -123,7 +124,7 @@ export function buildLongRestPk3() {
     id: KIND_TID + k }));
   for (const x of [320, 448]) m.thing({ x, y: 1328, angle: 270, type: 20621 });
   m.thing({ x: WALK.x, y: WALK.post, angle: 270, type: 20622 });
-  m.thing({ x: 1400, y: 800, angle: 270, type: 20623, id: TURNED_TID });
+  m.thing({ x: 1400, y: 800, angle: 270, type: 20623, id: PUSHED_TID });
   const behavior = acsScripts(SCRIPTS, STRINGS);
   return pk3([{ name: "maps/MAP01.wad", data: wad(mapLumps("MAP01", m, { behavior })) },
     { name: "decorate.txt", data: DECORATE }]);
@@ -155,11 +156,11 @@ export function walkFaults(ys) {
   return top > STOP_Y + 1 ? [`the walk went ${(top - STOP_Y).toFixed(1)} units into the post`] : [];
 }
 
-// [Kaori-Chani] The angles read after each turn by the handle: the server's own, not the turn's.
-export function turnFaults(read) {
-  if (read.length < 3) return [`its script turned a monster ${read.length} times, under 3`];
-  const kept = read.filter((a) => a !== FACING).length;
-  return kept ? [`${kept} of ${read.length} turns by a handle stayed on the mirror`] : [];
+// [Kaori-Chani] The speeds read after each push by the handle: the server's own, none.
+export function pushFaults(read) {
+  if (read.length < 3) return [`its script pushed a monster ${read.length} times, under 3`];
+  const kept = read.filter((a) => a !== 0).length;
+  return kept ? [`${kept} of ${read.length} pushes by a handle stayed on the mirror`] : [];
 }
 
 // [Kaori-Chani] The riders' heights, read together on the server and a client as the lift goes and
@@ -214,7 +215,7 @@ export async function judgeNetplay(set, label, { config = {} } = {}) {
     const text = logOf(m), rests = restsOf(text);
     const own = KINDS.flatMap((c, k) => markFaults(marksOf(c.set ? early.get(m) : text, k),
       setsOf(early.get(m), k), c, Math.floor(WATCH_TICS / c.every) - 2));
-    own.push(...turnFaults(logged(text, "zxturn", 0)));
+    own.push(...pushFaults(logged(text, "zxpush", 0)));
     if (m === player) own.push(...walkFaults(logged(text, "zxwalk", 0)),
       ...riderFaults(pairs, config.lag ? 24 : 10));
     faults.push(...[...own, ...restFaults(rests, config.check)].map((f) => `${who(m)}: ${f}`));

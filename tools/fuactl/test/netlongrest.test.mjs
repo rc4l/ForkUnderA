@@ -2,8 +2,8 @@
 // acted off its tic, a walk into the post, a rider off the lift and a rest that differed.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { ACT, CONFIGS, DECORATE, FACING, KINDS, LONG, RISE, RIDER, SET_EVERY, STOP_Y,
-  buildLongRestPk3, markFaults, marksOf, restFaults, restsOf, riderFaults, turnFaults, walkFaults }
+import { ACT, CONFIGS, DECORATE, KINDS, LONG, PUSH, RISE, RIDER, SET_EVERY, STOP_Y,
+  buildLongRestPk3, markFaults, marksOf, pushFaults, restFaults, restsOf, riderFaults, walkFaults }
   from "../scenarios/netlongrest.mjs";
 
 const [plain] = KINDS, script = KINDS.find((c) => c.set === "client");
@@ -38,10 +38,10 @@ test("a walk ends touching the post, neither short of it nor inside it", () => {
   assert.match(walkFaults([at(128), at(STOP_Y + 9)])[0], /9\.0 units into/);
 });
 
-test("a turn by a handle is undone by the next visit, and one that stays is told", () => {
-  assert.deepEqual(turnFaults([FACING, FACING, FACING]), []);
-  assert.match(turnFaults([FACING, FACING / 3, FACING])[0], /1 of 3 turns by a handle stayed/);
-  assert.match(turnFaults([])[0], /0 times/);
+test("a push by a handle is undone by the next visit, and one that stays is told", () => {
+  assert.deepEqual(pushFaults([0, 0, 0]), []);
+  assert.match(pushFaults([0, PUSH, 0])[0], /1 of 3 pushes by a handle stayed/);
+  assert.match(pushFaults([])[0], /0 times/);
 });
 
 test("riders are judged on the way up and at the top", () => {
