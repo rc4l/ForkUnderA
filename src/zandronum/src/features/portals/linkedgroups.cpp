@@ -64,6 +64,11 @@ fixedvec2 P_GroupOffset(int from, int to)
 	return portals_Offset(g_groups, from, to);
 }
 
+bool P_GroupsJoined(int a, int b)
+{
+	return a == b || g_groups.IsSet(a, b);
+}
+
 fixedvec3 portals_PosInGroup(const AActor *actor, int group)
 {
 	const fixedvec2 o = P_GroupOffset(actor->Sector->PortalGroup, group);

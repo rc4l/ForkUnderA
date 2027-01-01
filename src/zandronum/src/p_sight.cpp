@@ -787,6 +787,7 @@ sightcounts[2]++;
 // [Doruk-Aksoy] uzdoom P_CheckSight's looks on a level with linked portals: the straight one, then those its portals led to, each in its own group.
 static bool P_SightThroughGroups (const AActor *t1, const AActor *t2, int flags)
 {
+	if (!P_GroupsJoined (t1->Sector->PortalGroup, t2->Sector->PortalGroup)) return false;	// no portal leads there, so no look does
 	const fixed_t eye = zx::reversegravity::SightZ (t1);
 	fixed_t x = t1->x, y = t1->y;
 	sector_t *sec = t1->Sector;

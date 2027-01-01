@@ -29,6 +29,9 @@ const std::vector<int> &P_LinkedPlaneSectors();
 // [Doruk-Aksoy] What takes a point of one group to where it stands seen from another's.
 fixedvec2 P_GroupOffset(int from, int to);
 
+// [Doruk-Aksoy] Whether linked portals lead from one group to the other at all, or they are the same.
+bool P_GroupsJoined(int a, int b);
+
 // [Doruk-Aksoy] A point of one sector's group as another sector, which may be NULL, or a line sees it.
 inline fixedvec2 P_SeenFrom(const sector_t *sec, const sector_t *by, fixed_t x, fixed_t y)
 {
