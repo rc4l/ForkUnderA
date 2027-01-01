@@ -41,6 +41,10 @@ inline fixedvec2 P_SeenFrom(const sector_t *sec, const line_t *line, fixed_t x, 
 // [Doruk-Aksoy] An actor and where it was last tic moved by a linked portal's displacement, so frames run on across the seam.
 void portals_Displace(AActor *actor, fixed_t dx, fixed_t dy);
 
+// [Doruk-Aksoy] Whether a polyobject has a linked line, and uzdoom FPolyObj::UpdateLinks: the groups past its linked lines moved as far as it did.
+bool P_CarriesLinkedPortal(const struct FPolyObj &poly);
+void P_LinkedPortalsMoved(const FPolyObj &poly);
+
 // [Doruk-Aksoy] The actors already in the level that touch a linked line, linked again so the groups past it hold them too.
 void P_RelinkAcrossGroups();
 

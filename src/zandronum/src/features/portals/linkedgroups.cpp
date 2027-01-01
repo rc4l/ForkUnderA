@@ -5,12 +5,15 @@
 
 #include "features/portals/linkedgroups.h"
 
+#include <algorithm>
 #include <cstdint>
 #include <string>
+#include <vector>
 
 #include "dthinker.h"
 #include "doomstat.h"
 #include "p_3dfloors.h"
+#include "po_man.h"
 #include "r_state.h"
 #include "v_text.h"
 #include "features/bigmaps/computation/floodfill_compute.h"
@@ -327,6 +330,45 @@ void P_LinkPortalGroups(bool supported)
 	// [Doruk-Aksoy] uzdoom: REJECT knows nothing of the ways through a portal.
 	delete[] rejectmatrix;
 	rejectmatrix = NULL;
+}
+
+static FLinePortal *portals_Linked(const line_t *line)
+{
+	FLinePortal *const p = P_GetLinePortal(line);
+	return p != NULL && p->mType == kPorttLinked ? p : NULL;
+}
+
+bool P_CarriesLinkedPortal(const FPolyObj &poly)
+{
+	if (!portalGroupsActive) return false;
+	for (unsigned i = 0; i < poly.Linedefs.Size(); i++)
+	{
+		if (portals_Linked(poly.Linedefs[i]) != NULL) return true;
+	}
+	return false;
+}
+
+void P_LinkedPortalsMoved(const FPolyObj &poly)
+{
+	std::vector<int> moved;
+	for (unsigned i = 0; i < poly.Linedefs.Size(); i++)
+	{
+		FLinePortal *const p = portals_Linked(poly.Linedefs[i]);
+		if (p == NULL) continue;
+		const fixed_t x = p->mDestination->v2->x - p->mOrigin->v1->x, y = p->mDestination->v2->y - p->mOrigin->v1->y;
+		const GroupOffset delta = portals_Raw(x - p->mXDisplacement, y - p->mYDisplacement);
+		p->mXDisplacement = x;
+		p->mYDisplacement = y;
+		if (FLinePortal *const back = P_GetLinePortal(p->mDestination))
+		{
+			back->mXDisplacement = -x;
+			back->mYDisplacement = -y;
+		}
+		const int group = p->mDestination->frontsector->PortalGroup;
+		if (std::find(moved.begin(), moved.end(), group) != moved.end()) continue;
+		moved.push_back(group);
+		g_groups.MoveGroup(group, delta);
+	}
 }
 
 void P_RelinkAcrossGroups()

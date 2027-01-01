@@ -18,6 +18,7 @@
 #include "p_local.h"
 #include "features/portals/portalcross.h"	// [Doruk-Aksoy] things made and put beside an actor through an interactive portal
 #include "features/portals/portals.h"	// [Doruk-Aksoy] P_LinePortalPassable
+#include "features/portals/linkedgroups.h"	// [Doruk-Aksoy] linked portals a polyobject carries
 #include "features/fixed64/computation/fixed64_scale_compute.h"
 #include "i_system.h"
 #include "w_wad.h"
@@ -681,6 +682,7 @@ bool EV_RotatePoly (line_t *line, int polyNum, int speed, int byteAngle,
 		{ // poly is already in motion
 			break;
 		}
+		if (P_CarriesLinkedPortal(*poly)) break;	// [Doruk-Aksoy] as uzdoom, since a linked portal cannot turn
 		pe = new DRotatePoly(poly->tag);
 		poly->specialdata = pe;
 		if (byteAngle != 0)
@@ -1243,6 +1245,7 @@ bool EV_OpenPolyDoor (line_t *line, int polyNum, int speed, angle_t angle,
 		{ // poly is already moving
 			break;
 		}
+		if (type == PODOOR_SWING && P_CarriesLinkedPortal(*poly)) break;	// [Doruk-Aksoy] as uzdoom
 		pd = new DPolyDoor(poly->tag, type);
 		poly->specialdata = pd;
 		if (type == PODOOR_SLIDE)
@@ -1522,6 +1525,7 @@ bool FPolyObj::MovePolyobj (int x, int y, bool force)
 	LinkPolyobj ();
 	ClearSubsectorLinks();
 	MarkSidesMoved();
+	if (portalGroupsActive) P_LinkedPortalsMoved(*this);	// [Doruk-Aksoy] features/portals
 	RecalcActorFloorCeil(Bounds | oldbounds);
 	zx::smartchase::PolyMoved(Bounds | oldbounds);	// [Doruk-Aksoy] features/smart-chase
 
@@ -1754,7 +1758,9 @@ bool FPolyObj::CheckMobjBlocking (side_t *sd)
 							performBlockingThrust = true;
 						}
 
-						FBoundingBox box(mobj->x, mobj->y, mobj->radius);
+						// [Doruk-Aksoy] uzdoom: where the line's portal group sees it.
+						const fixedvec2 seen = P_SeenFrom(mobj->Sector, ld, mobj->x, mobj->y);
+						FBoundingBox box(seen.x, seen.y, mobj->radius);
 
 						if (box.Right() <= ld->bbox[BOXLEFT]
 							|| box.Left() >= ld->bbox[BOXRIGHT]
@@ -1777,15 +1783,15 @@ bool FPolyObj::CheckMobjBlocking (side_t *sd)
 						// Best use the one facing the player and ignore the back side.
 						if (ld->sidedef[1] != NULL)
 						{
-							int side = P_PointOnLineSidePrecise(mobj->x, mobj->y, ld);
+							int side = P_PointOnLineSidePrecise(seen.x, seen.y, ld);
 							if (ld->sidedef[side] != sd)
 							{
 								continue;
 							}
 							// [BL] See if we hit below the floor/ceiling of the poly.
 							else if(!performBlockingThrust && (
-									mobj->z < ld->sidedef[!side]->sector->GetSecPlane(sector_t::floor).ZatPoint(mobj->x, mobj->y) ||
-									mobj->z + mobj->height > ld->sidedef[!side]->sector->GetSecPlane(sector_t::ceiling).ZatPoint(mobj->x, mobj->y)
+									mobj->z < ld->sidedef[!side]->sector->GetSecPlane(sector_t::floor).ZatPoint(seen.x, seen.y) ||
+									mobj->z + mobj->height > ld->sidedef[!side]->sector->GetSecPlane(sector_t::ceiling).ZatPoint(seen.x, seen.y)
 								))
 							{
 								performBlockingThrust = true;
