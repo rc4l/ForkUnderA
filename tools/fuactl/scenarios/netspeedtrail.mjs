@@ -6,7 +6,7 @@ import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
 import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
 import * as cap from "../src/capture.mjs";
 import { result } from "../src/netacs.mjs";
-import { atLevel3, LEGACY_SERVER_CVARS, SNAP_SERVER_CVARS } from "../src/netplay.mjs";
+import { LEGACY_SERVER_CVARS, playsPlayers, SNAP_SERVER_CVARS } from "../src/netplay.mjs";
 
 export const TRAIL = "PlayerSpeedTrail", GIVER = "ZxSpeedGiver", GIVER_ED = 20480;
 export const LEAD_TICS = 10, RUN_TICS = 70, READ_TICS = 120;
@@ -132,8 +132,8 @@ export async function judgeNetplay(set, label, { config }) {
   await cap.waitTics(sc, RUN_TICS);
   await cap.exec(player.c, "-forward", { quietMs: 60 });
   const [s, p, o] = (await reading).map(tally);
-  // [Kaori-Chani] The observer's is judged at level 3 and reported on legacy, the control.
-  const judged = atLevel3(config);
+  // [Kaori-Chani] The observer's is judged from level 2 and reported on legacy, the control.
+  const judged = playsPlayers(config);
   const r = result(label, [...trailFaults({ server: s, player: p }),
     ...(judged ? observerFaults(s, o) : [])], `the player's client ${judged
     ? "and the observer's each " : ""}made its own trail and held no mirror of it`);

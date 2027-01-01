@@ -3,6 +3,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cstdint>
 #include <map>
 #include <set>
@@ -71,7 +72,7 @@ struct LastOps
 	// [Kaori-Chani] A named state is jumped to on an even tic, as a synced draw goes by the tic.
 	bool passes(const LastState* p, int tic, LastState*& pOn) const
 	{
-		pOn = ((p->pNamed != NULL) && ((tic % 2) == 0)) ? p->pNamed : p->pNext;
+		pOn = ((tic % 2) == 0) ? p->pNamed : NULL;
 		return p->bStops == false;
 	}
 	int tics(const LastState* p) const { return p->tics; }
@@ -278,6 +279,31 @@ TEST(SnapshotEnded, AWayIsNotedOnlyWhereAClientCantTellIt)
 	EXPECT_FALSE(ComputeLastNoted(SNAPLAST_MAKES | SNAPLAST_JUMPS, true)) << "it never ends";
 }
 
+// [MGOOOOOO] The last frames a mirror would make at another angle or place, down another way or not at all are told.
+TEST(SnapshotEnded, LastFramesAMirrorCantMakeRightAreTold)
+{
+	EXPECT_FALSE(ComputeLastTold(false, false, false, true)) << "down its own chain, as it stood";
+	EXPECT_FALSE(ComputeLastTold(false, true, true, false)) << "a branch whose way is noted";
+	EXPECT_TRUE(ComputeLastTold(false, true, false, true)) << "a branch nobody noted";
+	EXPECT_TRUE(ComputeLastTold(true, false, false, true)) << "turned on its own chain";
+	EXPECT_TRUE(ComputeLastTold(true, true, true, false)) << "turned on a noted way";
+	EXPECT_TRUE(ComputeLastTold(false, false, false, false)) << "a chain too long for a client, or with a frame it stops at";
+}
+
+// [MGOOOOOO] A walk, a fall and a stand are where an actor's place and velocity lead, and a warp or a bounce isn't.
+TEST(SnapshotEnded, OnlySomethingPutThereMovedInItsLastTic)
+{
+	const fixed_t U = 65536, was[3] = { 100 * U, -200 * U, 0 }, still[3] = { 0, 0, 0 }, flies[3] = { 20 * U, -30 * U, 0 };
+	const fixed_t beside[3] = { 108 * U, -208 * U, 8 * U }, gone[3] = { 120 * U, -230 * U, 0 }, up[3] = { 100 * U, -200 * U, 9 * U }, back[3] = { 60 * U, -200 * U, 0 };
+	EXPECT_FALSE(ComputeLastMoved(was, still, was));
+	EXPECT_FALSE(ComputeLastMoved(was, still, beside)) << "within the reach";
+	EXPECT_TRUE(ComputeLastMoved(was, still, up)) << "past it";
+	EXPECT_FALSE(ComputeLastMoved(was, flies, gone)) << "flown there";
+	EXPECT_TRUE(ComputeLastMoved(was, still, gone)) << "put there";
+	EXPECT_TRUE(ComputeLastMoved(was, flies, back)) << "back from where it flew";
+	EXPECT_TRUE(ComputeLastMoved(was, flies, was)) << "held by a wall";
+}
+
 TEST(SnapshotEnded, TheTicsToAStopAreEveryStatesOnTheWay)
 {
 	LastState b = { NULL, NULL, 0, true, false };
@@ -413,7 +439,7 @@ TEST(SnapshotEnded, AChainDeadEndsWhereOneTicRunsItToItsStop)
 	{
 		const QuarterOps ops(factor, carry);
 		asked = 0;
-		return ComputeDeadEnds(p, 4, [&](LastState* q) { return ops.next(q); },
+		return ComputeDeadEnds(p, [&](LastState* q) { return ops.next(q); },
 			[&](LastState* q) { ++asked; return ops.tics(q) == 0; });
 	};
 	const int one = zx::subtic::kOne;
@@ -429,7 +455,26 @@ TEST(SnapshotEnded, AChainDeadEndsWhereOneTicRunsItToItsStop)
 	LastState loop = { NULL, NULL, 0, false, false };
 	loop.pNext = &loop;
 	EXPECT_FALSE(ends(&loop, one, 0, asked)) << "never comes to one";
-	EXPECT_EQ(5, asked);
+	EXPECT_EQ(1, asked);
+}
+
+// [MGOOOOOO] However many instant frames lead to the Stop, and a loop of them wherever the chain comes into it.
+TEST(SnapshotEnded, AChainDeadEndsHoweverManyFramesLeadToItsStop)
+{
+	std::vector<LastState> f(300, LastState{ NULL, NULL, 0, false, false });
+	for (int k = 0; k < 299; ++k)
+		f[k].pNext = &f[k + 1];
+	const auto next = [](LastState* p) { return p->pNext; };
+	const LastState* pLasts = NULL;
+	const auto passes = [&](LastState* p) { return p != pLasts; };
+	EXPECT_TRUE(ComputeDeadEnds(&f[0], next, passes));
+	pLasts = &f[298];
+	EXPECT_FALSE(ComputeDeadEnds(&f[0], next, passes)) << "one that lasts";
+	pLasts = NULL;
+	f[299].pNext = &f[0];
+	EXPECT_FALSE(ComputeDeadEnds(&f[0], next, passes)) << "round to its start";
+	f[299].pNext = &f[250];
+	EXPECT_FALSE(ComputeDeadEnds(&f[0], next, passes)) << "round to one on the way";
 }
 
 TEST(SnapshotEnded, AKeptRecordGoesOnceToldOrTooOld)
@@ -516,6 +561,45 @@ struct TurnOps
 		return n;
 	}
 };
+}
+
+// [MGOOOOOO] What an end tells its mirrors to run, which no other message may tell again.
+TEST(SnapshotEnded, AnEndTellsItsPathOrTheChainFromItsHead)
+{
+	TurnState last = { NULL, { NULL, NULL } }, second = { &last, { NULL, NULL } }, head = { &second, { NULL, NULL } };
+	TurnState jumped = { NULL, { NULL, NULL } };
+	TurnState* const path[] = { &head, &jumped };
+	const auto next = [](TurnState* p) { return p->next; };
+	TurnState* out[4];
+	unsigned int n = ComputeEndStates(path, 2, &head, 4, next, out);
+	ASSERT_EQ(2u, n) << "a path tells its own states alone";
+	EXPECT_TRUE(ComputeEndTakes(out, n, &head));
+	EXPECT_FALSE(ComputeEndTakes(out, n, &second));
+	EXPECT_TRUE(ComputeEndTakes(out, n, &jumped)) << "where the path jumped to";
+	EXPECT_FALSE(ComputeEndTakes(out, n, &jumped)) << "run once, so told once more";
+	EXPECT_EQ(0u, n);
+	EXPECT_EQ(1u, ComputeEndStates(path, 2, &head, 1, next, out)) << "a path past the most";
+	TurnState* const* const none = NULL;
+	ASSERT_EQ(3u, ComputeEndStates(none, 0, &head, 4, next, out)) << "down the chain";
+	EXPECT_EQ(&last, out[2]);
+	EXPECT_EQ(2u, ComputeEndStates(none, 0, &head, 2, next, out)) << "past the most";
+	EXPECT_EQ(0u, ComputeEndStates(none, 0, (TurnState*)NULL, 4, next, out)) << "no head";
+}
+
+// [MGOOOOOO] A way from an earlier tic tells how far on its actor's last is, and whether that one's frames are told by themselves.
+TEST(SnapshotEnded, AWayTellsHowFarOnItsActorEnded)
+{
+	EXPECT_EQ(3u, ComputeEndSpan(true, false, false, 100, 103));
+	const unsigned int apart = ComputeEndSpan(true, true, false, 100, 103);
+	EXPECT_EQ(3u | SNAP_END_APART, apart);
+	EXPECT_EQ(3, ComputeSpanTics(apart));
+	EXPECT_EQ(3u | SNAP_END_DIED, ComputeEndSpan(true, false, true, 100, 103)) << "one that died first";
+	const unsigned int both = ComputeEndSpan(true, true, true, 100, 103);
+	EXPECT_EQ(3u | SNAP_END_APART | SNAP_END_DIED, both);
+	EXPECT_EQ(3, ComputeSpanTics(both));
+	EXPECT_EQ(0u, ComputeEndSpan(true, true, true, 103, 103)) << "a way of that tic alone";
+	EXPECT_EQ(0u, ComputeEndSpan(false, true, true, 100, 103)) << "no way";
+	EXPECT_EQ(0, ComputeSpanTics(0));
 }
 
 // [Kaori-Chani] A path's jumps by the state each named, and none told of a path with no jump.
@@ -688,4 +772,89 @@ TEST(SnapshotEnded, ACutLinkLosesNoDeathAndLetsNoMissileFlyOn)
 				ASSERT_FALSE(bFliesOn)
 					<< pings[p] << " ms, " << cut << " tics, the hit " << before << " in";
 			}
+}
+
+// [MGOOOOOO] A record read with its actor's leave ages to the last tic it was there on.
+TEST(SnapshotEnded, ALeftRecordAgesToItsActorsLastTic)
+{
+	EXPECT_EQ(5, ComputeLeftAge(5, 0)) << "a present one's";
+	EXPECT_EQ(3, ComputeLeftAge(5, 2));
+	EXPECT_EQ(0, ComputeLeftAge(2, 2)) << "entered on that tic";
+	EXPECT_EQ(0, ComputeLeftAge(1, 2)) << "a freezer's tics may be no part of its age";
+}
+
+namespace {
+// [MGOOOOOO] States whose jumps are taken on the tics of `drawn`, one that can't be told among them where `told` is false.
+struct DrawnOps
+{
+	std::vector<int> drawn;
+	bool told = true;
+	LastState* next(LastState* p) const { return p->pNext; }
+	int tics(LastState* p) const { return p->tics; }
+	bool passes(LastState* p, int at, LastState*& pOn) const
+	{
+		const bool bGoes = (p->pNamed != NULL) && (std::count(drawn.begin(), drawn.end(), at) > 0);
+		pOn = bGoes ? p->pNamed : NULL;
+		return told || (p->pNamed == NULL);
+	}
+};
+}
+
+// [MGOOOOOO] The way from a mirror's state to a record's, each jump by its own tic's draw: a loop that jumps back to its first frame has a longer chain there too.
+TEST(SnapshotEnded, TheWayOnGoesByEachTicsDraws)
+{
+	LastState b = { NULL, NULL, 2, false, false };
+	LastState jump = { &b, NULL, 0, false, false };
+	LastState a = { &jump, NULL, 1, false, false };
+	b.pNext = &a;
+	jump.pNamed = &a;
+	const LastState* path[8];
+	bool jumped[8];
+	int at[8];
+	DrawnOps ops;
+	const auto way = [&](int tic, int max = 8) { return ComputeWayOn(&a, &a, tic, ops, path, jumped, at, max); };
+	ops.drawn = { 0, 1 };
+	ASSERT_EQ(3, way(1)) << "two laps of a tic";
+	EXPECT_EQ((std::vector<const LastState*>{ &jump, &a, &jump }), std::vector<const LastState*>(path, path + 3));
+	EXPECT_EQ((std::vector<bool>{ true, false, true }), std::vector<bool>(jumped, jumped + 3));
+	EXPECT_EQ((std::vector<int>{ 0, 0, 1 }), std::vector<int>(at, at + 3));
+	EXPECT_EQ(1, way(0)) << "the first of them alone";
+	ASSERT_EQ(6, way(4)) << "then past the jump and through b";
+	EXPECT_EQ(&b, path[5]);
+	EXPECT_EQ(2, at[5]);
+	EXPECT_EQ(-1, way(3)) << "it is in b then";
+	EXPECT_EQ(-1, way(4, 5)) << "more states than fit";
+	ops.told = false;
+	EXPECT_EQ(-1, way(0)) << "a jump no client can tell";
+	b.tics = -1;
+	ops = DrawnOps();
+	EXPECT_EQ(-1, way(4)) << "it rests in b";
+	b.tics = 2;
+	b.pNext = NULL;
+	EXPECT_EQ(-1, way(9)) << "it ends after b";
+}
+
+// [MGOOOOOO] A frame whose jump is taken is left on the tic it was entered, whatever its stay.
+TEST(SnapshotEnded, ATakenJumpLeavesItsFrameAtOnce)
+{
+	LastState jump = { NULL, NULL, 1, false, false };
+	LastState a = { &jump, NULL, 1, false, false };
+	jump.pNext = &a;
+	jump.pNamed = &a;
+	const LastState* path[8];
+	bool jumped[8];
+	int at[8];
+	DrawnOps ops;
+	ops.drawn = { 0 };
+	EXPECT_EQ(1, ComputeWayOn(&a, &a, 0, ops, path, jumped, at, 8));
+	EXPECT_TRUE(jumped[0]);
+	ASSERT_EQ(3, ComputeWayOn(&a, &a, 2, ops, path, jumped, at, 8)) << "the next one stays";
+	EXPECT_FALSE(jumped[2]);
+	jump.tics = -1;
+	EXPECT_EQ(1, ComputeWayOn(&a, &a, 0, ops, path, jumped, at, 8)) << "nor does it rest in one that would";
+	EXPECT_EQ(-1, ComputeWayOn(&a, &a, 2, ops, path, jumped, at, 8));
+	LastState end = { NULL, NULL, 2, true, false };
+	jump = { &end, &end, 5, false, false };
+	EXPECT_EQ(2, Left(&a, 0, 35)) << "to a Stop as well";
+	EXPECT_EQ(8, Left(&a, 1, 35)) << "but for one not taken";
 }

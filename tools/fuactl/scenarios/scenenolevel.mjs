@@ -28,7 +28,7 @@ export function buildSceneNoLevelWad(grid = GRID) {
 
 // [Doruk-Aksoy] Every command that draws the scene without a frame asking, the shot writing to file.
 export function sceneCommands(file) {
-  return [`fua_diligent_shot "${file}"`, "fua_diligent_bench 5", "fua_diligent_scale 2"];
+  return [cap.shotCommand(file), "fua_diligent_bench 5", "fua_diligent_scale 2"];
 }
 
 // [Doruk-Aksoy] The verdict: alive and uncrashed, each command refused with nothing written, then a shot in the next level written.

@@ -32,7 +32,7 @@
 #include "r_data/r_interpolate.h"
 #include "statnums.h"
 #include "farchive.h"
-#include "features/net-snapshot/movers.h"   // [Kaori-Chani] MoverCountAttachedVeto
+#include "features/net-snapshot/movers.h"   // [Kaori-Chani] MoverDiscardsAttachedVeto
 #include "features/line-specials/computation/movers_compute.h"   // [Doruk-Aksoy] ComputeCrushStopsMove
 
 IMPLEMENT_CLASS (DSectorEffect)

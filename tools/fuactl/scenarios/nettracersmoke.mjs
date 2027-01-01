@@ -11,7 +11,7 @@ import { acsScripts, PCD, SCRIPT } from "../src/acs.mjs";
 import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
 import * as cap from "../src/capture.mjs";
 import { addPlayerStarts, actorRows, who, result } from "../src/netacs.mjs";
-import { readEngineLog, SNAP_SERVER_CVARS } from "../src/netplay.mjs";
+import { playsPlayers, readEngineLog, SNAP_SERVER_CVARS } from "../src/netplay.mjs";
 
 export const TRACER = "RevenantTracer";
 // [Kaori-Chani] RevenantTracerSmoke's replacement, standing on its machine's clock well past
@@ -210,7 +210,7 @@ export function clientNames(clients) {
   });
 }
 
-// [Doruk-Aksoy] Whether a config's clients are judged: at level 3, not a lower level --matrix sets, which is recorded.
+// [Doruk-Aksoy] Whether a config's draw logs are judged: at level 3, not a lower level, of which only the smoke is.
 export const isJudged = (config) => Number(config?.serverCvars?.fua_snap_nolegacy ?? 0) >= 3;
 
 // [Kaori-Chani] FUA_JUMPLOG=1 turns on every machine's draw log (fua_snap_debug_jumplog), whose
@@ -457,7 +457,7 @@ export async function judgeNetplay(set, label, ctx) {
   const names = clientNames(set.clients);
   const faults = serverFaults(ids, server, idRows, read)
     .map((f) => `${who(set.server)}: ${f}`);
-  if (judged)
+  if (playsPlayers(ctx?.config))
     set.clients.forEach((m, i) => faults.push(...clientFaults(smoke.get(m), server, ids)
       .map((f) => `${names[i]}: ${f}`)));
   const logOf = (m) => readEngineLog(m.inst).slice(logFrom.get(m));

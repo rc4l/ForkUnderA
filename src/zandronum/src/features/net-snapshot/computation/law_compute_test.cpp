@@ -19,13 +19,7 @@ using namespace zx::netsnapshot;
 // [Kaori-Chani] A track as StraightReset leaves an id: no heading, runs at 0.
 static SnapRunTrack lawtest_Fresh()
 {
-	SnapRunTrack t;
-	t.lastDir = 0xFFFF;
-	t.lastVelZ = 0;
-	t.lastDVelZ = 0;
-	t.straightRun = 0;
-	t.gravRun = 0;
-	return t;
+	return SnapRunTrack();
 }
 
 static const fixed_t LAWTEST_V = 10 * FRACUNIT;
@@ -172,7 +166,7 @@ TEST(SnapshotLaw, EachEndedRunReportsItsBucket)
 TEST(SnapshotLaw, BothRunsStopAt255)
 {
 	SnapRunTrack t = lawtest_Fresh();
-	t.lastDir = 32767; t.straightRun = 254; t.gravRun = 254;
+	t.lastDir = 32767; t.lastVelX = LAWTEST_V; t.straightRun = 254; t.gravRun = 254;
 
 	SnapRunStep s = ComputeRunStep(t, LAWTEST_V, 0, 0);
 	EXPECT_TRUE(s.bHeld);
@@ -212,4 +206,85 @@ TEST(SnapshotLaw, DueWestIsNotTheNotMovingHeading)
 	EXPECT_EQ(65534, t.lastDir);
 	EXPECT_EQ(3, t.straightRun);
 	EXPECT_TRUE(s.bHeld);
+}
+
+// [MGOOOOOO] A missile that A_Weave takes 1.6 units to its side a tic, or up, has left its velocity's way; an eighth of a unit has not.
+TEST(SnapshotLaw, AWeaveTakesABodyOffItsCourse)
+{
+	SnapRunTrack t = lawtest_Fresh();
+	ComputeRunStep(t, LAWTEST_V, 0, 0);
+	const fixed_t weave = FRACUNIT * 8 / 5, slight = FRACUNIT / 8;
+
+	EXPECT_FALSE(ComputeStepOffCourse(t, LAWTEST_V, 0, 0, LAWTEST_V, 0, 0));
+	EXPECT_FALSE(ComputeStepOffCourse(t, LAWTEST_V, 0, 0, LAWTEST_V + slight, -slight, slight));
+	EXPECT_TRUE(ComputeStepOffCourse(t, LAWTEST_V, 0, 0, LAWTEST_V, weave, 0));
+	EXPECT_TRUE(ComputeStepOffCourse(t, LAWTEST_V, 0, 0, LAWTEST_V, -weave, 0));
+	EXPECT_TRUE(ComputeStepOffCourse(t, LAWTEST_V, 0, 0, LAWTEST_V, 0, weave));
+	EXPECT_TRUE(ComputeStepOffCourse(t, LAWTEST_V, 0, 0, LAWTEST_V - weave, 0, 0));
+}
+
+// [MGOOOOOO] The first moving tic has no velocity to go by, and a level frozen in time moves nothing.
+TEST(SnapshotLaw, NoCourseToLeaveAtFirstNorWhileStandingStill)
+{
+	SnapRunTrack t = lawtest_Fresh();
+	EXPECT_FALSE(ComputeStepOffCourse(t, LAWTEST_V, 0, 0, 0, LAWTEST_V, 0));
+	ComputeRunStep(t, LAWTEST_V, 0, 0);
+	EXPECT_FALSE(ComputeStepOffCourse(t, LAWTEST_V, 0, 0, 0, 0, 0));
+	EXPECT_TRUE(ComputeStepOffCourse(t, LAWTEST_V, 0, 0, 0, LAWTEST_V, 0)) << "aside alone";
+	EXPECT_TRUE(ComputeStepOffCourse(t, LAWTEST_V, 0, 0, 0, 0, LAWTEST_V)) << "up alone";
+}
+
+// [MGOOOOOO] P_ZMovement steps by velz before gravity took its part, or after it under the old Z movement: both are on course.
+TEST(SnapshotLaw, AFallStepsByEitherVelocity)
+{
+	SnapRunTrack t = lawtest_Fresh();
+	ComputeRunStep(t, LAWTEST_V, 0, -FRACUNIT);
+	EXPECT_FALSE(ComputeStepOffCourse(t, LAWTEST_V, 0, -2 * FRACUNIT, LAWTEST_V, 0, -FRACUNIT));
+	EXPECT_FALSE(ComputeStepOffCourse(t, LAWTEST_V, 0, -2 * FRACUNIT, LAWTEST_V, 0, -2 * FRACUNIT));
+	EXPECT_TRUE(ComputeStepOffCourse(t, LAWTEST_V, 0, -2 * FRACUNIT, LAWTEST_V, 0, -3 * FRACUNIT));
+	// [MGOOOOOO] As does one that reversed gravity lifts.
+	EXPECT_FALSE(ComputeStepOffCourse(t, LAWTEST_V, 0, FRACUNIT, LAWTEST_V, 0, 0));
+	EXPECT_TRUE(ComputeStepOffCourse(t, LAWTEST_V, 0, FRACUNIT, LAWTEST_V, 0, 2 * FRACUNIT));
+}
+
+// [MGOOOOOO] A weaving missile's heading never changes, so its step ends both runs, or its place was withheld until it lay 16 units off.
+TEST(SnapshotLaw, AStepOffCourseEndsBothRuns)
+{
+	SnapRunTrack t = lawtest_Fresh();
+	for (int i = 0; i < 4; ++i)
+		ComputeRunStep(t, LAWTEST_V, 0, 0);
+
+	const SnapRunStep s = ComputeRunStep(t, LAWTEST_V, 0, 0, true);
+	EXPECT_TRUE(s.bCompared);
+	EXPECT_FALSE(s.bHeld);
+	EXPECT_EQ(2, s.endedBucket);
+	EXPECT_EQ(1, t.straightRun);
+	EXPECT_EQ(1, t.gravRun);
+}
+
+// [MGOOOOOO] A missile that speeds up on one heading, on either axis, is not in straight flight; a sixty-fourth of a unit is.
+TEST(SnapshotLaw, AChangeOfSpeedEndsTheStraightRun)
+{
+	static const struct { fixed_t dx, dy; bool held; } cases[] =
+	{
+		{ SNAP_STRAIGHT_VTOL, 0, true }, { -SNAP_STRAIGHT_VTOL, 0, true }, { 0, SNAP_STRAIGHT_VTOL, true },
+		{ SNAP_STRAIGHT_VTOL + 1, 0, false }, { -SNAP_STRAIGHT_VTOL - 1, 0, false },
+		{ 0, SNAP_STRAIGHT_VTOL + 1, false }, { 0, -SNAP_STRAIGHT_VTOL - 1, false },
+	};
+	for (unsigned int i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i)
+	{
+		SnapRunTrack t = lawtest_Fresh();
+		ComputeRunStep(t, LAWTEST_V, LAWTEST_V, 0);
+		EXPECT_EQ(cases[i].held, ComputeRunStep(t, LAWTEST_V + cases[i].dx, LAWTEST_V + cases[i].dy, 0).bHeld) << "case " << i;
+	}
+}
+
+// [MGOOOOOO] A slow one turns far within that speed, and one that is lifted keeps its plan speed: neither is in straight flight.
+TEST(SnapshotLaw, AHeadingOrALiftEndsTheStraightRunByItself)
+{
+	SnapRunTrack slow = lawtest_Fresh(), lifted = lawtest_Fresh();
+	ComputeRunStep(slow, SNAP_STRAIGHT_VTOL, 0, 0);
+	EXPECT_FALSE(ComputeRunStep(slow, SNAP_STRAIGHT_VTOL, SNAP_STRAIGHT_VTOL, 0).bHeld);
+	ComputeRunStep(lifted, LAWTEST_V, 0, 0);
+	EXPECT_FALSE(ComputeRunStep(lifted, LAWTEST_V, 0, SNAP_STRAIGHT_ZTOL + 1).bHeld);
 }

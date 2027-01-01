@@ -45,14 +45,12 @@ void PunchRequestForced( const NETADDRESS_s &server );
 // checking anything first. Returns whether it actually asked -- the browser's punch-on-query path
 // budgets its asks against the registry's rate limit, and a declined ask must not spend budget.
 //
-// Several asks may be in flight at once (a browser refresh can find several unanswered servers);
-// cookies are matched to targets oldest-first, which is exact because the registry answers each
-// first leg with exactly one cookie and UDP reordering over one path is rare enough to cost only a
-// wasted punch when it happens.
+// [MGOOOOOO] Several asks may be in flight at once, as a browser refresh can find several unanswered
+// servers, and one cookie serves every one its registry was asked about (ComputePunchTargets).
 bool PunchRequestFor( const NETADDRESS_s &server, bool bFromList );
 
-// The registry answering the first leg. Sends the second, which is the one that earns a punch.
-void PunchCookieArrived( const char *pszCookie );
+// [MGOOOOOO] `registry` answering the first leg. Sends the second for each server waiting on it, which is the one that earns a punch.
+void PunchCookieArrived( const NETADDRESS_s &registry, const char *pszCookie );
 
 // The registry's verdict. Recorded for the console rather than acted on: by the time it arrives the
 // connection attempt is already in flight, and a refusal changes nothing about what we do next.

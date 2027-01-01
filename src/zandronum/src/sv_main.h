@@ -423,6 +423,9 @@ struct CLIENT_s
 	// Which pair of eyes is this client spying through (spectator)?
 	ULONG			ulDisplayPlayer;
 
+	// [MGOOOOOO] The players whose plain items this client was told of since its last full update, a bit each.
+	QWORD			toldItemsOf;
+
 	// This is the gametic that the client sent to us. We simply send this back to him
 	// so he can determine whether or not he's lagging.
 	ULONG			ulClientGameTic;
@@ -602,8 +605,8 @@ void		SERVER_FinishLevelAuthentication( ULONG ulClient, bool bLevelMatches );
 bool		SERVER_PerformAuthenticationChecksum( BYTESTREAM_s *pByteStream );
 void		SERVER_ConnectNewPlayer( BYTESTREAM_s *pByteStream );
 bool		SERVER_GetUserInfo( BYTESTREAM_s *byteStream, bool allowKick, bool enforceRequired = false, bool fromACS = false );
-void		SERVER_ConnectionError( NETADDRESS_s Address, const char *pszMessage, ULONG ulErrorCode );
-void		SERVER_ClientError( ULONG ulClient, ULONG ulErrorCode );
+void		SERVER_ConnectionError( NETADDRESS_s Address, const char *pszMessage, ULONG ulErrorCode, const char *pszDetail = NULL );
+void		SERVER_ClientError( ULONG ulClient, ULONG ulErrorCode, bool bIgnoreAddress = true );
 void		SERVER_SendFullUpdate( ULONG ulClient );
 void		SERVER_WriteCommands( void );
 bool		SERVER_IsValidClient( ULONG ulClient );
@@ -653,6 +656,7 @@ void		SERVER_AddSectorLink( ULONG ulSector, int iArg1, int iArg2, int iArg3 );
 void		SERVER_ClearSectorLinks( void );
 void		SERVER_UpdateLoopingChannels( AActor *pActor, int channel, FSoundID soundid, float fVolume, float fAttenuation, bool bRemove, int pitch = -1 );	// [Doruk-Aksoy] pitch -1 is the sound's own
 bool		SERVER_IsChannelLooping( AActor *pActor, int channel, int soundid );
+bool		SERVER_ActorLoops( const AActor *pActor, int channel, int soundid );	// [MGOOOOOO] as S_IsActorPlayingSomething asks, any channel or sound at 0
 // [Kaori-Chani] Whether a one-shot cut pActor's loop on channel from the record this tic.
 bool		SERVER_LoopCutThisTic( const AActor *pActor, int channel );
 void		SERVER_ClearLoopingChannels( AActor *pActor );

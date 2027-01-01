@@ -20,7 +20,30 @@ double zx::netsnapshot::ComputeGravityAccel(float levelGravity, float sectorGrav
 	return (double)fixed_t(levelGravity * sectorGravity * ((float)classGravity / float(65536)) * 81.92);
 }
 
-SnapRunStep zx::netsnapshot::ComputeRunStep(SnapRunTrack& track, fixed_t velx, fixed_t vely, fixed_t velz)
+// [MGOOOOOO] Whether one axis' step lies between two velocities, SNAP_STRAIGHT_STEP either side: P_ZMovement steps by the one before gravity or after it.
+static bool law_StepWithin(fixed_t step, fixed_t before, fixed_t now)
+{
+	const fixed_t lo = (before < now) ? before : now, hi = (before < now) ? now : before;
+	return (step >= lo - SNAP_STRAIGHT_STEP) && (step <= hi + SNAP_STRAIGHT_STEP);
+}
+
+// [MGOOOOOO] Whether one axis of the plan velocity stayed within SNAP_STRAIGHT_VTOL over the tic.
+static bool law_SpeedHeld(fixed_t now, fixed_t before)
+{
+	return (now - before <= SNAP_STRAIGHT_VTOL) && (before - now <= SNAP_STRAIGHT_VTOL);
+}
+
+bool zx::netsnapshot::ComputeStepOffCourse(const SnapRunTrack& track, fixed_t velx, fixed_t vely, fixed_t velz,
+	fixed_t stepx, fixed_t stepy, fixed_t stepz)
+{
+	if ((track.lastDir == 0xFFFF) || ((stepx == 0) && (stepy == 0) && (stepz == 0)))
+		return false;
+	return (law_StepWithin(stepx, track.lastVelX, velx) == false) || (law_StepWithin(stepy, track.lastVelY, vely) == false)
+		|| (law_StepWithin(stepz, track.lastVelZ, velz) == false);
+}
+
+SnapRunStep zx::netsnapshot::ComputeRunStep(SnapRunTrack& track, fixed_t velx, fixed_t vely, fixed_t velz,
+	bool bOffCourse)
 {
 	SnapRunStep step;
 	step.bMoving = false;
@@ -34,6 +57,7 @@ SnapRunStep zx::netsnapshot::ComputeRunStep(SnapRunTrack& track, fixed_t velx, f
 	if ((vx == 0.0) && (vy == 0.0))
 	{
 		track.lastDir = 0xFFFF;
+		track.lastVelX = track.lastVelY = 0;
 		track.lastVelZ = velz;
 		track.lastDVelZ = 0;
 		track.gravRun = 0;
@@ -59,7 +83,9 @@ SnapRunStep zx::netsnapshot::ComputeRunStep(SnapRunTrack& track, fixed_t velx, f
 		const int dvz = (int)velz - (int)track.lastVelZ;
 		int dz = dvz;
 		if (dz < 0) dz = -dz;
-		const bool bHeld = (d <= SNAP_STRAIGHT_TOL) && (dz <= SNAP_STRAIGHT_ZTOL);
+		// [MGOOOOOO] The plan speed too, which a heading says nothing of.
+		const bool bSteady = law_SpeedHeld(velx, track.lastVelX) && law_SpeedHeld(vely, track.lastVelY);
+		const bool bHeld = (bOffCourse == false) && bSteady && (d <= SNAP_STRAIGHT_TOL) && (dz <= SNAP_STRAIGHT_ZTOL);
 		step.bCompared = true;
 		step.bHeld = bHeld;
 
@@ -68,7 +94,7 @@ SnapRunStep zx::netsnapshot::ComputeRunStep(SnapRunTrack& track, fixed_t velx, f
 		{
 			int d2z = dvz - (int)track.lastDVelZ;
 			if (d2z < 0) d2z = -d2z;
-			if ((d <= SNAP_STRAIGHT_TOL) && (d2z <= SNAP_GRAV_ZTOL))
+			if ((bOffCourse == false) && (d <= SNAP_STRAIGHT_TOL) && (d2z <= SNAP_GRAV_ZTOL))
 			{
 				if (track.gravRun < 255)
 					++track.gravRun;
@@ -96,6 +122,8 @@ SnapRunStep zx::netsnapshot::ComputeRunStep(SnapRunTrack& track, fixed_t velx, f
 		}
 	}
 	track.lastDir = dir;
+	track.lastVelX = velx;
+	track.lastVelY = vely;
 	track.lastVelZ = velz;
 	return step;
 }

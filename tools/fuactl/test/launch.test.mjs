@@ -5,7 +5,7 @@ import fs from "node:fs";
 import { spawn, spawnSync } from "node:child_process";
 import os from "node:os";
 import path from "node:path";
-import { resolveEngine, engineArgs, launchesWithoutFocus, launchesInputLocked, launchesHidden, launchCommand, hiddenEnginePid, enginePid, pidGone, DEFAULT_IWAD, loopbackArgs, gamePortArgs, envEngineArgs, commandWords, warpNumber, describeExit, countEngineLines, missingCoreData, resFlag, exited, started, stopInstance, stoppingLeftInstances, noteLaunch, slashed } from "../src/launch.mjs";
+import { resolveEngine, engineArgs, launchesWithoutFocus, launchesInputLocked, launchesHidden, launchCommand, hiddenEnginePid, enginePid, pidGone, killInstance, DEFAULT_IWAD, loopbackArgs, gamePortArgs, envEngineArgs, commandWords, warpNumber, describeExit, countEngineLines, missingCoreData, resFlag, exited, started, stopInstance, stoppingLeftInstances, noteLaunch, slashed } from "../src/launch.mjs";
 import { sweepDirFor, pickCmake, resolveTarget, readSession, sessionFileFor, restartSessionFile, cameraFromFlags, cvarValueFrom, parseCvarFlag, spotLaunch, spotMode, parkFileFor, parkedLaunch, PARKED, clearPortSessions, liveTarget, pidAlive, buildErrors, summarizeGtest, testBinaries, combineGtest, sourcesStamp, standAt, launchFileFor, holdingLaunchFile, launchInProgress, awaitLaunch, atFromCamera, releaseOf, stepTag, stageCompanions, stageMusicData, MUSIC_DATA } from "../src/shot.mjs";
 import { tempDir } from "../src/tempdir.mjs";
 
@@ -612,6 +612,21 @@ test("a stop asked for SIGKILL sends it, to the engine a hidden launch names too
   const helper = fakeProc(), sent = [];
   await stopInstance({ proc: helper, hidden: true }, 1000, { signal: "SIGKILL", read: () => "hiddenrun: pid 77\n", killPid: (pid, sig) => { sent.push([pid, sig]); helper.emit("exit", 0, null); } });
   assert.deepEqual(sent, [[77, "SIGKILL"]]);
+});
+
+// [Doruk-Aksoy] On a slow machine a kill that gave up after 4 s let the next client find its identity key locked and join as a copy.
+test("a kill returns once the engine is gone, and throws when it never goes", async () => {
+  const slow = fakeProc();
+  let ended = false;
+  slow.kill = (sig) => { slow.asked.push(sig); setTimeout(() => { ended = true; slow.signalCode = sig; slow.emit("exit", null, sig); }, 30); };
+  await killInstance({ proc: slow }, 5000);
+  assert.ok(ended);
+  assert.deepEqual(slow.asked, ["SIGKILL"]);
+  await assert.rejects(killInstance({ proc: fakeProc(), pid: 9 }, 10), /pid 9\) was still there after 0\.01 s/);
+  const helper = fakeProc();
+  const hidden = { read: () => "hiddenrun: pid 77\n", killPid: () => { helper.exitCode = 0; helper.emit("exit", 0, null); } };
+  await killInstance({ proc: helper, hidden: true }, 10, { ...hidden, alive: () => false });
+  await assert.rejects(killInstance({ proc: helper, hidden: true }, 10, { ...hidden, alive: () => true }), /pid 77/);
 });
 
 // [Doruk-Aksoy] Ending hiddenrun let stop return while Windows still held the engine's files: dbedge read a locked database, netgames found their port bound.

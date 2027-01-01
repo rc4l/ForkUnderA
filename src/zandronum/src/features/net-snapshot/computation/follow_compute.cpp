@@ -18,9 +18,19 @@ bool ComputeLeaveDestroysLegacy(bool isInventory) { return !isInventory; }
 
 bool ComputeMirrorMayCollide(bool legacyHidden) { return !legacyHidden; }
 
-bool ComputeReadsPlayerMirror(int level, int existence, bool hasMirror)
+bool ComputeReadsPlayerMirror(int level, int from, bool hasMirror)
 {
-	return hasMirror && (level >= existence);
+	return hasMirror && (level >= from);
+}
+
+int ComputeHeadOwner(const uint16_t* heads, int count, unsigned int id)
+{
+	for (int i = 0; (id != 0) && (i < count); ++i)
+	{
+		if (heads[i] == id)
+			return i;
+	}
+	return -1;
 }
 
 bool ComputeMirrorLinked(bool standsIn, bool classLinks, bool solid)

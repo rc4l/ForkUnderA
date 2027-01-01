@@ -50,10 +50,8 @@ int ALightning::SpecialMissileHit (AActor *thing)
 			|| !(level.time&1))
 		{
 			P_DamageMobj(thing, this, target, 3, NAME_Electric);
-			if (!(S_IsActorPlayingSomething (this, CHAN_WEAPON, -1)))
-			{
-				S_Sound (this, CHAN_WEAPON, this->Ext().AttackSound, 1, ATTN_NORM);
-			}
+			// [MGOOOOOO] Only over silence, which each client judges for itself online.
+			S_Sound (this, CHAN_WEAPON | CHAN_NOSTOP | CHAN_ANYSOUND, this->Ext().AttackSound, 1, ATTN_NORM);
 			if (thing->flags3&MF3_ISMONSTER && pr_hit() < 64)
 			{
 				thing->Howl ();

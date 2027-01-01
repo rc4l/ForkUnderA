@@ -20,7 +20,7 @@ void NoteServerShot(AActor *shooter, AActor *hit, angle_t angle, int pitch, fixe
 
 // [rc4l] A client's own hitscan, with where it found the other players.
 // [Kaori-Chani] Also the angle and pitch it fired at; `drawn` gives the actor this client draws for
-// a player, a mirror at level 3, as net-session holds no mirror itself, and `shown` where the last
+// a player, a mirror from level 2, as net-session holds no mirror itself, and `shown` where the last
 // frame before the shot's command showed them.
 void NoteClientShot(AActor *shooter, angle_t angle, int pitch, AActor *(*drawn)(int),
 	bool (*shown)(int, fixed_t[3], fixed_t &));

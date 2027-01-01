@@ -141,6 +141,15 @@ TEST(SnapshotEntryAge, AStateToldAgainIsANewEntryOnlyWhereItsDateSaysSo)
 
 // [Kaori-Chani] 4bc44d11's id 100, its Death entered on 641 and left for state 3 by the capture on
 // 647: age 5, sent as 6; none on the head itself, alive, unnoted or past a second, 1 on its tic.
+// [MGOOOOOO] A spawn no note saw has the tic -1, which no head has.
+TEST(SnapshotEntryAge, AHeadIsToldForTheDyingAndForAStateGivenAtTheSpawn)
+{
+	EXPECT_TRUE(ComputeTellsHead(true, 641, 600));
+	EXPECT_TRUE(ComputeTellsHead(false, 641, 641));
+	EXPECT_FALSE(ComputeTellsHead(false, 642, 641));
+	EXPECT_FALSE(ComputeTellsHead(false, 0, -1));
+}
+
 TEST(SnapshotEntryAge, ADyingActorsHeadIsSentOnlyOnceLeft)
 {
 	EXPECT_EQ(6, ComputeHeadAge(true, true, false, 641, 647));

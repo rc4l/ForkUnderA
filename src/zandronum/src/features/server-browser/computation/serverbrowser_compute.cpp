@@ -20,6 +20,11 @@ BrowserPhase ComputeBrowserPhase( bool waitingForRegistry, const BrowserCounts &
 	return BrowserPhase::Empty;
 }
 
+bool ComputeServerFull( int players, int slots )
+{
+	return ( slots > 0 ) && ( players >= slots );
+}
+
 int ComputeSpinnerFrame( int tic, int frameCount, int ticsPerFrame )
 {
 	if (( frameCount <= 0 ) || ( ticsPerFrame <= 0 ))
@@ -99,11 +104,34 @@ int ComputeClampedSelection( int selected, int total )
 	return selected;
 }
 
+int ComputeKeptSelection( const int *servers, int total, int picked, int row )
+{
+	for ( int i = 0; ( picked >= 0 ) && ( i < total ); ++i )
+	{
+		if ( servers[i] == picked )
+			return i;
+	}
+
+	return ComputeClampedSelection( row, total );
+}
+
+int ComputeReplyPing( int nowMs, int echoedMs, int lastSentMs )
+{
+	const int kOldestMs = 60000;
+	const bool ours = ( echoedMs > 0 ) && ( echoedMs <= lastSentMs ) && ( nowMs - echoedMs < kOldestMs );
+	return nowMs - ( ours ? echoedMs : lastSentMs );
+}
+
 std::string ComputeServerCountText( int shown, int total, bool filtered )
 {
 	const int counted = filtered ? total : shown;
 	const std::string prefix = filtered ? std::to_string( shown ) + " of " : "";
 	return prefix + std::to_string( counted ) + (( counted == 1 ) ? " server" : " servers" );
+}
+
+std::string ComputeOtherTabText( int listed, const std::string &tab )
+{
+	return std::to_string( listed ) + " listed under " + tab;
 }
 
 } // namespace zx

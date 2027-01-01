@@ -46,6 +46,9 @@ void SendFadedAlpha(AActor *actor);
 // [Doruk-Aksoy] A player pawn's field a script wrote (features/acs-player-fields), on a server: to every client, or to `client` alone when it is not negative.
 void SendPlayerField(AActor *actor, int field, int element, int value, const char *text, int client);
 
+// [MGOOOOOO] The master a MASTERNOSEE actor's view is hidden from, on a server: to every client, or to `client` alone when it is not negative, where no snapshot's set names it.
+void SendHiddenFrom(AActor *actor, int client = -1);
+
 // [Doruk-Aksoy] An actor whose translation a state changed (A_SetTranslation), on a server: the new one to every client (SVC_SETTHINGTRANSLATION).
 void SendThingTranslation(AActor *actor);
 
@@ -75,6 +78,9 @@ void SendSpawnedMovingThing(AActor *actor);
 
 // [Doruk-Aksoy] A missile a codepointer spawned unsent and then aimed, on a server: sent to every client where it is and as it moves.
 void SendSpawnedMissile(AActor *missile);
+
+// [Doruk-Aksoy] features/fine-chase: a flyer rose or sank this tic, on a server.
+void SendSoared(AActor *actor);
 
 // [Doruk-Aksoy] A mover P_XYMovement stopped dead against a block, on a server: its place and velocity exactly to every client when it was moving (ComputeSendsBlockedStop).
 void SendBlockedStop(AActor *actor, bool wasMoving);

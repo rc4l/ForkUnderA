@@ -44,8 +44,8 @@ struct RefCase
 const RefCase REF_WIDE =
 {
 	"ref-wide.csnap",
-	"2c4c2edc51fb1b4f6130d55f86c6be6040654af09e8fc2ef99572afbd3536277",
-	"35f326318b171d7393dc71a72edfde9add5c0935ee4bab0c9bd48c61f3717cbf",
+	"a5dca9ae2ee30b55753b9e5d7769c4ff7bea2c87b0e1bb7f79d31ae4946ce8f4",
+	"2ed5180dca9abd087037f16f4347ce5396fbd95d2031e9e62551061214c79f67",
 };
 const RefCase REF_ZSNAP =
 {

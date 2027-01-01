@@ -115,6 +115,15 @@ TEST(SnapshotFlags, TheServersWordIsTheClasssWithTheCarriedDifference)
 	EXPECT_EQ(0x3u, ComputeFlagServerWord(-1, 0x3u, 0xFu)) << "no such word: the class's";
 }
 
+// [MGOOOOOO] Seen 2026-12-26 at level 3: a dead monster still read as one that can be shot, so the crosshair's name line took its body for a living one.
+TEST(SnapshotFlags, OneThatDiedCanNoLongerBeShot)
+{
+	EXPECT_EQ(SNAP_MF_CORPSE, ComputeFlagServerWord(SNAPFW_FLAGS, SNAP_MF_SHOOTABLE, SNAP_MF_CORPSE));
+	EXPECT_EQ(SNAP_MF_SHOOTABLE, ComputeFlagServerWord(SNAPFW_FLAGS, SNAP_MF_SHOOTABLE, 0)) << "alive";
+	EXPECT_EQ(SNAP_MF_SHOOTABLE | SNAP_MF_CORPSE, ComputeFlagServerWord(SNAPFW_FLAGS, SNAP_MF_SHOOTABLE | SNAP_MF_CORPSE, 0)) << "a class of corpses that can be shot";
+	EXPECT_EQ(SNAP_MF_SHOOTABLE | SNAP_MF_CORPSE, ComputeFlagServerWord(SNAPFW_FLAGS2, SNAP_MF_SHOOTABLE, SNAP_MF_CORPSE)) << "another word's bits of the same values";
+}
+
 // [Kaori-Chani] A stop reads a carried bit as the mirror holds it, a script's change included, and
 // a forced or internal bit as the class has it, so every mirror doesn't read as non-interacting.
 TEST(SnapshotFlags, AStopReadsTheMirrorsCarriedBitsAndTheClasssForcedOnes)
@@ -135,6 +144,19 @@ TEST(SnapshotFlags, AStopReadsTheMirrorsCarriedBitsAndTheClasssForcedOnes)
 	EXPECT_EQ(SNAP_MF6_INTRYMOVE, ComputeStopWord(SNAPFW_FLAGS6, 0, SNAP_MF6_INTRYMOVE, 0));
 	EXPECT_EQ(0x5u, ComputeStopWord(SNAPFW_BOUNCEFLAGS, 0x5u, 0x7u, 0x2u)) << "a bounce cleared";
 	EXPECT_EQ(0x3u, ComputeStopWord(-1, 0xCu, 0x3u, 0xFu)) << "no such word: the class's";
+}
+
+// [MGOOOOOO] Seen 2026-12-26 at level 2: a mirror kept its class's flags, so a dead monster's body was drawn lifted out of the floor and a BRIGHT given in play never showed.
+TEST(SnapshotFlags, AMirrorFollowsItsCopysBitsButTheParkedTheLinkedAndTheMissileMark)
+{
+	const uint32_t flags = ComputeFlagFollowed(SNAPFW_FLAGS), corpse = 0x00100000u;
+	EXPECT_EQ(corpse | SNAP_MF_FRIENDLY, flags & (corpse | SNAP_MF_FRIENDLY));
+	EXPECT_EQ(0u, flags & (SNAP_MF_NOBLOCKMAP | SNAP_MF_NOGRAVITY | SNAP_MF_NOCLIP | SNAP_MF_SHOOTABLE | SNAP_MF_SOLID | SNAP_MF_INCHASE));
+	EXPECT_EQ(0u, flags & (SNAP_MF_NOSECTOR | SNAP_MF_MISSILE));
+	EXPECT_EQ(0u, ComputeFlagFollowed(SNAPFW_FLAGS5) & (SNAP_MF5_NOINTERACTION | SNAP_MF5_AVOIDINGDROPOFF));
+	EXPECT_EQ(~(SNAP_RF_INVISIBLE | SNAP_RF_FULLBRIGHT), ComputeFlagFollowed(SNAPFW_RENDERFLAGS));
+	EXPECT_EQ(0xFFFFFFFFu, ComputeFlagFollowed(SNAPFW_FLAGS3)) << "a word with no rule follows whole";
+	EXPECT_EQ(0u, ComputeFlagFollowed(SNAPFW_COUNT));
 }
 
 // [Kaori-Chani] The summary is zero for no words, so a state that carries none compares and sums

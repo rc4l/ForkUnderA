@@ -22,6 +22,8 @@
 #ifndef ZX_CONTINUEREHOST_COMPUTE_H
 #define ZX_CONTINUEREHOST_COMPUTE_H
 
+#include "features/continue/computation/continuerecord_compute.h"
+
 namespace zx
 {
 
@@ -47,6 +49,10 @@ enum class ContinueRehostStep
 };
 
 ContinueRehostStep DecideContinueRehost(const ContinueRehostInputs &in);
+
+// [MGOOOOOO] The files a remembered server is started with, which are the ones to join it on, as a record: a catalogue entry's aren't those the game had open as it was started. One given by a path that is still there is that file, with no digest, as is one given by its name whose recorded path is, and any other goes by its name and the digest recorded for that same file, or by its whole path, which nothing answers to, where the game had another file of its name.
+ContinueRecord ComputeRehostFiles(const ContinueRecord &hosted, bool (*exists)(const std::string &path),
+	bool (*same)(const std::string &a, const std::string &b));
 
 } // namespace zx
 

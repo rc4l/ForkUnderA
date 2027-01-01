@@ -3,6 +3,8 @@
 //
 // [rc4l] The answers an offline build (ZX_ONLINE off) gives where shared code calls into the features that reach other machines: no servers, no account, no download; hoststubs.cpp answers for hosting and the rest a browser cannot do either.
 
+#include <cstddef>
+
 #include "features/server-browser/browser.h"
 #include "features/server-browser/zx_joinserver.h"
 #include "features/server-browser/zx_menuchrome.h"
@@ -47,7 +49,7 @@ void CLIENT_FuaAuthReset( void ) {}
 void CLIENT_FuaAuthWriteHello( BYTESTREAM_s * ) {}
 bool CLIENT_FuaAuthReadChallenge( BYTESTREAM_s *, bool ) { return false; }
 void CLIENT_FuaAuthWriteProof( BYTESTREAM_s * ) {}
-bool SERVER_FuaAuthReadHello( ULONG, BYTESTREAM_s * ) { return false; }
+bool SERVER_FuaAuthTakeHello( ULONG, const zx::Bytes &, const zx::Bytes & ) { return false; }
 void SERVER_FuaAuthWriteChallenge( ULONG, BYTESTREAM_s * ) {}
 FuaProof SERVER_FuaAuthReadProof( ULONG, BYTESTREAM_s * ) { return FuaProof::Rejected; }
 void SERVER_FuaAuthClearChallenge( ULONG ) {}
@@ -59,6 +61,7 @@ std::string Identity_ConfigRoot( void ) { return std::string( M_GetFuaUserPath( 
 int Identity_Instance( void ) { return 0; }
 int Identity_InitClientHere( const char * ) { return 0; }
 bool Identity_InitServer( const char * ) { return false; }
+bool Identity_RandomBytes( size_t, Bytes & ) { return false; }
 bool Identity_SwitchToSpare( void ) { return false; }
 std::string Identity_ServerRegistryId( int ) { return std::string( ); }
 
@@ -88,6 +91,7 @@ void Tick( ) {}
 void RegisterDownloadDirEarly( ) {}
 void MergeShippedDownloadSites( ) {}
 FString FindLocalCopy( const char *, const char * ) { return FString( ); }
+FString FindVerifiedCopy( const char *, const char * ) { return FString( ); }
 } // namespace waddownload
 
 // [rc4l] Browser players: none to reach, and nothing to answer.

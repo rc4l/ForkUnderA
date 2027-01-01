@@ -66,6 +66,9 @@ command in that dispatch, are read in `ghostactor.cpp` ([ghostactor.md](ghostact
   through the shared codec and dropped when its map stamp is not the current one -- that map's table
   named the id and its mirrors are gone, so there is nothing the sound could mean
   ([entities.md](entities.md)).
+- `TellView`: once a tic, before the client's commands go, tells the server where this client looks from
+  (`CLC_VIEWPOINT`) while that isn't its own living body, and once when it is again (netspectatorhears).
+  `fua_csnap_debug_viewpoint` set to `"x y z"` has it name that place every tic whatever it does, as a cheat would.
 - `PlayLaunchSound`: from `CLIENT_SpawnMissile`, the sound a missile makes as it spawns, where
   `ComputeLaunchSound` says: on its shooter, on the missile, or from level 2 at the launch point, as
   the server sends the missile's later sounds to its mirror and the explosion must cut this one

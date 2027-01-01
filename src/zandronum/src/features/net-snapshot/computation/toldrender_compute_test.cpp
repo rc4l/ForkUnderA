@@ -226,3 +226,26 @@ TEST(SnapshotToldRender, AScriptsLookHoldsTillTheServersMoves)
 	EXPECT_EQ((unsigned int)SNAP_OWN_STENCIL, left(now));
 	EXPECT_EQ(0u, ComputeOwnLooksLeft(0, was, now)) << "none written, none kept";
 }
+
+// [MGOOOOOO] So does the place and heading a client gave a thing itself, each part for itself.
+TEST(SnapshotToldRender, AClientsOwnPoseHoldsTillTheServersMoves)
+{
+	const unsigned int all = SNAP_OWN_PLACE | SNAP_OWN_ANGLE | SNAP_OWN_PITCH;
+	const SnapPoseTold was = { { fixed_t(1), fixed_t(2), fixed_t(3) }, 4, fixed_t(5) };
+	const auto lost = [&](const SnapPoseTold& now) { return all & ~ComputeOwnPoseLeft(all, was, now); };
+	EXPECT_EQ(0u, lost(was));
+	const unsigned int axes[3] = { SNAP_OWN_X, SNAP_OWN_Y, SNAP_OWN_Z };
+	for (int k = 0; k < 3; ++k)
+	{
+		SnapPoseTold now = was;
+		now.at[k] = fixed_t(9);
+		EXPECT_EQ(axes[k], lost(now));
+	}
+	SnapPoseTold now = was;
+	now.angle = 9;
+	EXPECT_EQ((unsigned int)SNAP_OWN_ANGLE, lost(now));
+	now = was;
+	now.pitch = fixed_t(9);
+	EXPECT_EQ((unsigned int)SNAP_OWN_PITCH, lost(now));
+	EXPECT_EQ(0u, ComputeOwnPoseLeft(0, was, now)) << "none given, none kept";
+}

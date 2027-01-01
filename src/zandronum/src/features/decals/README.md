@@ -26,6 +26,7 @@ Every decal in the level is made here, on walls, floors and ceilings alike, unde
   A permanent decal keeps stock's leave to ignore the budget, `noautodecals` and refusing textures. `ComputeRefusedBeforeChoice` is what stock refused before drawing a group's choice. `ComputeChoiceFromGameStream` keeps the game's random stream for the draws shipped builds made (walls, and shots' and missiles' floor marks) and gives the rest the renderer's (`ProjDecal`). `ComputeMissilePlaneHit`, `ComputePlaneOwner` and `ComputeMarksToEvict` decide which plane a missile rests on, which 3D floor a flat hit belongs to and how many marks to retire.
 - `fua_decal_report` prints each surface's marks by verdict since the level began, and how many are alive; `fua_decal_report reset` starts the count again. Scenario `decalrules`, which judges counters only, so it runs on WebGPU too.
 - Marks are the client's alone: a server judges its impacts `server` and holds none, while a client makes its own from its shots (`cl_hitscandecalhack`), and from each rail its server drew and it did not predict, which the server says stopped on a surface and, when the puff marks, names the puff (`WeaponRailgun`). Scenarios `decalnet`, a hosted server and a joined client, and `netraildecal`.
+- A missile's mark is told (`FuaMissileMark`: the class, the side or plane struck, the place and the way it went) where the snapshots carry it, as no client's copy of one explodes then; a copy a mirror hides makes none of its own. Scenario `netmissilemark`.
 - Marks are made in the tic, on the game thread when it runs tics, and reach a frame only through the copy's fill. Scenario `decalrules` runs with tics on the game thread and inline, the same rules either way.
 - A hitscan into a liquid splashes whether or not it marks the floor; scenario `decalrules` counts the splash, and fixture `gtmod` shoots a TERRAIN liquid from its script so the traces hold the splash.
 - How UZDoom settles the cases it shares with this, and what was kept:
@@ -41,7 +42,8 @@ Every decal in the level is made here, on walls, floors and ceilings alike, unde
   - `P_LineAttack`: `MarkShot` for a wall, floor or ceiling hit, from a FORCEDECAL puff where `ComputeMarksWithPuff` says; stock's floor splash test runs beside it and is never skipped.
   - `P_RailAttack`: `MarkShot` wherever the endpoint puff goes (`ComputeRailEndpointSpawn`), from that puff, or on a client from its class's own actor, where `ComputeMarksWithPuff` says; a server sends `WeaponRailgun` whether it stopped on a surface and the puff's class when that puff marked.
   - `P_TraceBleed`: `MarkBlood` for any surface its trace reaches.
-- `p_mobj.cpp` `P_ExplodeMissile`: `MarkMissile`, with the velocity it had before it stopped.
+- `p_mobj.cpp` `P_ExplodeMissile`: `MarkMissile`, with the velocity it had before it stopped, told by a server.
+- `cl_main.cpp` `FuaMissileMark::Execute`: the told mark, made here.
 - `d_net.cpp` `DEM_SPRAY`: `MarkSpray`.
 - `thingdef/thingdef_codeptr.cpp` `A_SprayDecal`: `MarkActorSpray`, an impact, so a server refuses it and each client makes its own; scenario `decoratespray`.
 - `cl_main.cpp` `WeaponRailgun::Execute`: `MarkRailEnd` where the server says the rail stopped on a surface.

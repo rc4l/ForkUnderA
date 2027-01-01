@@ -87,6 +87,9 @@ bool ComputeAdmitTransfer(int activeTotal, int maxSlots, int activeFromAddress, 
 // than treat as a failure.
 int ComputeRetryAfterSeconds(int waitingAhead, int maxSlots, int typicalTransferSeconds);
 
+// [MGOOOOOO] Whether to ask the system for this port: one it refused is asked for again after a minute, since whatever held it may be gone.
+bool ComputeAsksForPort(int port, int refusedPort, long long msSinceRefused);
+
 } // namespace zx
 
 #endif // ZX_SERVEPOLICY_COMPUTE_H

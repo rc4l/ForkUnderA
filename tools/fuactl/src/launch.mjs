@@ -9,6 +9,7 @@ import os from "node:os";
 import { validationMode, validationLaunch, noteValidation } from "./validation.mjs";
 import { prunePeriodically, writeLogDirOwner } from "./logdirs.mjs";
 import { pidAlive } from "./registry.mjs";
+import { scaled } from "./timeouts.mjs";
 
 // Where each platform's compile script leaves a staged binary, relative to the repo root. The
 // folder is the data dir too: it holds the pk3s and iwads/, so a launched engine finds its game
@@ -448,6 +449,13 @@ export async function stopInstance(inst, graceMs = 4000, deps = {}) {
   // [Doruk-Aksoy] Read once the engine is gone, so its log holds every message the validation layer sent.
   noteValidation(inst);
   return how;
+}
+
+// [Doruk-Aksoy] Kills an instance as a crash does and returns only once its engine is gone, since the next one on its user folder would find its identity key locked and play as a copy; throws when it never goes.
+export async function killInstance(inst, limitMs = scaled(60000), { read = readStdioLog, alive = pidAlive, ...deps } = {}) {
+  const engine = inst.hidden ? hiddenEnginePid(read(inst)) : null;
+  await stopInstance(inst, limitMs, { ...deps, read, signal: "SIGKILL" });
+  if (!(await exited(inst.proc, limitMs)) || (engine && alive(engine))) throw new Error(`the killed engine (pid ${engine || inst.pid}) was still there after ${limitMs / 1000} s`);
 }
 
 // [Doruk-Aksoy] `signal` SIGKILL ends the engine without its shutdown handlers on every platform, where the SIGTERM default is a clean quit on Linux and macOS.

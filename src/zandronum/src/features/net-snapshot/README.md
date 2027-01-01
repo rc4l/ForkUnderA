@@ -101,8 +101,12 @@ checksum. `stream.h` reads a `.zsnap`, the server's recording, whose records are
     after a map reset, stack points left to the client's own, and the client keeps each plane by
     id and points it the same way (`TakeSectorSkybox`).
   - Below level 3 the flag commands still reach the hidden legacy copy, so each frame the mirror a
-    client draws takes the copy's `renderflags` and `renderflags2` (`ghost_FollowRenderFlags`,
-    `ComputeMirrorRenderWord`), all but two bits. `SNAPMISC_INVISIBLE` sets
+    client draws takes the copy's flag words (`ghost_FollowFlags`, `ComputeFlagFollowed`), as its
+    picture, its lights and the automap's mark go by the corpse, `BRIGHT`, `FLOATBOB` and `FRIENDLY`
+    in them (`netdrawnlooks`), all but the bits the module parks a mirror with, `MF_NOSECTOR`,
+    `MF_MISSILE` and two render bits. A player's mirror takes their pawn's at every level. The parked
+    `MF_NOGRAVITY` and `MF5_NOINTERACTION` are asked of the copy, or of the class with the wire's
+    changes (`ShownFlagWord`), by the sprite clip and an attached light. `SNAPMISC_INVISIBLE` sets
     `RF_INVISIBLE` just after, and `RF_FULLBRIGHT` is the mirror's own `SetState`'s, as the copy's
     state is assigned, not entered. `decorateflags`' snapshot config compares each client's mirrors
     with the server's render words and fails without the rule, and its bright-cycling actor holds
@@ -274,7 +278,7 @@ Each hook is one call from a stock file into the module, listed here as it lands
   `MoverHoldsPlane( )` (and `MoverHoldsFloor`/`MoverHoldsCeiling` for a pillar's two planes),
   `MoverPlaneStalled( )`/`MoverPlanesStalled( )`, `MoverServerStops( )` around each legacy plane
   send, the crush and plat-wait counters, and the client-side predicates:
-  `MoverClientSkipsWait( cls, m_SnapSeen )` on a door's and a plat's countdown,
+  `MoverClientSkipsWait( cls, m_SnapSeen )` on a door's and, with its count, a plat's countdown,
   `MoverPlaysWaitSound( )` on the door's and the plat's local wait-end sounds, and
   `MoverClientDerivesReversal( SNAPMV_CEILING, m_SnapSeen )` on a crusher's turn.
   - The two holds test the client role alone, not the gate; the sink tests the gate for them.
@@ -325,10 +329,10 @@ Each hook is one call from a stock file into the module, listed here as it lands
     ceiling sound first, so a local `PlayCeilingSound()` would restart the sound rather than
     layer it. The call belongs here again if the sound unit later stops the server sending it
     under the gate.
-  - A gated client builds neither timed door: `P_SpawnDoorCloseIn30` and
-    `P_SpawnDoorRaiseIn5Mins` return at `MoverSuppressesLegacy( SNAPMV_DOOR )`, clearing
-    `special` as the spawn would have, and the records bring the doors instead. Off the gate
-    each door is marked legacy-made for a gate-on to drop, and `P_SpawnDoorCloseIn30` also sets
+  - No client builds either timed door: `P_SpawnDoorCloseIn30` and `P_SpawnDoorRaiseIn5Mins`
+    return in client mode, clearing `special` as the spawn would have. The records bring the
+    doors, and off the gate `SVC_DODOOR` does, each with an ID of its own from `DDoor`'s
+    constructor, by which the server's later commands find it. `P_SpawnDoorCloseIn30` also sets
     `m_TopWait` to `VDOORWAIT`, which a reversal at the top reads and nothing else set.
     `MoverSuppressesLegacy` keeps its inside role test for its other callers.
   - The stale flag that suppression invites cannot cost a map its timed door, because the
@@ -362,8 +366,9 @@ Each hook is one call from a stock file into the module, listed here as it lands
     door, so a survival window catches the reset rather than the mover.
   - A plat's wait is the door's case again. The reference drops the stock
     `NETWORK_InClientMode( )` break from the `waiting` case outright, which would change
-    gate-off client behaviour, so here `MoverClientSkipsWait( SNAPMV_PLAT, m_SnapSeen )` takes
-    the break for every client until records own plats on it and one has reached that plat.
+    gate-off client behaviour, so here `MoverClientSkipsWait( SNAPMV_PLAT, m_SnapSeen, m_Count )`
+    takes the break for every client until records own plats on it and one has reached that plat,
+    and for a wait longer than a record can say.
     `MoverPlaysWaitSound( )` guards both local sound calls in the countdown block, since the
     server replicates them. The waiting-tic counter sits below the break, as the door's is, so
     it counts only a plat whose record set `m_Count`.
@@ -652,6 +657,10 @@ Each hook is one call from a stock file into the module, listed here as it lands
     on a client `A_Tracer` returns before it steers, so running it on a mirror moves nothing.
     Its one tic in four reads the server's game tic on both ends (`TracerTic`), so a mirror
     smokes the tracers the server steers, on its tics (`nettracersmoke`).
+  - **A mirror runs what Hexen's and Heretic's actors make on each client for themselves** (rocks,
+    splotches, fog, pottery shards, leaves, a wraith's and an ice guy's smoke, a chicken's feathers), whose
+    server copies are told to nobody: they stand in `g_cosClientMarkNames` with the decals and logs, and of
+    an action that chases or looks as well a mirror runs the effect alone (`netravenfx`).
   - **A mirror runs `A_ClientsideACSExecute`,** through the same owed ring, so a frame passed
     between records runs its `CLIENTSIDE` script once; the action itself does nothing for a name
     that is not `CLIENTSIDE`. A computed name, and an argument that calls a special or `CallACS`,
@@ -659,8 +668,8 @@ Each hook is one call from a stock file into the module, listed here as it lands
     (`IsClientScriptState`, which `MirrorSpawnAction` lets past `StateRunsSpecial`). Any other
     frame whose own arguments run one is refused, while its class's other frames run
     (`netframespecials`). The
-    script's activator is the legacy copy behind the mirror where there is one
-    (`ActorBehindMirror`), else the mirror, as a stand-in
+    script's activator is the legacy copy behind the mirror where there is one, holding the mirror's
+    user variables (`ScriptActivator`), else the mirror, as a stand-in
     `ACSScriptExecute` resolves it. A remote player's psprite frames skip it
     (`IsSpawnerState(p, false)`), as each client's own player code already runs them, as at legacy.
     A new mirror in an animating tier runs the calls of the zero-tic chain its first record's state
@@ -679,8 +688,7 @@ Each hook is one call from a stock file into the module, listed here as it lands
     The walk (`ms_EntryScripts`, `ComputeEntryPath`) also takes the jumps a frame's action names in its
     state-label arguments (`StateJumpTargets`, `ComputeStateArgSlots`), as a base class's Spawn jumps to
     a label its subclass defines, keeping the path that reaches the record's state; a mirror follows
-    them only at level 3, since below it the server's legacy frame for the jump runs the frame on the
-    legacy copy (`ComputeEntryFollowsJumps`). A cosmetic copy made in a later state than its spawn
+    them at every level. A cosmetic copy made in a later state than its spawn
     (`cos_RunEntryScripts`, a held +NONETID puff's) runs the same walk's calls before `SetState`.
     Before this a zero-tic Spawn chain or NoDelay frame never ran on a mirror. The classifier takes
     it as cosmetic for a `CLIENTSIDE` script, as it takes `ACS_NamedExecute` on map 0
@@ -688,10 +696,9 @@ Each hook is one call from a stock file into the module, listed here as it lands
     calling it was networked (`netclientsideacs`).
   - **A fast projectile's trail is each client's own.** `AFastProjectile::Tick` runs `Effect`
     eight times a tic, and the server's trail spawns there now take neither a net id nor an event
-    (`ComputeTrailLeftToClients`), where at level 3 each went as a cosmetic event. A level-3
-    mirror with no legacy copy runs its own `Effect` along its drawn advance at stock's spacing
-    (`ComputeTrailPoints`, `netfasttrail`); below level 3 the legacy copy makes the trail, as at
-    legacy.
+    (`ComputeTrailLeftToClients`), where at level 3 each went as a cosmetic event. A mirror
+    runs its own `Effect` along its drawn advance at stock's spacing (`ComputeTrailPoints`,
+    `netfasttrail`), at level 2 too, as the hidden copy doesn't tick.
   - **Rocket and grenade smoke is each client's own.** A server, snapshot or not, skips
     `AActor::Tick`'s smoke (`MakesSmokeTrails`), which reached a client as mirrors carrying the
     server's `RF_INVISIBLE`. A mirror standing alone spawns its own wherever stock's `Tick` would
@@ -753,12 +760,14 @@ Each hook is one call from a stock file into the module, listed here as it lands
     event, from level 2, where the command played it again on the hidden copy (`netsuppress`).
     - **The ambient stop:** since Phase 6 step 3c2 `S_StopSound` sends `StopSound` for any actor
       whose sounds go as sound events (`SoundEventsCarry`), to each client holding it, as it did for
-      a player alone (`SendActorStopSound`). From level 2 an `AmbientSound`'s or `SoundSequence`'s
-      sounds play on its mirror, which runs no `Deactivate`, so a loop switched off on the server
-      played on (`netambient`). Neither class carries `ALLOWCLIENTSPAWN`, so a client's copy is the
-      server's. A level-2 limit: a `SoundSequence`'s hidden copy runs its own sequence beside the
-      server's sound events, so it plays twice. Still open at level 3: an `AmbientSound` with
-      distances plays through `S_SoundMinMaxDist`, which sends nothing (step 3d).
+      a player alone (`SendActorStopSound`). From level 2 an `AmbientSound`'s sounds play on its
+      mirror, which runs no `Deactivate`, so a loop switched off on the server played on
+      (`netambient`). It carries no `ALLOWCLIENTSPAWN`, so a client's copy is the server's.
+    - **Things that act on the client:** a `SoundSequence`, a `Spark`, a `MapMarker`, a
+      `SoundEnvironment` and a `MusicChanger` do what they do in each client's own `PostBeginPlay`,
+      `Activate` or stat list, none of which a mirror has, and a server ticks no sequence to send.
+      Each says so (`AActor::ActsOnClient`), so its copy, spawn and switching go by the old commands
+      at every level, and `GhostSoundHandled` leaves its own sounds alone (`netlevel3things`).
     - **Kept loops:** since Phase 6 step 3c2 a client keeps a loop started on a net id with no
       actor here yet by that id (`KeepSoundStart`), with its later stop, volume and pitch, and the
       mirror starts it as it enters. The spec lets the actor of `SoundActor`, `StopSound`,
@@ -780,11 +789,15 @@ Each hook is one call from a stock file into the module, listed here as it lands
   euthanized -- and each of the four classes' `Tick` is now `TickPoly`, which is the whole of
   the structural change: the members and every `Snap*` body were already ported and compiling.
   The constructor takes `PolyNewGen( )` and `PolyLink`, `Destroy` takes `PolyUnlink` and
-  `PolyCapture`, and `GAME_ResetMap` captures every polyobject before it moves them back.
+  `PolyCapture`, and `GAME_ResetMap` captures every polyobject once it has moved them back, since
+  the record of a move the reset cut short says where that move was.
   - Eight senders take `MoverServerStops( SNAPMV_POLY )`: the six `Do`/`Destroy` pairs and both
     `SetPolyDoorSpeed` commands. Six call sites in `po_man.cpp` take the verification form
     `MoverServerStops( SNAPMV_POLY, true )`, on `SetPolyobjPosition`/`Rotation` at a destination
-    reached, when blocked, and beside the poly door's destroy.
+    reached, when blocked, and beside the poly door's destroy. `DMovePolyTo`, which stock never told a
+    client of, borrows the sliding door's commands (`PolySendSlide`, `PolySendSlideSpot`,
+    `PolySendSlideEnd`). Those name a polyobject but not one of its actions, and a client ends its
+    oldest, so `PolyResendSlides` starts the slides that go on again after each end.
   - The eight handlers take `MoverLegacyStandsAside( SNAPMV_POLY )` rather than the reference's
     uncounted test, which puts polyobjects under the same `legacy calls suppressed` tripwire as
     the sector classes, and the three that build an action mark it `m_SnapLegacy`.
@@ -1135,7 +1148,9 @@ Each hook is one call from a stock file into the module, listed here as it lands
   map's own setup built, gate or no gate, and a gated client builds none of them and takes
   them by record.
 - `p_mobj.cpp`, `P_TakeReservedNetID`: a server hands a player's reserved id to the player's
-  new body, moving whatever held it to a new id the clients are told of (`SetThingNetID`).
+  new body, moving whatever held it to a new id the clients are told of (`SetThingNetID`), and
+  what its captures noted of it with it (`MoveEntryNote`), or each client would run a body's
+  Death again at its player's respawn (netdeathonce).
   `P_SpawnPlayer` calls it for each spawn. `g_shared/a_morph.cpp` calls it for a morph's body,
   and for the restored body on the way back, before the morph's body is destroyed. Without it,
   a morphed player's id stayed with the hidden body the morph left behind, and every snapshot

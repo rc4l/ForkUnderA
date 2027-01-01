@@ -110,6 +110,26 @@ TEST(MissileRun, AFlightIsToldToNowOrToItsEnd)
 	EXPECT_EQ(0, ComputeFlightTics(1001, 1000, -1, 35));
 }
 
+// [MGOOOOOO] The random cut of a first stay rides in the bits the tics leave, none for a stay that is random itself or endless.
+TEST(MissileRun, AFlightTellsHowFarItsFirstStayWasCut)
+{
+	EXPECT_EQ(3, ComputeFlightCut(4, 0, 1));
+	EXPECT_EQ(0, ComputeFlightCut(4, 0, 4));
+	EXPECT_EQ(3, ComputeFlightCut(9, 0, 1)) << "no more than a random start takes";
+	EXPECT_EQ(0, ComputeFlightCut(4, 3, 1));
+	EXPECT_EQ(0, ComputeFlightCut(-1, 0, -1));
+	EXPECT_EQ(0, ComputeFlightCut(1, 0, 5));
+	for (int cut = 0; cut < 4; ++cut)
+	{
+		EXPECT_EQ(35, ComputeFlightPackedTics(ComputeFlightPack(35, cut)));
+		EXPECT_EQ(cut, ComputeFlightPackedCut(ComputeFlightPack(35, cut)));
+	}
+	EXPECT_EQ(0, ComputeFlightPackedTics(ComputeFlightPack(0, 3))) << "one that didn't fly tells its cut alone";
+	EXPECT_EQ(3, ComputeFlightPackedCut(ComputeFlightPack(0, 3)));
+	EXPECT_EQ(0, (int)ComputeFlightPack(0, 0)) << "and nothing where there is none";
+	EXPECT_EQ(6, (int)ComputeFlightPack(6, 0)) << "as an older server's";
+}
+
 TEST(MissileRun, TheWayFromTheMuzzleIsEven)
 {
 	EXPECT_DOUBLE_EQ(100.0, ComputeFlightAt(100.0, 220.0, 0, 6));

@@ -3,6 +3,7 @@
 #include "features/account-sessions/accountsessions.h"
 
 #include "features/account-sessions/computation/accountsessions_compute.h"
+#include "features/join-admission/joinadmission.h"
 
 #include "c_cvars.h"
 #include "doomstat.h"
@@ -65,6 +66,8 @@ JoinFacts FactsOf(int client, int other)
 	JoinFacts facts;
 	if (other >= 0)
 		facts.otherSilentTics = gametic - static_cast<int>(SERVER_GetClient(other)->ulLastCommandTic);
+	facts.overLimit = joinadmission::OverLimit(client, other);
+	facts.early = joinadmission::IsEarlyExtra(client);
 	facts.leaving = g_leaves.count(slot.account) != 0;
 	facts.recorded = DATABASE_RecordsAccounts();
 	facts.session = DATABASE_AccountState(slot.account);
@@ -76,6 +79,7 @@ void Admit(int client)
 {
 	Slot &slot = g_slots[client];
 	slot.waiting = false;
+	joinadmission::LetIn(client);
 	SERVER_GetClient(client)->username = slot.account.c_str();
 	SERVER_GetClient(client)->loggedIn = true;
 	SERVER_FinishLevelAuthentication(client, slot.levelMatches);
@@ -107,6 +111,10 @@ void Step(int client)
 	case JoinStep::RefuseElsewhere:
 		SERVER_ClientError(client, NETWORK_ERRORCODE_ACCOUNTELSEWHERE);
 		break;
+	case JoinStep::RefuseTooMany:
+		// [Doruk-Aksoy] An early one's address is not ignored, since the crashed player may be behind it.
+		SERVER_ClientError(client, NETWORK_ERRORCODE_TOOMANYCONNECTIONSFROMIP, !joinadmission::IsEarlyExtra(client));
+		break;
 	}
 }
 
@@ -132,6 +140,7 @@ void Proven(int client, const std::string &account)
 	slot = Slot();
 	slot.account = account;
 	slot.waiting = true;
+	joinadmission::Proven(client);
 	// [Doruk-Aksoy] The newest of two that wait goes on, since the older may be the same player's crashed game.
 	const int older = OtherSlot(client, true);
 	if (older >= 0)

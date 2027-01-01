@@ -80,7 +80,8 @@ static_assert(ZX_CHAN_LOOP == CHAN_LOOP, "channel mirror out of sync");
 static_assert(ZX_CHAN_NOSTOP == CHAN_NOSTOP, "channel mirror out of sync");
 static_assert(ZX_CHAN_OVERLAP == CHAN_OVERLAP, "channel mirror out of sync");
 static_assert(ZX_CHAN_LOCAL == CHAN_LOCAL && ZX_CHAN_SINGULAR == CHAN_SINGULAR, "channel mirror out of sync");
-static_assert(ZX_CHAN_EVICTED == CHAN_EVICTED && ZX_CHAN_QUEUED == CHAN_QUEUED, "channel mirror out of sync");
+static_assert(ZX_CHAN_EVICTED == CHAN_EVICTED && ZX_CHAN_QUEUED == CHAN_QUEUED && ZX_CHAN_TOLD == CHAN_TOLD
+	&& ZX_CHAN_ANYSOUND == CHAN_ANYSOUND, "channel mirror out of sync");
 static_assert(ZX_CHAN_FORGETTABLE == CHAN_FORGETTABLE && ZX_CHAN_TRANSIENT == CHAN_TRANSIENT && ZX_CHAN_FORCE == CHAN_FORCE, "channel mirror out of sync");
 static_assert(ZX_CHAN_RUMBLE == CHAN_RUMBLE && ZX_CHAN_NORUMBLE == CHAN_NORUMBLE, "channel mirror out of sync");
 static_assert(ZX_ROLLOFF_LOG == ROLLOFF_Log, "rolloff mirror out of sync");
@@ -93,8 +94,10 @@ static_assert(ZX_ROLLOFF_LOG == ROLLOFF_Log, "rolloff mirror out of sync");
 #include <vector>
 #include "features/net-snapshot/capture.h"   // [Kaori-Chani] the sound hooks
 #include "features/net-session/netrole.h"   // [Kaori-Chani] the role a min/max ambient asks
+#include "features/net-client/ownstops.h"   // [MGOOOOOO] the stops a client's own players ran before the server told them
 #include "sv_main.h"   // [Kaori-Chani] the looping record every server actor sound reports to
 #include "features/net-replication/effects.h"   // [Doruk-Aksoy] SendSoundAt
+#include "features/net-replication/statesounds.h"   // [MGOOOOOO] StateSoundScope
 #include "computation/soundlump_compute.h"   // [Doruk-Aksoy] which lumps reach a decoder
 #include "features/jobs/jobs.h"   // [Doruk-Aksoy] a level's sounds decoded on the loading thread's pool
 #include "features/lump-ahead/lumpahead.h"   // [Doruk-Aksoy] and their files read there
@@ -1228,6 +1231,7 @@ static FSoundChan *S_StartSound(AActor *actor, const sector_t *sec, const FPolyO
 
 	// Scale volume according to SNDINFO data.
 	// [Doruk-Aksoy] Held to 1, or to 2 for a sound $fua_allow_amplify covers.
+	const float asked = volume;
 	volume = ComputeSoundVolume(volume, sfx->Volume, sfx->bAllowAmplify);
 	if (volume <= 0)
 		return NULL;
@@ -1244,6 +1248,12 @@ static FSoundChan *S_StartSound(AActor *actor, const sector_t *sec, const FPolyO
 		if (sfx->bPlayerReserve)
 		{
 			sound_id = FSoundID(S_FindSkinnedSound (actor, sound_id));
+			if (chanflags & CHAN_SKINVOLUME)
+			{
+				volume = ComputeSoundVolume(asked, S_sfx[sound_id].Volume, S_sfx[sound_id].bAllowAmplify);
+				if (volume <= 0)
+					return NULL;
+			}
 			near_limit = S_sfx[sound_id].NearLimit;
 			limit_range = S_sfx[sound_id].LimitRange;
 			rolloff = &S_sfx[sound_id].Rolloff;
@@ -1618,7 +1628,8 @@ void S_Sound (AActor *ent, int channel, FSoundID sound_id, float volume, float a
 
 	// [Kaori-Chani] features/net-snapshot: the server sends this entity's sounds, so playing it
 	// here as well would double it.
-	if ( zx::netsnapshot::GhostSoundHandled( ent ))
+	// [MGOOOOOO] features/net-replication: so it does the sounds of another player's own states.
+	if ( zx::netsnapshot::GhostSoundHandled( ent ) || zx::netreplication::StateSoundScope::Mutes( ent ))
 		return;
 
 	// [Doruk-Aksoy] uzdoom@e82565373f: CHAN_NOSTOP, which clients decide for themselves online, since only they hold the sounds.
@@ -1628,7 +1639,7 @@ void S_Sound (AActor *ent, int channel, FSoundID sound_id, float volume, float a
 	float minDist, maxDist;
 	const bool bMinMax = zx::net::InClientMode( )
 		&& S_AmbientMinMax( ent, sound_id, minDist, maxDist );
-	if (!ComputeNoStopBlocks(channel, noStop && S_IsActorPlayingSomething(ent, channel & 7, sound_id)))
+	if (!ComputeNoStopBlocks(channel, noStop && S_IsActorPlayingSomething(ent, channel & 7, ComputeNoStopSound(channel, sound_id))))
 	{
 		if ( bMinMax )
 			S_SoundMinMaxDist( ent, channel, sound_id, volume, minDist, maxDist );
@@ -1657,9 +1668,14 @@ void S_Sound (AActor *ent, int channel, FSoundID sound_id, float volume, float a
 			if ( bSoundOnClient )
 				zx::netreplication::SendSoundAt( ent, channel, sound_id, volume, attenuation, pitch, startTime, noStop );
 		}
-		else if (( zx::netsnapshot::BroadcastActorSound( ent, channel, static_cast<int>( sound_id ),
-			volume, attenuation, bSoundOnClient, noStop, pitch ) == false ) && bSoundOnClient )
-			SERVERCOMMANDS_SoundActor( ent, channel, S_GetName( sound_id ), volume, attenuation, MAXPLAYERS, 0, noStop, pitch );
+		else if ( zx::netsnapshot::BroadcastActorSound( ent, channel, static_cast<int>( sound_id ),
+			volume, attenuation, bSoundOnClient, noStop, pitch ) == false )
+		{
+			if ( bSoundOnClient )
+				SERVERCOMMANDS_SoundActor( ent, channel, S_GetName( sound_id ), volume, attenuation, MAXPLAYERS, 0, noStop, pitch );
+			else
+				zx::netreplication::StateSoundScope::Played( ent, channel, sound_id, volume, attenuation, pitch, noStop );
+		}
 	}
 }
 
@@ -1951,6 +1967,16 @@ void S_StopSound (int channel)
 	}
 }
 
+// [MGOOOOOO] The stop itself, of an actor's sounds on a channel or of only those the server told this client to start.
+static void S_StopActorChannel (AActor *actor, int channel, bool toldOnly)
+{
+	ForActorChannels(actor, [channel, toldOnly](FSoundChan *chan)
+	{
+		if (ComputeStopEnds(channel, (i_compatflags & COMPATF_MAGICSILENCE) != 0, toldOnly, chan->EntChannel, chan->ChanFlags)) S_StopChannel(chan);
+		return false;
+	});
+}
+
 //==========================================================================
 //
 // S_StopSound
@@ -1969,12 +1995,23 @@ void S_StopSound (AActor *actor, int channel)
 		SERVER_UpdateLoopingChannels( actor, channel, 0, 0, 0, true );
 
 	ZX_SEAM_UNTIMED("sound/channels", GameData);   // [rc4l] features/handoff: the channels are game data, a tic's or the handoff's
-	ForActorChannels(actor, [channel](FSoundChan *chan)
-	{
-		// [Doruk-Aksoy] A negative channel stops every channel, as UZDoom's.
-		if (chan->EntChannel == channel || channel < 0 || (i_compatflags & COMPATF_MAGICSILENCE)) S_StopChannel(chan);
-		return false;
-	});
+	zx::netclient::NoteOwnStop(actor, channel);
+	S_StopActorChannel(actor, channel, false);
+}
+
+//==========================================================================
+//
+// [MGOOOOOO] S_StopToldSound
+//
+// A stop as the server tells it: where this client's own copy of the player ran it already, what
+// began here since plays on, as the shot that follows a weapon's A_StopSound.
+//
+//==========================================================================
+
+void S_StopToldSound (AActor *actor, int channel)
+{
+	ZX_SEAM_UNTIMED("sound/channels", GameData);   // [rc4l] features/handoff: the channels are game data, a tic's or the handoff's
+	S_StopActorChannel(actor, channel, zx::netclient::TakeOwnStop(actor, channel));
 }
 
 //==========================================================================
@@ -2339,6 +2376,10 @@ bool S_IsActorPlayingSomething (AActor *actor, int channel, int sound_id)
 	{
 		channel = 0;
 	}
+
+	// [MGOOOOOO] A server plays nothing itself, so the loops it told its clients of answer, or one asked about each tic would start over each time.
+	if ( zx::net::IsServer( ))
+		return SERVER_ActorLoops( actor, channel, sound_id );
 
 	// [Doruk-Aksoy] Every sound is weighed, as overlapping ones share a channel and the first found need not be the one asked about.
 	bool found = false;

@@ -95,7 +95,7 @@ test("the configs are level 3, under loss and tight, judged", () => {
   assert.ok(TIGHT_BYTES > 2 + 6 * WIDE_WORDS + 64, "over the wide lane's set");
   assert.equal(isJudged(undefined), false);
   assert.equal(isJudged({ serverCvars: { fua_snap_nolegacy: "3" } }), true, "--matrix's string");
-  assert.equal(isJudged({ serverCvars: { fua_snap_nolegacy: 2 } }), false, "--matrix's level 2");
+  assert.equal(isJudged({ serverCvars: { fua_snap_nolegacy: 1 } }), false, "--matrix's level 1");
 });
 
 test("a console's reads come back by lane and script, in order, negatives included", () => {

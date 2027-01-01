@@ -7,6 +7,7 @@
 #include "features/gamecopy/xfloors.h"
 #include "features/gamecopy/lights.h"
 #include "features/actor-layout/actorprefetch.h"   // [Doruk-Aksoy] the lines TakeActor reads, fetched ahead
+#include "features/fine-chase/fly.h"   // [Doruk-Aksoy] LeanDrawn
 #include "features/smooth-steps/smoothsteps.h"
 #include "features/sticky/sticky.h"   // [MGOOOOOO] ViewerAlpha, for one stuck to the view's body
 #include "features/decorate-uzdoom/spritelook.h"   // [Kaori-Chani] ShownStartsOf
@@ -39,6 +40,7 @@
 #include "features/gamecopy/tintsubject.h"
 #include "features/frame/computation/oracle_compute.h"
 #include "features/net-snapshot/ghostactor.h"   // [Kaori-Chani] GhostFrame, MirrorPlayerNum, GhostsOn
+#include "features/net-snapshot/computation/flags_compute.h"   // [MGOOOOOO] SNAPFW_FLAGS
 #include "features/actormaterials/actormaterials.h"   // [Doruk-Aksoy] StartMaterial, ComputeMirrorMaterial
 #include "features/handoff/seam.h"
 #include "features/portals/portals.h"   // [Doruk-Aksoy] P_GetDefaultSkybox
@@ -1320,7 +1322,24 @@ void TakeActor(AActor &live, ActorRecord &out)
 	out.who = &live;
 	zx::smoothsteps::Place(live, out.x, out.y, out.z, out.PrevX, out.PrevY, out.PrevZ);
 	if (zx::smoothsteps::PlaceTurn(live, out.angle, out.PrevAngle)) out.renderflags |= RF_INTERPOLATEANGLES;	// [Doruk-Aksoy] a sprite is drawn turning only under it
-	out.viewHider = zx::sprites::ComputeViewHider(&live, live.master, (live.flags8 & MF8_MASTERNOSEE) != 0);
+	// [Doruk-Aksoy] A sprite leans about the way it faces, so it is right from every side.
+	const bool leans = (live.flags & MF_FLOAT) && zx::finechase::LeanDrawn(live, out.angle, out.roll, out.PrevRoll);
+	out.leans = leans && !(live.renderflags2 & RF2_ANGLEDROLL);
+	if (leans)
+	{
+		// [Doruk-Aksoy] Its lean must not turn its pixels square, which a sprite that rolls anyway chose for itself.
+		if (!(live.renderflags & RF_ROLLSPRITE)) out.renderflags2 |= RF2_STRETCHPIXELS;
+		out.renderflags |= RF_ROLLSPRITE | RF_ROLLCENTER;
+		out.renderflags2 |= RF2_ANGLEDROLL;
+	}
+	// [MGOOOOOO] features/net-snapshot: the hidden actor a mirror stands for, which a view, a script and the flag commands reach.
+	const bool mirror = (live.NetworkFlags & NETFL_MIRROR) != 0;
+	const AActor *const behind = mirror ? zx::netsnapshot::ActorBehindMirror(&live) : NULL;
+	const bool masterNoSee = (live.flags8 & MF8_MASTERNOSEE) != 0;
+	const AActor *const master = masterNoSee && mirror ? zx::netsnapshot::MirrorHiddenFrom(&live) : static_cast<AActor *>(live.master);
+	out.viewHider = zx::sprites::ComputeViewHider(behind != NULL ? behind : &live, master, masterNoSee);
+	// [MGOOOOOO] Every mirror is parked without gravity, which a sprite's clip against the floor asks about.
+	if (mirror && (zx::netsnapshot::ShownFlagWord(&live, zx::netsnapshot::SNAPFW_FLAGS) & MF_NOGRAVITY) == 0) out.flags &= ~MF_NOGRAVITY;
 	if (live.rcSerial == kNoId) live.rcSerial = g_lastSerial = ComputeNextSerial(g_lastSerial);
 	out.id = live.rcSerial;
 	out.type = live.GetClass();
@@ -1328,25 +1347,29 @@ void TakeActor(AActor &live, ActorRecord &out)
 	out.nextInSector = -1;
 	int sprite = live.sprite;
 	fixed_t scaleX = live.scaleX, scaleY = live.scaleY;
+	// [MGOOOOOO] The player whose body it is, a leftover one's included, and whose own body, which a snapshot mirror's flags and floor tint go by too.
+	player_t *player = live.player;
 	if (live.player != NULL) P_CheckPlayerSprite(&live, sprite, scaleX, scaleY);
 	// [Kaori-Chani] features/net-snapshot: a mirror carries no player_t, so its skin comes
 	// from the player the wire named.
-	else if (live.IsKindOf(RUNTIME_CLASS(APlayerPawn)))
+	else if (mirror && live.IsKindOf(RUNTIME_CLASS(APlayerPawn)))
 	{
 		const int mirrorPlayer = zx::netsnapshot::MirrorPlayerNum(&live);
 		if ((mirrorPlayer >= 0) && (mirrorPlayer < MAXPLAYERS))
 		{
-			P_CheckPlayerSpriteFor(&live, &players[mirrorPlayer], sprite, scaleX, scaleY);
-			// [Doruk-Aksoy] Its material from the hidden pawn a tid reaches, where a CLIENTSIDE script set one there.
-			const AActor *pawn = players[mirrorPlayer].mo;
-			if ((pawn != NULL) && (pawn != &live))
-			{
-				const zx::actormaterials::MaterialPick pick = zx::actormaterials::ComputeMirrorMaterial({ out.fua_material, out.fua_materialSlot },
-					{ pawn->fua_material, pawn->fua_materialSlot }, zx::actormaterials::StartMaterial(pawn));
-				out.fua_material = pick.material;
-				out.fua_materialSlot = pick.slot;
-			}
+			player = &players[mirrorPlayer];
+			P_CheckPlayerSpriteFor(&live, player, sprite, scaleX, scaleY);
 		}
+	}
+	player_t *const bodyOf = player != NULL && player->mo != NULL && (mirror || player->mo == &live) ? player : NULL;
+	// [Doruk-Aksoy] Its material from the hidden pawn a tid reaches, where a CLIENTSIDE script set one there.
+	// [MGOOOOOO] Or from any hidden copy, looked up only where the two differ.
+	if (behind != NULL && (behind->fua_material != live.fua_material || behind->fua_materialSlot != live.fua_materialSlot))
+	{
+		const zx::actormaterials::MaterialPick pick = zx::actormaterials::ComputeMirrorMaterial({ out.fua_material, out.fua_materialSlot },
+			{ behind->fua_material, behind->fua_materialSlot }, zx::actormaterials::StartMaterial(behind));
+		out.fua_material = pick.material;
+		out.fua_materialSlot = pick.slot;
 	}
 	out.shownSprite = sprite;
 	out.shownScaleX = scaleX;
@@ -1357,7 +1380,7 @@ void TakeActor(AActor &live, ActorRecord &out)
 	zx::modelreach::ModelReach reach = SpriteModelReach(sprite);
 	zx::modelreach::ComputeApplyRenderRadius(live.renderradius, reach);
 	zx::modelreach::ComputeActorReach(reach, FIXED2FLOAT(scaleX), FIXED2FLOAT(scaleY), out.modelFootprint, out.modelReach);
-	out.isPlayer = live.player != NULL;
+	out.isPlayer = player != NULL;
 	out.playerIndex = live.player != NULL ? int(live.player - players) : -1;
 	out.inventory = live.IsKindOf(RUNTIME_CLASS(AInventory));
 	player_t &me = players[consoleplayer];
@@ -1373,7 +1396,7 @@ void TakeActor(AActor &live, ActorRecord &out)
 	out.attackHeight = live.GetAttackHeight();
 	out.attackRise = zx::reversegravity::HitZ(&live, out.attackHeight) - live.z;
 	out.attackSides = live.GetAttackSides();
-	const zx::gamecopy::TintSubject tint = zx::gamecopy::TintSubjectOf(&live);
+	const zx::gamecopy::TintSubject tint = zx::gamecopy::TintSubjectOf(&live, bodyOf);
 	out.playerBody = tint.playerBody;
 	out.tintActive = tint.active;
 	out.tintTexture = tint.texture;
@@ -1404,10 +1427,7 @@ void TakeActor(AActor &live, ActorRecord &out)
 	out.visibleEndPitch = ext.VisibleEndPitch;
 	out.angledRollOffset = ext.AngledRollOffset;
 	// [Doruk-Aksoy] A snapshot mirror shows the models its legacy copy was given, as its attached lights.
-	const AActor *models = &live;
-	if (live.NetworkFlags & NETFL_MIRROR)
-		if (const AActor *behind = zx::netsnapshot::ActorBehindMirror(&live)) models = behind;
-	out.changedModels = models->Ext().ChangedModels;
+	out.changedModels = (behind != NULL ? behind : &live)->Ext().ChangedModels;
 }
 
 const ActorRecord *Actors(int &count)
@@ -1888,7 +1908,7 @@ void ScanAtTicEnd()
 
 bool DrainTakenSectors(std::vector<int> &out) { return ComputeLogDrain(g_sectorsTaken, numsectors, out); }
 
-// [Kaori-Chani] The record each player is drawn from, a mirror's at snapshot level 3.
+// [Kaori-Chani] The record each player is drawn from, a mirror's where they have one.
 static int g_shownRecord[MAXPLAYERS];
 
 void NoteShownPlayers(fixed_t frac)
@@ -2228,13 +2248,14 @@ DIAG_ONLY_CCMD(fua_copy_report)
 DIAG_ONLY_CCMD(fua_copy_monsters)
 {
 	Printf("copied tic %d\n", level.maptime);
-	TThinkerIterator<AActor> it;
-	while (const AActor *actor = it.Next())
+	// [Doruk-Aksoy] A client's mirrors stand in STAT_INFO, which the walk of every list passes by.
+	for (const int list : { MAX_STATNUM + 1, (int)STAT_INFO })
+	for (TThinkerIterator<AActor> it(list); const AActor *actor = it.Next(); )
 	{
 		const zx::gamecopy::ActorRecord *r = (actor->flags3 & MF3_ISMONSTER) && actor->health > 0 ? zx::gamecopy::RecordOf(actor) : NULL;
 		if (r != NULL)
-			Printf("copied %u %s at %.3f %.3f %.3f from %.3f %.3f %.3f to %.3f %.3f %.3f facing %.2f from %.2f to %.2f frame %d\n", r->id, actor->GetClass()->TypeName.GetChars(),
+			Printf("copied %u %s at %.3f %.3f %.3f from %.3f %.3f %.3f to %.3f %.3f %.3f facing %.2f from %.2f to %.2f frame %d rolled %.2f\n", r->id, actor->GetClass()->TypeName.GetChars(),
 				FIXED2DBL(actor->x), FIXED2DBL(actor->y), FIXED2DBL(actor->z), FIXED2DBL(r->PrevX), FIXED2DBL(r->PrevY), FIXED2DBL(r->PrevZ),
-				FIXED2DBL(r->x), FIXED2DBL(r->y), FIXED2DBL(r->z), ANGLE2DBL(actor->angle), ANGLE2DBL(r->PrevAngle), ANGLE2DBL(r->angle), actor->frame);
+				FIXED2DBL(r->x), FIXED2DBL(r->y), FIXED2DBL(r->z), ANGLE2DBL(actor->angle), ANGLE2DBL(r->PrevAngle), ANGLE2DBL(r->angle), actor->frame, ANGLE2DBL(r->roll));
 	}
 }

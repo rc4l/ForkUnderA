@@ -29,6 +29,31 @@ TEST(ComputeJoinStep, AnotherConnectionIsRefusedForUntilItGoesSilent)
 	EXPECT_EQ(ComputeJoinStep(facts), JoinStep::ReplaceOther);
 }
 
+TEST(ComputeJoinStep, AnEarlyExtraWaitsAndIsRefusedAsTheLimitDoes)
+{
+	JoinFacts facts;
+	facts.early = true;
+	facts.otherSilentTics = kMaybeGoneTics;
+	EXPECT_EQ(ComputeJoinStep(facts), JoinStep::Wait);
+	facts.otherSilentTics = kGoneTics;
+	EXPECT_EQ(ComputeJoinStep(facts), JoinStep::ReplaceOther);
+	facts.otherSilentTics = 0;
+	EXPECT_EQ(ComputeJoinStep(facts), JoinStep::RefuseTooMany);
+	facts.otherSilentTics = -1;
+	EXPECT_EQ(ComputeJoinStep(facts), JoinStep::Admit);
+}
+
+TEST(ComputeJoinStep, OnePastItsAddressLimitIsRefusedWhateverItsAccountDoes)
+{
+	JoinFacts facts;
+	facts.overLimit = true;
+	EXPECT_EQ(ComputeJoinStep(facts), JoinStep::RefuseTooMany);
+	facts.leaving = true;
+	EXPECT_EQ(ComputeJoinStep(facts), JoinStep::RefuseTooMany);
+	facts.otherSilentTics = kGoneTics;
+	EXPECT_EQ(ComputeJoinStep(facts), JoinStep::RefuseTooMany);
+}
+
 TEST(ComputeJoinStep, LeaveScriptsFinishBeforeTheAccountPlaysAgain)
 {
 	JoinFacts facts;

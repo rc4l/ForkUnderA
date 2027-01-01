@@ -15,6 +15,14 @@ void ComputeCellMiddle(const Grid &grid, int cell, int64_t &x, int64_t &y)
 	y = grid.y0 + (int64_t)grid.RowOf(cell) * kCell + kCell / 2;
 }
 
+int ComputeWayOn(unsigned ways, int last)
+{
+	int dir = last;
+	for (int off = 0; dir == 8 || !(ways >> dir & 1); off++)
+		dir = last == 8 ? off & 7 : (last + ((off & 1) ? off / 2 + 1 : 8 - off / 2)) & 7;
+	return dir;
+}
+
 bool ComputeLineOpen(const Grid &grid, const Links &links, int layer, int64_t x0, int64_t y0, int64_t x1, int64_t y1, int most)
 {
 	const int from = ComputeCellAt(grid, x0, y0), to = ComputeCellAt(grid, x1, y1);

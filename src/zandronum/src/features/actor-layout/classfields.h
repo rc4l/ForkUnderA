@@ -32,6 +32,7 @@ struct ZxClassFields
 	int RipperMaxDamage = 0;
 	int RipperCount = 0;
 	int RipperMaxCount = 0;
+	int FuaBankAngle = 0;	// [Doruk-Aksoy] features/fine-chase: how far, in degrees, a flyer is drawn leaning into its turns.
 	FSoundIDNoInit RipSound;	// [rc4l] MBF21: the sound a ripper makes ripping through a target, 0 for "misc/ripslop".
 	FSoundIDNoInit UseSound;
 	FSoundIDNoInit BounceSound;

@@ -1683,6 +1683,7 @@ void D_RunFrame ()
 				// that is not listening yet, and the player is shown a network timeout for what was
 				// really just impatience.
 				SERVER_FUA_AnnounceReadyOnce( );
+				SERVER_FUA_HeedHostStop( );   // [MGOOOOOO] the game that started us may want us gone
 
 				SERVER_Tick( );
 				break;
@@ -3411,6 +3412,8 @@ void D_DoomMain (void)
 
 		// [rc4l] Anonymous accounts: load or create this machine's identity before any join can
 		// need it, so the handshake itself never touches the disk.
+		// [MGOOOOOO] A server joins none, and would keep the account it took from this machine's player.
+		if ( Args->CheckParm( "-host" ) == 0 )
 		{
 			const std::string identityRoot = zx::Identity_ConfigRoot( );
 			zx::Identity_InitClientHere( identityRoot.c_str( ));

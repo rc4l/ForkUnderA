@@ -47,7 +47,7 @@
 #include "p_local.h"
 #include "features/decals/decals.h"   // [rc4l] every mark, made and judged in one place
 #include "features/net-snapshot/capture.h"   // [Kaori-Chani] the cosmetic events route
-#include "features/net-snapshot/movers.h"   // [Kaori-Chani] MoverCountNoBlock
+#include "features/net-snapshot/movers.h"   // [Kaori-Chani] MoverDiscardsSectorVeto
 #include "features/net-snapshot/ghostactor.h"   // [Kaori-Chani] ClientShotHit
 #include "features/net-replication/actorstate.h"   // [rc4l] SendPuff, a rail's puff once it survived the sky
 #include "features/net-session/netrole.h"
@@ -1585,11 +1585,9 @@ bool PIT_CheckThing(AActor *thing, FCheckPosition &tm)
 						// is no CHAN_NOSTOP here). That machine-guns the short vanilla squelch,
 						// which is the intended shredding effect, but chops any longer sound down
 						// to a few milliseconds. +RIPSOUNDNORESTART lets it run to completion.
-						if (!(tm.thing->fua_flags & FUAF_RIPSOUNDNORESTART) ||
-							!S_IsActorPlayingSomething(tm.thing, CHAN_BODY, ripSnd))
-						{
-							S_Sound(tm.thing, CHAN_BODY, ripSnd, 1, ATTN_IDLE);
-						}
+						// [MGOOOOOO] CHAN_NOSTOP leaves that to each client online, as a server plays nothing.
+						S_Sound(tm.thing, (tm.thing->fua_flags & FUAF_RIPSOUNDNORESTART) ? (CHAN_BODY | CHAN_NOSTOP) : CHAN_BODY,
+							ripSnd, 1, ATTN_IDLE);
 					}
 
 					// Do poisoning (if using new style poison)
@@ -7129,7 +7127,8 @@ void P_DoCrunch(AActor *thing, FChangePosition *cpos)
 
 				P_TraceBleed(newdam > 0 ? newdam : cpos->crushchange, thing);
 
-				if (bloodcls != NULL || ( NETWORK_GetState( ) == NETSTATE_SERVER )) // [BB]
+				// [MGOOOOOO] A class without one bleeds nothing on a server too, which stopped the game trying to spawn it.
+				if (bloodcls != NULL)
 				{
 					AActor *mo;
 
@@ -7143,7 +7142,8 @@ void P_DoCrunch(AActor *thing, FChangePosition *cpos)
 						mo->Translation = TRANSLATION(TRANSLATION_Blood, bloodcolor.a);
 					}
 
-					if (!(cl_bloodtype <= 1)) mo->renderflags |= RF_INVISIBLE;
+					if (!(P_ShownParticles(cl_bloodtype) <= 1)) mo->renderflags |= RF_INVISIBLE;
+					zx::netsnapshot::NoteCrushBlood(mo, thing);
 				}
 
 				angle_t an;
@@ -7155,7 +7155,8 @@ void P_DoCrunch(AActor *thing, FChangePosition *cpos)
 			}
 			if (thing->Cls().CrushPainSound != 0 && !S_GetSoundPlayingInfo(thing, thing->Cls().CrushPainSound))
 			{
-				S_Sound(thing, CHAN_VOICE, thing->Cls().CrushPainSound, 1.f, ATTN_NORM);
+				// [MGOOOOOO] CHAN_NOSTOP for a netgame, whose server plays nothing and so finds it never playing.
+				S_Sound(thing, CHAN_VOICE | CHAN_NOSTOP, thing->Cls().CrushPainSound, 1.f, ATTN_NORM);
 			}
 		}
 	}

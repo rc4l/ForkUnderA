@@ -95,6 +95,9 @@ std::string ComputeDatabaseColumnText(sqlite3_stmt *statement, int column);
 // [Doruk-Aksoy] What a database gets beside the Zandronum table: the value-order index, delete markers, each server's last applied batch and which server each account is on.
 std::vector<std::string> ComputeDatabaseSchemaSql();
 
+// [Doruk-Aksoy] Runs the commands that make the tables, each waiting up to `waitMs` for another server making them in the same file; stops at one still locked out, and gives the first failure in `error`.
+bool ComputeDatabaseMakeTables(sqlite3 *db, const std::vector<std::string> &commands, int waitMs, std::string &error);
+
 // [Doruk-Aksoy] The pragmas a database file gets on open and on a cvar change: WAL or the rollback journal, then the sync level; none in memory.
 std::vector<std::string> ComputeDatabasePragmas(bool memory, bool wal, int synchronous);
 

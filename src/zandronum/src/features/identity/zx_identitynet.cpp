@@ -74,14 +74,11 @@ void SERVER_FuaAuthClearChallenge( ULONG ulClient )
 	pClient->fuaChallengeSignature.Clear( );
 }
 
-bool SERVER_FuaAuthReadHello( ULONG ulClient, BYTESTREAM_s *pByteStream )
+bool SERVER_FuaAuthTakeHello( ULONG ulClient, const zx::Bytes &nonce, const zx::Bytes &clientEphemeral )
 {
 	CLIENT_s *pClient = SERVER_GetClient( ulClient );
 	if ( pClient == NULL )
 		return false;
-
-	const zx::Bytes nonce = ReadBytes( pByteStream, zx::kNonceBytes );
-	const zx::Bytes clientEphemeral = ReadBytes( pByteStream, zx::kKeyBytes );
 
 	if ( !zx::IsWellFormedHello( nonce.size( ), clientEphemeral.size( )))
 		return false;

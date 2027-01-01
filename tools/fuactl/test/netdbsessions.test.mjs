@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { buildDbSessPk3, writeProfile, newSeed, entersIn, refusalIn, savedIn, CONFIGS } from "../scenarios/netdbsessions.mjs";
+import { buildDbSessPk3, writeProfile, newSeed, entersIn, openFaultsIn, refusalIn, savedIn, CONFIGS } from "../scenarios/netdbsessions.mjs";
 import { suspendCommand, setSuspended } from "../src/suspend.mjs";
 import { tempDir } from "../src/tempdir.mjs";
 
@@ -55,4 +55,10 @@ test("a process is held by a signal, on Windows by ntdll", () => {
   const ran = [];
   setSuspended(7, true, { run: (exe, args) => ran.push([exe, ...args]), platform: "linux" });
   assert.deepEqual(ran, [["kill", "-STOP", "7"]]);
+});
+
+test("a server's log is read for what failed as it opened its file", () => {
+  assert.deepEqual(openFaultsIn("Opening database \"a.db\" succeeded.\r\nError: database is locked\r\nDatabase writes are queued"), ["Error: database is locked"]);
+  assert.deepEqual(openFaultsIn("Error: could not make the database's tables: database is locked\nError: something else"), ["Error: could not make the database's tables: database is locked"]);
+  assert.deepEqual(openFaultsIn("Opening database \"a.db\" succeeded.\n"), []);
 });

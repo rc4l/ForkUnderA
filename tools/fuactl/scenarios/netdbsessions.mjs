@@ -8,7 +8,7 @@ import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 import { pk3 } from "../src/udmf.mjs";
-import { launchInstance, stopInstance, enginePid } from "../src/launch.mjs";
+import { killInstance, launchInstance, stopInstance, enginePid } from "../src/launch.mjs";
 import { attach } from "../src/session.mjs";
 import { clientLaunch, clientPlaying, gamePortFor, joinGame, readEngineLog, serverArgs, SNAP_SERVER_CVARS } from "../src/netplay.mjs";
 import { setSuspended } from "../src/suspend.mjs";
@@ -41,6 +41,11 @@ export function entersIn(log) {
   return [...String(log).matchAll(/SES enter player=(\d+) account=(\S*) saved=(-?\d+)/g)].map((m) => ({ player: Number(m[1]), account: m[2], saved: Number(m[3]) }));
 }
 
+// [Doruk-Aksoy] The errors a server's log holds from opening its database file, such as a table another server's lock kept it from making.
+export function openFaultsIn(log) {
+  return String(log).split(/\r?\n/).filter((line) => /^Error: .*(database is locked|no such table)/.test(line));
+}
+
 // [Doruk-Aksoy] What a client's log says of a join it did not get as asked: refused for playing elsewhere, moved to a spare account, or null.
 export function refusalIn(log) {
   if (/still playing on another server that shares its saves/.test(log)) return "elsewhere";
@@ -58,15 +63,15 @@ export function savedIn(file, account) {
 
 // [Doruk-Aksoy] One config's engines, all stopped at its end, a held one let go first.
 class Machine {
-  constructor(pk3Path, port, dir, api = "vulkan") {
-    Object.assign(this, { pk3Path, port, dir, api, file: path.join(dir, "shared.db").replace(/\\/g, "/"), all: [] });
+  constructor(pk3Path, port, dir, api = "vulkan", limit = 0) {
+    Object.assign(this, { pk3Path, port, dir, api, limit, file: path.join(dir, "shared.db").replace(/\\/g, "/"), all: [] });
     this.serverDir = writeProfile(path.join(dir, "host"), "server");
   }
 
   async server(name, cvars = {}) {
     const port = this.port + (name === "B" ? 1 : 0), gamePort = gamePortFor(port);
     const inst = await launchInstance({ port, iwad: FREEDOOM2, map: "MAP01", userDir: this.serverDir, extraArgs: serverArgs({ files: [this.pk3Path], gamePort }),
-      cvars: { ...SNAP_SERVER_CVARS, sv_nomonsters: 1, ...cvars, databasefile: this.file } });
+      cvars: { ...SNAP_SERVER_CVARS, sv_nomonsters: 1, sv_maxclientsperip: this.limit, ...cvars, databasefile: this.file } });
     const s = { name, inst, gamePort, held: false };
     this.all.push(s);
     s.c = await attach(inst);
@@ -90,7 +95,7 @@ class Machine {
 
   async kill(m) {
     m.c.close();
-    await stopInstance(m.inst, 4000, { signal: "SIGKILL" });
+    await killInstance(m.inst);
     this.all = this.all.filter((x) => x !== m);
   }
 
@@ -195,6 +200,8 @@ export const CASES = {
   async race(m, check) {
     const seed = newSeed();
     const [a, b, one, two] = await Promise.all([m.server("A"), m.server("B"), m.client(1, seed), m.client(2, seed)]);
+    const faults = [a, b].flatMap((s) => openFaultsIn(readEngineLog(s.inst)).map((line) => `${s.name}: ${line}`));
+    check("two servers started together on a new file open it without an error", !faults.length, faults.join("; "));
     const both = await Promise.all([join(one, a), join(two, b)]);
     check("of two servers asked at once exactly one takes the player", both.map((r) => r.how).sort().join() === "elsewhere,joined", both.map(told).join("; "));
     const won = both[0].how === "joined" ? { server: a, cl: one } : { server: b, cl: two };
@@ -244,19 +251,20 @@ export const CASES = {
   },
 };
 
-export const CONFIGS = Object.keys(CASES).map((name) => ({ name }));
+// [Doruk-Aksoy] Two run with one client per address, as DnD's servers do, which must change nothing here; netjoinadmission has the crashes at that limit.
+export const CONFIGS = Object.keys(CASES).map((name) => ({ name, limit: name === "handover" || name === "restart" ? 1 : 0 }));
 
 export async function compareNetDbSessions({ configs = CONFIGS, port }) {
   const dir = tempDir("fua-netdbsessions-");
   const pk3Path = path.join(dir, "dbsess.pk3");
   fs.writeFileSync(pk3Path, buildDbSessPk3());
   // [Doruk-Aksoy] Two configs at a time, the longest first, each on ports and a file of its own.
-  const results = await runPool(configs, 2, async ({ name, api }, worker) => {
+  const results = await runPool(configs, 2, async ({ name, api, limit }, worker) => {
     const lines = [];
     const check = (what, ok, detail = "") => lines.push(`${ok ? "PASS" : "FAIL"}  ${name}: ${what}${detail ? `  (${detail})` : ""}`);
     const own = path.join(dir, name);
     fs.mkdirSync(own);
-    const m = new Machine(pk3Path, port + PORTS_PER_CONFIG * worker, own, api);
+    const m = new Machine(pk3Path, port + PORTS_PER_CONFIG * worker, own, api, limit);
     try { await CASES[name](m, check); } catch (e) { check("ran to its end", false, e.message); } finally { await m.close(); }
     return lines;
   }, { cost: ({ name }) => (name === "handover" ? 1 : 0) });

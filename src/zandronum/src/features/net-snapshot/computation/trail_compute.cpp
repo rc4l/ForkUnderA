@@ -18,14 +18,21 @@ double ComputeTrailStep(double velX, double velY, double speed)
 	return ((along > 0.0) ? along : std::fabs(speed)) / 8.0;
 }
 
-bool ComputeTrailCorrection(double length, double step, int elapsedTics, int most)
+bool ComputeTrailCorrection(double length, double step, int elapsedTics, int most, bool straightOn)
 {
-	const int tics = std::min(std::max(elapsedTics, 1), most);
+	const int told = std::min(std::max(elapsedTics, 1), most);
+	const int tics = straightOn ? std::max(told, SNAP_TRAIL_TICS_ON) : told;
 	return length > step * 8.0 * (double)(tics + 1);
 }
 
+bool ComputeTrailStraightOn(double dx, double dy, double velX, double velY)
+{
+	const double on = (dx * velX) + (dy * velY);
+	return (on > 0.0) && (std::fabs((dx * velY) - (dy * velX)) * 16.0 <= on);
+}
+
 SnapTrailPoints ComputeTrailPoints(bool flying, double length, double step, double carry,
-	int elapsedTics, int most)
+	int elapsedTics, int most, bool straightOn)
 {
 	SnapTrailPoints out = { 0, 0.0, 0.0 };
 	if (!flying || !(step > 0.0))
@@ -38,7 +45,7 @@ SnapTrailPoints ComputeTrailPoints(bool flying, double length, double step, doub
 		out.carry = carry;
 		return out;
 	}
-	if (ComputeTrailCorrection(length, step, elapsedTics, most))
+	if (ComputeTrailCorrection(length, step, elapsedTics, most, straightOn))
 		return out;
 	const double first = step - carry;
 	if (first > length)
