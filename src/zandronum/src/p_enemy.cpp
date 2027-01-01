@@ -667,15 +667,30 @@ bool P_Move (AActor *actor)
 
 	tm.FromPMove = true;
 
+	// [Doruk-Aksoy] features/portals: the steps count from basex and basey, which a crossing moves to its far side with the rest of the move turned.
+	fixed_t basex = origx, basey = origy;
+	bool crossed = false;
+	const auto stepOn = [&](int i)
+	{
+		if (!P_TryMove (actor, basex + Scale(deltax, i, steps), basey + Scale(deltay, i, steps), dropoff, NULL, tm)) return false;
+		if (tm.portalcrossed)
+		{
+			crossed = true;
+			P_TurnPastPortal(tm, deltax, deltay);
+			basex = actor->x - Scale(deltax, i, steps);
+			basey = actor->y - Scale(deltay, i, steps);
+		}
+		return true;
+	};
 	try_ok = true;
 	for(int i=1; i < steps; i++)
 	{
-		try_ok = P_TryMove(actor, origx + Scale(deltax, i, steps), origy + Scale(deltay, i, steps), dropoff, NULL, tm);
+		try_ok = stepOn(i);
 		if (!try_ok) break;
 	}
 
 	// killough 3/15/98: don't jump over dropoffs:
-	if (try_ok) try_ok = P_TryMove (actor, tryx, tryy, dropoff, NULL, tm);
+	if (try_ok) try_ok = stepOn(steps);
 
 	// [Doruk-Aksoy] features/chase-trim: a wall is a refusal with no thing, no special line and no jump or float over it.
 	zx::chasetrim::AfterMove(actor, speed, try_ok, bent ? NULL : tm.hardblocker,
@@ -692,7 +707,7 @@ bool P_Move (AActor *actor)
 		actor->PrevZ = actor->z;
 	}
 
-	if (try_ok && friction > ORIG_FRICTION)
+	if (try_ok && friction > ORIG_FRICTION && !crossed)
 	{
 		actor->x = origx;
 		actor->y = origy;

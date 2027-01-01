@@ -116,7 +116,7 @@ static bool P_StartButton (side_t *side, int Where, FSwitchDef *Switch, fixed_t 
 //
 //==========================================================================
 
-bool P_CheckSwitchRange(AActor *user, line_t *line, int sideno)
+bool P_CheckSwitchRange(AActor *user, line_t *line, int sideno, const FPortalPos *from)
 {
 	// Activated from an empty side -> always succeed
 	side_t *side = line->sidedef[sideno];
@@ -149,10 +149,12 @@ bool P_CheckSwitchRange(AActor *user, line_t *line, int sideno)
 
 	P_MakeDivline (line, &dll);
 
-	dlu.x = user->x;
-	dlu.y = user->y;
-	dlu.dx = finecosine[user->angle >> ANGLETOFINESHIFT];
-	dlu.dy = finesine[user->angle >> ANGLETOFINESHIFT];
+	// [Doruk-Aksoy] features/portals: a use through a portal is judged from the far side.
+	const FPortalPos at = from != NULL ? *from : FPortalPos{ user->x, user->y, user->z, user->angle };
+	dlu.x = at.x;
+	dlu.y = at.y;
+	dlu.dx = finecosine[at.angle >> ANGLETOFINESHIFT];
+	dlu.dy = finesine[at.angle >> ANGLETOFINESHIFT];
 	inter = P_InterceptVector(&dll, &dlu);
 
 
@@ -178,21 +180,21 @@ bool P_CheckSwitchRange(AActor *user, line_t *line, int sideno)
 	onesided:
 		fixed_t sectorc = front->ceilingplane.ZatPoint(checkx, checky);
 		fixed_t sectorf = front->floorplane.ZatPoint(checkx, checky);
-		return (user->z + user->height >= sectorf && user->z <= sectorc);
+		return (at.z + user->height >= sectorf && at.z <= sectorc);
 	}
 
 	// Now get the information from the line.
-	P_LineOpening(open, NULL, line, checkx, checky, user->x, user->y);
+	P_LineOpening(open, NULL, line, checkx, checky, at.x, at.y);
 	if (open.range <= 0)
 		goto onesided;
 
 	if ((TexMan.FindSwitch(side->GetTexture(side_t::top))) != NULL)
 	{
-		return (user->z + user->height >= open.top);
+		return (at.z + user->height >= open.top);
 	}
 	else if ((TexMan.FindSwitch(side->GetTexture(side_t::bottom))) != NULL)
 	{
-		return (user->z <= open.bottom);
+		return (at.z <= open.bottom);
 	}
 	else if ((flags & ML_3DMIDTEX) || (TexMan.FindSwitch(side->GetTexture(side_t::mid))) != NULL)
 	{
@@ -200,12 +202,12 @@ bool P_CheckSwitchRange(AActor *user, line_t *line, int sideno)
 		// to keep compatibility with Eternity's implementation.
 		if (!P_GetMidTexturePosition(line, sideno, &checktop, &checkbot))
 			return false;
-		return user->z < checktop && user->z + user->height > checkbot;
+		return at.z < checktop && at.z + user->height > checkbot;
 	}
 	else
 	{
 		// no switch found. Check whether the player can touch either top or bottom texture
-		return (user->z + user->height >= open.top) || (user->z <= open.bottom);
+		return (at.z + user->height >= open.top) || (at.z <= open.bottom);
 	}
 }
 

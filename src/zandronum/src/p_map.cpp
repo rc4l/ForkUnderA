@@ -108,6 +108,8 @@ static_assert(ZX_TRACE_HitActor == TRACE_HitActor, "TRACE_Hit mirror out of sync
 #include "features/blockmap-filter/cellarrays.h"	// [Doruk-Aksoy] the cells' arrays the position check walks
 #include "features/actor-hold/actorhold.h"   // [Doruk-Aksoy] Forget
 #include "features/bounce/computation/bounce_compute.h"   // [Doruk-Aksoy] how bounces end, and what a client leaves to the server
+#include "features/portals/portals.h"   // [Doruk-Aksoy] lines that lead elsewhere
+#include "features/portals/portalcross.h"
 #include "features/monster-stairs/monsterstairs.h"   // [Doruk-Aksoy] walkers on narrow stairs
 #include "features/monster-stairs/computation/monsterstairs_compute.h"
 #include "features/mbf21/dehflags.h"	// [Doruk-Aksoy] MBF bounce factors
@@ -957,6 +959,12 @@ bool PIT_CheckLine(line_t *ld, const FBoundingBox &box, FCheckPosition &tm)
 
 	if (!ld->backsector)
 	{ // One sided line
+		// [Doruk-Aksoy] uzdoom: a polyobject's one-sided portal line lets things through.
+		if ((ld->sidedef[0]->Flags & WALLF_POLYOBJ) && P_LinePortalPassable(ld))
+		{
+			portalhit.Push(ld);
+			return true;
+		}
 		if (tm.thing->flags2 & MF2_BLASTED)
 		{
 			P_DamageMobj(tm.thing, NULL, NULL, tm.thing->Mass >> 5, NAME_Melee);
@@ -1134,6 +1142,11 @@ bool PIT_CheckLine(line_t *ld, const FBoundingBox &box, FCheckPosition &tm)
 	if (ld->special)
 	{
 		spechit.Push(ld);
+	}
+	// [Doruk-Aksoy] features/portals: a line that leads elsewhere, for the far side's check and the crossing.
+	if (P_LinePortalPassable(ld))
+	{
+		portalhit.Push(ld);
 	}
 
 	return true;
@@ -1893,6 +1906,7 @@ bool P_CheckPosition(AActor *thing, fixed_t x, fixed_t y, FCheckPosition &tm, bo
 
 	validcount++;
 	spechit.Clear();
+	portalhit.Clear();
 
 	// [AK] Ignore spectators without physical restrictions; they have noclip.
 	if ((thing->flags & MF_NOCLIP) && !(thing->flags & MF_SKULLFLY) && P_IsSpectatorUnrestricted(thing) == false)
@@ -1985,6 +1999,7 @@ bool P_CheckPosition(AActor *thing, fixed_t x, fixed_t y, FCheckPosition &tm, bo
 	// a pickup they cannot get, because their validcount will prevent them from
 	// being considered for collision with the player.
 	validcount++;
+	portalhit.Clear();	// [Doruk-Aksoy] uzdoom: what a move a pickup above made may have left
 
 	thing->BlockingMobj = NULL;
 	restoreReach();
@@ -2021,6 +2036,7 @@ bool P_CheckPosition(AActor *thing, fixed_t x, fixed_t y, FCheckPosition &tm, bo
 			{
 				if (ld->special)
 					spechit.Push(ld);
+				P_NoteStraddledPortal(ld, box);
 
 				return;
 			}
@@ -2051,6 +2067,8 @@ bool P_CheckPosition(AActor *thing, fixed_t x, fixed_t y, FCheckPosition &tm, bo
 	{
 		return false;
 	}
+	// [Doruk-Aksoy] features/portals: the floors and ceilings on the far side of the portals touched narrow the move too.
+	if (portalhit.Size() > 0 && !specUnrestricted) P_CheckPastPortals(tm);
 	// [AK] Ignore spectators without physical restrictions; they have noclip.
 	// [rc4l] Ported from zandronum@236f06df1450a63d8bdf3d73aaccbc0feb1f258f: unrestricted spectators pass through slopes.
 	if (tm.ceilingz - tm.floorz < thing->height && P_IsSpectatorUnrestricted(thing) == false)
@@ -2499,8 +2517,10 @@ bool P_TryMove(AActor *thing, fixed_t x, fixed_t y,
 	line_t* 	ld;
 	sector_t*	oldsec = thing->Sector;	// [RH] for sector actions
 	sector_t*	newsec;
+	PortalCrossing crossing = PortalCrossing::kNone;
 
 	tm.floatok = false;
+	tm.portalcrossed = false;
 	oldz = thing->z;
 	// [MGOOOOOO] features/reverse-gravity: a reversed walker's ground is its ceiling, the plane it is kept on included.
 	const bool rev = zx::reversegravity::Reversed(thing);
@@ -2752,11 +2772,30 @@ bool P_TryMove(AActor *thing, fixed_t x, fixed_t y,
 		return false;
 	}
 
+	oldx = thing->x;
+	oldy = thing->y;
+	// [Doruk-Aksoy] features/portals: a move into a portal line ends on its far side, linked there, with the lines it touched here left alone.
+	if (portalhit.Size() > 0) crossing = P_CrossLinePortal(thing, x, y, tm);
+	if (crossing == PortalCrossing::kBlocked)
+	{
+		thing->z = oldz;
+		thing->flags6 &= ~MF6_INTRYMOVE;
+		return false;
+	}
+
+	// [BC] Flag this thing as having moved.
+	thing->STFlags |= STFL_POSITIONCHANGED;
+
+	if (crossing == PortalCrossing::kCrossed)
+	{
+		x = thing->x;
+		y = thing->y;
+	}
+	else
+	{
 	// the move is ok, so link the thing into its new position
 	thing->UnlinkFromWorld();
 
-	oldx = thing->x;
-	oldy = thing->y;
 	thing->floorz = tm.floorz;
 	thing->ceilingz = tm.ceilingz;
 	thing->dropoffz = tm.dropoffz;		// killough 11/98: keep track of dropoffs
@@ -2767,14 +2806,12 @@ bool P_TryMove(AActor *thing, fixed_t x, fixed_t y,
 	thing->x = x;
 	thing->y = y;
 
-	// [BC] Flag this thing as having moved.
-	thing->STFlags |= STFL_POSITIONCHANGED;
-
 	// [rc4l] P_CheckPosition already resolved this exact (x, y) into tm.sector at the top of this
 	// move; the parameterless LinkToWorld() would walk the gameplay BSP again for the identical
 	// answer. Bit-exact elision -- measured against mass simultaneous deaths (a "kill monsters"
 	// storm of ~5k effect actors), where the per-move re-walk was a top sim hotspot.
 	thing->LinkToWorld(tm.sector);
+	}
 
 	if (thing->flags2 & MF2_FLOORCLIP)
 	{
@@ -6149,6 +6186,8 @@ bool P_UseTraverse(AActor *usething, fixed_t endx, fixed_t endy, bool &foundline
 {
 	FPathTraverse it(usething->x, usething->y, endx, endy, PT_ADDLINES | PT_ADDTHINGS);
 	intercept_t *in;
+	// [Doruk-Aksoy] features/portals: the user as the trace sees them, past each portal it goes through.
+	FPortalPos user = { usething->x, usething->y, usething->z, usething->angle };
 
 	while ((in = it.Next()))
 	{
@@ -6171,6 +6210,8 @@ bool P_UseTraverse(AActor *usething, fixed_t endx, fixed_t endy, bool &foundline
 			}
 			continue;
 		}
+
+		if (it.PortalRelocate(in, PT_ADDLINES | PT_ADDTHINGS, user)) continue;
 
 		FLineOpening open;
 		if (in->d.line->special == 0 || !(in->d.line->activation & (SPAC_Use | SPAC_UseThrough | SPAC_UseBack)))
@@ -6203,7 +6244,7 @@ bool P_UseTraverse(AActor *usething, fixed_t endx, fixed_t endy, bool &foundline
 					return true;
 				}
 
-				sec = P_PointOnLineSide(usething->x, usething->y, in->d.line) == 0 ?
+				sec = P_PointOnLineSide(user.x, user.y, in->d.line) == 0 ?
 					in->d.line->frontsector : in->d.line->backsector;
 
 				if (sec != NULL && sec->SecActTarget &&
@@ -6226,7 +6267,7 @@ bool P_UseTraverse(AActor *usething, fixed_t endx, fixed_t endy, bool &foundline
 			continue;			// not a special line, but keep checking
 		}
 
-		if (P_PointOnLineSide(usething->x, usething->y, in->d.line) == 1)
+		if (P_PointOnLineSide(user.x, user.y, in->d.line) == 1)
 		{
 			if (!(in->d.line->activation & SPAC_UseBack))
 			{
@@ -6236,7 +6277,7 @@ bool P_UseTraverse(AActor *usething, fixed_t endx, fixed_t endy, bool &foundline
 			}
 			else
 			{
-				P_ActivateLine(in->d.line, usething, 1, SPAC_UseBack);
+				P_ActivateLine(in->d.line, usething, 1, SPAC_UseBack, &user);
 				return true;
 			}
 		}
@@ -6247,7 +6288,7 @@ bool P_UseTraverse(AActor *usething, fixed_t endx, fixed_t endy, bool &foundline
 				goto blocked; // Line cannot be used from front side so treat it as a non-trigger line
 			}
 
-			P_ActivateLine(in->d.line, usething, 0, SPAC_Use);
+			P_ActivateLine(in->d.line, usething, 0, SPAC_Use, &user);
 
 			//WAS can't use more than one special line in a row
 			//jff 3/21/98 NOW multiple use allowed with enabling line flag
@@ -6297,6 +6338,7 @@ bool P_NoWayTraverse(AActor *usething, fixed_t endx, fixed_t endy)
 		// [GrafZahl] de-obfuscated. Was I the only one who was unable to make sense out of
 		// this convoluted mess?
 		if (ld->special) continue;
+		if (P_LinePortalPassable(ld)) return false;	// [Doruk-Aksoy] features/portals
 		if (ld->flags&(ML_BLOCKING | ML_BLOCKEVERYTHING | ML_BLOCK_PLAYERS)) return true;
 		P_LineOpening(open, NULL, ld, it.Trace().x + FixedMul(it.Trace().dx, in->frac),
 			it.Trace().y + FixedMul(it.Trace().dy, in->frac));

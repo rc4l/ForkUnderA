@@ -97,6 +97,9 @@ void R_SetWindow (int windowSize, int fullWidth, int fullHeight, int stHeight);
 extern void R_FreePastViewers ();
 extern void R_ClearPastViewer (AActor *actor);
 extern void R_ClearPastViewerId (unsigned int id);   // [rc4l] by the render copy id
+namespace zx { namespace portaltable { struct PortalViewCrossing; } }
+extern void R_AddViewCrossing (unsigned int id, const zx::portaltable::PortalViewCrossing &crossing);	// [Doruk-Aksoy] the camera with this render copy id went through a line portal
+extern unsigned int R_CrossingViewer ();	// [Doruk-Aksoy] the render copy id of the camera this frame's view follows through a portal, whose body is not drawn, 0 none
 
 // This list keeps track of the cameras that draw into canvas textures.
 struct FCanvasTextureInfo
