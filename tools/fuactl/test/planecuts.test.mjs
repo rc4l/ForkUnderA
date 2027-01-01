@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readWad } from "../src/udmf.mjs";
-import { MAPS, VANTAGES, BOXES, buildPlaneCutsWad, statue, shelf } from "../scenarios/planecuts.mjs";
+import { MAPS, VANTAGES, BOXES, buildPlaneCutsWad, statue, shelf, step } from "../scenarios/planecuts.mjs";
 
 test("the plane cuts wad holds every map, each judged whole and where a sprite stands in the glass", () => {
   const names = readWad(buildPlaneCutsWad()).map((l) => l.name);
@@ -21,4 +21,5 @@ test("the glass is see-through and its tops are of many heights", () => {
   assert.equal(text.match(/arg3 = 170;/g).length, 9);
   for (const top of [12, 24, 90]) assert.match(text, new RegExp(`heightceiling = ${top}(\\.0)?;`));
   assert.equal(shelf().textmap().match(/special = 160;/g).length, 1);
+  assert.equal(step().textmap().match(/type = 18;/g).length, 1);
 });

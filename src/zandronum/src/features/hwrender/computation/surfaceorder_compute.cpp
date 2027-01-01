@@ -184,7 +184,12 @@ int ComputeBlendLayers(const BlendSpan *spans, int n, const BlendEye &eye, size_
 		std::vector<BlendView> views(n);
 		for (int i = 0; i < n; i++) views[i] = ComputeBlendView(spans[i], eye);
 		size_t pairs = kHeightPairs;
-		heights.erase(std::remove_if(heights.begin(), heights.end(), [&](const PlaneHeight &k) { return !ComputeHeightSplits(spans, views.data(), n, k.planes, eye, pairs); }), heights.end());
+		heights.erase(std::remove_if(heights.begin(), heights.end(), [&](const PlaneHeight &k) {
+			if (ComputeHeightSplits(spans, views.data(), n, k.planes, eye, pairs)) return false;
+			// [Doruk-Aksoy] Left to distance, its planes lose the place ahead of their layer that only a height splitting the order has.
+			for (int p : k.planes) planes[p] = false;
+			return true;
+		}), heights.end());
 	}
 	std::sort(heights.begin(), heights.end(), [](const PlaneHeight &a, const PlaneHeight &b) { return a.h < b.h; });
 	for (int i = 0; i < n; i++)

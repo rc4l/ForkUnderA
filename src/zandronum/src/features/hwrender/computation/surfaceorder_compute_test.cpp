@@ -409,6 +409,25 @@ TEST(SurfaceOrder, APlaneInFrontOfNothingCutsNothing)
 	EXPECT_TRUE(pieces.empty());
 }
 
+// [Doruk-Aksoy] Ar Luminae's glowing steps: a corpse on the ground past a step was painted over it, as the step kept a plane's place ahead of its layer though distance was left to order it.
+TEST(SurfaceOrder, APlaneLeftToDistanceCoversWhatLiesPastIt)
+{
+	const FlatFootprint step = { 90.f, 120.f, -16.f, 16.f }, past = { 190.f, 210.f, -10.f, 10.f };
+	BlendSpan spans[2] = { { 110.f, 110.f, true, false, step, 11000.f }, { 20.f, 50.f, false, true, past, 50000.f } };
+	spans[1].lined = true;
+	spans[1].line = { 200.f, -10.f, 200.f, 10.f };
+	int layers[2];
+	bool planes[2];
+	std::vector<BlendPiece> pieces;
+	EXPECT_EQ(0, ComputeBlendLayers(spans, 2, { 0.f, 0.f, 137.f }, 8, layers, planes, pieces));
+	EXPECT_FALSE(planes[0]);
+	TranslucentDraw glow = Sprite(spans[0].dist, 2, 0), corpse = Sprite(spans[1].dist, 1, 10);
+	glow.layer = layers[0]; glow.plane = planes[0];
+	corpse.layer = layers[1]; corpse.plane = planes[1];
+	EXPECT_TRUE(ComputeDrawsBefore(corpse, glow));
+	EXPECT_FALSE(ComputeDrawsBefore(glow, corpse));
+}
+
 TEST(SurfaceOrder, WhatMayStandBetweenIsOnTheWayToTheItem)
 {
 	const FlatFootprint item = { 90.f, 110.f, -10.f, 10.f };

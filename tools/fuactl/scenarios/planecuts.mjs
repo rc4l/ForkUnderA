@@ -34,10 +34,19 @@ export function shelf() {
   return m;
 }
 
-export const MAPS = ["MAP01", "MAP02"];
+// [Doruk-Aksoy] A narrow glass step with a corpse on the floor past it, seen through its top, which distance alone orders right and a plane put ahead of everything does not (Ar Luminae's glowing steps).
+export function step() {
+  const { m, room } = hall();
+  m.block(480, 200, 544, 304, { ...ROOM, id: 20 }, room);
+  glass(m, 20, 0, 24, 0);
+  m.thing({ x: 512, y: 332, angle: 270, type: 18 });
+  return m;
+}
+
+export const MAPS = ["MAP01", "MAP02", "MAP03"];
 
 export function buildPlaneCutsWad() {
-  return wad([...mapLumps("MAP01", statue()), ...mapLumps("MAP02", shelf())]);
+  return wad([...mapLumps("MAP01", statue()), ...mapLumps("MAP02", shelf()), ...mapLumps("MAP03", step())]);
 }
 
 export const VANTAGES = [
@@ -49,6 +58,7 @@ export const VANTAGES = [
 export const BOXES = {
   MAP01: { view: { box: [0.02, 0.05, 0.98, 0.95], ceiling: 1 }, within: { box: [0.47, 0.5, 0.53, 0.6], block: 8, ceiling: 2, vantage: "front" } },
   MAP02: { view: { box: [0.02, 0.05, 0.98, 0.95], ceiling: 1 }, through: { box: [0.48, 0.52, 0.52, 0.6], block: 8, ceiling: 2, vantage: "front" } },
+  MAP03: { view: { box: [0.02, 0.05, 0.98, 0.95], ceiling: 1 }, past: { box: [0.45, 0.63, 0.55, 0.7], block: 8, ceiling: 2, vantage: "front" } },
 };
 
 runScenarioIfMain(import.meta.url, () => ({ name: "planecuts", wad: buildPlaneCutsWad(), maps: MAPS, vantages: VANTAGES, boxes: BOXES }));
