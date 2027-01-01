@@ -30,7 +30,9 @@ Two consequences make it lopsided rather than merely tidier:
 The cost is real: **operators must forward TCP as well as UDP**, same port number as the game. UDP
 10666 and TCP 10666 are distinct bindings to the OS, so nothing about the existing netcode changes,
 but a host who only opened UDP sees downloads fail while the server itself works perfectly. Startup
-says so in as many words, and `fua_downloadserver_status` exists to make it diagnosable. The
+says so in as many words, and `fua_downloadserver_status` exists to make it diagnosable. A port the
+system refuses is asked for again every minute, and the saved `sv_fua_download` stays as the operator
+set it. The
 listener binds the address the game socket bound (`NETWORK_GetBoundInAddr`), so a server held to one
 address by `-useip` serves files there alone.
 
@@ -68,7 +70,8 @@ allowance on bytes nobody received.
 
 A request names a WAD; `servepolicy_compute` matches it against the table of files the server
 **already has loaded** and returns an index. No path is ever built from a remote string, so there is
-no root to escape from and no symlink to follow.
+no root to escape from and no symlink to follow. The table is made again after every restart of the
+engine (`wad_reload`), as a file's next build has its last one's name.
 
 `httpreq_compute` refuses to produce anything but a bare segment: `/dwango5.wad` parses,
 `/wads/dwango5.wad` is rejected outright rather than normalised. A request that cannot name a

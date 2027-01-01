@@ -353,6 +353,14 @@ TEST(LauncherFields, RefusesASizeListCutShortOfItsCount)
 	EXPECT_EQ(0u, consumed);
 }
 
+TEST(LauncherFields, ACountTheReplyEndedBeforePromisesNothing)
+{
+	EXPECT_EQ(0u, zx::ComputeToldCount(-1));
+	EXPECT_EQ(0u, zx::ComputeToldCount(0));
+	EXPECT_EQ(1u, zx::ComputeToldCount(1));
+	EXPECT_EQ(255u, zx::ComputeToldCount(255));
+}
+
 TEST(LauncherFields, TheSizeFieldSitsAfterTheIwadHashAndBeforeNothing)
 {
 	// Field ORDER is the whole risk with this protocol: it is ascending bit order, and the server's

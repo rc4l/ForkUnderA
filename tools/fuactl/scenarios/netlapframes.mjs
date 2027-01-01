@@ -51,7 +51,7 @@ export const judgeNetplay = (set, label, { config = {} } = {}) => judgeFrames(se
   CASES, `each client made the effects of ${LAPS} laps of ${CASES.length * SPOTS} actors once, `
     + "on their tics", lapFaults);
 export const CONFIGS = LAST_CONFIGS.filter((c) => ["snap3", "snap3threaded"].includes(c.name));
-export const buildLapFramesPk3 = () => buildFramesPk3(CASES, framesText,
+export const buildLapFramesPk3 = () => buildFramesPk3(CASES, framesText, [],
   `Actor ${COUNT} : Inventory\n{\n  Inventory.MaxAmount ${LAPS}\n}\n`);
 
 runScenarioIfMain(import.meta.url, () => ({ name: "netlapframes", wad: buildLapFramesPk3(),

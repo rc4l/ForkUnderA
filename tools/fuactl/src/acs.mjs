@@ -30,7 +30,7 @@ export function acs0(code, strings = [], { open = true, number = 1 } = {}) {
 }
 
 // [Doruk-Aksoy] Script types (the thousands of an ACS0 script number) and flags, as p_acs.h numbers them; a flag is what CLIENTSIDE or NET compiles to.
-export const SCRIPT = { CLOSED: 0, OPEN: 1, ENTER: 4, EVENT: 16 };
+export const SCRIPT = { CLOSED: 0, OPEN: 1, RESPAWN: 2, ENTER: 4, EVENT: 16 };
 // [rc4l] BUSY exempts a script from the runaway limit (zandronum@b8fe8ef13df5).
 export const SCRIPTF = { NET: 1, CLIENTSIDE: 2, BUSY: 4 };
 

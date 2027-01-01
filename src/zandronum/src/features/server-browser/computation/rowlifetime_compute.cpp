@@ -29,4 +29,9 @@ bool RefreshingAfterMirror(bool targetWasRefreshing, bool donorWasRefreshing)
 	return targetWasRefreshing;
 }
 
+bool ComputeTakesMirror(bool active, bool mirrored)
+{
+	return !active || mirrored;
+}
+
 } // namespace zx

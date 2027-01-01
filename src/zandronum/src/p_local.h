@@ -164,6 +164,8 @@ AActor	*P_SpawnBlood (fixed_t x, fixed_t y, fixed_t z, angle_t dir, int damage, 
 AActor	*P_BloodSplatter (fixed_t x, fixed_t y, fixed_t z, AActor *originator);
 AActor	*P_BloodSplatter2 (fixed_t x, fixed_t y, fixed_t z, AActor *originator);
 void	P_RipperBlood (AActor *mo, AActor *bleeder);
+// [MGOOOOOO] The cl_pufftype or cl_bloodtype in force, always the sprite's on a server.
+int		P_ShownParticles (int option);
 int		P_GetThingFloorType (AActor *thing);
 int		P_GetThingPlaneType (AActor *thing, bool ceiling);	// [MGOOOOOO] the floor's terrain, or the ceiling's
 void	P_ExplodeMissile (AActor *missile, line_t *explodeline, AActor *target, bool bExplodeOnClient = true, bool damageGeometry = true); // [RK] Added bExplodeOnClient. [Doruk-Aksoy] damageGeometry false where a bounce damaged the line already.
@@ -920,6 +922,7 @@ public:
 	void Serialize(FArchive &arc);
 	// [Kaori-Chani] features/net-snapshot: was Tick, which the base now wraps.
 	void TickPoly ();
+	void UpdateToClient( ULONG ulClient );	// [MGOOOOOO]
 	BYTE SnapType () const;							// [Kaori-Chani]
 	void SnapFill ( SnapPolyEntry & e ) const;		// [Kaori-Chani]
 	void SnapLoad ( const SnapPolyEntry & e );		// [Kaori-Chani]

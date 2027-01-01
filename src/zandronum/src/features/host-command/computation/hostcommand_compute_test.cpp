@@ -80,8 +80,10 @@ TEST( HostCommand, AServerNameThatCannotBePassedSafelyIsRefused )
 	HostConfig out;
 	std::string error;
 
-	EXPECT_FALSE( ParseHostCommand( Args( "MAP07", "name", "\"quoted\"" ), out, error ));
+	EXPECT_FALSE( ParseHostCommand( Args( "MAP07", "name", "\n" ), out, error ));
 	EXPECT_FALSE( error.empty( ));
+	// [MGOOOOOO] The names servers have, colour codes and all, are fine.
+	EXPECT_TRUE( ParseHostCommand( Args( "MAP07", "name", "-=[\\cgDM]=-" ), out, error ));
 }
 
 TEST( HostCommand, AWadMustBeAPlainFileName )

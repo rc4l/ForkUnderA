@@ -66,46 +66,37 @@ TEST( ReplyRouting, SomethingElseFromAServerWeAskedStillGoesToTheGame )
 
 TEST( ReplyRouting, NobodyHostingIsTheAnswerWhenNothingWentWrong )
 {
-	EXPECT_EQ( EmptyReason::NothingHosted, ExplainEmptyList( false, 0, 0, 0 ));
+	EXPECT_EQ( EmptyReason::NothingHosted, ExplainEmptyList( false, 0, 0 ));
 }
 
 TEST( ReplyRouting, TheSearchIsBlamedBeforeAnythingElse )
 {
 	// Servers are there and answering; the player's own filter is what emptied the screen.
-	EXPECT_EQ( EmptyReason::HiddenBySearch, ExplainEmptyList( true, 6, 0, 0 ));
+	EXPECT_EQ( EmptyReason::HiddenBySearch, ExplainEmptyList( true, 6, 0 ));
 
 	// And it wins even when other things also went wrong, because it is the one the player undoes
 	// by pressing backspace.
-	EXPECT_EQ( EmptyReason::HiddenBySearch, ExplainEmptyList( true, 6, 3, 2 ));
+	EXPECT_EQ( EmptyReason::HiddenBySearch, ExplainEmptyList( true, 6, 2 ));
 }
 
 TEST( ReplyRouting, ASearchOverNoServersIsNotTheSearchsFault )
 {
 	// Nothing survived because nothing arrived. Saying "hidden by the search" here would send the
 	// player to clear a box that was never the problem.
-	EXPECT_EQ( EmptyReason::NothingHosted, ExplainEmptyList( true, 0, 0, 0 ));
-	EXPECT_EQ( EmptyReason::NoResponse, ExplainEmptyList( true, 0, 0, 4 ));
+	EXPECT_EQ( EmptyReason::NothingHosted, ExplainEmptyList( true, 0, 0 ));
+	EXPECT_EQ( EmptyReason::NoResponse, ExplainEmptyList( true, 0, 4 ));
 }
 
-TEST( ReplyRouting, AWrongBuildBeatsATimeout )
+TEST( ReplyRouting, ServersUnderTheOtherTabBeatATimeout )
 {
-	// [rc4l] Deliberate ordering. A mismatch is a definite answer from a server that replied; a
-	// timeout is the absence of one. The first tells a player to update, the second sends them to
-	// their router -- so when both are true, the actionable one is what they are told.
-	EXPECT_EQ( EmptyReason::WrongVersion, ExplainEmptyList( false, 0, 1, 5 ));
+	// The private tab with three public servers answering and two more that never did.
+	EXPECT_EQ( EmptyReason::OnOtherTab, ExplainEmptyList( false, 3, 0 ));
+	EXPECT_EQ( EmptyReason::OnOtherTab, ExplainEmptyList( false, 3, 2 ));
 }
 
 TEST( ReplyRouting, TimeoutsAreReportedWhenTheyAreAllThereIs )
 {
-	EXPECT_EQ( EmptyReason::NoResponse, ExplainEmptyList( false, 0, 0, 2 ));
-}
-
-TEST( ReplyRouting, TheHostedServerCaseFromTheBugReport )
-{
-	// Two servers listed, both silent, one of them the server the player was standing on. Before the
-	// routing fix this was the whole screen: "no servers found", "2 did not respond".
-	EXPECT_EQ( EmptyReason::NoResponse, ExplainEmptyList( false, 0, 0, 2 ));
-
-	// And afterwards the one we are connected to answers, so it is no longer part of the count.
-	EXPECT_EQ( EmptyReason::NoResponse, ExplainEmptyList( false, 1, 0, 1 ));
+	// Also the bug report's screen: "no servers found", "2 did not respond", one of the two the
+	// server the player was standing on.
+	EXPECT_EQ( EmptyReason::NoResponse, ExplainEmptyList( false, 0, 2 ));
 }

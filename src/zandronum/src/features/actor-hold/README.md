@@ -44,6 +44,7 @@ the pose as a told sprite, so nothing is added to the wire. A client runs states
   `g_shared/a_pickups.cpp`: `AInventory::GoAway`. `g_shared/a_fastprojectile.cpp`: its own state clock.
 - `p_interaction.cpp`: `Die`, the four pain and wound entries, `WakeByHit`. `p_lnspec.cpp`:
   `Teleport_ZombieChanger`'s pain. `g_shared/a_morph.cpp`: `P_MorphMonster`.
+- `g_doom/a_scriptedmarine.cpp` `Tick`, `SetSprite`: the marine's own sprite over its pose's (`WearSprite`).
 - `features/smart-chase/crowd.cpp` `OnRoute`: a held walker is a blocker that will not move on.
 - `features/move-record`: the flag is never logged, so an interrupt leaves a hold alone.
 - `features/net-snapshot`: `capture.cpp`, `clienttrack.cpp`, `entities.cpp`, `ghostactor.cpp`.

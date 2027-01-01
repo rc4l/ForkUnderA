@@ -56,7 +56,8 @@ COLUMNS = [
     ('server', 'Server', 'once per pump, then per client', [
         ('capture.cpp', [MODULE + '/capture.h', MODULE + '/capture.cpp']),
         ('report.cpp', [MODULE + '/report.h', MODULE + '/report.cpp']),
-        ('clienttrack.cpp', [MODULE + '/clienttrack.h', MODULE + '/clienttrack.cpp']),
+        # [MGOOOOOO] With its group marks, a class of methods, which the map lists no functions of.
+        ('clienttrack.cpp', [MODULE + '/clienttrack.h', MODULE + '/clienttrack.cpp'] + comp('groupmarks_compute')),
     ]),
     ('client', 'Client', 'datagrams, ghosts and mirrors', [
         ('apply.cpp', [MODULE + '/apply.h', MODULE + '/apply.cpp']),
@@ -86,7 +87,7 @@ COLUMNS = [
             'boxplane_compute', 'teleport_compute', 'mirrorcheck_compute', 'detour_compute',
             'generation_compute', 'segtime_compute', 'freeze_compute',
             'drawntic_compute', 'stand_compute', 'watchplay_compute',
-            'shownlog_compute', 'lead_compute', 'missilelog_compute',
+            'shownlog_compute', 'lead_compute', 'viewtold_compute', 'missilelog_compute',
             'missilerun_compute', 'ended_compute', 'turn_compute',
             'viewpoints_compute', 'subticwire_compute', 'heldactor_compute')
     ] + [

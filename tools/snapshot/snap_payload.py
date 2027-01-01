@@ -239,7 +239,7 @@ IDGAP_MAXBYTES = 3
 REC_IDBYTES_RAW = 2
 
 # The wire version these tables describe, which both readers require.
-WIRE_VERSION = 54
+WIRE_VERSION = 55
 # [Kaori-Chani] The first wire version whose mask may take a second byte.
 WIRE_MASKEXT = 36
 # [Kaori-Chani] The first wire version whose second mask byte may carry TARGET.
@@ -284,8 +284,9 @@ GEN_BYTES = 1
 # [Doruk-Aksoy] v53 adds a Death's turns to a chain head, by an age bit and an event type no older
 # writer sets.
 # [Doruk-Aksoy] v54 adds an APPEAR's phase and carry, a mask bit no older writer sets, and props' sub-tic values, skipped by the props' length.
+# [MGOOOOOO] v55 adds the cut of a missile's first stay to its flight's tics, how far on it ended to an end's chain head, and props' hidden-from id, skipped by the props' length: bits no older writer sets.
 WIRE_READABLE = (32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47,
-                 48, 49, 50, 51, 52, 53, 54)
+                 48, 49, 50, 51, 52, 53, 54, 55)
 # [Kaori-Chani] The length byte that says two bytes of length follow, from v39.
 EVLEN_WIDE = 255
 
@@ -293,6 +294,8 @@ EVLEN_WIDE = 255
 def csnap_wire(ver):
     """The wire version of a .csnap's payloads, which carry none of their own, as
     CsnapStreamVersion in record.h gives it."""
+    if ver >= 39:
+        return 55
     if ver >= 38:
         return 54
     if ver >= 37:

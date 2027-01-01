@@ -4,6 +4,7 @@
 #include "m_fixed.h"
 #include "network.h" // [RK] Added include
 #include "features/net-replication/actorstate.h"
+#include "features/net-snapshot/capture.h"	// [MGOOOOOO] SuppressesLegacyAnim
 
 static FRandom pr_dirt ("SpawnDirt");
 
@@ -37,6 +38,9 @@ AActor *P_SpawnDirt (AActor *actor, fixed_t radius, bool sends)
 	const PClass *dtype = NULL;
 	AActor *mo = NULL;
 	angle_t angle;
+
+	// [MGOOOOOO] Nor does a client make any where the snapshot has it run none of this actor's states.
+	sends = sends || zx::netsnapshot::SuppressesLegacyAnim( actor );
 
 	angle = pr_dirt()<<5;		// <<24 >>19
 	x = actor->x + FixedMul(radius,finecosine[angle]);

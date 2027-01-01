@@ -13,6 +13,7 @@
 //-----------------------------------------------------------------------------
 
 #include "format.h"
+#include "features/net-snapshot/computation/missilerun_compute.h"
 #include "record.h"		// CsnapStreamVersion
 #include "computation/anim_compute.h"	// SNAP_MS_CATCHUP
 #include <gtest/gtest.h>
@@ -1460,6 +1461,36 @@ TEST(SnapshotFormat, AnEndIsTheBurrowBitOnWhatIsNoMissile)
 	EXPECT_TRUE(RecordEnds(false, EndMisc(was, true)));
 }
 
+// [MGOOOOOO] A missile that stood still and is sent off tells its place with its velocity, and no other actor does.
+TEST(SnapshotFormat, AMissilesNewVelocityTellsItsPlace)
+{
+	SnapEntityState has, cur;
+	memset(&has, 0, sizeof(has));
+	has.misc = SNAP_MISC_BALLISTIC;
+	cur = has;
+	EXPECT_EQ(0u, LaunchOwes(has, cur));
+	cur.qvy = 5;
+	EXPECT_EQ((DWORD)SNAPGRP_POS, LaunchOwes(has, cur));
+	cur.misc = SNAP_MISC_STEERING;
+	EXPECT_EQ((DWORD)SNAPGRP_POS, LaunchOwes(has, cur));
+	cur.misc = SNAP_MISC_BALLISTIC | SNAP_MISC_STEERING;
+	EXPECT_EQ(0u, LaunchOwes(has, cur)) << "the gravity class";
+	cur.misc = 0;
+	EXPECT_EQ(0u, LaunchOwes(has, cur));
+}
+
+// [MGOOOOOO] An end's first record tells its state though the actor stood in it before, and the next copies none again.
+TEST(SnapshotFormat, AnEndOwesItsStateOnce)
+{
+	SnapEntityState has, end;
+	memset(&has, 0, sizeof(has));
+	has.qstate = 7;
+	end = has;
+	end.misc = EndMisc(0, false);
+	EXPECT_EQ((DWORD)(SNAPGRP_VELMISC | SNAPGRP_APPEAR), EndOwes(has, end));
+	EXPECT_EQ(0u, EndOwes(end, end));
+}
+
 // [Kaori-Chani] An update carrying only TID, the second byte's bit 2, writes it in HEALTH's form
 // and reads back through the mask and the group codec with nothing else moved.
 TEST(SnapshotFormat, AnUpdateCarryingOnlyATidRoundTrips)
@@ -2317,6 +2348,8 @@ TEST(SnapshotFormat, AVelocityIsItsStepAndRemainder)
 TEST(SnapshotFormat, ACsnapsPayloadsAreReadAtTheWireItsVersionRecorded)
 {
 	EXPECT_EQ((unsigned int)ZSNAP_VERSION, CsnapStreamVersion(CSNAP_VERSION));
+	EXPECT_EQ(54u, CsnapStreamVersion(38));
+	EXPECT_EQ(53u, CsnapStreamVersion(37));
 	EXPECT_EQ(52u, CsnapStreamVersion(36));
 	EXPECT_EQ(51u, CsnapStreamVersion(35));
 	EXPECT_EQ(40u, CsnapStreamVersion(24));
@@ -3351,6 +3384,7 @@ TEST(SnapshotFormat, APropsCarriesOnlyTheUniformSlotsThatAreSet)
 	a.memberSet = 0xFF;
 	a.members[7] = -5;
 	a.marineSprite = 0x0456;
+	a.hiddenFrom = 0x0789;
 	const unsigned int widest = WritePropsBody(body, a);
 	EXPECT_EQ((unsigned int)(SNAP_EVENT_MASK_BYTES + SNAP_EVBYTES_PROPS), widest);
 	EXPECT_LE(SNAP_EVBYTES_PROPS, SNAP_EVBYTES_MAX) << "the envelope sizes every event buffer";
@@ -3376,6 +3410,7 @@ TEST(SnapshotFormat, APropsCarriesOnlyTheUniformSlotsThatAreSet)
 	EXPECT_EQ(-5, b.members[7]);
 	EXPECT_EQ(0, b.uvCount) << "no words given, none written";
 	EXPECT_EQ(0x0456, b.marineSprite);
+	EXPECT_EQ(0x0789, b.hiddenFrom);
 	EXPECT_EQ(0u, PropsMoved(a, b) & ((DWORD)0xFFFF << 16))
 		<< "the lights, members, user variables and marine sprite come back as written";
 	EXPECT_EQ(0xFF, b.uniSet);
@@ -4297,9 +4332,9 @@ TEST(SnapshotFormat, APropsSetCarriesTheMembersItWasToldInAFourthByte)
 	c.memberSet |= SNAP_PROPSM_FRICTION;
 	EXPECT_EQ((DWORD)SNAP_PROPS4_MEMBERS << 24, PropsMoved(a, c));
 
-	a.flags4 = 0x80;
+	a.flags4 = SNAP_PROPS4_USERVARS;
 	EXPECT_EQ((unsigned int)SNAP_EVENT_MASK_BYTES + 2, WritePropsBody(body, a))
-		<< "an unknown fourth-byte flag opens nothing";
+		<< "a fourth-byte flag this build only reads opens nothing";
 }
 
 // [Kaori-Chani] The user variables ride the fourth byte after the marine's sprite, a two-byte count
@@ -4364,6 +4399,34 @@ TEST(SnapshotFormat, APropsSetCarriesItsUserWordsAfterAMarineSprite)
 	a.flags4 = SNAP_PROPS4_USERWORDS;
 	EXPECT_EQ((unsigned int)(SNAP_EVENT_MASK_BYTES + 1 + 1 + 1 + 1 + 1 + 2),
 		WritePropsBody(body, a)) << "no words given, a count of none";
+}
+
+// [MGOOOOOO] Whose view leaves an actor out goes last, after the words, so a reader that doesn't know it skips it.
+TEST(SnapshotFormat, APropsSetNamesWhoseViewLeavesItOutLast)
+{
+	BYTE packed[6];
+	Put16(packed, 7);
+	Put32(packed + 2, 42);
+	const SnapUserWords w = { packed, 1 };
+	SnapProps a, b;
+	memset(&a, 0, sizeof(a));
+	a.flags4 = SNAP_PROPS4_USERWORDS | SNAP_PROPS4_HIDDENFROM;
+	a.uvCount = 1;
+	a.uvHash = UserWordsHash(packed, 1);
+	a.hiddenFrom = 3;
+	BYTE body[SNAP_MAX_EVENT_BYTES];
+	const unsigned int n = WritePropsBody(body, a, &w);
+	EXPECT_EQ(3, Read16(body + n - 2));
+	EXPECT_EQ(0, memcmp(packed, body + n - 8, sizeof(packed)));
+	SnapUserWords r = { NULL, 0 };
+	ASSERT_TRUE(ReadProps(body + 2, body[1], b, &r));
+	EXPECT_EQ(3, b.hiddenFrom);
+	EXPECT_EQ(0u, PropsMoved(a, b));
+	for (unsigned int cut = 0; cut < body[1]; ++cut)
+		EXPECT_FALSE(ReadProps(body + 2, cut, b, &r)) << "cut at " << cut;
+	SnapProps c = a;
+	c.hiddenFrom = 4;
+	EXPECT_EQ((DWORD)SNAP_PROPS4_HIDDENFROM << 24, PropsMoved(a, c)) << "another master";
 }
 
 // [Kaori-Chani] A set takes words to the cap and leaves the rest out, the widest inside one payload
@@ -4752,6 +4815,12 @@ TEST(SnapshotFormat, AnEntersFlightFollowsItsSpawnAge)
 	frac.tics = 0;
 	EXPECT_EQ(n - 7, WriteRecordBody(rec, f, mask, 7, e, NULL, 0, NULL, &frac)) << "none to tell";
 	EXPECT_EQ((BYTE)0x05, rec[2]);
+	// [MGOOOOOO] One that didn't fly tells the cut of its first stay so too.
+	frac.tics = ComputeFlightPack(0, 3);
+	EXPECT_EQ(n, WriteRecordBody(rec, f, mask, 7, e, NULL, 0, NULL, &frac));
+	ASSERT_TRUE(ReadFlight(rec + 13, n - 13, back));
+	EXPECT_EQ(0, ComputeFlightPackedTics(back.tics));
+	EXPECT_EQ(3, ComputeFlightPackedCut(back.tics));
 	frac.tics = 6;
 	EXPECT_FALSE(CarriesFlight(SNAPGRP_VELMISC, &frac)) << "an update";
 	EXPECT_FALSE(CarriesFlight(mask, NULL));

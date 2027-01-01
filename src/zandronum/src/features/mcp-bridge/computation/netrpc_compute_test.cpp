@@ -362,9 +362,10 @@ TEST(ComputeSectorStateJson, HeightsLightColoursWithoutAlphaAndFlats)
 	r.glowFloorHeight = 48;
 	r.glowCeilingColor = 0xffffffffu;
 	r.fogDensity = 96;
+	r.reverb = 2304;
 	EXPECT_EQ("{\"i\":3,\"floor\":8.000,\"ceiling\":128.250,\"light\":160,\"color\":1122867,\"fade\":4214880,\"desat\":12,\"floorTex\":\"FLOOR4_8\",\"ceilingTex\":\"CEIL3_5\","
 		"\"gravity\":0.500,\"friction\":0.906,\"special\":1024,\"reflect\":[0.250,0.000],\"scale\":[2.000,0.000,0.000,0.500],\"rotation\":[90.000,0.000],"
-		"\"damage\":[-2,8,5,128],\"damageType\":\"Fire\",\"glow\":[16711680,48.000,4294967295,0.000],\"fogDensity\":96,\"health\":[0,0,0],\"lights\":[]}",
+		"\"damage\":[-2,8,5,128],\"damageType\":\"Fire\",\"glow\":[16711680,48.000,4294967295,0.000],\"fogDensity\":96,\"reverb\":2304,\"health\":[0,0,0],\"lights\":[]}",
 		ComputeSectorStateJson(r));
 }
 

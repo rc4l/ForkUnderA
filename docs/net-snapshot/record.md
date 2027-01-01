@@ -88,6 +88,8 @@ version of their own; `CSNAP_VERSION_MIN` is the oldest still read:
 - v37: wire v53 payloads, whose chain heads may tell a Death's way (`SNAP_HEAD_WAY`).
 - v38: wire v54 payloads, whose records may carry a phase and carry (`SNAPGRP_SUBTIC`) and whose
   property sets may carry speeds, minimums and held weapons' (features/subtic).
+- v39: wire v55 payloads, whose missiles' flights may tell a first stay cut short, whose ends may tell
+  how far on they ended, and whose property sets may name the actor whose view leaves one out.
 
 The property event this port added moved neither version: it is self-describing, so a reader that
 does not know it steps over it by its length ([format.md](format.md)).

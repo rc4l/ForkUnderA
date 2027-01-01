@@ -97,6 +97,8 @@
 #include "computation/rejumpdelay_compute.h"   // [rc4l] ComputeTakeoffJumpTics
 #include "features/sector-damage/computation/sectordamage_compute.h"	// [Doruk-Aksoy] the hazard's interval
 #include "features/reverse-gravity/reversegravity.h"	// [MGOOOOOO] Reversed, the reverse gravity gate
+#include "features/net-snapshot/capture.h"	// [MGOOOOOO] NoteOwnMade
+#include "features/net-replication/statesounds.h"	// [MGOOOOOO] PlayPlayerCry
 #include "features/reverse-gravity/computation/reversegravity_compute.h"	// [MGOOOOOO] the mirrored ground rules
 
 static FRandom pr_skullpop ("SkullPop");
@@ -1607,13 +1609,13 @@ bool APlayerPawn::UpdateWaterLevel (fixed_t oldz, bool splash)
 	{
 		if (oldlevel < 3 && waterlevel == 3)
 		{ // Our head just went under.
-			S_Sound (this, CHAN_VOICE, "*dive", 1, ATTN_NORM);
+			zx::netreplication::PlayPlayerCry (this, CHAN_VOICE, "*dive");
 		}
 		else if (oldlevel == 3 && waterlevel < 3)
 		{ // Our head just came up.
 			if (player->air_finished > level.time)
 			{ // We hadn't run out of air yet.
-				S_Sound (this, CHAN_VOICE, "*surface", 1, ATTN_NORM);
+				zx::netreplication::PlayPlayerCry (this, CHAN_VOICE, "*surface");
 			}
 			// If we were running out of air, then ResetAirSupply() will play *gasp.
 		}
@@ -1637,7 +1639,7 @@ bool APlayerPawn::ResetAirSupply (bool playgasp)
 
 	if (playgasp && wasdrowning)
 	{
-		S_Sound (this, CHAN_VOICE, "*gasp", 1, ATTN_NORM);
+		zx::netreplication::PlayPlayerCry (this, CHAN_VOICE, "*gasp");
 	}
 	if (level.airsupply> 0 && player->mo->AirCapacity > 0) player->air_finished = (int)(level.time + FixedMul(level.airsupply, player->mo->AirCapacity));
 	else player->air_finished = INT_MAX;
@@ -2638,37 +2640,38 @@ DEFINE_ACTION_FUNCTION(AActor, A_PlayerScream)
 	}
 
 	// Handle the different player death screams
+	// [MGOOOOOO] Found unskinned, as the other clients are told the name and each plays it from the skin it draws.
 	if ((((level.flags >> 15) | (dmflags)) &
 		(DF_FORCE_FALLINGZD | DF_FORCE_FALLINGHX)) &&
 		zx::reversegravity::GroundVelZ(zx::reversegravity::Reversed(self), self->velz) <= -39*FRACUNIT)
 	{
-		sound = S_FindSkinnedSound (self, "*splat");
+		sound = S_FindSkinnedSound (self, "*splat") ? S_FindSound ("*splat") : 0;
 		chan = CHAN_BODY;
 	}
 
 	if (!sound && self->special1<10)
 	{ // Wimpy death sound
-		sound = S_FindSkinnedSoundEx (self, "*wimpydeath", self->player->LastDamageType);
+		sound = S_FindUnskinnedSoundEx (self, "*wimpydeath", self->player->LastDamageType);
 	}
 	if (!sound && self->health <= -50)
 	{
 		if (self->health > -100)
 		{ // Crazy death sound
-			sound = S_FindSkinnedSoundEx (self, "*crazydeath", self->player->LastDamageType);
+			sound = S_FindUnskinnedSoundEx (self, "*crazydeath", self->player->LastDamageType);
 		}
 		if (!sound)
 		{ // Extreme death sound
-			sound = S_FindSkinnedSoundEx (self, "*xdeath", self->player->LastDamageType);
+			sound = S_FindUnskinnedSoundEx (self, "*xdeath", self->player->LastDamageType);
 			if (!sound)
 			{
-				sound = S_FindSkinnedSoundEx (self, "*gibbed", self->player->LastDamageType);
+				sound = S_FindUnskinnedSoundEx (self, "*gibbed", self->player->LastDamageType);
 				chan = CHAN_BODY;
 			}
 		}
 	}
 	if (!sound)
 	{ // Normal death sound
-		sound = S_FindSkinnedSoundEx (self, "*death", self->player->LastDamageType);
+		sound = S_FindUnskinnedSoundEx (self, "*death", self->player->LastDamageType);
 	}
 
 	if (chan != CHAN_VOICE)
@@ -2682,7 +2685,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_PlayerScream)
 			}
 		}
 	}
-	S_Sound (self, chan, sound, 1, ATTN_NORM);
+	S_Sound (self, chan | CHAN_SKINVOLUME, sound, 1, ATTN_NORM);
 
 	// [AK] After playing the death sound, if self->player was a null pointer
 	// before and had to be changed temporarily, reset it back.
@@ -2713,6 +2716,9 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SkullPop)
 	}
 
 	self->flags &= ~MF_SOLID;
+	// [MGOOOOOO] features/net-snapshot: another player's flies here as the server's own does, by its records.
+	if (zx::netsnapshot::ServerPlaysPlayerStates(self))
+		return;
 	mo = (APlayerPawn *)Spawn (spawntype, self->x, self->y, self->z + 48*FRACUNIT, NO_REPLACE);
 	mo->target = self; // [AK] We need some way to retrieve the original body, so make it the target.
 	mo->velx = pr_skullpop.Random2() << 9;
@@ -2720,6 +2726,8 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SkullPop)
 	mo->velz = 2*FRACUNIT + (pr_skullpop() << 6);
 	// Attach player mobj to bloody skull
 	player = self->player;
+	// [MGOOOOOO] features/net-snapshot: their own client pops one itself.
+	zx::netsnapshot::NoteOwnMade(mo, player);
 
 	// [RK] Before we set the old player to NULL we have to transfer over the
 	// new actor to any running scripts that have the old body as the activator.
@@ -2747,6 +2755,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SkullPop)
 	if (player != NULL)
 	{
 		player->mo = mo;
+		zx::netsnapshot::SendHead(player);	// [MGOOOOOO]
 		if (player->camera == self)
 		{
 			player->camera = mo;

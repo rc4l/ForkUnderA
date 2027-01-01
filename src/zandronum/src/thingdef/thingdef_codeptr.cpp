@@ -77,6 +77,7 @@
 #include "features/decorate-uzdoom/checks.h"	// [Doruk-Aksoy] the Check* tests the A_ jumps share with expressions
 #include "features/decorate-uzdoom/computation/checks_compute.h"
 #include "features/net-session/netrole.h"
+#include "features/net-client/ownstops.h"   // [MGOOOOOO] whose A_StopSound a client leaves to the server
 #include "features/acs-parity/acsparity.h"
 #include "features/decorate-uzdoom/computation/decoratemath_compute.h"
 #include "features/decorate-uzdoom/computation/decorateparams_compute.h"
@@ -105,6 +106,8 @@
 #include "features/net-replication/actorstate.h"
 #include "features/net-replication/playerstate.h"
 #include "features/net-replication/effects.h"	// [Doruk-Aksoy] A_SoundVolume to clients
+#include "features/net-replication/stateprints.h"	// [MGOOOOOO] A_PrintBold to clients
+#include "features/net-replication/statesounds.h"
 #include "features/net-snapshot/ghostactor.h"	// [Doruk-Aksoy] MirrorTakesJump
 #include "features/attach-light/attachlight.h"	// [Doruk-Aksoy] A_AttachLightDef, A_AttachLight, A_RemoveLight
 #include "features/change-model/changemodel.h"	// [Doruk-Aksoy] A_ChangeModel and the model flag actions
@@ -123,6 +126,7 @@
 #include "features/spawnprojectile/computation/spawnprojectile_compute.h"
 #include "features/sound-overlap/computation/sound_overlap_compute.h"   // [Doruk-Aksoy] A_StartSound's flags as a channel
 #include "features/net-snapshot/capture.h"	// [Kaori-Chani] ClientEffect
+#include "features/net-snapshot/computation/toldrender_compute.h"	// [MGOOOOOO] SNAP_OWN_ANGLE
 #include "features/net-snapshot/ghostactor.h"	// [Kaori-Chani] MirrorAimRef
 #include "features/net-snapshot/missilerun.h"	// [Kaori-Chani] ShotOptions
 #include "features/blockmap-filter/cellarrays.h"	// [Doruk-Aksoy] zx::cells::Refresh
@@ -569,7 +573,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_PlaySound)
 	}
 }
 
-// [Doruk-Aksoy] A_StopSound's body, which A_StopSounds runs for each slot of its range.
+// [Doruk-Aksoy] A_StopSound's body, which A_StopSoundEx runs too and A_StopSounds for each slot of its range.
 static void StopSoundFromState(AActor *self, AActor *stateowner, int slot)
 {
 	// [AK] We need to handle this differently if the calling actor is a CustomInventory item
@@ -580,15 +584,22 @@ static void StopSoundFromState(AActor *self, AActor *stateowner, int slot)
 			return;
 	}
 
-	// [Doruk-Aksoy] Every stop goes out, as a client runs the state before the server's sounds reach it and stopped nothing.
-	if ( NETWORK_GetState( ) == NETSTATE_SERVER )
-		SERVERCOMMANDS_StopSound( self, slot );
+	// [MGOOOOOO] A client runs another player's states a tic or two off the sounds the server tells it, and its own stop cut the shot after it.
+	if ( zx::netclient::LeavesStopToServer( self ))
+		return;
 
-	S_StopSound(self, slot);
+	if ( NETWORK_GetState( ) != NETSTATE_SERVER )
+	{
+		S_StopSound(self, slot);
+		return;
+	}
+
+	// [Doruk-Aksoy] Every stop goes out, as a client runs the state before the server's sounds reach it and stopped nothing.
+	// [MGOOOOOO] Not by S_StopSound, which tells a player's stop a second time and a server has no sounds to stop.
+	SERVERCOMMANDS_StopSound( self, slot );
 
 	// [AK] If we're the server, remove this channel from the list of looping channels.
-	if ( NETWORK_GetState( ) == NETSTATE_SERVER )
-		SERVER_UpdateLoopingChannels( self, slot, 0, 0, 0, true );
+	SERVER_UpdateLoopingChannels( self, slot, 0, 0, 0, true );
 }
 
 DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_StopSound)
@@ -877,21 +888,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_StopSoundEx)
 
 	if (channel > NAME_Auto && channel <= NAME_SoundSlot7)
 	{
-		// [AK] We need to handle this differently if the calling actor is a CustomInventory item
-		// being picked up. Let the server tell the clients to stop the sound.
-		if (( stateowner != NULL ) && ( stateowner != self ) && ( stateowner->IsKindOf( RUNTIME_CLASS( ACustomInventory ))))
-		{
-			if (( NETWORK_InClientMode( )) && (( stateowner->NetworkFlags & NETFL_CLIENTSIDEONLY ) == false ))
-				return;
-			else if ( NETWORK_GetState( ) == NETSTATE_SERVER )
-				SERVERCOMMANDS_StopSound( self, int(channel) - NAME_Auto );
-		}
-
-		S_StopSound (self, int(channel) - NAME_Auto);
-
-		// [AK] If we're the server, remove this channel from the list of looping channels.
-		if ( NETWORK_GetState() == NETSTATE_SERVER )
-			SERVER_UpdateLoopingChannels( self, int(channel) - NAME_Auto, 0, 0, 0, true );
+		StopSoundFromState(self, stateowner, int(channel) - NAME_Auto);
 	}
 }
 
@@ -3633,6 +3630,9 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SpawnItemEx)
 			// [AK] Set the stencil color if necessary.
 			if ( mo->Ext().fillcolor != mo->GetDefault( )->Ext().fillcolor )
 				SERVERCOMMANDS_SetThingProperty( mo, APROP_StencilColor );
+
+			zx::netreplication::SendTakenLook( mo, !!( flags & SIXF_TRANSFERSPRITEFRAME ), !!( flags & SIXF_TRANSFERALPHA ), !!( flags & SIXF_TRANSFERRENDERSTYLE ), !!( flags & SIXF_TRANSFERROLL ));	// [MGOOOOOO]
+			zx::netreplication::SendHiddenFrom( mo );	// [MGOOOOOO]
 		}
 
 		// [BC] Flag this actor as being client-spawned.
@@ -3864,10 +3864,16 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_PrintBold)
 	ACTION_PARAM_FLOAT(time, 1);
 	ACTION_PARAM_NAME(fontname, 2);
 
+	ACTION_SET_RESULT(false);	// Prints should never set the result for inventory state chains!
+	// [MGOOOOOO] features/net-replication: another player's body's comes from the server.
+	if (zx::netreplication::StateSoundScope::Mutes(self))
+		return;
+
 	float saved = con_midtime;
 	FFont *font = NULL;
 	
 	if (text[0] == '$') text = GStrings(text+1);
+	zx::netreplication::TellStateBold(self, text, time, fontname);
 	if (fontname != NAME_None)
 	{
 		font = V_GetFont(fontname);
@@ -3880,7 +3886,6 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_PrintBold)
 	FString formatted = strbin1(text);
 	C_MidPrintBold(font != NULL ? font : SmallFont, formatted.GetChars());
 	con_midtime = saved;
-	ACTION_SET_RESULT(false);	// Prints should never set the result for inventory state chains!
 }
 
 //===========================================================================
@@ -4820,7 +4825,7 @@ static bool NoPlayerNear(AActor *self, double range, bool twodi, bool (*near)(AA
 	{
 		if (playeringame[i])
 		{
-			// [Doruk-Aksoy] Always check from each player as this machine draws it, at level 3 a remote player's mirror, which its pawn only follows once a tic.
+			// [Doruk-Aksoy] Always check from each player as this machine draws it, a remote player's mirror, which its pawn only follows once a tic.
 			if (near(self, zx::netsnapshot::DrawnPlayerActor(i), range, twodi))
 			{
 				return false;
@@ -5287,7 +5292,8 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_Burst)
 	// An self with radius 20 and height 64 creates ~40 chunks.
 	numChunks = MAX<int> (4, (int)(self->radius>>FRACBITS)*(int)(self->height>>FRACBITS)/32);
 	i = (pr_burst.Random2()) % (numChunks/4);
-	for (i = MAX (24, numChunks + i); i >= 0; i--)
+	// [MGOOOOOO] features/net-snapshot: another player's pieces come here as the server's own, by their records.
+	for (i = zx::netsnapshot::ServerPlaysPlayerStates(self) ? -1 : MAX (24, numChunks + i); i >= 0; i--)
 	{
 		mo = Spawn(chunk,
 			self->x + (((pr_burst()-128)*self->radius)>>7),
@@ -5302,6 +5308,8 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_Burst)
 			mo->RenderStyle = self->RenderStyle;
 			mo->alpha = self->alpha;
 			mo->CopyFriendliness(self, true);
+			// [MGOOOOOO] features/net-snapshot: a player's own client bursts its own copy of the body.
+			zx::netsnapshot::NoteOwnMade(mo, self->player);
 		}
 	}
 
@@ -6520,6 +6528,8 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SetPainThreshold)
 // No gating here: P_RemoveThing already broadcasts SERVERCOMMANDS_DestroyThing when we are
 // the server (p_things.cpp:511).
 //
+// [MGOOOOOO] The three actions Zandronum 3.2.1 has default to RMVF_EVERYTHING (actor.txt), as called without flags they removed any actor there, and each target is removed once.
+//
 //===========================================================================
 enum RMVF_flags
 {
@@ -6544,15 +6554,15 @@ static void DoRemove(AActor *removetarget, int flags, const PClass *filter, FNam
 	{
 		P_RemoveThing(removetarget);
 	}
-	if ((flags & RMVF_MISC) && !((removetarget->flags3 & MF3_ISMONSTER) && (removetarget->flags & MF_MISSILE)))
+	else if ((flags & RMVF_MISC) && !((removetarget->flags3 & MF3_ISMONSTER) && (removetarget->flags & MF_MISSILE)))
 	{
 		P_RemoveThing(removetarget);
 	}
-	if ((removetarget->flags3 & MF3_ISMONSTER) && !(flags & RMVF_NOMONSTERS))
+	else if ((removetarget->flags3 & MF3_ISMONSTER) && !(flags & RMVF_NOMONSTERS))
 	{
 		P_RemoveThing(removetarget);
 	}
-	if ((removetarget->flags & MF_MISSILE) && (flags & RMVF_MISSILES))
+	else if ((removetarget->flags & MF_MISSILE) && (flags & RMVF_MISSILES))
 	{
 		P_RemoveThing(removetarget);
 	}
@@ -6851,6 +6861,7 @@ DEFINE_ACTION_FUNCTION_PARAMS (AActor, A_FaceConsolePlayer) {
 		return;
 
 	// Find the angle between the actor and the console player.
+	const angle_t before = self->angle;
 	Angle = self->AngleTo(pConsolePlayer);
 	DeltaAngle = Angle - self->angle;
 
@@ -6860,6 +6871,10 @@ DEFINE_ACTION_FUNCTION_PARAMS (AActor, A_FaceConsolePlayer) {
 		self->angle += MaxTurnAngle;
 	else
 		self->angle -= MaxTurnAngle;
+
+	// [MGOOOOOO] features/net-snapshot: each client's mirror faces its own player, and a server's turn to the first one is told to nobody, as stock never sent it.
+	zx::netsnapshot::NoteOwnPose( self, zx::netsnapshot::SNAP_OWN_ANGLE );
+	zx::netsnapshot::NoteUntoldTurn( self, before );
 }
 
 //===========================================================================
@@ -8427,8 +8442,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_ClientsideACSExecute)
 		return;
 
 	// [Doruk-Aksoy] A snapshot mirror's script takes the client's own copy behind it, as a server's ACSScriptExecute would, else the mirror.
-	AActor *const behind = zx::netsnapshot::ActorBehindMirror(self);
-	bool res = !!P_ExecuteSpecial(ACS_ExecuteWithResult, NULL, behind != NULL ? behind : self, false, -scriptname, arg1, arg2, arg3, arg4);
+	bool res = !!P_ExecuteSpecial(ACS_ExecuteWithResult, NULL, zx::netsnapshot::ScriptActivator(self), false, -scriptname, arg1, arg2, arg3, arg4);
 
 	ACTION_SET_RESULT(res);
 }

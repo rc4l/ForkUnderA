@@ -15,6 +15,7 @@
 #include "tarray.h"
 
 struct seg_t;
+struct side_t;
 struct line_t;
 struct sector_t;
 struct vertex_t;
@@ -78,6 +79,9 @@ struct FFFace
 	bool inner;   // [Doruk-Aksoy] an inward face of the front sector's own slab, rather than one of the back's
 };
 enum { kMaxFFFaces = 16 };
+
+// [MGOOOOOO] The control line's side whose middle texture a 3D floor's faces show, or NULL with no master.
+side_t *FFControlSide(const F3DFloor *rover);
 
 // [rc4l] A face's texture by BuildFFBlock's rule: the sidedef's upper or lower when the slab asks for one, else the master sidedef's middle; false with no master.
 bool FFFaceTexture(const seg_t *seg, const F3DFloor *rover, FTextureID &texid, int &texpos);

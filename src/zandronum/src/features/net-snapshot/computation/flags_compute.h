@@ -35,10 +35,13 @@ typedef char snap_assert_flag_words[(SNAPFW_COUNT == SNAP_FLAGWORDS) ? 1 : -1];
 // and asserted against it in capture.cpp.
 static const uint32_t SNAP_MF_SOLID = 0x00000002;
 static const uint32_t SNAP_MF_SHOOTABLE = 0x00000004;
+static const uint32_t SNAP_MF_NOSECTOR = 0x00000008;
 static const uint32_t SNAP_MF_NOBLOCKMAP = 0x00000010;
 static const uint32_t SNAP_MF_NOGRAVITY = 0x00000200;
 static const uint32_t SNAP_MF_NOCLIP = 0x00001000;
 static const uint32_t SNAP_MF_INCHASE = 0x00002000;
+static const uint32_t SNAP_MF_MISSILE = 0x00010000;
+static const uint32_t SNAP_MF_CORPSE = 0x00100000;
 static const uint32_t SNAP_MF_FRIENDLY = 0x08000000;
 static const uint32_t SNAP_MF2_ONMOBJ = 0x00000800;
 static const uint32_t SNAP_MF4_SCROLLMOVE = 0x00080000;
@@ -73,11 +76,15 @@ uint32_t ComputeFlagApply(int word, uint32_t mirror, uint32_t cls, uint32_t carr
 
 // [Kaori-Chani] The server's actor's word as a client knows it: the class's with the carried
 // difference applied.
+// [MGOOOOOO] One that died has lost MF_SHOOTABLE too, which death takes and no record carries.
 uint32_t ComputeFlagServerWord(int word, uint32_t cls, uint32_t carriedXor);
 
 // [Kaori-Chani] The word a mirror's wall, actor and plane stops read: its own carried bits, which a
 // script's change reaches, and the server's word for the rest, a forced bit's change included.
 uint32_t ComputeStopWord(int word, uint32_t mirror, uint32_t cls, uint32_t carriedXor);
+
+// [MGOOOOOO] A word's bits a mirror takes from its hidden legacy copy below level 3, where no record carries the words and the flag commands and a client's scripts reach that copy: the carried ones and MF_FRIENDLY, but for the sector link its hiding cuts and the missile mark a fast projectile's copy drops as it lands on its own.
+uint32_t ComputeFlagFollowed(int word);
 
 }} // namespace zx::netsnapshot
 

@@ -27,6 +27,9 @@ void TouchRetargetedLine(line_t *line);
 void NoteSentSector(int index, unsigned families);
 void NoteSentLine(int index, unsigned families);
 
+// [MGOOOOOO] A sector whose light and floor an actor's own state set at once, on a server: both to every client, none of which runs that state under snapshots.
+void SendDarkenedFloor(int index);
+
 // [rc4l] The tic's end on a server: the touched rows' changes to every client, then a slice of every row compared, so a change nobody touched still goes out within a second and is counted as missed.
 void SendChanges();
 

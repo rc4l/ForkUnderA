@@ -21,6 +21,7 @@ test("a client faults on a launch it never heard, one heard twice, and one the e
   assert.deepEqual(judgeLaunches(members, [[flight, silent], [flight, flight]]), ["the player's client heard 1 of 2 launches"]);
   assert.deepEqual(judgeLaunches(members, [[flight], [[{ launch: 2, death: 0 }, ...flight]]]), ["the observer's client played the launch sound twice at once"]);
   assert.deepEqual(judgeLaunches(members, [[[...flight, { launch: 1, death: 1 }]], [flight]]), ["the player's client still played the launch sound over the explosion"]);
+  assert.deepEqual(judgeLaunches(members, [[[...flight, { launch: 1, death: 1 }]], [flight]], true), [], "one made on the shooter plays on");
   assert.deepEqual(judgeLaunches(members, [[flight.slice(0, 2)], [flight]]), ["the player's client never heard a rocket explode"]);
 });
 
@@ -41,5 +42,5 @@ test("each shot is fired by the player and polled on every client", async () => 
 
 // [rc4l] A server runs at level 2 unless told otherwise, and only there was the launch unheard.
 test("the default level is among the configs", () => {
-  assert.deepEqual(CONFIGS.filter((c) => c.serverCvars.fua_snap_nolegacy === 2).map((c) => c.name), ["level2", "level2ping100"]);
+  assert.deepEqual(CONFIGS.filter((c) => c.serverCvars.fua_snap_nolegacy === 2).map((c) => c.name), ["level2shooter", "level2", "level2ping100"]);
 });

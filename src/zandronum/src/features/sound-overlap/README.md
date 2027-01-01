@@ -25,6 +25,7 @@ dropped when all 8 were busy.
 |---|---|---|
 | `CHAN_LOOP` / `CHANF_LOOP` | 256 | loops the sound (`CHAN_LOOP` in A_PlaySound's slot, as before; now named) |
 | `CHAN_NOSTOP` / `CHANF_NOSTOP` | 4096 | starts nothing while the actor already plays this sound on the slot, as uzdoom's `S_PlaySoundPitch` checks; a different sound still starts |
+| `CHAN_ANYSOUND` | 0x400000 | internal, with `CHAN_NOSTOP`: starts nothing while the slot plays any sound, for a monster's idle sound and Hexen's lightning |
 | `CHAN_OVERLAP` / `CHANF_OVERLAP` | 8192 | plays beside what the slot holds |
 | `CHAN_PICKUP` | `CHAN_ITEM\|CHAN_MAYBE_LOCAL` | as in UZDoom |
 | `CHANF_LISTENERZ`, `CHANF_MAYBE_LOCAL`, `CHANF_UI`, `CHANF_NOPAUSE` | 8, 16, 32, 64 | now reach the sound from A_StartSound, which dropped them |
@@ -33,9 +34,14 @@ dropped when all 8 were busy.
 | `CHANF_TRANSIENT` | `0x8000` | leaves the sound out of savegames, so a loaded game does not restart it (`ComputeChannelSaved`) |
 | `CHANF_FORCE` | `0x10000` | starts a one-shot even while sound is paused (a menu, a time freeze), where it plays once sound resumes (`ComputePauseBlocksStart`) |
 | `CHANF_SINGULAR` | `0x20000` | (`uzdoom@acfe82b9a8`) starts nothing while this sound already plays anywhere, as SNDINFO's `$singular` |
+| `CHAN_SKINVOLUME` | 0x800000 | internal, for `A_PlayerScream`: a player's sound keeps the `$volume` of the sound `$playeralias` ties it to |
 | `CHANF_RUMBLE`, `CHANF_NORUMBLE` | `0x40000`, `0x80000` | accepted and dropped: UZDoom's haptics hints, with no haptics here |
 
 `CHAN_NOSTOP` lives in `S_Sound(actor)`, so A_PlaySound, A_StartSound and ACS `PlaySound` share it.
+A server plays nothing and can't tell whether a sound still plays, so engine code that starts one only
+over silence passes the flag instead of asking `S_IsActorPlayingSomething` first: idle sounds, howls,
+`+RIPSOUNDNORESTART`, crush pain. Asked on a server, that function answers for the loops it told its
+clients of alone.
 Only clients hold the sounds, so online the server sends `SoundActorIfNotPlaying` and each client
 decides.
 
@@ -64,7 +70,8 @@ loops on the slot (`ComputeRefusedStartCutsLoop`), as the record did; offline st
 
 ## In-engine hooks
 
-- `s_sound.h`: `CHAN_NOSTOP`, `CHAN_OVERLAP`, `CHAN_LOCAL`, `CHAN_SINGULAR`; `CHAN_QUEUED` moved to `0x100000` to free 16384.
+- `s_sound.h`: `CHAN_NOSTOP`, `CHAN_OVERLAP`, `CHAN_LOCAL`, `CHAN_SINGULAR`; `CHAN_QUEUED` moved to `0x100000` to free 16384;
+  `CHAN_TOLD` marks what a client started on the server's word (features/net-client, `ComputeStopEnds`).
 - `s_sound.cpp`: `S_StartSound` (CHAN_AUTO's flags, stopping every sound on the slot, the near limit counting a tic's
   queued sounds through `ComputeCountsTowardLimit`), `S_Sound(actor)`
   (`CHAN_NOSTOP`), `S_Sound(channel)` (a local sound's `CHAN_NOSTOP` through `S_IsUnpositionedPlayingSomething`),

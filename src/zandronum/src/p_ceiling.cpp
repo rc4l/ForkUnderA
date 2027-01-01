@@ -41,6 +41,7 @@
 #include "features/net-snapshot/movers.h"	// [Kaori-Chani] the capture and its holds
 #include "features/net-snapshot/capture.h"	// [Kaori-Chani] MoverServerStops
 #include "features/line-specials/computation/movers_compute.h"	// [Doruk-Aksoy] crush modes
+#include "features/interpolation/computation/retire_compute.h"	// [MGOOOOOO] ComputeCeilingInstant
 #include "network.h"
 #include "sv_commands.h"
 #include "features/net-replication/mapstate.h"
@@ -419,6 +420,14 @@ DCeiling::DCeiling (sector_t *sec, fixed_t speed1, fixed_t speed2, int silent)
 	m_CeilingID = -1;
 }
 
+bool DCeiling::StopInterpolationIfInstant ()
+{
+	if (!zx::interpolation::ComputeCeilingInstant<fixed_t>(m_Direction, m_Speed, m_Sector->ceilingplane.d, m_BottomHeight, m_TopHeight))
+		return false;
+	StopInterpolation(true);
+	return true;
+}
+
 LONG DCeiling::GetID( void )
 {
 	return ( m_CeilingID );
@@ -672,20 +681,7 @@ DCeiling *DCeiling::Create(sector_t *sec, DCeiling::ECeiling type, line_t *line,
 	// Do not interpolate instant movement ceilings.
 	// Note for ZDoomGL: Check to make sure that you update the sector
 	// after the ceiling moves, because it hasn't actually moved yet.
-	fixed_t movedist;
-
-	if (ceiling->m_Direction < 0)
-	{
-		movedist = sec->ceilingplane.d - ceiling->m_BottomHeight;
-	}
-	else
-	{
-		movedist = ceiling->m_TopHeight - sec->ceilingplane.d;
-	}
-	if (ceiling->m_Speed >= movedist)
-	{
-		ceiling->StopInterpolation(true);
-	}
+	ceiling->StopInterpolationIfInstant();
 
 	// [BC] If we're the server, tell clients to create a ceiling.
 	if ( NETWORK_GetState( ) == NETSTATE_SERVER )

@@ -4,6 +4,7 @@
 #include "p_pspr.h"
 // [AK] New #includes.
 #include "p_acs.h"
+#include "features/net-replication/actorstate.h"	// [MGOOOOOO] SendHiddenFrom
 
 //==========================================================================
 //
@@ -194,6 +195,7 @@ void ASSIGN_AAPTR(AActor *toActor, int toSlot, AActor *ptr, int flags)
 		case AAPTR_MASTER: 
 			toActor->master = ptr; 
 			if (!(PTROP_UNSAFEMASTER & (flags))) VerifyMasterChain(toActor); 
+			zx::netreplication::SendHiddenFrom(toActor);	// [MGOOOOOO]
 			break;
 
 		case AAPTR_TRACER: 

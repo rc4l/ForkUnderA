@@ -91,11 +91,11 @@ async function bothWays(tag) {
   await c.rpc('sim.pause', {}).catch(() => {});
   await cap.exec(c, 'fua_dg_clusters 1');
   await cap.waitTics(c, 2);
-  await cap.exec(c, `fua_diligent_shot ${S}/${tag}_on.png`);
+  await cap.exec(c, cap.shotCommand(`${S}/${tag}_on.png`));
   const stats = String(await cap.exec(c, 'fua_dg_dynstats'));
   await cap.exec(c, 'fua_dg_clusters 0');
   await cap.waitTics(c, 2);
-  await cap.exec(c, `fua_diligent_shot ${S}/${tag}_off.png`);
+  await cap.exec(c, cap.shotCommand(`${S}/${tag}_off.png`));
   await cap.exec(c, 'fua_dg_clusters 1');
   await c.rpc('sim.resume', {}).catch(() => {});
   return stats;
