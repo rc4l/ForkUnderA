@@ -773,6 +773,11 @@ static int P_RainbowParticleColor( )
 namespace
 {
 
+using zx::portaltable::ComputeRailAdvance;
+using zx::portaltable::ComputeRailNearest;
+using zx::portaltable::PortalVec;
+using zx::portaltable::RailAlong;
+
 // [Doruk-Aksoy] features/portals: a rail's stretches as drawn, and a walk along them that runs on from one to the next.
 struct RailStretch
 {
