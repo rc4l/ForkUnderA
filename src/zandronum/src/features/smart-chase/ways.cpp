@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Doruk-Aksoy
 //
-// [Doruk-Aksoy] Ways learnt from the players: where one walked over something the maps do not show, or through a teleport line, a walker of each size is tried along it, and what it got along joins the maps.
+// [Doruk-Aksoy] Ways learnt from the players: where one walked over something the maps do not show, or through a teleport line, a walker of each size is tried along it, and what it got along joins the maps; and ways through the pairs of mouths there are (passages.h).
 #include "features/smart-chase/smartchase.h"
 
 #include <algorithm>
@@ -36,6 +36,9 @@ const int kTriesATic = 48, kTriesMost = 1500;
 const int kRefusedTics = 30 * TICRATE;
 // [Doruk-Aksoy] How far behind a teleport line a walker heads.
 const int64_t kBehind = 8 * kUnit;
+// [Doruk-Aksoy] How far before a mouth's edge its ways begin, and tics from one look at the mouths to the next: the least, and the most while they stand still, as something else there may have moved.
+const int64_t kBeforeMouth = 24 * kUnit;
+const int kMouthTics = 8, kMouthAge = 5 * TICRATE;
 
 // [Doruk-Aksoy] The walkers the smallest size's ways are tried for, the largest first, since pads are often as wide as one monster.
 struct Body { int wide, tall; };
@@ -65,7 +68,10 @@ struct Learner
 	std::vector<Found> found;	// the first is being tried
 	std::vector<Refused> refused;
 	int tried = -1;				// the tic of the last tries
+	int mouthTic = -1;			// and of the last look at the mouths, -1 for none yet
+	std::vector<Mouths> mouths;	// as they were then
 };
+std::vector<Mouths> g_mouths;
 Learner g_learners[kGroups];
 Trail g_trails[MAXPLAYERS];
 
@@ -265,20 +271,96 @@ bool Prove(AActor *walker, int g, Found &found)
 		to = KnownAt(g, path.back());
 	if (from < 0 || to < 0 || from == to || (found.line < 0 && !found.news && AreaOf(group, from) == AreaOf(group, to)))
 		return false;
-	// [Doruk-Aksoy] The oldest makes room.
-	while (group.ways.size() + 2 > (size_t)kMostWays)
-		group.ways.erase(group.ways.begin());
-	group.ways.push_back(Way{ from, to, found.line, path, found.land, found.wide, found.tall, 0, Hold() });
+	// [Doruk-Aksoy] The oldest learnt one makes room.
+	auto learnt = [](const Way &way) { return way.through.id == 0; };
+	while (std::count_if(group.ways.begin(), group.ways.end(), learnt) + 2 > kMostWays)
+		group.ways.erase(std::find_if(group.ways.begin(), group.ways.end(), learnt));
+	group.ways.push_back(Way{ from, to, found.line, path, found.land, found.wide, found.tall, 0, Hold(), Through() });
 	if (found.line < 0)
 	{
 		std::reverse(path.begin(), path.end());
-		group.ways.push_back(Way{ to, from, -1, path, found.land, found.wide, found.tall, 0, Hold() });
+		group.ways.push_back(Way{ to, from, -1, path, found.land, found.wide, found.tall, 0, Hold(), Through() });
 	}
 	WaysChanged(group);
 	return true;
 }
 
+// [Doruk-Aksoy] The way into one side of a mouth for a walker of this body, when it can walk in there and stand where it comes out.
+bool FindMouthWay(AActor *walker, int g, const Body &body, const Mouths &pair, int mouth, int side, Way &way)
+{
+	WayPoint at;
+	std::vector<WayPoint> path;
+	for (const WayPoint &next : ComputeMouthApproach(pair, mouth, side, kBeforeMouth, kTry))
+	{
+		at = path.empty() ? next : WayPoint{ next.x, next.y, at.z };
+		if (!StandsThere(walker, body.tall, at, path.empty()))
+			return false;
+		path.push_back(at);
+	}
+	WayPoint land = ComputeMouthSide(pair, 1 - mouth, (side + kSides / 2) % kSides, pair.radius + kTry);
+	if (!ComputeInMouth(pair, mouth, at, body.tall * kUnit) || !StandsThere(walker, body.tall, land, true) ||
+		std::abs(land.z + body.tall * kUnit / 2 - pair.at[1 - mouth].z) >= pair.radius)
+		return false;
+	const int from = KnownAt(g, path.front()), to = KnownAt(g, land);
+	if (from < 0 || to < 0 || from == to)
+		return false;
+	path.push_back(WayPoint{ pair.at[mouth].x, pair.at[mouth].y, at.z });
+	way = Way{ from, to, -1, path, land, body.wide, body.tall, 0, Hold(), Through{ pair.id, mouth, side } };
+	return true;
+}
+
+// [Doruk-Aksoy] Looks at every side of every mouth when they changed or that was long ago, the widest body of the size first.
+void TryMouths(AActor *walker, int g)
+{
+	Learner &learner = g_learners[g];
+	const int since = gametic - learner.mouthTic;
+	if (g_mouths.empty() || !Learns(g))
+		return;
+	if (learner.mouthTic >= 0 && (since < kMouthTics || (since < kMouthAge && ComputeMouthNews(learner.mouths, g_mouths) == kSameMouths)))
+		return;
+	learner.mouthTic = gametic;
+	learner.mouths = g_mouths;
+	const int64_t start = NowNs();
+	std::vector<Way> found;
+	for (const Mouths &pair : g_mouths)
+		for (int k = 0; k < 2 * kSides; k++)
+			for (int nth = 0; nth < (g == 0 ? kBodyCount : 1); nth++)
+			{
+				const Body body = BodyOf(g, nth);
+				const Trying trying(walker, body.wide);
+				Way way;
+				if (!FindMouthWay(walker, g, body, pair, k / kSides, k % kSides, way))
+					continue;
+				found.push_back(std::move(way));
+				break;
+			}
+	if (ComputeWaysTaken(g_groups[g].ways, std::move(found)))
+		WaysChanged(g_groups[g]);
+	const int64_t took = NowNs() - start;
+	g_stats.passageTests++;
+	g_stats.passageNs += took;
+	g_stats.passageMostNs = std::max(g_stats.passageMostNs, took);
+}
+
 } // namespace
+
+const Mouths *MouthsOf(const Way &way) { return way.through.id != 0 ? ComputeMouthsOf(g_mouths, way.through.id) : NULL; }
+
+void SetPassages(const std::vector<Passage> &passages)
+{
+	if (passages.empty() && g_mouths.empty())
+		return;
+	std::vector<Mouths> now = ComputeMouths(passages);
+	const bool others = ComputeMouthNews(g_mouths, now) == kOtherMouths;
+	for (Group &group : g_groups)
+	{
+		if (ComputeWaysMoved(g_mouths, now, group.ways))
+			WaysChanged(group);
+		// [Doruk-Aksoy] Monsters no way led from ask again, and the first of them looks at the new mouths.
+		group.entered += others;
+	}
+	g_mouths.swap(now);
+}
 
 std::pair<WayPoint, WayPoint> CrossingFrom(int g, int line, const WayPoint &from)
 {
@@ -357,6 +439,7 @@ void PlayerCrossed(const line_t *line, const AActor *actor)
 
 void TryWays(AActor *walker, int g)
 {
+	TryMouths(walker, g);
 	Learner &learner = g_learners[g];
 	if (learner.found.empty() || learner.tried == gametic)
 		return;
@@ -496,6 +579,7 @@ void ForgetWays()
 		learner = Learner();
 	for (Trail &trail : g_trails)
 		trail = Trail();
+	g_mouths.clear();
 }
 
 void ForgetWays(int g)

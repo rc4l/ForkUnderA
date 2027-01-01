@@ -29,6 +29,9 @@ void Watch(AActor *actor, const Gait &gait);
 // [Doruk-Aksoy] It must not go on as it is headed, so it swings well aside for a while.
 void TurnAside(AActor *actor);
 
+// [Doruk-Aksoy] It was put somewhere else, so nothing it was headed for holds.
+void Moved(AActor *actor);
+
 // [Doruk-Aksoy] Whether it stands lining a missile attack up.
 bool Aiming(const AActor *actor);
 enum Aim { kFire, kTurning, kLost };

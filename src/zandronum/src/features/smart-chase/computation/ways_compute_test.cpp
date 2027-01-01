@@ -43,7 +43,7 @@ struct Rooms
 	}
 	int Cell(int x, int y) const { return ComputeCellAt(grid, x * kUnit, y * kUnit); }
 	void Join(const std::vector<Way> &ways) { ComputeJumps(grid, pockets, ways, links.jumps); }
-	Way Straight(int from, int to, int length) const { return Way{ from, to, -1, { At(0, 0), At(length, 0) }, At(0, 0), 31, 64, 0, Hold() }; }
+	Way Straight(int from, int to, int length) const { return Way{ from, to, -1, { At(0, 0), At(length, 0) }, At(0, 0), 31, 64, 0, Hold(), Through() }; }
 };
 
 // [Doruk-Aksoy] The shortest distances by going over every step until none gets shorter.

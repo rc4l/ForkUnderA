@@ -314,6 +314,7 @@ static void PrintStats()
 	for (const Group &group : g_groups)
 		ways += (int)group.ways.size();
 	Printf("  ways: %d known; walks that were news %d, learnt %d, dropped %d; steps along them %d, waits %d, refused %d\n", ways, (int)s.found, (int)s.learnt, (int)s.lost, (int)s.waySteps, (int)s.wayWaits, (int)s.wayRefused);
+	Printf("  mouths: %d walkers went through; looked at %d times, %.0f us each and %.0f at the most\n", (int)s.passed, (int)s.passageTests, s.passageTests > 0 ? s.passageNs / 1e3 / s.passageTests : 0.0, s.passageMostNs / 1e3);
 	static const char *const kinds[kChaseKinds] = { "walking", "no route", "straight", "route", "held" };
 	for (int k = 0; k < kChaseKinds; k++)
 		Printf("  calls %-8s %7.1f a tic, %6.0f ns each, %.3f ms a tic, %.1f%% ready to fire\n", kinds[k], s.calls[k] / tics, (double)s.callNs[k] / std::max<int64_t>(1, s.calls[k]), s.callNs[k] / 1e6 / tics,
@@ -357,6 +358,44 @@ static void Dump(const char *path, int g)
 	}
 	fclose(f);
 	Printf("smartchase: wrote %s\n", path);
+}
+
+namespace {
+Passage g_toolPassage;		// id 0 for none
+double g_toolSwing = 0;		// how far its first mouth goes to and fro
+}
+
+void TickToolPassage()
+{
+	if (g_toolPassage.id == 0)
+		return;
+	Passage now = g_toolPassage;
+	now.y[0] += g_toolSwing * sin(gametic * M_PI / (8 * TICRATE));
+	SetPassages({ now });
+}
+
+// [Doruk-Aksoy] <x1> <y1> <x2> <y2> [radius] [swing] joins two mouths on the floor there for walkers alone, the first going to and fro, and off takes them away.
+DIAG_ONLY_CCMD(fua_dev_smartchase_passage)
+{
+	if (gamestate != GS_LEVEL || argv.argc() < 2)
+		return;
+	Passage pair = {};
+	if (argv.argc() > 4)
+	{
+		pair.id = 1;
+		pair.radius = argv.argc() > 5 ? atof(argv[5]) : 56;
+		for (int k = 0; k < 2; k++)
+		{
+			const fixed_t x = FLOAT2FIXED(atof(argv[1 + 2 * k])), y = FLOAT2FIXED(atof(argv[2 + 2 * k]));
+			pair.x[k] = FIXED2DBL(x);
+			pair.y[k] = FIXED2DBL(y);
+			pair.z[k] = FIXED2DBL(P_PointInSector(x, y)->floorplane.ZatPoint(x, y)) + pair.radius + 2;
+		}
+	}
+	g_toolSwing = argv.argc() > 6 ? atof(argv[6]) : 0;
+	g_toolPassage = pair;
+	if (pair.id == 0)
+		SetPassages({});
 }
 
 // [Doruk-Aksoy] stats, reset, walk [count] [spots], check [floors], lines and dump <file> [group], for judging the maps before anything follows them.

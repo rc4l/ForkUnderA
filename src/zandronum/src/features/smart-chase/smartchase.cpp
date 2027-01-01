@@ -932,6 +932,9 @@ void Tick()
 	}
 	if (g_refused)
 		return;
+#ifdef FUA_DIAGNOSTICS
+	TickToolPassage();
+#endif
 	ZX_ZONE("sim/smartchase");
 	Timed timed(g_stats.tickNs, g_stats.tickMostNs);
 	const bool starts = g_tasks.empty() && gametic - g_refreshStart >= fua_dev_smartchase_refresh;
