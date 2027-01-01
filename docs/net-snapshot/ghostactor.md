@@ -1312,7 +1312,7 @@ ends, or to a cap for a frame that never does, 33 to 64 tics by its id (`Compute
 else all wake on one. It doesn't fall asleep while time alone could change it (an extrapolated or
 unsettled sample, a fade, looks its flags blend, a model that blends into the next frame by the
 frame's tics, `SetMirrorModelBlends`, asked of features/change-model's `changemodel.cpp`), while
-something is still owed it (a
+its walk crosses tics a freeze held (`ghost_FreezeOver`), while something is still owed it (a
 target to resolve, user words its clock hasn't reached, held tics, a wire frame waiting for the
 hard resync) or while something else drives it (a player's, a flight, an actor hold, a stick, a
 legacy copy).

@@ -11826,6 +11826,12 @@ static void ghost_TakeRest(unsigned int id, AActor * pActor, const SnapRestVisit
 	const int rest = ComputeMayRest(v) ? ComputeRestTics(pActor->tics, ComputeRestCap(id)) : 0;
 	if (rest == 0)
 		return;
+	// [Kaori-Chani] Nor over tics a freezer held, which its own clock, a few tics behind the
+	// mirrors', still meets just after the freeze and a rest would pay as run.
+	const MsRing * const pRing = ms_RingOf(id);
+	if ((pActor->tics > 0) && (pRing != NULL)
+		&& ghost_FreezeOver(pActor, pRing->clockTic, pRing->clockTic + rest))
+		return;
 	// [Kaori-Chani] A frame's tics are what its model blends by, so they can't stand still.
 	if ((pActor->tics > 0) && (g_modelBlends != NULL) && g_modelBlends(pActor))
 	{
