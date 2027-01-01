@@ -1,7 +1,7 @@
 // [Doruk-Aksoy] lineportalcross' map, script and judges, without an engine.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildCrossWad, buildScript, firstDifference, judgeAgainst, judgeLaunch, judgeOurs, LANES, LANE_STEP, FAR_X, readLog, result, TICS, tidOf, uzdoomRun, USER_LANE } from "../scenarios/lineportalcross.mjs";
+import { buildCrossWad, buildScript, judgeAgainst, judgeLaunch, judgeOurs, LANES, LANE_STEP, FAR_X, readLog, result, TICS, tidOf, uzdoomRun, USER_LANE } from "../scenarios/lineportalcross.mjs";
 import { parseUdmf, readWad } from "../src/udmf.mjs";
 
 const FIX = 65536;
@@ -44,8 +44,7 @@ test("a run is held to UZDoom's by one shift for every lane, and names where a l
   assert.deepEqual(judgeAgainst(moving(0), readLog(goodLog())).length > 0, true);
   const a = readLog(goodLog()), b = readLog(goodLog((p, lane, t) => (lane.name === "quick" && t >= 30 ? { ...p, vx: 3 } : p)));
   assert.deepEqual(judgeAgainst(a, b), ["quick: parts from UZDoom at tic 30, vx 0.000 not 3.000"]);
-  assert.equal(firstDifference(a.lanes[0], a.lanes[0], 0), null);
-  assert.deepEqual(judgeAgainst(a, readLog("")), ["UZDoom did not log every lane"]);
+  assert.deepEqual(judgeAgainst(a, readLog("")), ["UZDoom did not log every lane", "UZDoom's use never reached the line"]);
   assert.match(judgeAgainst(a, readLog(goodLog().replace("portaluse 1", ""))).join(), /UZDoom's use/);
 });
 
