@@ -158,7 +158,7 @@ export function judgeTables(t) {
     if (!r) return faults.push(`line ${name} has no portal (${JSON.stringify(t.lineports[name])})`);
     for (const [k, v] of Object.entries(want)) if (r[k] !== v) faults.push(`line ${name}'s portal: ${k} ${JSON.stringify(r[k])}, not ${JSON.stringify(v)}`);
   };
-  // [Doruk-Aksoy] Linked pairs are capped at teleport, an interactive pair (Line_QuickPortal) is played as one; A and B both run north, so a crossing turns half way.
+  // [Doruk-Aksoy] A teleport pair (Line_SetPortal type 1) and an interactive one (Line_QuickPortal); A and B both run north, so a crossing turns half way.
   expectLine("a", { origin: L.a, destination: L.b, type: 1, flags: PORTF_TELEPORT, defflags: PORTF_TELEPORT, angle: 180 });
   expectLine("b", { origin: L.b, destination: L.a, type: 1, flags: PORTF_TELEPORT, angle: 180 });
   expectLine("lone", { origin: L.lone, destination: -1, flags: 0 });
