@@ -493,6 +493,7 @@ void DThinker::RunThinkers ()
 		}
 	} while (count != 0);
 
+	GC::StepTic();
 	ThinkCycles.Unclock();
 }
 
@@ -586,7 +587,6 @@ int DThinker::TickThinkers (FThinkerList *list, FThinkerList *dest)
 			if (node->ObjectFlags & OF_JustSpawned)
 				zx::netsnapshot::NoteFirstTickDone( node );
 			node->ObjectFlags &= ~OF_JustSpawned;
-			GC::CheckGC();
 		}
 		// [Kaori-Chani] features/net-snapshot: cleared after each thinker's turn, so ACS and level
 		// code spawn with no spawner.

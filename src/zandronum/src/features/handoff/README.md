@@ -109,6 +109,7 @@ Seams:
 - `gc/collect` (GameData), `dobjgc.cpp`
 - `gc/full` (Handoff), `dobjgc.cpp`
 - `gc/object` (GameData), `dobject.cpp`
+- `gc/tic_collect` (GameData), `dobjgc.cpp`
 - `handoff/after_tic` (Handoff), `features/gameloop/loop.cpp`
 - `handoff/before_tic` (Handoff), `features/gameloop/loop.cpp`
 - `handoff/effects` (Handoff), `features/handoff/effects.cpp`
