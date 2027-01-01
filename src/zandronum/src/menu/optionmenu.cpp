@@ -32,6 +32,9 @@
 **
 */
 
+#include <map>
+#include <string>
+#include <vector>
 #include "v_video.h"
 #include "v_font.h"
 #include "cmdlib.h"
@@ -637,3 +640,33 @@ public:
 };
 
 IMPLEMENT_CLASS(DCompatibilityMenu)
+
+// [Doruk-Aksoy] The items a rebuild replaces are freed by that menu's next one, since the item whose command asked for it is still running.
+void M_ReplaceOptionMenuItems (const char *menu, const std::vector<FOptionMenuItem *> &items)
+{
+	static std::map<std::string, std::vector<FOptionMenuItem *>> retired;
+
+	FMenuDescriptor **desc = MenuDescriptors.CheckKey(FName(menu));
+	if (desc == NULL || (*desc)->mType != MDESC_OptionsMenu)
+	{
+		for (FOptionMenuItem *item : items)
+			delete item;
+		return;
+	}
+
+	std::vector<FOptionMenuItem *> &old = retired[menu];
+	for (FOptionMenuItem *item : old)
+		delete item;
+	old.clear();
+
+	FOptionMenuDescriptor *opt = static_cast<FOptionMenuDescriptor *>(*desc);
+	for (unsigned i = 0; i < opt->mItems.Size(); ++i)
+		old.push_back(opt->mItems[i]);
+	opt->mItems.Clear();
+	for (FOptionMenuItem *item : items)
+		opt->mItems.Push(item);
+
+	if (opt->mSelectedItem >= static_cast<int>(opt->mItems.Size()))
+		opt->mSelectedItem = static_cast<int>(opt->mItems.Size()) - 1;
+	opt->CalcIndent();
+}

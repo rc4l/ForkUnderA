@@ -58,6 +58,10 @@
 #include "features/crashreport/zx_crashreport.h" // [rc4l] report graceful fatals to GlitchTip
 #include "features/fatallog/fatallog.h"
 #include "features/acs-keyinput/uicursor.h"   // [Doruk-Aksoy] a script UI mode's pointer
+#include "features/config-import/zx_configimport.h"	// [Doruk-Aksoy] another port's settings, offered on a first launch
+#include "features/iwad-startup/computation/iwadstartup_compute.h"	// [Doruk-Aksoy] kIwadPickRescan
+#include <string>
+#include <vector>
 #include <cstddef>
 #include <cstdint>
 #include "version.h"
@@ -435,6 +439,16 @@ void I_PrintStr (const char *cp)
 	fflush (stdout);
 }
 
+// [Doruk-Aksoy] features/config-import: imports the offered ini at `index` and asks for the IWAD again, which the imported folders may add to.
+static int ImportThenRescan (size_t index)
+{
+	std::string note;
+	const std::string path = zx::configimport::StartupInis()[index].path;
+	if (!zx::configimport::ImportAtStartup (path, note))
+		fprintf (stderr, "%s\n", note.c_str());
+	return zx::kIwadPickRescan;
+}
+
 #ifndef NO_GTK
 // GtkTreeViews eats return keys. I want this to be like a Windows listbox
 // where pressing Return can still activate the default button.
@@ -471,6 +485,13 @@ gint CheckEscape (GtkWidget *widget, GdkEventKey *event, gpointer func_data)
 void ClickedOK(GtkButton *button, gpointer func_data)
 {
 	*(int *)func_data = 1;
+	gtk_main_quit();
+}
+
+// [Doruk-Aksoy] The import row's button, which closes the dialog as its own kind of answer.
+void ClickedImport(GtkButton *button, gpointer func_data)
+{
+	*(int *)func_data = 2;
 	gtk_main_quit();
 }
 
@@ -549,6 +570,24 @@ int I_PickIWad_Gtk (WadStuff *wads, int numwads, bool showwin, int defaultiwad)
 	selection = gtk_tree_view_get_selection (GTK_TREE_VIEW(tree));
 	gtk_tree_selection_select_iter (selection, &defiter);
 
+	// [Doruk-Aksoy] On a first launch, another port's settings to import.
+	const std::vector<zx::configimport::FoundIni> &inis = zx::configimport::StartupInis();
+	GtkWidget *importlist = NULL;
+	if (!inis.empty())
+	{
+		hbox = gtk_hbox_new (FALSE, 10);
+		gtk_box_pack_start (GTK_BOX(vbox), hbox, false, false, 0);
+		gtk_box_pack_start (GTK_BOX(hbox), gtk_label_new ("Import settings from:"), false, false, 0);
+		importlist = gtk_combo_box_new_text ();
+		for (const zx::configimport::FoundIni &ini : inis)
+			gtk_combo_box_append_text (GTK_COMBO_BOX(importlist), zx::configimport::ComputeIniLabel (ini, 46).c_str());
+		gtk_combo_box_set_active (GTK_COMBO_BOX(importlist), 0);
+		gtk_box_pack_start (GTK_BOX(hbox), importlist, true, true, 0);
+		widget = gtk_button_new_with_label ("Import");
+		gtk_box_pack_start (GTK_BOX(hbox), widget, false, false, 0);
+		g_signal_connect (widget, "clicked", G_CALLBACK(ClickedImport), &close_style);
+	}
+
 	// Create the hbox for the bottom row.
 	hbox = gtk_hbox_new (FALSE, 0);
 	gtk_box_pack_end (GTK_BOX(vbox), hbox, false, false, 0);
@@ -582,6 +621,7 @@ int I_PickIWad_Gtk (WadStuff *wads, int numwads, bool showwin, int defaultiwad)
 
 	gtk_main ();
 
+	const int importpick = (close_style == 2) ? gtk_combo_box_get_active (GTK_COMBO_BOX(importlist)) : -1;
 	if (close_style == 1)
 	{
 		GtkTreeModel *model;
@@ -608,6 +648,8 @@ int I_PickIWad_Gtk (WadStuff *wads, int numwads, bool showwin, int defaultiwad)
 		while (g_main_context_iteration (NULL, FALSE)) {}
 	}
 
+	if (importpick >= 0)
+		return ImportThenRescan (importpick);
 	return i;
 }
 #endif
@@ -623,6 +665,8 @@ int I_PickIWad (WadStuff *wads, int numwads, bool showwin, int defaultiwad)
 		return defaultiwad;
 	}
 
+	// [Doruk-Aksoy] The inis to import follow the IWADs in the lists that take only a number.
+	const std::vector<zx::configimport::FoundIni> &inis = zx::configimport::StartupInis();
 #if !defined(__APPLE__)
 	const char *str;
 	if((str=getenv("KDE_FULL_SESSION")) && strcmp(str, "true") == 0)
@@ -644,6 +688,9 @@ int I_PickIWad (WadStuff *wads, int numwads, bool showwin, int defaultiwad)
 			// corresponding tag is printed to stdout for identification.
 			cmd.AppendFormat(" \"%d\" \"%s (%s)\"", i, wads[i].Name.GetChars(), filepart);
 		}
+
+		for(size_t ini = 0; ini < inis.size(); ++ini)
+			cmd.AppendFormat(" \"%d\" \"Import settings from %s\"", numwads + (int)ini, inis[ini].port.c_str());
 
 		if(defaultiwad >= 0 && defaultiwad < numwads)
 		{
@@ -671,7 +718,7 @@ int I_PickIWad (WadStuff *wads, int numwads, bool showwin, int defaultiwad)
 			// so fall back to whatever else can be used.
 			int status = pclose(f);
 			if(WIFEXITED(status) && (WEXITSTATUS(status) == 0 || WEXITSTATUS(status) == 1))
-				return i;
+				return i >= numwads && i - numwads < (int)inis.size() ? ImportThenRescan(i - numwads) : i;
 		}
 	}
 #endif
@@ -684,6 +731,9 @@ int I_PickIWad (WadStuff *wads, int numwads, bool showwin, int defaultiwad)
 	return I_PickIWad_Cocoa (wads, numwads, showwin, defaultiwad);
 #endif
 	
+	// [Doruk-Aksoy] With one IWAD only the import is asked about, which a launch with no terminal cannot answer.
+	if (numwads == 1 && !isatty (STDIN_FILENO))
+		return defaultiwad;
 	printf ("Please select a game wad (or 0 to exit):\n");
 	for (i = 0; i < numwads; ++i)
 	{
@@ -694,9 +744,13 @@ int I_PickIWad (WadStuff *wads, int numwads, bool showwin, int defaultiwad)
 			filepart++;
 		printf ("%d. %s (%s)\n", i+1, wads[i].Name.GetChars(), filepart);
 	}
+	for (size_t ini = 0; ini < inis.size(); ++ini)
+		printf ("%d. Import settings from %s (%s)\n", numwads + (int)ini + 1, inis[ini].port.c_str(), inis[ini].path.c_str());
 	printf ("Which one? ");
-	if (scanf ("%d", &i) != 1 || i > numwads)
+	if (scanf ("%d", &i) != 1 || i > numwads + (int)inis.size())
 		return -1;
+	if (i > numwads)
+		return ImportThenRescan (i - numwads - 1);
 	return i-1;
 }
 

@@ -66,43 +66,6 @@ std::atomic<bool> g_cancel(false);
 std::atomic<bool> g_hitCap(false);
 bool g_termRegistered = false;
 
-// [rc4l] One folder's entries from the disk, which the worker may call: no FString, no engine state.
-bool ListDisk(const std::string &dir, std::vector<WadFolderEntry> &out)
-{
-	const std::string prefix = (!dir.empty() && dir[dir.size() - 1] == '/') ? dir : dir + "/";
-#ifdef _WIN32
-	findstate_t entry;
-	void *handle = I_FindFirst((prefix + "*").c_str(), &entry);
-	if (handle == (void *)-1)
-		return false;
-	do
-	{
-		const std::string name = I_FindName(&entry);
-		if (name.empty() || name == "." || name == "..")
-			continue;
-		out.push_back(WadFolderEntry{ name, (I_FindAttr(&entry) & FA_DIREC) != 0 });
-	} while (I_FindNext(handle, &entry) == 0);
-	I_FindClose(handle);
-	return true;
-#else
-	DIR *handle = opendir(dir.c_str());
-	if (handle == NULL)
-		return false;
-	while (dirent *ent = readdir(handle))
-	{
-		const std::string name = ent->d_name;
-		if (name.empty() || name == "." || name == "..")
-			continue;
-		struct stat info;
-		if (stat((prefix + name).c_str(), &info) != 0)
-			continue;
-		out.push_back(WadFolderEntry{ name, S_ISDIR(info.st_mode) != 0 });
-	}
-	closedir(handle);
-	return true;
-#endif
-}
-
 void StopWorker()
 {
 	if (g_worker.joinable())
@@ -145,6 +108,42 @@ void SayAdded(bool added, const char *folder)
 }
 
 } // namespace
+
+bool ListFolder(const std::string &dir, std::vector<WadFolderEntry> &out)
+{
+	const std::string prefix = (!dir.empty() && dir[dir.size() - 1] == '/') ? dir : dir + "/";
+#ifdef _WIN32
+	findstate_t entry;
+	void *handle = I_FindFirst((prefix + "*").c_str(), &entry);
+	if (handle == (void *)-1)
+		return false;
+	do
+	{
+		const std::string name = I_FindName(&entry);
+		if (name.empty() || name == "." || name == "..")
+			continue;
+		out.push_back(WadFolderEntry{ name, (I_FindAttr(&entry) & FA_DIREC) != 0 });
+	} while (I_FindNext(handle, &entry) == 0);
+	I_FindClose(handle);
+	return true;
+#else
+	DIR *handle = opendir(dir.c_str());
+	if (handle == NULL)
+		return false;
+	while (dirent *ent = readdir(handle))
+	{
+		const std::string name = ent->d_name;
+		if (name.empty() || name == "." || name == "..")
+			continue;
+		struct stat info;
+		if (stat((prefix + name).c_str(), &info) != 0)
+			continue;
+		out.push_back(WadFolderEntry{ name, S_ISDIR(info.st_mode) != 0 });
+	}
+	closedir(handle);
+	return true;
+#endif
+}
 
 std::vector<std::string> Folders()
 {
@@ -244,7 +243,7 @@ void StartIndex(bool force)
 	g_cancel = false;
 	g_worker = std::thread([roots]() {
 		std::shared_ptr<WadFolderIndex> built = std::make_shared<WadFolderIndex>();
-		const bool hitCap = ComputeWadFolderWalk(roots, ListDisk, LibraryDepthCap(), LibraryFileCap(),
+		const bool hitCap = ComputeWadFolderWalk(roots, ListFolder, LibraryDepthCap(), LibraryFileCap(),
 			[]() { return g_cancel.load(); }, *built);
 		if (g_cancel.load())
 			return;
@@ -285,46 +284,30 @@ void PrepareLookup(const char *name)
 
 void RefreshMenu()
 {
-	FMenuDescriptor **desc = MenuDescriptors.CheckKey(FName(kMenu));
-	if (desc == NULL || (*desc)->mType != MDESC_OptionsMenu)
-		return;
-
-	// [rc4l] The items a rebuild replaces are freed by the next one, since the item whose command added or removed a folder is still running.
-	static std::vector<FOptionMenuItem *> retired;
-	for (size_t i = 0; i < retired.size(); ++i)
-		delete retired[i];
-	retired.clear();
-
-	FOptionMenuDescriptor *opt = static_cast<FOptionMenuDescriptor *>(*desc);
-	for (unsigned i = 0; i < opt->mItems.Size(); ++i)
-		retired.push_back(opt->mItems[i]);
-	opt->mItems.Clear();
-
-	opt->mItems.Push(new FOptionMenuItemStaticText("Searched, subfolders too, before downloading", false));
-	opt->mItems.Push(new FOptionMenuItemStaticText(" ", false));
-	opt->mItems.Push(new FOptionMenuItemCommand("Add a folder...", "fua_wadfolder_pick", false));
-	opt->mItems.Push(new FOptionMenuItemStaticText(" ", false));
+	std::vector<FOptionMenuItem *> items;
+	items.push_back(new FOptionMenuItemStaticText("Searched, subfolders too, before downloading", false));
+	items.push_back(new FOptionMenuItemStaticText(" ", false));
+	items.push_back(new FOptionMenuItemCommand("Add a folder...", "fua_wadfolder_pick", false));
+	items.push_back(new FOptionMenuItemStaticText(" ", false));
 
 	const std::vector<std::string> folders = Folders();
 	if (folders.empty())
 	{
-		opt->mItems.Push(new FOptionMenuItemStaticText("No folders yet", false));
+		items.push_back(new FOptionMenuItemStaticText("No folders yet", false));
 	}
 	else
 	{
-		opt->mItems.Push(new FOptionMenuItemStaticText("Select a folder to stop searching it", true));
+		items.push_back(new FOptionMenuItemStaticText("Select a folder to stop searching it", true));
 		for (size_t i = 0; i < folders.size(); ++i)
 		{
 			FString command;
 			command.Format("fua_wadfolder_remove %u", static_cast<unsigned>(i));
 			const std::string label = ComputeWadFolderLabel(folders[i], kMenuLabelChars);
-			opt->mItems.Push(new FOptionMenuItemSafeCommand(label.c_str(), command, false));
+			items.push_back(new FOptionMenuItemSafeCommand(label.c_str(), command, false));
 		}
 	}
 
-	if (opt->mSelectedItem >= static_cast<int>(opt->mItems.Size()))
-		opt->mSelectedItem = static_cast<int>(opt->mItems.Size()) - 1;
-	opt->CalcIndent();
+	M_ReplaceOptionMenuItems(kMenu, items);
 }
 
 }} // namespace zx::wadfolders
