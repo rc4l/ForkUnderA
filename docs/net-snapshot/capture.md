@@ -283,6 +283,7 @@ Legacy suppression (see [Gating legacy](design.md#gating-legacy)):
   The client reads a state told again with a later entry as a new one (`ComputeStateToldAgain`), but
   not at rest, held or with its age at the cap, where the date moves by itself.
   The capture sets a non-player's `SNAPMISC_RIDDEN` from its `StuckCount`.
+  A reader dates the spawn back from an enter's age, or its state's (`ComputeEnterSpawnTic`).
 - `NoteHeldTic`, `HoldEdgeOf`: an actor `fua_HoldActor` holds still (`features/actor-hold`). Each tic its
   hold skips its state clock is noted beside its entry's note, and left out of the state's age, which
   is 0 while it is held (`ComputeUnheldAge`). `snap_StampAges` counts the holds begun and ended

@@ -257,7 +257,9 @@ configuration line (`ReportCvars`) for the next payload.
   server dates it) and appearance (`appearTic`) were last carried, the
   appearance's back-dated by its record's age (v42) or a late branch event's (v43), whose
   position stays at its tic, and `appearToldTic` the capture's own; `SnapGhost`'s `spawnTic` is
-  its enter's game tic less the spawn age.
+  its enter's game tic less the spawn age. An enter without one is of an actor spawned on its tic
+  or over 35 tics before, and where its state was entered before that tic it is the latter
+  (`ComputeEnterSpawnTic`), or a record read a tic late would run a tic of an old actor's spawn.
 - `SnapGhostPose`: the sampler's output, including whether its ages were dated by the clock model,
   which the smoothing census reads, and the last teleport told: whether the newest position
   reached it, and whether the step into that position crossed it.

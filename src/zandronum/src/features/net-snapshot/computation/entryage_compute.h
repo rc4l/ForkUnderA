@@ -44,6 +44,11 @@ bool ComputeNotedSince(bool bNoted, int notedTic, int lastTic);
 // on, where it first ticked as a fresh thinker, else the capture's own (c44d14).
 int ComputeNotedSpawnTic(bool bNoted, int notedTic, int now);
 
+// [Kaori-Chani] The tic a reader dates an enter's spawn to: `spawnAge` tics back, or for the 0 that
+// tells none, its own tic for an actor no older than its state, else `horizon` and one more, as a
+// state entered before that tic is an old actor's.
+int ComputeEnterSpawnTic(int enterTic, int spawnAge, int appearAge, int horizon);
+
 // [Kaori-Chani] The tics past its spawn's or branch's tic a capture still sends a chain head's
 // age, a second, as the spawn age's horizon (c44d15).
 static const int SNAP_HEAD_HORIZON = 35;
