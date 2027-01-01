@@ -654,12 +654,23 @@ TEST(SnapshotAnim, AMirrorAgreesOnTheFrameAlongAChainThatMeetsTheWire)
 // [Kaori-Chani] A record reads a fresh ring as seeded only on the tic it was seeded.
 TEST(SnapshotAnim, ARecordReadsAFreshRingAsSeededOnlyOnItsSeedTic)
 {
-	EXPECT_FALSE(ComputeMsRecordSeeded(true, true, false)) << "a new mirror's, animated since";
-	EXPECT_TRUE(ComputeMsRecordSeeded(true, true, true)) << "a new mirror's first tic";
-	EXPECT_TRUE(ComputeMsRecordSeeded(true, false, false)) << "re-seeded by a gap";
-	EXPECT_TRUE(ComputeMsRecordSeeded(true, false, true));
-	EXPECT_FALSE(ComputeMsRecordSeeded(false, false, true)) << "a record has set its state";
-	EXPECT_FALSE(ComputeMsRecordSeeded(false, true, false));
+	EXPECT_FALSE(ComputeMsRecordSeeded(true, true, false, 90, 100)) << "a new one, animated since";
+	EXPECT_TRUE(ComputeMsRecordSeeded(true, true, true, 90, 100)) << "a new mirror's first tic";
+	EXPECT_TRUE(ComputeMsRecordSeeded(true, false, false, 90, 100)) << "re-seeded by a gap";
+	EXPECT_TRUE(ComputeMsRecordSeeded(true, false, true, 90, 100));
+	EXPECT_FALSE(ComputeMsRecordSeeded(false, false, true, 90, 100)) << "a record set its state";
+	EXPECT_FALSE(ComputeMsRecordSeeded(false, true, false, 90, 100));
+}
+
+// [Kaori-Chani] A joining client's mirror, its ring started over as it loaded with tic 100 the
+// newest, walks by itself to a tic before its effect's state as the first record names that.
+TEST(SnapshotAnim, ARecordOfAStateEnteredSinceARingStartedOverIsNoSeed)
+{
+	EXPECT_FALSE(ComputeMsRecordSeeded(true, false, false, 190, 100)) << "the effect it is due";
+	EXPECT_FALSE(ComputeMsRecordSeeded(true, false, false, 101, 100));
+	EXPECT_TRUE(ComputeMsRecordSeeded(true, false, false, 100, 100)) << "entered in the gap";
+	EXPECT_TRUE(ComputeMsRecordSeeded(true, false, false, INT_MIN, 100)) << "an age at its cap";
+	EXPECT_TRUE(ComputeMsRecordSeeded(true, false, true, 101, 100)) << "on the tic it was seeded";
 }
 
 // [Kaori-Chani] A death entry's walk lands on the named state, passes zero-tic states, and ends at

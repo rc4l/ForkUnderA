@@ -33,9 +33,10 @@ bool zx::netsnapshot::ComputeMsEarlySeeded(bool seed, bool fresh)
 	return seed && (fresh == false);
 }
 
-bool zx::netsnapshot::ComputeMsRecordSeeded(bool seed, bool fresh, bool seededThisTic)
+bool zx::netsnapshot::ComputeMsRecordSeeded(bool seed, bool fresh, bool seededThisTic, int entryTic,
+	int seedClock)
 {
-	return seed && ((fresh == false) || seededThisTic);
+	return seed && (seededThisTic || ((fresh == false) && (entryTic <= seedClock)));
 }
 
 int zx::netsnapshot::ComputeMsCatchUpTics(int clockTic, int entryTic)

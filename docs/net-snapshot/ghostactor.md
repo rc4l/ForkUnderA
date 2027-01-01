@@ -549,7 +549,9 @@ would make it again as it came to its tic.
 A ring that started over takes its next record as a seed, which runs nothing it passed, as its
 mirror may have missed anything before it. One that rests on the state its record still names missed
 nothing (`ComputeMsRestartSeeds`): no record would come to end that till it died, and a barrel that
-died in a freeze long after the join's own made none of its Death's later effects.
+died in a freeze long after the join's own made none of its Death's later effects. Nor is a record a
+seed that names a state entered since the ring started over (`ComputeMsRecordSeeded`), as the mirror
+has walked with the server from there: one that came a tic before it got to an effect lost that.
 
 A Death a detour runs leaves the walk's clock on its tic, or the same frame would walk it on by all
 the tics since and make its last effects early, then again.
@@ -635,7 +637,8 @@ from its draw log: none may run twice, and they must number the server's once th
 excuses are set aside, those from a lap-late exit record's dated entry to its newest, which the
 result line names.
 A record reads a ring as seeded only
-where a gap re-seeded it or on the tic it was seeded (`ComputeMsRecordSeeded`), so a fresh ring
+where a gap re-seeded it since the state's entry or on the tic it was seeded
+(`ComputeMsRecordSeeded`), so a fresh ring
 whose mirror has animated since an earlier tic judges its first record: a missile flying one
 looping state, as stock's Rocket does, takes its Death as a jump. A projectile class's jump to a
 state that a death entry's zero-tic chain lands on runs from that entry (`ComputeMsEntryStep`,

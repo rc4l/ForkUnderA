@@ -1413,6 +1413,7 @@ struct MsRing : SnapMsRing<const FState*>
 	bool			bSeed;			// not animating until now: the next record seeds
 	bool			bFresh;			// [Kaori-Chani] made this life, no gap re-seeding it since
 	int				seedTic;		// [Kaori-Chani] gametic of its last seed
+	int				seedClock;		// [Kaori-Chani] and the newest server tic told by then
 	int				clockTic;		// [Kaori-Chani] its animation's server tic, for draws
 	int				firstTic;		// [MGOOOOOO] the last server tic of its actor's first one's entries
 	// [Kaori-Chani] Its actor's first mirror here, with no copy before it, no record having set it.
@@ -2471,7 +2472,8 @@ static bool ms_OnOtherPass(const MsRing* pRing, const AActor* pActor, const FSta
 static int ms_Classify(const MsRing& ring, AActor* pActor, const FState* pWire, int recTic,
 	int entryTic, int age, bool bHeld, int& matched)
 {
-	if (ComputeMsRecordSeeded(ring.bSeed, ring.bFresh, ring.seedTic == gametic))
+	if (ComputeMsRecordSeeded(ring.bSeed, ring.bFresh, ring.seedTic == gametic,
+		bHeld ? INT_MIN : entryTic, ring.seedClock))
 		return MS_SEED;
 	const int longest = zx::subtic::ComputeLongestStay(pWire->Tics, pWire->TicRange, pWire->TicFrac);
 	matched = ComputeMsResyncAt(ring, pWire, bHeld ? -1 : longest, recTic);
@@ -9996,7 +9998,8 @@ static void ms_RecordSet(MsRing* pRing, AActor* pActor, FState* pState, bool bNa
 	// [Kaori-Chani] A named record on an unseeded ring first walks the mirror to its entry,
 	// and where that lands on its state, only a set's aging is left (c44d6).
 	if (bNamedSet && (route == SNAPPROBE_ROUTE_RECORD) && (pActor->state != pState)
-		&& (ComputeMsRecordSeeded(pRing->bSeed, pRing->bFresh, pRing->seedTic == gametic) == false)
+		&& (ComputeMsRecordSeeded(pRing->bSeed, pRing->bFresh, pRing->seedTic == gametic,
+			bHeld ? INT_MIN : entryTic, pRing->seedClock) == false)
 		&& ms_WalkToEntry(pRing, pActor, pState, entryTic))
 	{
 		if (fua_snap_debug_jumplog)
@@ -13287,6 +13290,7 @@ void zx::netsnapshot::GhostFrame()
 					pRing->bSeed = ComputeMsRestartSeeds(pRing->lastAnim == 0, pActor->tics < 0,
 						(pActor->state == pWireState) && (g_mirrorEventSeq[id] == pose.eventSeq));
 					pRing->seedTic = gametic;
+					pRing->seedClock = NewestGameTic() - 1;
 					// [Kaori-Chani] A new ring's clock, until a record sets it: the newest
 					// tic less this frame's advance; a gap's keeps counting, as its animation.
 					if (pRing->lastAnim == 0)

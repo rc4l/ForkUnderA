@@ -386,7 +386,9 @@ bool ComputeMsEarlySeeded(bool seed, bool fresh);
 
 // [Kaori-Chani] Whether a record reads a ring as seeded and spawns nothing: re-seeded by a gap,
 // or seeded this tic, as a fresh ring seeded earlier has followed the server since its mirror came.
-bool ComputeMsRecordSeeded(bool seed, bool fresh, bool seededThisTic);
+// [Kaori-Chani] A re-seeded one has too for a state entered past the newest tic it was seeded on,
+// `seedClock`; entryTic is INT_MIN where the record can't say.
+bool ComputeMsRecordSeeded(bool seed, bool fresh, bool seededThisTic, int entryTic, int seedClock);
 
 // [Kaori-Chani] The tics a record walks a mirror at clockTic before setting it, to the tic before
 // its entry, none where it is there or past or further than SNAP_MS_CATCHUP short (c44d6).
