@@ -54,7 +54,7 @@ export const LANES = [
 ];
 const laneY = (i) => i * LANE_STEP;
 export const tidOf = (i) => 100 + i;
-const GOAL_TID = 90, PLAYER_TID = 80;
+const GOAL_TID = 90;
 
 // [Doruk-Aksoy] Rooms whose gun or blast at 10 tics is judged by the far dummy's health, or whose two ends look for each other.
 export const POSTS = [
@@ -157,7 +157,7 @@ export function buildLinkedWad() {
   // [Doruk-Aksoy] The player in front of a linked line, a sleeper facing them past it and one facing away.
   const y = laneY(LOOK_ROOM);
   addRooms(m, LOOK_ROOM, { join: "line" });
-  m.thing({ x: 256, y: y + MIDDLE, angle: 0, type: PLAYER1, id: PLAYER_TID });
+  m.thing({ x: 256, y: y + MIDDLE, angle: 0, type: PLAYER1 });
   m.thing({ x: FAR_X + 300, y: y + 400, angle: 180, type: SLEEPER });
   m.thing({ x: FAR_X + 300, y: y + 330, angle: 0, type: SLEEPER });
   const behavior = acsScripts([
@@ -246,4 +246,5 @@ export async function judgeLaunch(c, inst, label, files = {}, { theirs = () => u
   return result(label, faults);
 }
 
-runScenarioIfMain(import.meta.url, () => ({ name: "linkedplay", wad: buildLinkedWad(), maps: ["MAP01"], sides: [{ name: "vk", launchCvars: { sv_nomonsters: 0 } }], judgeLaunch }), compareEachLaunch);
+// [Doruk-Aksoy] Notarget toggled back off (the launch turns it on), since no sleeper sees such a player.
+runScenarioIfMain(import.meta.url, () => ({ name: "linkedplay", wad: buildLinkedWad(), maps: ["MAP01"], sides: [{ name: "vk", launchCvars: { sv_nomonsters: 0 }, commands: ["notarget"] }], judgeLaunch }), compareEachLaunch);
