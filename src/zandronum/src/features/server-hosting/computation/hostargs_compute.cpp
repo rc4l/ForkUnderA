@@ -4,6 +4,7 @@
 #include "features/server-hosting/computation/hostargs_compute.h"
 
 #include <cstdio>
+#include <cstring>
 
 namespace zx
 {
@@ -69,10 +70,43 @@ bool IsSafeFilePath(const std::string &path)
 	if (!IsSafeArgValue(path))
 		return false;
 
-	if (path.find("..") != std::string::npos)
-		return false;
+	// [MGOOOOOO] As a whole folder name only, since a file may well be called map..v2.wad.
+	return ("/" + path + "/").find("/../") == std::string::npos;
+}
 
-	return true;
+std::string ComputeToldHostName(const std::string &typed)
+{
+	std::string name;
+	for (size_t i = 0; i < typed.size(); ++i)
+	{
+		const unsigned char c = static_cast<unsigned char>(typed[i]);
+		const bool colourCode = (i + 1 < typed.size()) && (typed[i + 1] == 'c');
+
+		if ((c < 0x20) || (c == 0x7f) || ((c == '\\') && !colourCode))
+			continue;
+		name += (c == '"') ? '\'' : typed[i];
+	}
+
+	if (!name.empty() && ((name[0] == '-') || (name[0] == '+')))
+		name = " " + name;
+	return name;
+}
+
+std::string ComputeHostConfigFault(const HostConfig &config)
+{
+	if ((!config.password.empty() && !IsSafeArgValue(config.password)) ||
+		(!config.joinPassword.empty() && !IsSafeArgValue(config.joinPassword)))
+	{
+		return "A password can't begin with - or + or hold a quote or a backslash. "
+			"The server was not started, as it would have been open to everybody.";
+	}
+
+	for (size_t i = 0; i < config.pwads.size(); ++i)
+	{
+		if (!IsSafeFilePath(config.pwads[i]))
+			return "The server can't be given " + config.pwads[i] + ": its path holds a character that can't be passed on.";
+	}
+	return "";
 }
 
 // [rc4l] See the header: a map name is narrower than a safe argument, and a rotation is built out
@@ -123,6 +157,7 @@ std::vector<std::string> BuildHostArgs(const std::string &exePath, const HostCon
 	// AllocConsole and a console window appears on the desktop of a player who asked for a headless
 	// server. The child writes to its inherited handle directly instead; see HostChildEcho.
 	out.push_back("-host");
+	PushOption(out, "-useip", config.bindIp);
 
 	// [rc4l] Windows only in effect, but always passed: the server dialog is created by the child
 	// itself, so nothing we can set at spawn time suppresses it. A hidden window also has no taskbar
@@ -231,8 +266,13 @@ std::vector<std::string> BuildHostArgs(const std::string &exePath, const HostCon
 	out.push_back(IntToString(ResolveHostPort(config.port, 10666)));
 
 	// The name is the one field that is genuinely free text, and the one most likely to arrive with
-	// something odd in it. PushOption drops it rather than mangling it.
-	PushOption(out, "+sv_hostname", config.hostName);
+	// something odd in it.
+	const std::string hostName = ComputeToldHostName(config.hostName);
+	if (!hostName.empty())
+	{
+		out.push_back("+sv_hostname");
+		out.push_back(hostName);
+	}
 
 	if (config.gameMode >= 0)
 	{
@@ -355,6 +395,43 @@ std::string JoinWindowsCommandLine(const std::vector<std::string> &args)
 	}
 
 	return out;
+}
+
+std::string ComputeHostBindIp(uint32_t boundInAddr)
+{
+	if (boundInAddr == 0)
+		return "";
+
+	unsigned char octets[4];
+	std::memcpy(octets, &boundInAddr, sizeof(octets));
+	return IntToString(octets[0]) + "." + IntToString(octets[1]) + "." + IntToString(octets[2]) + "." + IntToString(octets[3]);
+}
+
+std::string ComputeWholePath(const std::string &folder, const std::string &path)
+{
+	const std::string from = (path.compare(0, 1, "/") == 0) ? path : folder + "/" + path;
+
+	std::string whole;
+	for (size_t at = 0, end = 0; at < from.size(); at = end + 1)
+	{
+		end = from.find('/', at);
+		if (end == std::string::npos)
+			end = from.size();
+		const std::string part = from.substr(at, end - at);
+
+		if (part.empty() || (part == "."))
+			continue;
+		if (part == "..")
+			whole.resize(whole.empty() ? 0 : whole.rfind('/'));
+		else
+			whole += "/" + part;
+	}
+	return whole;
+}
+
+std::string ComputeHostStopEvent(unsigned long pid)
+{
+	return "Local\\fua_host_stop_" + std::to_string(pid);
 }
 
 bool IsUsablePort(int port)

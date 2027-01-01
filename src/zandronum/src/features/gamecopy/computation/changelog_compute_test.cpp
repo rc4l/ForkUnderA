@@ -44,6 +44,20 @@ TEST(ChangeLogCompute, ANoteOutsideTheItemsMakesItWhole)
 	EXPECT_TRUE(log.list.empty());
 }
 
+// [MGOOOOOO] An item noted after the list was sorted is held like the rest, which a search of a sorted list would miss.
+TEST(ChangeLogCompute, HoldsWhatWasNotedInAnyOrder)
+{
+	ChangeLog log;
+	ComputeLogReset(log, 6, false);
+	for (int i : { 3, 5, 1 }) ComputeLogNote(log, i);
+	EXPECT_EQ(log.list, (std::vector<int>{ 3, 5, 1 })) << "out of order";
+	for (int i : { 1, 3, 5 }) EXPECT_TRUE(ComputeLogHolds(log, i)) << i;
+	for (int i : { -1, 0, 2, 4, 6 }) EXPECT_FALSE(ComputeLogHolds(log, i)) << i;
+	ComputeLogKeepIf(log, [](int i) { return i != 5; });
+	EXPECT_FALSE(ComputeLogHolds(log, 5)) << "dropped";
+	EXPECT_FALSE(ComputeLogHolds(ChangeLog(), 0)) << "a log over nothing";
+}
+
 // [Doruk-Aksoy] Once taken, nothing is noted, so an item noted again is listed again.
 TEST(ChangeLogCompute, ClearingForgetsWhatWasTaken)
 {

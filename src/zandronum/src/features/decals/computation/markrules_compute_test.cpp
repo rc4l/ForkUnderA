@@ -238,3 +238,20 @@ TEST(MarkRules, AGroupsChoiceDrawsTheGameStreamOnlyWhereShippedBuildsDid)
 	EXPECT_FALSE(ComputeChoiceFromGameStream(kSourceBlood, kSurfaceFloor));
 	EXPECT_FALSE(ComputeChoiceFromGameStream(kSourceRail, kSurfaceFloor));
 }
+
+// [MGOOOOOO] A slow hit's way keeps as much of its direction on the wire as a fast one's, and none stays none.
+TEST(MarkRules, AHitsWayTravelsByItsDirectionAlone)
+{
+	const float slow[3] = { 0.5f, -0.25f, 0.f }, fast[3] = { 200.f, -100.f, 0.f }, down[3] = { 0.f, 0.f, -3.f }, none[3] = { 0.f, 0.f, 0.f };
+	short packed[3], same[3];
+	ComputeTravelShorts(slow, packed);
+	EXPECT_EQ(32767, packed[0]);
+	EXPECT_NEAR(-16383.5, packed[1], 0.5);
+	EXPECT_EQ(0, packed[2]);
+	ComputeTravelShorts(fast, same);
+	for (int i = 0; i < 3; i++) EXPECT_EQ(packed[i], same[i]);
+	ComputeTravelShorts(down, packed);
+	EXPECT_EQ(-32767, packed[2]);
+	ComputeTravelShorts(none, packed);
+	for (short part : packed) EXPECT_EQ(0, part);
+}

@@ -258,8 +258,14 @@ void zx::netsnapshot::GatherViews(const AActor* pEye, const SnapViewLimits& limi
 	out.view[0] = ComputeEyeView(0, 0, 0, 0);
 	if (pEye == NULL)
 		return;
-	out.view[0] = ComputeEyeView(FIXED2DBL(pEye->x), FIXED2DBL(pEye->y), FIXED2DBL(pEye->z),
-		pEye->angle);
+	GatherViews(ComputeEyeView(FIXED2DBL(pEye->x), FIXED2DBL(pEye->y), FIXED2DBL(pEye->z),
+		pEye->angle), limits, out);
+}
+
+void zx::netsnapshot::GatherViews(const SnapView& eye, const SnapViewLimits& limits,
+	SnapViewSet& out)
+{
+	out.view[0] = eye;
 	out.count = 1;
 	if (limits.cap <= 1)
 		return;
@@ -273,6 +279,5 @@ void zx::netsnapshot::GatherViews(const AActor* pEye, const SnapViewLimits& limi
 		(g_viewStacks.Size() > 0) ? &g_viewStacks[0] : NULL, g_viewStacks.Size(),
 		(g_viewSkies.Size() > 0) ? &g_viewSkies[0] : NULL, g_viewSkies.Size(),
 		(g_viewCameras.Size() > 0) ? &g_viewCameras[0] : NULL, g_viewCameras.Size() };
-	const SnapView eye = out.view[0];
 	out.count = ComputeViews(eye, map, limits, out.view);
 }

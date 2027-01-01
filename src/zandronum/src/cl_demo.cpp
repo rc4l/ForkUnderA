@@ -541,6 +541,9 @@ void CLIENTDEMO_ReadPacket( void )
 			CLIENTDEMO_ReadTiccmd( &players[consoleplayer].cmd );
 			++g_TicsPlayedBack;
 
+			// [MGOOOOOO] A playback's answers to its server go to nobody, and those to its snapshots alone filled the packet within three minutes.
+			CLIENT_GetLocalBuffer( )->Clear( );
+
 			// After we write our ticcmd, we're done for this tic.
 			if ( CLIENTDEMO_IsSkipping() == false )
 				return;

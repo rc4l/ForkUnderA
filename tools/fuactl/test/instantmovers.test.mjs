@@ -13,7 +13,7 @@ test("each map holds one jumping ceiling and one jumping floor, level with the r
     assert.deepEqual(u.sector.map((s) => s.id ?? 0), [0, CEILING_TAG, FLOOR_TAG]);
     for (const s of u.sector) assert.deepEqual([s.heightfloor ?? 0, s.heightceiling], [0, 256]);
   }
-  assert.deepEqual(CONFIGS.map((c) => c.name), ["lan", "ping100"]);
+  assert.deepEqual(CONFIGS.map((c) => c.name), ["legacy", "lan", "ping100"]);
 });
 
 test("the red rows of a box are counted, blue ones not", () => {

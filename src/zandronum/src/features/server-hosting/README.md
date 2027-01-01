@@ -100,6 +100,37 @@ limit, password.
 The password is the one field deliberately not remembered between sessions. A password saved in a
 config file that anyone with the machine can read is a worse promise than no password.
 
+## What can't be handed over
+
+A server is told everything on its command line, so each value has to survive that as it was typed.
+Names do: `ComputeToldHostName` keeps colour codes and gives a name that begins as a flag does
+(`-=[DM]=-`) a space in front. A password or a file that can't be passed on stops the start instead,
+with the reason on the panel (`ComputeHostConfigFault`), since a server that runs without its password
+is open to everybody. Files we hold go over by their whole path, under the name they were loaded by even
+where that is a link (`ComputeWholePath`), and the program is found by asking the system rather than by
+`argv[0]`, which is only what somebody typed.
+
+A game held to one address by `-useip` holds its server to that address too, and joins it there. What is
+handed over is the address our own socket got (`ComputeHostBindIp`), not what was typed: text that names no
+address of this machine leaves the game on every one, and its server and the join on `127.0.0.1` with it.
+
+## The pipe never holds the server up
+
+This game reads the server's output between its own frames, and for as long as it loads a level it reads
+nothing. Console text that finds the pipe full is therefore dropped; only the two marker lines wait for
+room.
+
+## Stopping tells the players
+
+The game asks its server to go, by a named event on Windows and SIGTERM elsewhere, and the server tells
+everybody on it before it ends. It saves no settings, since it reads and would write its host's own file.
+A server that isn't up yet, or hasn't gone after five seconds (three when the game itself is closing), is
+ended by force.
+
+The host's own game hears that goodbye as well. `ComputeHostEndedByUs` tells a server the player stopped, or
+put another in the place of, from one that ended by itself, so `features/continue` starts only the second kind
+again. A server also stops waiting for its host once he goes somewhere else (`HostDropReadyEdge`).
+
 ## Files
 
 | File | What it holds |

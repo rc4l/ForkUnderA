@@ -47,6 +47,7 @@ typedef SOCKET zx_socket_t;
 #include "features/wad-serve/computation/httpreq_compute.h"
 #include "features/wad-serve/computation/ratebucket_compute.h"
 #include "features/wad-serve/computation/servepolicy_compute.h"
+#include "features/wadreload/zx_wadreload.h"
 #include "features/net-session/netrole.h"
 
 //*****************************************************************************
@@ -143,7 +144,7 @@ struct ServeConfig
 std::mutex g_mutex;
 std::vector<std::string> g_log;					// lines for Tick() to Printf
 std::vector<ServableEntry> g_servable;
-std::vector<std::string> g_servableNames;		// what the table was built from
+int g_servableRestart = -1;						// [MGOOOOOO] The restart the table was built after: only a restart changes what is loaded, and a wad's next build keeps its name.
 ServeConfig g_config;
 
 zx::RateBucket g_globalBucket;
@@ -156,6 +157,8 @@ int g_transfersRefused = 0;
 
 zx_socket_t g_listen = ZX_INVALID_SOCKET;
 int g_boundPort = 0;
+int g_refusedPort = 0;							// [MGOOOOOO] The port the system refused, and when.
+long long g_refusedAtMs = 0;
 bool g_stopping = false;
 bool g_listenerRunning = false;
 bool g_winsockReady = false;
@@ -605,48 +608,6 @@ long long FileSizeOf(const char *path)
 	return size;
 }
 
-// Has the loaded WAD set changed since the table was built?
-//
-// Called every frame on the server, so it ALLOCATES NOTHING on the common path -- the answer is
-// almost always "no", and building a signature string to discover that would be a heap allocation
-// per tic for the lifetime of the process. Compare the names in place instead: a count check, then a
-// strcmp each, against the names recorded when the table was last built.
-bool WadSetChanged(const std::vector<std::string> &known)
-{
-	const char *iwad = NETWORK_GetIWAD();
-	const TArray<NetworkPWAD> &pwads = NETWORK_GetPWADList();
-
-	if (known.size() != (pwads.Size() + 1))
-		return true;
-
-	if (known[0].compare((iwad != NULL) ? iwad : "") != 0)
-		return true;
-
-	for (unsigned i = 0; i < pwads.Size(); ++i)
-	{
-		if (known[i + 1].compare(pwads[i].name.GetChars()) != 0)
-			return true;
-	}
-
-	return false;
-}
-
-// The names the current table was built from, recorded so the check above has something to compare
-// against. Built once per wad-set change, not once per frame.
-std::vector<std::string> CurrentWadNames()
-{
-	const char *iwad = NETWORK_GetIWAD();
-	const TArray<NetworkPWAD> &pwads = NETWORK_GetPWADList();
-
-	std::vector<std::string> names;
-	names.reserve(pwads.Size() + 1);
-	names.push_back((iwad != NULL) ? iwad : "");
-	for (unsigned i = 0; i < pwads.Size(); ++i)
-		names.push_back(pwads[i].name.GetChars());
-
-	return names;
-}
-
 void RebuildServableTable()
 {
 	std::vector<ServableEntry> table;
@@ -686,6 +647,7 @@ void RebuildServableTable()
 		table.push_back(entry);
 	}
 
+	g_servableRestart = zx::wadreload::RestartCount();
 	std::lock_guard<std::mutex> lock(g_mutex);
 	g_servable.swap(table);
 }
@@ -840,13 +802,17 @@ void Tick()
 
 	const bool active = IsActive();
 
+	if (!config.enabled)
+		g_refusedPort = 0;	// [MGOOOOOO] Switched off and on again, it asks at once.
+
 	if (config.enabled && !active)
 	{
 		const int port = WantedPort();
-		if (port > 0)
+		if (zx::ComputeAsksForPort(port, g_refusedPort, NowMs() - g_refusedAtMs))
 		{
 			if (StartListener(port))
 			{
+				g_refusedPort = 0;
 				RebuildServableTable();
 				Printf(TEXTCOLOR_GREEN "WAD serving enabled on TCP port %d.\n" TEXTCOLOR_NORMAL
 					"Clients download missing files directly from this server. Forward TCP %d as "
@@ -855,10 +821,16 @@ void Tick()
 			}
 			else
 			{
-				Printf(TEXTCOLOR_RED "Could not listen on TCP port %d for WAD serving.\n"
-					TEXTCOLOR_NORMAL "Something else is using it, or the port is not available. "
-					"Set sv_fua_download_port, or sv_fua_download 0 to stop trying.\n", port);
-				sv_fua_download = false;
+				// [MGOOOOOO] Said once per port, and the operator's saved setting is left as it is.
+				if (port != g_refusedPort)
+				{
+					Printf(TEXTCOLOR_RED "Could not listen on TCP port %d for WAD serving.\n"
+						TEXTCOLOR_NORMAL "Something else is using it, or the port is not available. "
+						"Trying again every minute; set sv_fua_download_port for another one, or "
+						"sv_fua_download 0 to stop trying.\n", port);
+				}
+				g_refusedPort = port;
+				g_refusedAtMs = NowMs();
 			}
 		}
 	}
@@ -868,24 +840,8 @@ void Tick()
 		Printf("WAD serving disabled.\n");
 	}
 
-	if (active)
-	{
-		bool changed = false;
-		{
-			std::lock_guard<std::mutex> lock(g_mutex);
-			changed = WadSetChanged(g_servableNames);
-		}
-
-		if (changed)
-		{
-			std::vector<std::string> names = CurrentWadNames();
-			{
-				std::lock_guard<std::mutex> lock(g_mutex);
-				g_servableNames.swap(names);
-			}
-			RebuildServableTable();
-		}
-	}
+	if (active && (g_servableRestart != zx::wadreload::RestartCount()))
+		RebuildServableTable();
 
 	// Drain whatever the workers had to say. Copied out under the lock and printed outside it, so a
 	// slow console never holds up a transfer.

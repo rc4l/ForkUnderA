@@ -9,7 +9,7 @@ import { ACSF, acsScripts, callFunc, PCD, SCRIPT } from "../src/acs.mjs";
 import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
 import * as cap from "../src/capture.mjs";
 import { result, repliesEachTic } from "../src/netacs.mjs";
-import { LEGACY_SERVER_CVARS, SNAP_SERVER_CVARS } from "../src/netplay.mjs";
+import { LEGACY_SERVER_CVARS, LEVEL2_SNAP_CVARS, SNAP_SERVER_CVARS } from "../src/netplay.mjs";
 import { drawnFigures, drawnText, MILD_JITTER_MS, nameByNumber, numberFaults, PLAYER_TID }
   from "./netpawnfollow.mjs";
 
@@ -138,7 +138,7 @@ export async function judgeNetplay(set, label, _run, deps = {}) {
 export const RATE = 144;
 const seats = { players: 1, observers: 1, clientCvars: { vid_maxfps: RATE, vid_vsync: 0 } };
 const level3 = { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 };
-export const CONFIGS = [["legacy", LEGACY_SERVER_CVARS], ["snap3", level3]]
+export const CONFIGS = [["legacy", LEGACY_SERVER_CVARS], ["level2", LEVEL2_SNAP_CVARS], ["snap3", level3]]
   .flatMap(([name, serverCvars]) => [{ name, ...seats, serverCvars },
     { name: `${name}mild`, ...seats, jitter: `0,${MILD_JITTER_MS}`, serverCvars }]);
 

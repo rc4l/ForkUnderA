@@ -97,7 +97,7 @@ for (const [weapon, slot, pitch, tics] of [['Chaingun', 4, 50, 25], ['RocketLaun
   await cap.exec(c, 'fua_dg_decaldebug 2');
   const f = `${S}/shape_${weapon}_vk.png`;
   try { fs.rmSync(f, { force: true }); } catch { /* fine */ }
-  await cap.exec(c, `fua_diligent_shot ${f}`);
+  await cap.exec(c, cap.shotCommand(f));
   for (let i = 0; i < 80 && !fs.existsSync(f); i++) await new Promise((r) => setTimeout(r, 100));
   await cap.exec(c, 'fua_dg_decaldebug 0');
   await c.rpc('sim.resume', {}).catch(() => {});

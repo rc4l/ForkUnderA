@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { PCD } from "../src/acs.mjs";
 import { SPECIAL } from "../src/doomnums.mjs";
 import { SNAP_SERVER_CVARS } from "../src/netplay.mjs";
-import { CASES, CONFIGS, DECORATE, PUFF_LINE, PUFF_LINES, actorText, buildDeathWayPk3, outOfOrder } from "../scenarios/netdeathway.mjs";
+import { CASES, CONFIGS, DECORATE, PUFF_LINE, PUFF_LINES, RAY, RAY_OUT, RAY_SAID, RAYS, actorText, buildDeathWayPk3, outOfOrder, ringFaults } from "../scenarios/netdeathway.mjs";
 import { DROP_SPEED, HANG_Z, MARK, SAID, SPOTS, className, killAt, spawnAt, spotOf, lettersAt,
   serverFaults, clientFaults } from "../scenarios/netgoneturns.mjs";
 
@@ -52,6 +52,15 @@ test("a client owes each state of the server's way, once and in order", () => {
   assert.equal(outOfOrder(undefined), 0);
 });
 
+test("each ray of a ring points the server's way, and none is made twice", () => {
+  const ring = (c, at = (k) => k) => Array.from({ length: RAYS }, (_, k) => ({ c, x: 100 + RAY_OUT * Math.cos(at(k) * Math.PI / 2), y: RAY_OUT * Math.sin(at(k) * Math.PI / 2) }));
+  assert.equal(actorText(CASES.find((c) => c.name === "ring")).split("A_SetAngle(angle + 90)").length - 1, RAYS);
+  assert.deepEqual(ringFaults(ring(RAY), ring(RAY_SAID)), []);
+  assert.deepEqual(ringFaults(ring(RAY, () => 0), ring(RAY_SAID)), ["3 of the 4 rays of the rings point another way, with 4 made"]);
+  assert.deepEqual(ringFaults([...ring(RAY), ...ring(RAY)], ring(RAY_SAID)), ["0 of the 4 rays of the rings point another way, with 8 made"]);
+  assert.deepEqual(ringFaults(undefined, []), []);
+});
+
 test("one that rests for good is no actor left behind, any other is", () => {
   const said = rowsOf(SAID, wayOf), left = (c) => ({ c: className(c), x: 0, y: 0 });
   assert.deepEqual(serverFaults([...said, left(CASES.find((c) => c.rests))], CASES), []);
@@ -60,7 +69,8 @@ test("one that rests for good is no actor left behind, any other is", () => {
 
 test("the configs are level 3, on a LAN and over a lossy link", () => {
   assert.deepEqual(CONFIGS.map((c) => [c.name, c.lag, c.loss]), [["snap3", undefined, undefined],
-    ["snap3ping100loss", "100", "5"]]);
+    ["snap3ping100loss", "100", "5"], ["snap3ping100deathloss", "100", undefined]]);
   for (const c of CONFIGS)
-    assert.deepEqual(c.serverCvars, { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 });
+    assert.deepEqual(c.serverCvars, { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3,
+      ...(c.name.endsWith("deathloss") ? { fua_snap_debug_deathloss: 1 } : {}) });
 });

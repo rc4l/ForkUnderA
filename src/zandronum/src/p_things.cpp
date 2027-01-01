@@ -56,6 +56,8 @@
 #include "cl_demo.h"
 #include "cooperative.h"
 #include "features/net-snapshot/capture.h"	// [Kaori-Chani] ClientEffect
+#include "features/net-snapshot/ghostactor.h"	// [MGOOOOOO] NoteOwnPose
+#include "features/net-snapshot/computation/toldrender_compute.h"	// [MGOOOOOO] SNAP_OWN_PLACE
 #include "features/blockmap-filter/cellarrays.h"	// [Doruk-Aksoy] zx::cells::Refresh
 #include "features/decorate-uzdoom/computation/raiseflags_compute.h"	// [Doruk-Aksoy] UZDoom's RF_ flags
 #include "features/net-replication/actorstate.h"	// [Doruk-Aksoy] SendThingFlags
@@ -337,6 +339,8 @@ bool P_MoveThing(AActor *source, fixed_t x, fixed_t y, fixed_t z, bool fog)
 			SERVERCOMMANDS_MoveThing( source, ulFlags );
 			zx::netsnapshot::NoteTeleport( source, true );
 		}
+		// [MGOOOOOO] A client's own script's move stays until the server's next, as stock's copy had it.
+		zx::netsnapshot::NoteOwnPose( source, zx::netsnapshot::SNAP_OWN_PLACE );
 
 		return true;
 	}

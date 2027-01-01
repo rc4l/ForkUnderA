@@ -23,7 +23,8 @@ struct TintSubject
 	FTextureID texture;
 };
 
-TintSubject TintSubjectOf(AActor *actor);
+// [MGOOOOOO] `owner` is the player whose own body the actor is, a snapshot client's mirror of one included, or NULL.
+TintSubject TintSubjectOf(AActor *actor, player_t *owner);
 
 // [rc4l] How much the floor under an actor hurts it, across sector specials, TERRAIN and 3D floors, and the texture that floor shows.
 int FloorDamage(AActor *actor, FTextureID &texOut);

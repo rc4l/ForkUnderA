@@ -41,6 +41,8 @@ class ASoundEnvironment : public AActor
 {
 	DECLARE_CLASS (ASoundEnvironment, AActor)
 public:
+	// [MGOOOOOO] A zone's reverb is each client's own.
+	bool ActsOnClient () const override { return true; }
 	void PostBeginPlay ();
 	void Deactivate (AActor *activator);
 	void Activate (AActor *deactivator);

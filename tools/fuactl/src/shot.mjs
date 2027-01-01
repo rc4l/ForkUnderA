@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { exec, waitTics, sleep } from "./capture.mjs";
+import { exec, waitTics, sleep, shotCommand } from "./capture.mjs";
 import { engineProcessCount, slashed } from "./launch.mjs";
 import { decodePNG, boxMean, pngSize, waitForPng } from "./pngcore.mjs";
 import { TOOL_OUTPUT_LIMIT, isNinja, ninjaEnv, pickVisualStudio, readCMakeCache, switchToNinja, visualStudioWith } from "./ninjabuild.mjs";
@@ -204,7 +204,7 @@ export async function moveTo(c, at) {
 export async function captureVulkan(c, file, { presented = false } = {}) {
   for (let attempt = 0; attempt < 4; attempt++) {
     try { fs.rmSync(file, { force: true }); } catch { /* fine */ }
-    await exec(c, `fua_diligent_shot ${file}${presented ? " presented" : ""}`);
+    await exec(c, `${shotCommand(file)}${presented ? " presented" : ""}`);
     if (await waitForPng(file, { pollMs: 250 }) && pngIsUsable(file)) return file;
     await sleep(250);
   }

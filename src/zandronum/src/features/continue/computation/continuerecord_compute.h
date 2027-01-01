@@ -73,6 +73,7 @@ struct ContinueRecord
 	// Both, because both have to land on the same files we left.
 	std::string iwad;
 	std::string iwadHash;
+	std::string iwadPath;	// [MGOOOOOO] where a server was given it from (ComputeRehostFiles), never written
 	// [rc4l] One loaded file: what it is called, what it contains, and where it was when we last
 	// held it open.
 	//

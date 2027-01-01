@@ -60,6 +60,16 @@ TEST(SpriteAtlasCompute, CoordinatesLandInTheImagesRectangle)
 	EXPECT_FLOAT_EQ(0.11f, v);
 }
 
+TEST(SpriteAtlasCompute, ASpanLandsWhereTheImagesOwnRowsDo)
+{
+	float top = 0.45f, bottom = 1.f, u = 0.f, v = 0.45f, w = 1.f;
+	ComputeAtlasSpan(200, 40, 2000, top, bottom);
+	ComputeAtlasUV(100, 200, 50, 40, 1000, 2000, u, v);
+	ComputeAtlasUV(100, 200, 50, 40, 1000, 2000, u, w);
+	EXPECT_FLOAT_EQ(v, top);
+	EXPECT_FLOAT_EQ(w, bottom);
+}
+
 TEST(SpriteAtlasCompute, OnlyPlainPointSampledSpritesOnThePerMaterialPathDrawFromIt)
 {
 	const AtlasCandidate yes = { true, true, true, true, 64, 128, true };

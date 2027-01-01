@@ -29,6 +29,9 @@ void OnSnapSound( BYTESTREAM_s *pByteStream );
 // [rc4l] From CLIENT_SpawnMissile: the sound pMissile makes as it spawns, where the server sends none.
 void PlayLaunchSound( AActor *pMissile );
 
+// [MGOOOOOO] Once a tic, before the client's commands go: tells the server where this client looks from while that isn't its own living body, and once when it is again.
+void TellView( );
+
 // Datagrams refused as too late to count (ComputeAckTooLate), since the last
 // reset; for the frame order line.
 unsigned int TooLate( bool reset );

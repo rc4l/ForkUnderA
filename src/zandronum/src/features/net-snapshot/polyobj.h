@@ -71,9 +71,20 @@ void PolyClientStats( SnapPolyClientStats &st, bool bReset );
 BYTE PolyNewGen();
 // The sounds stock left to the client's own handler: a rotate and a plain move start the
 // sequence locally and send none, so a gated client would turn in silence.
-void PolySendStartSound( int polyNum );
+// [MGOOOOOO] To every client, or to the one named, which joined while it moves.
+void PolySendStartSound( int polyNum, int client = -1 );
 // The sound stock never stopped, for a gated client whose own sequence would play on.
 void PolySendStopSound( int polyNum );
+// [MGOOOOOO] Below level 3 a move to a place goes out as a sliding door, which a client slides by the same speeds: its start, to all or to the one client named.
+void PolySendSlide( int polyNum, int xSpeed, int ySpeed, int speed, int client = -1 );
+// [MGOOOOOO] And where the polyobject stands, while something holds the move.
+void PolySendSlideSpot( int polyNum );
+// [MGOOOOOO] And its end, for a move that arrived and one cut short alike; nothing for any other action.
+void PolySendSlideEnd( DPolyAction *pAction );
+// [MGOOOOOO] A client told to end a move ends its oldest, so its slides all end and start again in the server's order, but for `pEnding`.
+void PolyResendSlides( FPolyObj *poly, const DPolyAction *pEnding = nullptr );
+// [MGOOOOOO] Tells one client of every action there is, the slides last, as an end takes the first mover it finds; how many.
+unsigned int PolyTellClient( unsigned int client );
 void PolyLink( FPolyObj *poly, DPolyAction *pAction );
 void PolyUnlink( FPolyObj *poly, DPolyAction *pAction );
 

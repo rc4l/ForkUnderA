@@ -22,6 +22,13 @@ export const atLevel3 = (config) => {
   const cvars = { ...SNAP_SERVER_CVARS, ...(config?.serverCvars || {}) };
   return Number(cvars.fua_snap_nolegacy) === 3 && Number(cvars.fua_snap) !== 0;
 };
+// [MGOOOOOO] The cvars of the level below, the default until then, which a server may still ask for.
+export const LEVEL2_SNAP_CVARS = { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 2 };
+// [MGOOOOOO] Whether a client of a config's server plays the other players a tic at a time and tells which tic it drew, as from snapshot level 2.
+export const playsPlayers = (config) => {
+  const cvars = { ...SNAP_SERVER_CVARS, ...(config?.serverCvars || {}) };
+  return Number(cvars.fua_snap_nolegacy) >= 2 && Number(cvars.fua_snap) !== 0;
+};
 
 // [Doruk-Aksoy] The game port a netgame on bridge port `port` hosts on, 3000 above it as the defaults are, so sets on different bridge ports never share one.
 export function gamePortFor(port) {

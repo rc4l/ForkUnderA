@@ -6,6 +6,7 @@
 
 using zx::ClassifyServeRequest;
 using zx::ComputeAdmitTransfer;
+using zx::ComputeAsksForPort;
 using zx::ComputeRetryAfterSeconds;
 using zx::FindServableFile;
 using zx::ServableFile;
@@ -203,6 +204,21 @@ TEST(ComputeRetryAfter, SurvivesNonsensicalInputs)
 {
 	EXPECT_EQ(1, ComputeRetryAfterSeconds(-5, 0, -1));
 	EXPECT_GE(ComputeRetryAfterSeconds(-5, 4, 30), 1);
+}
+
+// [MGOOOOOO] One refusal used to switch the saved setting off, so no later start of that server served a file.
+TEST(ComputeAsksForPort, LeavesARefusedPortAloneForAMinuteOnly)
+{
+	EXPECT_TRUE(ComputeAsksForPort(10666, 0, 0));
+	EXPECT_FALSE(ComputeAsksForPort(10666, 10666, 0));
+	EXPECT_FALSE(ComputeAsksForPort(10666, 10666, 59999));
+	EXPECT_TRUE(ComputeAsksForPort(10666, 10666, 60000));
+}
+
+TEST(ComputeAsksForPort, TakesAnotherPortAtOnceAndNeverNone)
+{
+	EXPECT_TRUE(ComputeAsksForPort(20000, 10666, 0));
+	EXPECT_FALSE(ComputeAsksForPort(0, 10666, 60000));
 }
 
 TEST( ServableFile, DefaultsToSomethingThatCannotBeServedByAccident )

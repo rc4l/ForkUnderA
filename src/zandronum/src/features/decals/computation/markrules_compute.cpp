@@ -104,4 +104,11 @@ void ComputeSprayDirection(double yaw, double pitch, double out[3])
 	out[2] = -sin(pitch);
 }
 
+void ComputeTravelShorts(const float travel[3], short packed[3])
+{
+	float largest = 0.f;
+	for (int i = 0; i < 3; i++) largest = fmaxf(largest, fabsf(travel[i]));
+	for (int i = 0; i < 3; i++) packed[i] = largest > 0.f ? (short)lrintf(travel[i] / largest * 32767.f) : 0;
+}
+
 }} // namespace zx::decals

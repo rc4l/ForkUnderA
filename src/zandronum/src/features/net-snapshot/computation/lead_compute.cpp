@@ -78,6 +78,12 @@ bool ComputeLeadGoesOn(const SnapLeadStill& s, const SnapLeadTold& told)
 	return ((told.misc & SNAPMISC_CORPSE) == 0) && (s.now.still == 0);
 }
 
+double ComputeLeadShare(unsigned int landsMS, unsigned int endMS, int ticRate)
+{
+	const double share = (double)(int)(endMS - landsMS) * (double)ticRate / 1000.0;
+	return (share < 0.0) ? 0.0 : ((share > 1.0) ? 1.0 : share);
+}
+
 fixed_t ComputeLeadHeight(fixed_t full, WORD misc)
 {
 	if (misc & SNAPMISC_CORPSE)

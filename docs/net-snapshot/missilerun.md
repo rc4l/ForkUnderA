@@ -59,6 +59,9 @@ The arithmetic (`computation/missilerun_compute.h`):
   `ComputeRunFiredTic`: the above.
 - `ComputeFlightQuant`, `ComputeFlightRaw`, `ComputeFlightTics`: a muzzle's distance in the wire's
   half units and back, and the tics an enter tells, 0 past the horizon a spawn age is sent to.
+- `ComputeFlightCut`, `ComputeFlightPack`, `ComputeFlightPackedTics`, `ComputeFlightPackedCut`: what a
+  `+RANDOMIZE` start took off the missile's first stay (`NoteMissileCut`), and the wire's byte of both,
+  so a mirror's replay leaves its first state on the tic the server's missile did.
 - `ComputeFlightAt`, `ComputeFlightSlide`, `ComputeFlightSmokeTics`: a place on the way from the
   muzzle, what is left of the slide, and the smoke tics a sliding advance stands for.
 
@@ -111,6 +114,8 @@ is `CMF_BADPITCH`'s, and its two `SXF_` ones are UZDoom's.
 - `computation/missilerun_compute_test.cpp`: the tics from each lag, held to a ping and to the
   setting; the player's, the planes' and the missile's tic in each; the wire's distance; the tics
   told; and the way out from the muzzle.
+- `tools/fuactl/scenarios/netfadeshot.mjs`: missiles that end within those tics or just past them, by a
+  wall or by themselves, with a first stay cut at random and a `NoDelay` first frame, each effect once.
 - `tools/fuactl/scenarios/unlaggedmissile.mjs`: missiles of seven speeds at a strafing target, one
   hung from a ceiling and near and far marks, against what the shooter saw and what each client
   drew; ones the server destroys as they hit, with no Death or a zero-tic one's marker; and ones

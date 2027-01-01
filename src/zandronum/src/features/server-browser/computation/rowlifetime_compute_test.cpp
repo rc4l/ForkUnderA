@@ -96,6 +96,13 @@ TEST( RowLifetime, TheDonorNeverDecidesAnything )
 	}
 }
 
+TEST( RowLifetime, AMirroredRowTakesEveryLaterAnswerUntilItHasItsOwn )
+{
+	EXPECT_TRUE( zx::ComputeTakesMirror( false, false )) << "nothing to show yet";
+	EXPECT_TRUE( zx::ComputeTakesMirror( true, true )) << "what it shows came from the other row";
+	EXPECT_FALSE( zx::ComputeTakesMirror( true, false )) << "it answered itself";
+}
+
 TEST( RowLifetime, MirroringOntoAWaitingRowLeavesItMortal )
 {
 	// The whole point, end to end: mirror a live answer onto a row being re-checked, and it must

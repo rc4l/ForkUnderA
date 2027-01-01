@@ -178,7 +178,7 @@ int UNLAGGED_DrawnTic( player_t *player, int other )
 
 	const CLIENT_s *pClient = SERVER_GetClient( playerNum );
 	if (( pClient == NULL ) || ( pClient->drawnTics.all == 0 )
-		|| ( zx::netsnapshot::LegacyLevel( ) < SNAPLEGACY_EXISTENCE ))
+		|| ( zx::netsnapshot::PlaysPlayers( ) == false ))
 		return -1;
 
 	const int steps = zx::netsnapshot::SNAP_DRAWN_STEPS;
@@ -245,12 +245,13 @@ void UNLAGGED_BodyPlaced( player_t *player )
 		UNLAGGED_ForgetOwnPast( player );
 }
 
-// [Kaori-Chani] The steps back a server's shooter told of their own place, none below level 3.
+// [Kaori-Chani] The steps back a server's shooter told of their own place, none where the players
+// aren't played.
 static int unlagged_OwnBack( const player_t *player )
 {
 	const CLIENT_s *pClient = SERVER_GetClient( static_cast<int>( player - players ));
 	if (( pClient == NULL ) || ( pClient->drawnTics.all == 0 )
-		|| ( zx::netsnapshot::LegacyLevel( ) < SNAPLEGACY_EXISTENCE ))
+		|| ( zx::netsnapshot::PlaysPlayers( ) == false ))
 		return 0;
 	return pClient->drawnTics.frame;
 }

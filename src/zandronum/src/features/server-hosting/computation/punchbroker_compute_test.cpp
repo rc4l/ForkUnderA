@@ -264,6 +264,46 @@ TEST(PunchBroker, TheLifetimeOutlastsTheBurstAndHoldsForSeveralKeepalives)
 	EXPECT_GT(kPunchLifetimeMs, 2 * kPunchKeepaliveMs);
 }
 
+TEST(PunchBroker, ALostCookieCostsNoOtherServerItsPunch)
+{
+	std::vector<PunchWait> waits;
+	EXPECT_TRUE(ComputePunchWait(waits, { "lost", "registry", 0 }));
+	EXPECT_TRUE(ComputePunchWait(waits, { "wanted", "registry", 1000 }));
+	EXPECT_EQ((std::vector<std::string>{ "lost", "wanted" }), ComputePunchTargets(waits, "registry", 1100));
+	EXPECT_TRUE(ComputePunchTargets(waits, "registry", 1200).empty());
+
+	EXPECT_TRUE(ComputePunchWait(waits, { "lost", "registry", 2000 }));
+	EXPECT_TRUE(ComputePunchWait(waits, { "wanted", "registry", 2000 + kPunchWaitMs }));
+	EXPECT_EQ((std::vector<std::string>{ "wanted" }), ComputePunchTargets(waits, "registry", 2000 + kPunchWaitMs));
+}
+
+TEST(PunchBroker, ACookieServesOnlyTheServersOfItsOwnRegistry)
+{
+	std::vector<PunchWait> waits;
+	EXPECT_TRUE(ComputePunchWait(waits, { "here", "one", 0 }));
+	EXPECT_TRUE(ComputePunchWait(waits, { "there", "two", 0 }));
+	// [MGOOOOOO] A server listed by both is asked for at each.
+	EXPECT_TRUE(ComputePunchWait(waits, { "here", "two", 0 }));
+	EXPECT_EQ((std::vector<std::string>{ "there", "here" }), ComputePunchTargets(waits, "two", 10));
+	EXPECT_EQ((std::vector<std::string>{ "here" }), ComputePunchTargets(waits, "one", 10));
+	EXPECT_TRUE(waits.empty());
+}
+
+TEST(PunchBroker, AFullListRefusesOnlyUntilItsAsksAreTooOld)
+{
+	std::vector<PunchWait> waits;
+	for (int i = 0; i < kMaxPunchWaits; ++i)
+		EXPECT_TRUE(ComputePunchWait(waits, { std::to_string(i), "registry", 0 }));
+	EXPECT_FALSE(ComputePunchWait(waits, { "one more", "registry", 10 }));
+
+	// [MGOOOOOO] An ask made again waits once, from the later time on.
+	EXPECT_TRUE(ComputePunchWait(waits, { "3", "registry", 20 }));
+	EXPECT_EQ(static_cast<size_t>(kMaxPunchWaits), waits.size());
+
+	EXPECT_TRUE(ComputePunchWait(waits, { "one more", "registry", kPunchWaitMs }));
+	EXPECT_EQ((std::vector<std::string>{ "3", "one more" }), ComputePunchTargets(waits, "registry", kPunchWaitMs));
+}
+
 TEST(PunchBroker, ANonsenseEntryIsEndedRatherThanGuessedAt)
 {
 	// A backwards clock or a count past the end means the caller lost track. Ending is the safe half:
@@ -272,4 +312,48 @@ TEST(PunchBroker, ANonsenseEntryIsEndedRatherThanGuessedAt)
 	EXPECT_EQ(PunchStep::Done, NextPunchStep(-1, 0, 0, false));
 	EXPECT_EQ(PunchStep::Done, NextPunchStep(0, -1, 0, false));
 	EXPECT_EQ(PunchStep::Done, NextPunchStep(0, 0, -1, false));
+}
+
+// [MGOOOOOO] The registry counted the cookies an address held, at most four, against a limit of five, so no number of asks was ever too many.
+TEST(PunchTally, AnAddressIsTurnedAwayOnceItHadItsWindowsShare)
+{
+	std::vector<PunchTally> tallies;
+	int given = 0;
+	for (int i = 0; i < kMaxPunchesPerWindow + 20; ++i)
+	{
+		const PunchAsk ask(true, true, true, ComputePunchesGiven(tallies, "203.0.113.7", 100));
+		if (DecidePunch(ask, kMaxPunchesPerWindow) != PunchVerdict::Broker)
+			continue;
+		++given;
+		ComputePunchGiven(tallies, "203.0.113.7", 100);
+	}
+	EXPECT_EQ(kMaxPunchesPerWindow, given);
+	EXPECT_EQ(static_cast<size_t>(1), tallies.size());
+}
+
+TEST(PunchTally, AWindowEndsAndTheNextStartsAtNone)
+{
+	std::vector<PunchTally> tallies;
+	ComputePunchGiven(tallies, "203.0.113.7", 100);
+	ComputePunchGiven(tallies, "203.0.113.7", 100 + kPunchWindowSeconds - 1);
+	EXPECT_EQ(2, ComputePunchesGiven(tallies, "203.0.113.7", 100 + kPunchWindowSeconds - 1));
+	EXPECT_EQ(0, ComputePunchesGiven(tallies, "203.0.113.7", 100 + kPunchWindowSeconds));
+	EXPECT_TRUE(tallies.empty());
+}
+
+TEST(PunchTally, OneAddressesShareIsNoOtherOnes)
+{
+	std::vector<PunchTally> tallies;
+	ComputePunchGiven(tallies, "203.0.113.7", 100);
+	ComputePunchGiven(tallies, "203.0.113.8", 100);
+	ComputePunchGiven(tallies, "203.0.113.8", 101);
+	EXPECT_EQ(1, ComputePunchesGiven(tallies, "203.0.113.7", 101));
+	EXPECT_EQ(2, ComputePunchesGiven(tallies, "203.0.113.8", 101));
+	EXPECT_EQ(0, ComputePunchesGiven(tallies, "203.0.113.9", 101));
+}
+
+// [MGOOOOOO] The browser's kMaxPunchesPerSweep, by four players behind one router who refresh twice.
+TEST(PunchTally, AHouseholdRefreshingStaysUnderTheShare)
+{
+	EXPECT_LT(4 * 2 * 4, kMaxPunchesPerWindow);
 }

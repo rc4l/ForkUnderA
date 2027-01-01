@@ -101,6 +101,8 @@ class ASoundSequence : public AActor
 {
 	DECLARE_CLASS (ASoundSequence, AActor)
 public:
+	// [MGOOOOOO] A server ticks no sequence, so each client runs its own.
+	bool ActsOnClient () const override { return true; }
 	void Destroy ();
 	void PostBeginPlay ();
 	void Activate (AActor *activator);
