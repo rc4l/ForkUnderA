@@ -36,7 +36,7 @@ export function buildMap(built) {
 export const buildPk3 = (built) => pk3([{ name: "maps/MAP01.wad", data: wad(mapLumps("MAP01", buildMap(built))) }, ...library()]);
 
 const vantage = (name, x, y, angle) => ({ name, at: { x, y, z: 0, angle, pitch: 0 } });
-const VANTAGES = [vantage("through", 512, 128, 90), vantage("aside", 820, 400, 125), vantage("pillar", 300, 500, 110), vantage("inside", 4512, 300, 60)];
+const VANTAGES = [vantage("through", 490, 121, 86), vantage("aside", 820, 400, 125), vantage("pillar", 300, 500, 110), vantage("inside", 4512, 300, 60)];
 const commands = ["puke 932"];
 export const SIDES = [
   { name: "built", wad: buildPk3(true) },
@@ -45,6 +45,6 @@ export const SIDES = [
 ];
 // [Doruk-Aksoy] Below the console's lines, which name each side's own file.
 const box = [0, 0.06, 1, 1];
-export const BOXES = { MAP01: { frame: { box, ceiling: 0.05 }, changed: { box, floor: 0.5, pair: ["edited", "plain"] } } };
+export const BOXES = { MAP01: { frame: { box, ceiling: 0.05 }, changed: { box, floor: 0.3, pair: ["edited", "plain"] } } };
 
 runScenarioIfMain(import.meta.url, () => ({ name: "leveleditportal", wad: buildPk3(true), maps: ["MAP01"], vantages: VANTAGES, boxes: BOXES, sides: SIDES, pinTics: true }));
