@@ -334,7 +334,6 @@ DEFINE_ACTION_FUNCTION(AActor, A_SorcBallOrbit)
 	}
 
 	ASorcBall *actor;
-	int x,y;
 	angle_t angle, baseangle;
 	int mode = self->target->args[3];
 	AHeresiarch *parent = barrier_cast<AHeresiarch *>(self->target);
@@ -479,8 +478,8 @@ DEFINE_ACTION_FUNCTION(AActor, A_SorcBallOrbit)
 		S_Sound (actor, CHAN_BODY, "SorcererBallWoosh", 1, ATTN_NORM);
 	}
 	actor->special1 = angle;		// Set previous angle
-	x = (int)(parent->x + FixedMul(dist, finecosine[angle]));
-	y = (int)(parent->y + FixedMul(dist, finesine[angle]));
+	fixed_t x = parent->x + FixedMul(dist, finecosine[angle]);
+	fixed_t y = parent->y + FixedMul(dist, finesine[angle]);
 	P_PortalOffset (parent->x, parent->y, x, y);
 	actor->SetOrigin (x, y, parent->z - parent->floorclip + parent->height);
 	actor->floorz = parent->floorz;

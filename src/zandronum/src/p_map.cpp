@@ -6325,7 +6325,7 @@ void P_AimCamera(AActor *t1, fixed_t &CameraX, fixed_t &CameraY, fixed_t &Camera
 
 bool P_TalkFacing(AActor *player)
 {
-	AActor *linetarget;
+	FTranslatedLineTarget linetarget;
 
 	// [SB] Added ALF_FORCEALLYCHECK to all of these so that conversations can be started
 	// with actors that have the FRIENDLY flag when sv_shootthroughallies is enabled.
