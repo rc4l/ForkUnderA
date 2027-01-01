@@ -29,6 +29,10 @@
 // compared by == (the engine's const FState*).
 static const unsigned int SNAP_MS_RING = 16;
 static const int SNAP_MS_SLACK = 4;			// tics a mirror may predict early
+// [Kaori-Chani] A mirror's advance is capped at 8 tics a frame since its last, 8 frames at most,
+// and a stall's backlog is caught up whole, running all it passes, to the two together.
+static const int SNAP_ANIM_CAP_TICS = 8, SNAP_ANIM_CAP_FRAMES = 8;
+static const int SNAP_STALL_MOST = SNAP_ANIM_CAP_TICS * SNAP_ANIM_CAP_FRAMES;
 static const int SNAP_MS_BEHIND = 8;		// tics past a record's age a mirror may run behind
 static const int SNAP_MS_CATCHUP = 16;		// tics a record walks a mirror its clamp left short
 // [Kaori-Chani] The most tics +RANDOMIZE takes off a missile's first stay, P_CheckMissileSpawn's
@@ -312,7 +316,7 @@ bool ComputeMsStepRan(bool bHeld, int overTic, int tic);
 
 // [Kaori-Chani] Whether a ring starts over: a new one, a mirror not animated till now, or a gap of
 // over SNAP_MS_CATCHUP tics, but for one all in this frame, `frameTics`, as the whole client stood
-// still, with the server up to SNAP_HEAD_HORIZON tics on, `behind`.
+// still, with the server up to SNAP_STALL_MOST tics on, `behind`.
 bool ComputeMsRingRestarts(bool made, bool animated, int gap, int frameTics, int behind);
 
 // [Kaori-Chani] Whether a ring that starts over takes its next record as a seed: not one whose
@@ -835,7 +839,6 @@ bool ComputeWalkFast(bool bAlwaysFast, bool bNeverFast, bool bSkillFast);
 
 // [Kaori-Chani] A mirror's advance this frame: the tics since its last, capped at 8 for each frame
 // since then, counted to 8, or at the client's own tics this frame where more, so none is lost.
-static const int SNAP_ANIM_CAP_TICS = 8, SNAP_ANIM_CAP_FRAMES = 8;
 int ComputeAnimCatchUp(int sinceTics, int framesSince, int frameTics);
 
 // [Kaori-Chani] Whether the rotor skips a FAR mirror this frame: off its phase, while it is under 2
@@ -910,8 +913,7 @@ int ComputeSetOwed(int owedBefore, int clock, int walkClock);
 int ComputeWalkSince(int clock, unsigned int walkTic);
 
 // [Kaori-Chani] The tic mirrors advance to this frame: the client's tics on, held 1 behind to 4
-// past the newest server tic told, caught up at once from SNAP_HEAD_HORIZON behind or less, as from
-// more than 64, and 8 a frame between.
+// past the newest server tic told, caught up at once.
 int ComputeMirrorClock(int clock, int ticsSince, int newestTic);
 
 // [Kaori-Chani] The tics a mirror keeping up is owed whole this frame: the client's own, or those

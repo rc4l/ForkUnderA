@@ -93,7 +93,7 @@ bool zx::netsnapshot::ComputeMsRingRestarts(bool made, bool animated, int gap, i
 {
 	if (made || (animated == false))
 		return true;
-	return (gap > SNAP_MS_CATCHUP) && ((gap > frameTics) || (behind > SNAP_HEAD_HORIZON));
+	return (gap > SNAP_MS_CATCHUP) && ((gap > frameTics) || (behind > SNAP_STALL_MOST));
 }
 
 bool zx::netsnapshot::ComputeMsRestartSeeds(bool made, bool rests, bool told)
@@ -376,7 +376,7 @@ int zx::netsnapshot::ComputeWalkSince(int clock, unsigned int walkTic)
 {
 	const int since = (int)(short)(unsigned short)((unsigned int)clock - walkTic);
 	// [Kaori-Chani] Further past than that is another stream's tic, which the catch-up soon mends.
-	const bool bPast = (since < 0) && (since >= -SNAP_ANIM_CAP_TICS * SNAP_ANIM_CAP_FRAMES);
+	const bool bPast = (since < 0) && (since >= -SNAP_STALL_MOST);
 	return bPast ? since : (int)(unsigned short)since;
 }
 
@@ -384,14 +384,8 @@ int zx::netsnapshot::ComputeMirrorClock(int clock, int ticsSince, int newestTic)
 {
 	const int lo = newestTic - 1, hi = lo + SNAP_MS_SLACK;
 	const int next = clock + ((ticsSince > 0) ? ticsSince : 0);
-	if (lo - next > SNAP_ANIM_CAP_TICS * SNAP_ANIM_CAP_FRAMES)
-		return lo;
 	if (next < lo)
-	{
-		if (lo - clock <= SNAP_HEAD_HORIZON)
-			return lo;
-		return (next > clock + SNAP_ANIM_CAP_TICS) ? next : clock + SNAP_ANIM_CAP_TICS;
-	}
+		return lo;
 	if (next > hi)
 		return (hi > clock) ? hi : clock;
 	return next;
@@ -399,7 +393,7 @@ int zx::netsnapshot::ComputeMirrorClock(int clock, int ticsSince, int newestTic)
 
 int zx::netsnapshot::ComputeMirrorFrameTics(int frameTics, int clockStep)
 {
-	return ((clockStep > frameTics) && (clockStep <= SNAP_ANIM_CAP_TICS * SNAP_ANIM_CAP_FRAMES))
+	return ((clockStep > frameTics) && (clockStep <= SNAP_STALL_MOST))
 		? clockStep : frameTics;
 }
 

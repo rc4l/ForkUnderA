@@ -11843,7 +11843,7 @@ static bool ghost_RestReady(bool bFill, bool bSmoothReset)
 	const int settings = (fua_csnap_rendercull ? 1 : 0) | (nomonsterinterpolation ? 2 : 0)
 		| ((int)fua_csnap_localanim << 2) | ((int)LegacyLevel() << 8);
 	bool bFrozen = false;
-	for (int tic = MAX(g_restWas.clock, g_mirrorClock - TICRATE) + 1;
+	for (int tic = MAX(g_restWas.clock, g_mirrorClock - SNAP_STALL_MOST) + 1;
 		bFill && (tic <= g_mirrorClock); ++tic)
 		bFrozen = bFrozen || ComputeFreezeFrozen(g_walkFreeze, tic);
 	const bool bAllowed = fua_csnap_rest && (bFrozen == false) && (RecorderActive() == false)
@@ -12135,7 +12135,7 @@ bool zx::netsnapshot::ServerTellsFreeze()
 static void ghost_TakeFreeze()
 {
 	// [Kaori-Chani] A clock put back or far on is another stream's, whose tics start over.
-	if ((g_mirrorClock < g_walkFreeze.last) || (g_mirrorClock - g_walkFreeze.last > TICRATE))
+	if ((g_mirrorClock < g_walkFreeze.last) || (g_mirrorClock - g_walkFreeze.last > SNAP_STALL_MOST))
 		ComputeFreezeReset(g_walkFreeze);
 	for (int tic = g_walkFreeze.bHave ? g_walkFreeze.last + 1 : g_mirrorClock;
 		tic <= g_mirrorClock; ++tic)

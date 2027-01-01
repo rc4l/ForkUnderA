@@ -216,9 +216,9 @@ TEST(SnapshotAnim, ARingOutlastsItsClientsFreezeButNotASkippedMirror)
 	EXPECT_TRUE(ComputeMsRingRestarts(false, true, 25, 24, 24)) << "a frame drawn since its last";
 	EXPECT_FALSE(ComputeMsRingRestarts(false, true, SNAP_MS_CATCHUP, 1, 1)) << "a short skip";
 	EXPECT_TRUE(ComputeMsRingRestarts(false, true, SNAP_MS_CATCHUP + 1, 1, 1));
-	EXPECT_FALSE(ComputeMsRingRestarts(false, true, 34, 34, SNAP_HEAD_HORIZON));
-	EXPECT_TRUE(ComputeMsRingRestarts(false, true, 34, 34, SNAP_HEAD_HORIZON + 1))
-		<< "a freeze of over a second, of which the client runs 34 tics";
+	EXPECT_FALSE(ComputeMsRingRestarts(false, true, 34, 34, SNAP_STALL_MOST))
+		<< "a freeze of under two seconds, of which the client runs 34 tics";
+	EXPECT_TRUE(ComputeMsRingRestarts(false, true, 34, 34, SNAP_STALL_MOST + 1));
 	EXPECT_TRUE(ComputeMsRingRestarts(true, true, 24, 24, 24)) << "a new ring";
 	EXPECT_TRUE(ComputeMsRingRestarts(false, false, 1, 1, 1)) << "not animated till now";
 }
@@ -1980,31 +1980,21 @@ TEST(SnapshotAnim, ACheckCountsHeldTicsPaidAFrameEarlyWhenPaidAndStillHeldMakeTh
 	EXPECT_FALSE(ComputeCheckHeldPaid(SNAP_CHECK_STATE, 5, 2, 3, 2, true)) << "a record set";
 }
 
-// [Kaori-Chani] A link silent for 64 tics leaves the clock to catch up 8 a frame. A record sets a
-// mirror at the newest tic before it has, and the mirror waits there instead of running on past.
-TEST(SnapshotAnim, AMirrorSetWhileTheClockCatchesUpDoesNotRunPastTheServer)
+// [Kaori-Chani] After a link silent for 61 tics the clock is at the newest tic in one frame and a
+// mirror walks there whole, so a record that comes next finds neither short of it.
+TEST(SnapshotAnim, ASilentLinksBacklogIsWalkedInOneFrame)
 {
-	int newest = 164, clock = 103, walkTic = 103, walk = 103, old = 103;
+	int newest = 164, clock = 103, walk = 103;
 	for (int frame = 1; frame <= 12; ++frame, ++newest)
 	{
 		const int was = clock;
 		clock = ComputeMirrorClock(clock, 1, newest);
-		const int since = ComputeWalkSince(clock, (unsigned short)walkTic);
-		if (since > 0)
-		{
-			walk += ComputeAnimCatchUp(since, 1, 1);
-			walkTic = clock;
-		}
-		old += clock - was;
-		if (frame == 4)
-		{
-			walk = old = newest - 1;
-			walkTic = clock - ComputeSetOwed(0, clock, walk);
-		}
-		EXPECT_LE(walk, newest - 1 + SNAP_MS_SLACK) << "never past what the clock may be";
+		const int since = ComputeWalkSince(clock, (unsigned short)walk);
+		walk += ComputeAnimCatchUp(since, 1, ComputeMirrorFrameTics(1, clock - was));
+		EXPECT_EQ(clock, walk) << frame;
+		EXPECT_GE(walk, newest - 1) << frame;
+		EXPECT_LE(walk, newest - 1 + SNAP_MS_SLACK) << frame;
 	}
-	EXPECT_EQ(clock, walk) << "in step once the clock is there";
-	EXPECT_EQ(clock + 31, old) << "as it was: the rest of the catch-up run on top";
 }
 
 // [Kaori-Chani] A walk behind the clock counts the tics since across the low word's wrap. One a
@@ -2112,11 +2102,10 @@ TEST(SnapshotAnim, TheMirrorClockKeepsTheServersRate)
 	EXPECT_EQ(104, ComputeMirrorClock(104, 0, 100)) << "never set back";
 	EXPECT_EQ(100, ComputeMirrorClock(100, -5, 100)) << "no tics back";
 	EXPECT_EQ(119, ComputeMirrorClock(100, 1, 120)) << "behind: caught up at once";
-	EXPECT_EQ(135, ComputeMirrorClock(100, 1, 136)) << "up to a second";
-	EXPECT_EQ(108, ComputeMirrorClock(100, 1, 137)) << "further behind: 8 more a frame";
-	EXPECT_EQ(115, ComputeMirrorClock(100, 15, 160)) << "the client's tics where more";
+	EXPECT_EQ(135, ComputeMirrorClock(100, 1, 136));
+	EXPECT_EQ(159, ComputeMirrorClock(100, 34, 160)) << "past a second too";
 	EXPECT_EQ(105, ComputeMirrorClock(100, 2, 106)) << "up to the newest less one";
-	EXPECT_EQ(4999, ComputeMirrorClock(0, 400, 5000)) << "more than 64 behind: at once";
+	EXPECT_EQ(4999, ComputeMirrorClock(0, 400, 5000)) << "however far";
 	int clock = 99, newest = 100;
 	for (int t = 1; t <= 400; ++t)
 	{
@@ -2594,4 +2583,16 @@ TEST(NetSnapshotAnimCompute, ARunBeginsWhereTheMirrorStandsUntilItsEndIsTold)
 	EXPECT_EQ(now, ComputeRunFrom<uint32_t>(now, now + eighth, 383, 383)) << "the angle is the tic's before the run";
 	EXPECT_EQ(now, ComputeRunFrom<uint32_t>(now, now + eighth, 300, 383)) << "and an older one";
 	EXPECT_EQ(10, ComputeRunFrom<int>(10, 25, 300, 383)) << "a pitch";
+}
+
+// [Kaori-Chani] A client that stood still for 42 tics runs 34 of them and then 8, and its mirrors
+// walk all 42 in the first frame with their rings kept, as for any stall they make up whole.
+TEST(SnapshotAnim, AStallPastASecondIsWalkedWholeWithItsRingsKept)
+{
+	const int newest = 143, behind = newest - 1 - 100;
+	const int clock = ComputeMirrorClock(100, 34, newest);
+	EXPECT_EQ(142, clock);
+	EXPECT_FALSE(ComputeMsRingRestarts(false, true, 34, 34, behind));
+	EXPECT_EQ(42, ComputeAnimCatchUp(42, 1, ComputeMirrorFrameTics(34, clock - 100)));
+	EXPECT_EQ(146, ComputeMirrorClock(clock, 8, newest)) << "the client's last 8";
 }

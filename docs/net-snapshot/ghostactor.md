@@ -369,11 +369,9 @@ skipped. A ring's advance holds before a frame whose action a mirror runs (`ms_R
 setter of told user variables among them) on a tic past the newest snapshot's, or past a new
 record's entry, and owes the tics it held (A14). A record set in the same visit ages the state to
 its told tic and moves the walk's clock there, so the mirror then owes only the clock's tics past
-it, no more than it owed (`ComputeSetOwed`), its fade's tic moving with it. After a silence of
-over a second the clock catches up over several frames, and a record that comes meanwhile sets its
-mirror ahead of it. Such a mirror, with a ring or none, keeps the tic it was set at and waits for the
-clock to reach it (`ComputeWalkSince`), or it would end as far past the server as the clock had left
-to go.
+it, no more than it owed (`ComputeSetOwed`), its fade's tic moving with it. A mirror a record sets
+ahead of the clock, with a ring or none, keeps the tic it was set at and waits for the clock to
+reach it (`ComputeWalkSince`), or it would end as far past the server as the clock had left to go.
 Within a tic a visited mirror advances only for a record, an enter or an event since the last run,
 as a new mirror, or for tics its last advance held (A14), which the next frame pays as it did when
 every frame's pass was full (`ComputeAnimDue`, `PassTouchedRecord`); the rest keep their clock,
@@ -416,8 +414,8 @@ size, floor clip); a corpse's life flags and its link; a promotion out of FAR by
 the sampler's census and jump log, which see it once a refresh. A new occupant's mirror is remade
 before the loop.
 The mirror clock runs on the client's tics, held from the newest server tic told (A14) to 4 past
-it (`ComputeMirrorClock`), so a mirror keeps the rate of a server whose game time dilates. Up to a
-second behind that, it catches up at once: a threaded client reads all a stall held in one go, but
+it (`ComputeMirrorClock`), so a mirror keeps the rate of a server whose game time dilates. Behind
+that, it catches up at once: a threaded client reads all a stall held in one go, but
 may run the tics over several fills, and what it has acknowledged its mirrors must have walked, as a
 server tells the way of an actor that ran out only from what no client may have heard
 ([ended.md](ended.md)). A new
@@ -532,7 +530,7 @@ the mirror made part way into that tic. A ring starts over when its mirror goes 
 ring's own is. But a client that itself stood still for them, no frame drawn between, keeps its
 rings (`ComputeMsRingRestarts`), as its mirrors walk the whole gap in that frame: started over, one
 took the frame's record as its first, and never made the effects it named a state past. That is for
-up to a second, as late as a Death is still run after a gap (`SNAP_HEAD_HORIZON`), told by how far
+up to 64 tics (`SNAP_STALL_MOST`), all a mirror ever walks in a frame, told by how far
 the server got past the mirrors' clock, as the net layer runs at most 34 of the client's tics after
 a freeze of any length. So long a walk goes round more states than a ring holds, and a run the server
 told of by itself (ended.md) is kept before it is pushed out (`ComputeMsSpareTold`, `ComputeMsKeepRun`), or the walk
@@ -2243,6 +2241,8 @@ tic, in windows the shot log holds, through a target a script steps once and rem
 the smoothing still owing, and no shot inside the target's hold may hit it.
 The lane `tools/fuactl/scenarios/netstallwalk.mjs` has a fast player run at a solid monster through
 a stall of 1.2 s, begun outside the band: none of the tics made up after it may have them inside.
+The lane `tools/fuactl/scenarios/netstallmarks.mjs` holds a client still for 1.2 s, four times, by
+monsters that make effects in turn: it must make each the other client does, once.
 The lane `tools/fuactl/scenarios/netclimbframes.mjs` has actors make effects as they go straight
 up, each at the height the server's was at on its tic, one as soon as its climb begins.
 The lane `tools/fuactl/scenarios/netlapframes.mjs` has trails, barrels and monsters go round a loop
