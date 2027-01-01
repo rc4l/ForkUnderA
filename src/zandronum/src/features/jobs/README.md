@@ -17,6 +17,10 @@ The engine's one pool of worker threads, for work a frame splits across cores.
   opened, how many ran an item, and when the last of those began (`ComputeLaneStarts`).
 - `computation/sharedarray_compute`: `SharedArray`, an array of relaxed atomics that a job's lanes mark at
   once (stamps, flags, the smallest key of a race with `LowerWithin`).
+- `computation/laneonce_compute`: `LaneOnce`, something several lanes may each ask for, made by the first to ask
+  while the others wait, and kept until asked for under another stamp.
+- `computation/runstart_compute`: `ComputeRunStart`, which moves a chunk's ends so no two chunks of a sorted list
+  hold the same key, for a job that writes what its items' keys name.
 - `computation/publishedtable_compute`: `PublishedTable`, values one thread publishes by slot for lanes that
   read them while it runs beside them; published values never move, slots grow only while no lane reads, and
   `Forget` and `Clear` look only at the slots ever published.

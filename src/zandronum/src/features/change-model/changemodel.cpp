@@ -240,6 +240,11 @@ const FSpriteModelFrame *FindFrame(const ModelOverride *ov, const PClass *ti, in
 	return it != ov->frames.end() ? &it->second : base;
 }
 
+const PClass *FrameClassOf(const ModelOverride *ov, const PClass *ti)
+{
+	return ov != nullptr ? ov->frameClass : ti;
+}
+
 const char *SpecText(const AActor *actor)
 {
 	const ModelOverride *ov = OverrideOf(actor);

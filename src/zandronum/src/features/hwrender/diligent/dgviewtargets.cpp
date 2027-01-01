@@ -212,7 +212,7 @@ static bool EnsurePlaneMirrorResources(PlaneViews &views, int planes)
 }
 
 // [Doruk-Aksoy] g_pmBatches as the batches are now, none with reflective planes off.
-static const std::vector<unsigned> &ReflectiveBatches()
+const std::vector<unsigned> &ReflectiveBatches()
 {
 	static unsigned madeFor = ~0u;
 	static bool madeOn = false;
@@ -414,7 +414,17 @@ void UploadWalkVisibility(Diligent::IDeviceContext *ctx)
 	const unsigned int *visBits = zx::levelmesh::StackVisibility(visWords);
 	g_scene.stackVisReady = visBits != NULL && g_scene.stackVisBuf && (unsigned int)visWords <= g_scene.stackVisCapacity;
 	if (g_scene.stackVisReady)
-		UpdateBufferInPages(ctx, g_scene.stackVisBuf, 0, (size_t)visWords * sizeof(unsigned int), visBits);
+	{
+		// [Doruk-Aksoy] Only the blocks that changed since they were last sent to this buffer, as a level's bits are most of a megabyte and a walk moves few of them.
+		static std::vector<unsigned> sent;
+		static std::vector<unsigned> touched;
+		static int sentTo = -1;
+		zx::levelmesh::TakeTouchedVisibility(touched);
+		if (sentTo != g_scene.stackVisBuf->GetUniqueID()) sent.clear();
+		sentTo = g_scene.stackVisBuf->GetUniqueID();
+		for (const UploadRun &run : ComputeTakeChangedBlocks(sent, visBits, (unsigned)visWords, zx::levelmesh::kVisibilityBlockWords, touched))
+			UpdateBufferInPages(ctx, g_scene.stackVisBuf, (unsigned long long)run.first * sizeof(unsigned), (size_t)run.count * sizeof(unsigned), visBits + run.first);
+	}
 	int holes = 0;
 	const float *hole = zx::levelmesh::SkyHoles(holes);
 	g_scene.skyHoleCount = (g_scene.stackVisReady && hole != NULL && g_scene.skyHoleBuf) ? holes : 0;

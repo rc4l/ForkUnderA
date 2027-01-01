@@ -31,7 +31,7 @@ sector's density; a clientside script's stays on its client. Saved since SAVEVER
 - Change checks: `flatmesh_compute` (`FlatStamp::fogDensity`), `wallcache_compute` (`SectorLook::fogDensity`).
 - Fills: `features/surfaces/surfacebuild.cpp` (`BuildDerivedWallLights`' colormap), `features/levelmesh/flatmesh.cpp`,
   `wallcache.cpp`, `walldecals.cpp`, `features/horizon/horizon.cpp`, `features/sprites/spritebuild.cpp` (and `SpriteDrawLookAt`'s
-  shadow alpha), `pspritebuild.cpp`, `features/visibility/viswalk.cpp` (a mirror's sheen, `SameVisplane`).
+  shadow alpha), `pspritebuild.cpp`, `features/visibility/viswalk.cpp` (a mirror's sheen).
 - `features/net-replication`, `sv_commands.*`, `cl_main.cpp`, `network_enums.h`, `protocolspec/spec.misc.txt`; `mcp_rpc.cpp`
   (`world.sectorstate`'s `fogDensity`).
 

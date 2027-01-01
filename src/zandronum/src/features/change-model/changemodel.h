@@ -28,6 +28,9 @@ void ResetFlags(AActor *mobj);
 // [Doruk-Aksoy] gl_FindModelFrame for an actor drawn under ov: its frame class's frame with the overrides applied, the plain lookup for none.
 const FSpriteModelFrame *FindFrame(const ModelOverride *ov, const PClass *ti, int sprite, int frame, bool dropped);
 
+// [Doruk-Aksoy] The class whose MODELDEF frames an actor of class ti is drawn by under ov: the override's, or its own for none.
+const PClass *FrameClassOf(const ModelOverride *ov, const PClass *ti);
+
 // [Doruk-Aksoy] The actor's overrides as ComputeSpecText writes them, empty for none, for world.actors and the wire.
 const char *SpecText(const AActor *actor);
 

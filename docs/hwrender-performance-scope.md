@@ -24,6 +24,8 @@ bindless and `fua_dg_mergedraws`, neighbouring batches merge (Sunder MAP16: 165 
 culls on the GPU. The walk's answer is a bit per piece per walk slot, uploaded every frame, and the
 vertex shader moves a piece the walk did not reach off screen (`fuaWalked`, `dgscene_glsl.h`). So
 **every pass runs the vertex shader over the whole level**, visible or not.
+Since then, a pass with a walk of its own draws only the runs of vertices its walk reached
+(`DrawWorldRun`, `piecereach_compute`); a mirror's pass still sends the whole level.
 
 **Every other view repeats the frame.** The sky portal, stacked portals (as many as the level has),
 plane mirrors (one per reflective plane), the line-mirror tree (up to 12 levels) and each visible camera texture each

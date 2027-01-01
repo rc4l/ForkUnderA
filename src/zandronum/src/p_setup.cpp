@@ -3800,13 +3800,6 @@ void P_FreeLevelData ()
 			numgamesubsectors = 0;
 		}
 
-		for (int i = 0; i < numsubsectors; ++i)
-		{
-			if (subsectors[i].BSP != NULL)
-			{
-				delete subsectors[i].BSP;
-			}
-		}
 		delete[] subsectors;
 	}
 	if (nodes != NULL)

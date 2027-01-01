@@ -4,6 +4,8 @@
 
 #include "features/hwrender/computation/lightcluster_compute.h"
 
+#include <vector>
+
 namespace zx { namespace hwrender {
 
 // [Doruk-Aksoy] Depth slices [zBegin, zEnd) and tile rows [yBegin, yEnd), a block of cells no other band of the same split shares.
@@ -45,6 +47,25 @@ bool ComputeLightBinBandStarts(const unsigned *totals, int bands, unsigned capac
 // [Doruk-Aksoy] One band's fill pass: with layOut its runs laid from start in cell order first, then its cells' filled zeroed, its lights written as ComputeLightBinFill writes them, and each cell's (run start, count) pair put in table.
 void ComputeLightBinBandFill(const ClusterGrid &g, const ClusterRange *ranges, int lightCount, const ClusterBand &band,
 	bool layOut, unsigned start, const unsigned *counts, unsigned *offsets, unsigned *filled, unsigned *indices, unsigned *table);
+
+// [Doruk-Aksoy] A frame's few lights binned on one lane touching only the cells they reach, where laying out every cell of the grid takes longer than the lights do; each cell's run holds what the bands' would, the runs laid in the order their cells were first reached.
+class SparseLightBins
+{
+public:
+	// [Doruk-Aksoy] Whether it binned them: not when they reach more than `most` cells in all, each counted once a light.
+	bool Build(const ClusterGrid &g, const ClusterRange *ranges, int lightCount, unsigned perCell, unsigned most);
+	// [Doruk-Aksoy] Each cell's (run start, count), (0, 0) for a cell no light reaches.
+	const std::vector<unsigned> &Table() const { return m_table; }
+	const std::vector<unsigned> &Indices() const { return m_indices; }
+	unsigned Total() const { return m_total; }
+	int Truncated() const { return m_truncated; }
+
+private:
+	std::vector<unsigned> m_table, m_indices;
+	std::vector<int> m_reached;
+	unsigned m_total = 0;
+	int m_truncated = 0;
+};
 
 }} // namespace zx::hwrender
 

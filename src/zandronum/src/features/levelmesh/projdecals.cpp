@@ -7,10 +7,12 @@
 #include "features/levelmesh/computation/keptorder_compute.h"   // [Doruk-Aksoy] the boxes kept in the marks' order
 #include "features/sprites/computation/spritestyle_compute.h"   // [rc4l] ComputeSpriteBlendMode
 #include "features/gamecopy/decals.h"   // [rc4l] the floor and ceiling marks as the copy holds them
+#include "features/gamecopy/actors.h"   // [Doruk-Aksoy] FillCount
 #include "features/materials/materials.h"
 
 #include "actor.h"        // [rc4l] RF_*
 #include "c_cvars.h"
+#include "r_utility.h"    // [Doruk-Aksoy] r_frameSerial
 #include "textures/textures.h"
 
 #include <cstddef>
@@ -42,6 +44,9 @@ KeptOrder<CachedBox> g_boxes;
 // [Doruk-Aksoy] Marks ahead a mark's last box is looked for before it is worked out again.
 const size_t kBoxWindow = 64;
 TArray<GpuDecal> g_gpuDecals;
+// [Doruk-Aksoy] The frame and the copy's fill g_gpuDecals was made for, so a frame's camera, portal and sky views share one.
+unsigned g_madeFrame = 0, g_madeFill = 0;
+bool g_made = false;
 
 // [rc4l] Whether two records give the same box, which a fade or a colour change does not touch.
 bool SameShape(const FlatDecalRecord &a, const FlatDecalRecord &b)
@@ -104,9 +109,11 @@ void ClearProjectedDecals()
 	g_boxes.entries.clear();
 	ComputeKeptBegin(g_boxes);
 	g_gpuDecals.Clear();
+	g_made = false;
 }
 
-int GetProjectedDecalsGpu(const GpuDecal **out)
+// [Doruk-Aksoy] The level's marks as the pass draws them, in g_gpuDecals.
+static void MakeGpuDecals()
 {
 	g_gpuDecals.Clear();
 	const std::vector<FlatDecalRecord> &marks = zx::gamecopy::FlatDecals();
@@ -149,6 +156,17 @@ int GetProjectedDecalsGpu(const GpuDecal **out)
 		g_gpuDecals.Push(g);
 	}
 	ComputeKeptEnd(g_boxes);
+}
+
+int GetProjectedDecalsGpu(const GpuDecal **out)
+{
+	if (!g_made || g_madeFrame != r_frameSerial || g_madeFill != zx::gamecopy::FillCount())
+	{
+		MakeGpuDecals();
+		g_made = true;
+		g_madeFrame = r_frameSerial;
+		g_madeFill = zx::gamecopy::FillCount();
+	}
 	if (out) *out = g_gpuDecals.Size() ? &g_gpuDecals[0] : NULL;
 	return (int)g_gpuDecals.Size();
 }

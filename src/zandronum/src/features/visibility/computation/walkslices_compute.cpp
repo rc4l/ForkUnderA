@@ -3,9 +3,21 @@
 
 #include "features/visibility/computation/walkslices_compute.h"
 
+#include <cstddef>
 #include <algorithm>
 
 namespace zx { namespace visibility {
+
+int ComputeSliceCount(int asked, int lanes, int most, long long tried, int least)
+{
+	if (lanes <= 1 || tried < least) return 1;
+	return std::max(1, std::min(asked < 0 ? lanes : asked, most));
+}
+
+unsigned long long ComputeViewKey(ViewKind kind, int id, int depth)
+{
+	return ((unsigned long long)kind << 48) | ((unsigned long long)(depth & 0xffff) << 32) | (unsigned)id;
+}
 
 void ComputeWalkSlices(unsigned viewAngle, unsigned halfAngle, int count, const double *edges, unsigned *bounds)
 {
@@ -47,8 +59,8 @@ void ComputeBalancedSlices(const double *edges, const long long *work, int count
 void ComputeSliceSeed(ClipRanges &clip, unsigned from, unsigned to)
 {
 	// [rc4l] A slice with no width blocks the whole view.
-	if (from == to) clip.SafeAddClipRange(0, 0xffffffffu);
-	else clip.SafeAddClipRange(to, from);
+	if (from == to) clip.KeepOut(0, 0xffffffffu);
+	else clip.KeepOut(to, from);
 }
 
 void ComputeLeafCounts(const CoverageNode *nodes, int count, std::vector<int> &leaves)
@@ -72,55 +84,35 @@ void ComputeLeafCounts(const CoverageNode *nodes, int count, std::vector<int> &l
 	}
 }
 
-void ComputeLeakySegs(const int *nodeUp, const int *subUp, int subs, const int *subFirst, const int *subCount, const long long *points,
-	const long long *boxes, int children, std::vector<int> &start, std::vector<int> &list)
+void ComputeWalkBoxes(const int *nodeUp, const int *subUp, int subs, const int *subFirst, const int *subCount, const long long *points,
+	const long long *given, int children, std::vector<int> &boxes)
 {
-	start.assign(children + 1, 0);
-	list.clear();
-	// [rc4l] Counted first, then placed: each seg against every box on its way up to the root.
-	for (int pass = 0; pass < 2; pass++)
+	const auto down = [](long long raw) { return (int)(raw >> 16); };
+	const auto up = [](long long raw) { return (int)-((-raw) >> 16); };
+	boxes.resize((size_t)children * 4);
+	for (int b = 0; b < children; b++)
 	{
-		std::vector<int> at(start.begin(), start.end() - 1);
-		if (pass == 1) list.resize(start[children]);
-		for (int i = 0; i < subs; i++)
-			for (int s = subFirst[i]; s < subFirst[i] + subCount[i]; s++)
-			{
-				const long long *p = points + s * 4;
-				for (int b = subUp[i]; b >= 0; b = nodeUp[b / 2])
-				{
-					const long long *box = boxes + b * 4;
-					bool past = false;
-					for (int e = 0; e < 4; e += 2)
-						past |= p[e + 1] > box[kBoxTop] || p[e + 1] < box[kBoxBottom] || p[e] < box[kBoxLeft] || p[e] > box[kBoxRight];
-					if (!past) continue;
-					if (pass == 0) start[b + 1]++;
-					else list[at[b]++] = s;
-				}
-			}
-		if (pass == 0)
-			for (int b = 0; b < children; b++) start[b + 1] += start[b];
+		const long long *g = given + (size_t)b * 4;
+		int *box = &boxes[(size_t)b * 4];
+		box[kBoxTop] = up(g[kBoxTop]); box[kBoxBottom] = down(g[kBoxBottom]); box[kBoxLeft] = down(g[kBoxLeft]); box[kBoxRight] = up(g[kBoxRight]);
 	}
-}
-
-bool ComputeLeakForces(const std::vector<LeakBox> &boxes, const int *nodeUp, const int *subUp, std::vector<int> &next)
-{
-	next.clear();
-	bool matched = true;
-	for (size_t i = 0; i < boxes.size(); i++)
+	for (int i = 0; i < subs; i++)
 	{
-		const LeakBox &l = boxes[i];
-		if (l.entered != l.forced) matched = false;
-		if (!l.entered) continue;
-		if (l.forced) { next.push_back(l.box); continue; }
-		for (int up = subUp[l.sub]; up >= 0; up = nodeUp[up / 2])
+		if (subCount[i] <= 0) continue;
+		const long long *p = points + (size_t)subFirst[i] * 4;
+		long long left = p[0], right = p[0], bottom = p[1], top = p[1];
+		for (int e = 0; e < subCount[i] * 2; e++)
 		{
-			next.push_back(up);
-			if (up == l.box) break;
+			left = std::min(left, p[e * 2]); right = std::max(right, p[e * 2]);
+			bottom = std::min(bottom, p[e * 2 + 1]); top = std::max(top, p[e * 2 + 1]);
+		}
+		for (int b = subUp[i]; b >= 0; b = nodeUp[b / 2])
+		{
+			int *box = &boxes[(size_t)b * 4];
+			box[kBoxTop] = std::max(box[kBoxTop], up(top)); box[kBoxBottom] = std::min(box[kBoxBottom], down(bottom));
+			box[kBoxLeft] = std::min(box[kBoxLeft], down(left)); box[kBoxRight] = std::max(box[kBoxRight], up(right));
 		}
 	}
-	std::sort(next.begin(), next.end());
-	next.erase(std::unique(next.begin(), next.end()), next.end());
-	return matched;
 }
 
 }} // namespace zx::visibility

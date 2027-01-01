@@ -4,7 +4,8 @@
 #include <stddef.h>   // offsetof, for the cached-record guard
 #include "features/fakeflat/fakeflat.h"   // [rc4l] ViewDependent
 #include "features/levelmesh/wallcache.h"
-#include "features/gamecopy/select.h"   // [rc4l] LiveSel, CopySel
+#include "features/actor-layout/actorprefetch.h"   // [Doruk-Aksoy] PrefetchAhead
+#include "features/gamecopy/gamecopy.h"   // [Doruk-Aksoy] PlaneSerial, which says when vertex heights are stale
 #include "features/levelmesh/computation/wallcache_compute.h"   // [rc4l] SideLook, SectorLook
 #include "features/levelmesh/captureshading.h"
 #include "features/levelmesh/flatmesh.h"
@@ -263,30 +264,17 @@ bool LineIsMirror(const seg_t *seg)
 	return ComputeIsMirrorWall(seg->linedef->rc.special, seg->backsector == NULL, r_mirrors);
 }
 
-// [rc4l] The heights of the planes meeting at v, from each sector's state as Sel picks it.
-template <class Sel> static void VertexHeightsFrom(vertex_t *v)
+void RecalcVertexHeights(vertex_t *v)
 {
 	static TArray<float> planes;
 	planes.Resize(v->numsectors * 2);
 	for (int i = 0; i < v->numsectors; i++)
 	{
-		const auto &s = Sel::Of(v->sectors[i]);
-		planes[2 * i] = FIXED2FLOAT(s.ceilingplane.ZatPoint(v));
-		planes[2 * i + 1] = FIXED2FLOAT(s.floorplane.ZatPoint(v));
+		planes[2 * i] = FIXED2FLOAT(v->sectors[i]->rc.ceilingplane.ZatPoint(v));
+		planes[2 * i + 1] = FIXED2FLOAT(v->sectors[i]->rc.floorplane.ZatPoint(v));
 	}
 	v->numheights = v->numsectors > 0 ? ComputeVertexHeights(&planes[0], v->numsectors * 2, v->heightlist) : 0;
-}
-
-void RecalcVertexHeights(vertex_t *v)
-{
-	VertexHeightsFrom<zx::gamecopy::CopySel>(v);
-	v->rcDirty = false;
-}
-
-void RecalcLiveVertexHeights(vertex_t *v)
-{
-	VertexHeightsFrom<zx::gamecopy::LiveSel>(v);
-	v->dirty = false;
+	v->rcHeightsAt = zx::gamecopy::PlaneSerial();
 }
 
 // [rc4l] The level's walls were last baked with r_seamless this way, so a change bakes them again.
@@ -313,8 +301,9 @@ static SeamSplits SeamSplitsOf(const seg_t *seg, float fracLeft, float fracRight
 	if (!r_seamless || !takes || (seg->sidedef->rc.Flags & WALLF_POLYOBJ)) return s;
 	vertex_t *v1 = seg->linedef->v1, *v2 = seg->linedef->v2;
 	if (seg->sidedef != seg->linedef->sidedef[0]) { vertex_t *t = v1; v1 = v2; v2 = t; }
-	if (v1->rcDirty) RecalcVertexHeights(v1);
-	if (v2->rcDirty) RecalcVertexHeights(v2);
+	const unsigned planes = zx::gamecopy::PlaneSerial();
+	if (v1->rcHeightsAt != planes) RecalcVertexHeights(v1);
+	if (v2->rcHeightsAt != planes) RecalcVertexHeights(v2);
 	s.leftHeights = v1->heightlist; s.leftCount = v1->numheights;
 	s.rightHeights = v2->heightlist; s.rightCount = v2->numheights;
 	const side_t *sd = seg->sidedef;
@@ -1765,9 +1754,26 @@ void InvalidateMovedSectors(const WalkedThisFrame *walked)
 	const int sectorCount = walked != NULL ? walked->sectorCount : numsectors;
 	const int sideCount = walked != NULL ? walked->sideCount : numsides;
 	g_bakePass = ++g_bakePassSerial;
-	{ ZX_ZONE("mesh/inval_sectors"); for (int k = 0; k < sectorCount; k++) InvalidateSector(walked != NULL ? walked->sectors[k] : k, fillMoved); }
-	{ ZX_ZONE("mesh/inval_sides"); for (int k = 0; k < sideCount; k++) InvalidateSide(walked != NULL ? walked->sides[k] : k, fillSides); }
-	{ ZX_ZONE("mesh/replace_flats"); for (int k = 0; k < sectorCount; k++) ReplaceSectorFlats(walked != NULL ? walked->sectors[k] : k); }
+	// [Doruk-Aksoy] Each one's change count fetched ahead, which is all that is read of most.
+	const auto sectorAt = [walked](int k) { return walked != NULL ? walked->sectors[k] : k; };
+	const auto sideAt = [walked](int k) { return walked != NULL ? walked->sides[k] : k; };
+	{
+		ZX_ZONE("mesh/inval_sectors");
+		for (int k = 0; k < sectorCount; k++)
+		{
+			zx::actorlayout::PrefetchAhead(k, sectorCount, 1, [&](int at) { return &sectors[sectorAt(at)].rcShape; });
+			InvalidateSector(sectorAt(k), fillMoved);
+		}
+	}
+	{
+		ZX_ZONE("mesh/inval_sides");
+		for (int k = 0; k < sideCount; k++)
+		{
+			zx::actorlayout::PrefetchAhead(k, sideCount, 1, [&](int at) { return &sides[sideAt(at)].rcShape; });
+			InvalidateSide(sideAt(k), fillSides);
+		}
+	}
+	{ ZX_ZONE("mesh/replace_flats"); for (int k = 0; k < sectorCount; k++) ReplaceSectorFlats(sectorAt(k)); }
 	if (fillMoved.Size() > 0 || fillSides.Size() > 0) { ZX_ZONE("mesh/fake_planes"); zx::levelmesh::RefreshFakePlanes(fillMoved, fillSides); }
 	{ ZX_ZONE("mesh/settle_walls"); SettleLiftedWalls(); }
 	g_bakePass = 0;

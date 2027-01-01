@@ -110,3 +110,37 @@ TEST(ComputeCopyTableWhole, EverySectorOnlyWhenTheTakenOnesAreNotEnough)
 	EXPECT_TRUE(ComputeCopyTableWhole(was, now, true, true));
 	EXPECT_TRUE(ComputeCopyTableWhole(CopyTableKey(), was, true, true)) << "a table never made from the copy is read whole";
 }
+
+// [Doruk-Aksoy] The walk bits of a large level barely change between two frames, so only the blocks that did are sent.
+TEST(TakeChangedBlocks, OnlyTheBlocksThatChanged)
+{
+	std::vector<unsigned> was, now(10, 0u);
+	const std::vector<unsigned> all = { 0, 1, 2, 3 };
+	std::vector<UploadRun> runs = ComputeTakeChangedBlocks(was, now.data(), 10, 4, all);
+	ASSERT_EQ(1u, runs.size());
+	EXPECT_EQ(0u, runs[0].first);
+	EXPECT_EQ(10u, runs[0].count);
+	EXPECT_TRUE(ComputeTakeChangedBlocks(was, now.data(), 10, 4, all).empty());
+	// [Doruk-Aksoy] The first block and the short last one, then two side by side.
+	now[1] = 7; now[9] = 3;
+	runs = ComputeTakeChangedBlocks(was, now.data(), 10, 4, all);
+	ASSERT_EQ(2u, runs.size());
+	EXPECT_EQ(0u, runs[0].first);
+	EXPECT_EQ(4u, runs[0].count);
+	EXPECT_EQ(8u, runs[1].first);
+	EXPECT_EQ(2u, runs[1].count);
+	EXPECT_EQ(now, was);
+	now[5] = 1; now[8] = 1;
+	runs = ComputeTakeChangedBlocks(was, now.data(), 10, 4, all);
+	ASSERT_EQ(1u, runs.size());
+	EXPECT_EQ(4u, runs[0].first);
+	EXPECT_EQ(6u, runs[0].count);
+	// [Doruk-Aksoy] A block nobody says was written is not looked at.
+	now[0] = 9; now[6] = 9;
+	runs = ComputeTakeChangedBlocks(was, now.data(), 10, 4, { 1 });
+	ASSERT_EQ(1u, runs.size());
+	EXPECT_EQ(4u, runs[0].first);
+	EXPECT_EQ(4u, runs[0].count);
+	EXPECT_TRUE(ComputeTakeChangedBlocks(was, now.data(), 0, 4, all).empty());
+	EXPECT_TRUE(was.empty());
+}

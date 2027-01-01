@@ -44,6 +44,28 @@ std::vector<UploadRun> ComputeChangedRuns(const unsigned *was, const unsigned *n
 	return runs;
 }
 
+std::vector<UploadRun> ComputeTakeChangedBlocks(std::vector<unsigned> &was, const unsigned *now, unsigned words, unsigned block, const std::vector<unsigned> &touched)
+{
+	std::vector<UploadRun> runs;
+	if (was.size() != words)
+	{
+		was.assign(now, now + words);
+		if (words > 0) runs.push_back({ 0, words });
+		return runs;
+	}
+	for (unsigned b : touched)
+	{
+		const unsigned at = b * block;
+		if (at >= words) break;
+		const unsigned n = std::min(block, words - at);
+		if (std::memcmp(&was[at], now + at, n * sizeof(unsigned)) == 0) continue;
+		std::memcpy(&was[at], now + at, n * sizeof(unsigned));
+		if (!runs.empty() && runs.back().first + runs.back().count == at) runs.back().count += n;
+		else runs.push_back({ at, n });
+	}
+	return runs;
+}
+
 std::vector<UploadRun> ComputeSpanRuns(std::vector<UploadRun> spans, unsigned bridge)
 {
 	std::sort(spans.begin(), spans.end(), [](const UploadRun &a, const UploadRun &b) { return a.first < b.first; });

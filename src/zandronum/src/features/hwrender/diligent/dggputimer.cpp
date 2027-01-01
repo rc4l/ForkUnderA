@@ -36,7 +36,7 @@ struct PassTimer
 };
 
 PassTimer g_passes[kGpuPasses] = { { "gpu/frame_ms" }, { "gpu/world_ms" }, { "gpu/2d_ms" }, { "gpu/post_scene_ms" }, { "gpu/post_screen_ms" },
-	{ "gpu/decals_ms" }, { "gpu/sorted_ms" } };
+	{ "gpu/decals_ms" }, { "gpu/sorted_ms" }, { "gpu/sky_views_ms" }, { "gpu/stack_views_ms" }, { "gpu/mirror_views_ms" } };
 
 // [Doruk-Aksoy] GL's segments, one elapsed query running between each two pass boundaries, made as the chain first reaches each slot.
 ElapsedChain g_chain;

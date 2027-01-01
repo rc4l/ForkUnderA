@@ -96,8 +96,8 @@ bool BackendRateLive();
 void BackendRateShown(int &ms, int &fps);
 
 
-// [rc4l] One camera texture, the world from another viewpoint into the backend's own target, w by h in pixels framed to aspect.
-void RenderCameraTexture(const void *material, int w, int h, float aspect,
+// [rc4l] One camera texture, the world from another viewpoint into the backend's own target, w by h in pixels framed to aspect; false when there is no scene to draw yet.
+bool RenderCameraTexture(const void *material, int w, int h, float aspect,
                          fixed_t px, fixed_t py, fixed_t pz, unsigned int pangle, int ppitch, float fovDeg);
 
 // [rc4l] True once the backend's scene is up (the level baked and uploaded).

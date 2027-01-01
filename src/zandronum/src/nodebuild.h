@@ -219,7 +219,8 @@ public:
 	void Clear();
 	void AddPolySegs(FPolySeg *segs, int numsegs);
 	void AddSegs(seg_t *segs, int numsegs);
-	void BuildMini(bool makeGLNodes);
+	// [Doruk-Aksoy] `quick` tries a few splitters a set whatever they cut, for a tree a frame builds and only walks for its order.
+	void BuildMini(bool makeGLNodes, bool quick = false);
 	void ExtractMini(FMiniBSP *bsp);
 
 	static angle_t PointToAngle (fixed_t dx, fixed_t dy);
@@ -253,6 +254,9 @@ private:
 	DWORD HackMate;			// Seg to use in front of hack seg
 	FLevel &Level;
 	bool GLNodes;			// Add minisegs to make GL nodes?
+	bool Mini = false;		// [Doruk-Aksoy] Building a polyobject BSP, which a drawing lane may do, so nothing goes to the console.
+
+	bool Quick = false;		// [Doruk-Aksoy] Building one in haste (BuildMini).
 
 	// Progress meter stuff
 	int SegsStuffed;

@@ -3,9 +3,12 @@
 
 #include "features/visibility/computation/walkslices_compute.h"
 
+#include <cstddef>
 #include <gtest/gtest.h>
 
 #include <random>
+#include <set>
+#include <vector>
 
 using namespace zx::visibility;
 
@@ -50,6 +53,26 @@ TEST(WalkSlices, AWholeTurnSplitsEvenlyFromZero)
 	EXPECT_EQ(0x80000000u, b[2]);
 	EXPECT_EQ(0xC0000000u, b[3]);
 	EXPECT_EQ(0u, b[4]);
+}
+
+TEST(WalkSlices, AWalkIsSplitByLaneOnceItIsBigEnough)
+{
+	EXPECT_EQ(12, ComputeSliceCount(-1, 12, 64, 0, 0));
+	EXPECT_EQ(64, ComputeSliceCount(-1, 96, 64, 0, 0));
+	EXPECT_EQ(3, ComputeSliceCount(3, 12, 64, 0, 0));
+	EXPECT_EQ(1, ComputeSliceCount(0, 12, 64, 0, 0));
+	EXPECT_EQ(1, ComputeSliceCount(-1, 1, 64, 9000, 0));
+	EXPECT_EQ(1, ComputeSliceCount(-1, 12, 64, 1499, 1500));
+	EXPECT_EQ(12, ComputeSliceCount(-1, 12, 64, 1500, 1500));
+}
+
+TEST(WalkSlices, EveryViewHasItsOwnKey)
+{
+	std::set<unsigned long long> keys;
+	for (ViewKind kind : { kViewCamera, kViewStack, kViewSkybox, kViewLine })
+		for (int depth = 0; depth < 3; depth++)
+			for (int id : { -1, 0, 1, 70000 }) keys.insert(ComputeViewKey(kind, id, depth));
+	EXPECT_EQ(48u, keys.size());
 }
 
 TEST(WalkSlices, AFrustumSplitsWhatItLeavesOpen)
@@ -116,6 +139,76 @@ TEST(WalkSlices, SlicesSeeExactlyWhatOneWalkSees)
 	}
 }
 
+// [Doruk-Aksoy] A stacked view's covered subsectors open the view again as they are reached, which must not let one slice see into another's share.
+TEST(WalkSlices, SlicesThatOpenAgainSeeExactlyWhatOneWalkSees)
+{
+	int skipped = 0;
+	std::mt19937 rng(77);
+	for (int trial = 0; trial < 300; trial++)
+	{
+		const unsigned view = rng(), half = 0x18000000u + (rng() % 0x10000000u);
+		// [Doruk-Aksoy] Every tenth wall is an opening: what it spans is seen from the other side, so it is taken out of the clipper.
+		std::vector<Wall> walls;
+		std::vector<bool> opens;
+		for (int i = 0; i < 400; i++)
+		{
+			const unsigned start = ComputeAngleToPseudo(view - half - 0x04000000u + rng() % (2 * half + 0x08000000u));
+			const unsigned span = 1 + rng() % (1u << (12 + rng() % 16));
+			walls.push_back({ start, start + span, rng() % 10 < 7 });
+			opens.push_back(rng() % 10 == 0);
+		}
+		// [Doruk-Aksoy] Seeded as ComputeSeedPortal does, all shut but one span; every third seen from outside, shut until an opening.
+		ClipRanges seed;
+		seed.SafeAddClipRange(0, 0xffffffffu);
+		seed.SafeRemoveClipRange(ComputeAngleToPseudo(view - half / 2), ComputeAngleToPseudo(view + half / 3));
+		ComputeSeedFrustum(seed, view, half);
+		seed.SetSilhouette();
+		if (trial % 3 == 0) seed.Block();
+
+		const int count = 2 + trial % 15;
+		std::vector<unsigned> b(count + 1);
+		ComputeWalkSlices(view, half, count, &EvenEdges(count)[0], &b[0]);
+		std::vector<int> entered(walls.size(), 0);
+		const auto walk = [&](ClipRanges clip, int &past, int k)
+		{
+			std::vector<bool> seen(walls.size(), false);
+			for (size_t i = 0; i < walls.size(); i++)
+			{
+				// [Doruk-Aksoy] An opening in another slice's share is passed over, but for its having opened the walk.
+				if (opens[i] && !ComputeCoveredEntered(clip, seed, walls[i].start, walls[i].end, (int)i, k < 0 ? 0 : k, k < 0 ? 1 : count))
+				{
+					clip.Opened();
+					skipped++;
+					continue;
+				}
+				if (opens[i] && k >= 0) entered[i]++;
+				if (opens[i]) clip.SafeRemoveClipRange(walls[i].start, walls[i].end);
+				if (clip.Blocked() || !clip.SafeCheckRange(walls[i].start, walls[i].end)) continue;
+				seen[i] = true;
+				// [Doruk-Aksoy] Seen, yet wholly outside the slice's share.
+				if (k >= 0 && walls[i].start - b[k] >= b[k + 1] - b[k] && walls[i].end - b[k] > b[k + 1] - b[k] && walls[i].start - b[k] <= walls[i].end - b[k]) past++;
+				if (walls[i].solid) clip.SafeAddClipRange(walls[i].start, walls[i].end);
+			}
+			return seen;
+		};
+		int past = 0;
+		const std::vector<bool> one = walk(seed, past, -1);
+		std::vector<bool> any(walls.size(), false);
+		for (int k = 0; k < count; k++)
+		{
+			ClipRanges slice = seed;
+			ComputeSliceSeed(slice, b[k], b[k + 1]);
+			const std::vector<bool> seen = walk(slice, past, k);
+			for (size_t i = 0; i < walls.size(); i++) if (seen[i]) any[i] = true;
+		}
+		ASSERT_EQ(one, any) << "trial " << trial;
+		ASSERT_EQ(0, past) << "trial " << trial;
+		for (size_t i = 0; i < walls.size(); i++)
+			if (opens[i]) ASSERT_TRUE(seed.KeptOut(walls[i].start, walls[i].end) ? entered[i] == 1 : entered[i] >= 1) << "trial " << trial;
+	}
+	EXPECT_GT(skipped, 1000);
+}
+
 TEST(WalkSlices, LeafCountsSumEachSubtreeFromTheRoot)
 {
 	std::vector<int> leaves;
@@ -132,84 +225,23 @@ TEST(WalkSlices, LeafCountsSumEachSubtreeFromTheRoot)
 	EXPECT_EQ(5, leaves[3]);
 }
 
-TEST(WalkSlices, LeakySegsAreThoseWithAnEndPastABoxAbove)
+// [Doruk-Aksoy] Root node 1: child 0 is node 0, child 1 subsector 2; node 0 holds subsectors 0 and 1, subsector 3 stands alone and empty.
+TEST(WalkSlices, AWalkBoxHoldsEveryVertexUnderIt)
 {
-	// [rc4l] Root node 1: child 0 is node 0, child 1 subsector 2; node 0 holds subsectors 0 and 1.
-	const int nodeUp[2] = { 2, -1 }, subUp[3] = { 0, 1, 3 };
-	const int subFirst[3] = { 0, 1, 3 }, subCount[3] = { 1, 2, 0 };
+	const int nodeUp[2] = { 2, -1 }, subUp[4] = { 0, 1, 3, -1 };
+	const int subFirst[4] = { 0, 1, 3, 3 }, subCount[4] = { 1, 2, 0, 0 };
+	const long long u = 65536;
 	const long long points[12] = {
-		0, 0, 4, 10,    // [rc4l] seg 0, inside every box above it
-		4, 0, 8, 11,    // [rc4l] seg 1, its top end past node 0's child 1 and the root's child 0
-		3, 5, 6, 5 };   // [rc4l] seg 2, past node 0's child 1 on the left only
-	const long long boxes[16] = {
-		10, 0, 0, 4,    10, 0, 4, 8,
-		10, 0, 0, 8,    20, 10, 0, 8 };
-	std::vector<int> start, list;
-	ComputeLeakySegs(nodeUp, subUp, 3, subFirst, subCount, points, boxes, 4, start, list);
-	ASSERT_EQ(5u, start.size());
-	EXPECT_EQ(0, start[0]);
-	EXPECT_EQ(0, start[1]);
-	EXPECT_EQ(2, start[2]);
-	EXPECT_EQ(3, start[3]);
-	EXPECT_EQ(3, start[4]);
-	ASSERT_EQ(3u, list.size());
-	EXPECT_EQ(1, list[0]);
-	EXPECT_EQ(2, list[1]);
-	EXPECT_EQ(1, list[2]);
-
-	ComputeLeakySegs(NULL, NULL, 0, NULL, NULL, NULL, NULL, 0, start, list);
-	ASSERT_EQ(1u, start.size());
-	EXPECT_TRUE(list.empty());
-}
-
-TEST(WalkSlices, LeakForcesMatchOnlyWhenForcedIsExactlyWhatWasEntered)
-{
-	// [rc4l] Root node 1: child 0 is node 0, child 1 subsector 2; node 0 holds subsectors 0 and 1.
-	const int nodeUp[2] = { 2, -1 }, subUp[3] = { 0, 1, 3 };
-	std::vector<int> next;
-	EXPECT_TRUE(ComputeLeakForces(std::vector<LeakBox>(), nodeUp, subUp, next));
-	EXPECT_TRUE(next.empty());
-
-	// [rc4l] Passed over at the root's child 0 though subsector 1 under it was reached: the path down to it is forced, once.
-	std::vector<LeakBox> boxes;
-	const LeakBox missed = { 2, 1, false, true }, alone = { 3, 2, false, false };
-	boxes.push_back(missed);
-	boxes.push_back(alone);
-	boxes.push_back(missed);
-	EXPECT_FALSE(ComputeLeakForces(boxes, nodeUp, subUp, next));
-	ASSERT_EQ(2u, next.size());
-	EXPECT_EQ(1, next[0]);
-	EXPECT_EQ(2, next[1]);
-
-	// [rc4l] Passed over right above the subsector: only that child.
-	boxes.clear();
-	const LeakBox near = { 1, 1, false, true };
-	boxes.push_back(near);
-	EXPECT_FALSE(ComputeLeakForces(boxes, nodeUp, subUp, next));
-	ASSERT_EQ(1u, next.size());
-	EXPECT_EQ(1, next[0]);
-
-	// [rc4l] A child not above the subsector at all forces the whole way to the root.
-	boxes.clear();
-	const LeakBox astray = { 3, 0, false, true };
-	boxes.push_back(astray);
-	EXPECT_FALSE(ComputeLeakForces(boxes, nodeUp, subUp, next));
-	ASSERT_EQ(2u, next.size());
-	EXPECT_EQ(0, next[0]);
-	EXPECT_EQ(2, next[1]);
-
-	// [rc4l] Forced and entered elsewhere matches; forced with no slice entering it does not, and is dropped.
-	boxes.clear();
-	const LeakBox held = { 9, -1, true, true }, wrong = { 4, -1, true, false };
-	boxes.push_back(held);
-	boxes.push_back(alone);
-	EXPECT_TRUE(ComputeLeakForces(boxes, nodeUp, subUp, next));
-	ASSERT_EQ(1u, next.size());
-	EXPECT_EQ(9, next[0]);
-	boxes.push_back(wrong);
-	EXPECT_FALSE(ComputeLeakForces(boxes, nodeUp, subUp, next));
-	ASSERT_EQ(1u, next.size());
-	EXPECT_EQ(9, next[0]);
+		-u / 2, 0, 4 * u, 4 * u,                  // [Doruk-Aksoy] half a unit left of its box
+		8 * u, 0, 12 * u, 4 * u + 1,              // [Doruk-Aksoy] and the smallest step above its
+		9 * u, 1 * u, 10 * u, 2 * u,
+	};
+	// [Doruk-Aksoy] Top, bottom, left, right of node 0's children, then node 1's.
+	const long long given[16] = { 4 * u, 0, 0, 4 * u,   4 * u, 0, 8 * u, 12 * u,   4 * u, 0, 0, 12 * u,   -4 * u, -9 * u - 1, -3 * u, -2 * u };
+	std::vector<int> boxes;
+	ComputeWalkBoxes(nodeUp, subUp, 4, subFirst, subCount, points, given, 4, boxes);
+	const std::vector<int> want = { 4, 0, -1, 4,   5, 0, 8, 12,   5, 0, -1, 12,   -4, -10, -3, -2 };
+	EXPECT_EQ(want, boxes);
 }
 
 TEST(WalkSlices, UnevenEdgesSplitTheViewWhereTheySay)

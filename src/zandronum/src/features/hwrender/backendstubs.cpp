@@ -23,7 +23,7 @@ bool StandaloneActive() { return false; }
 bool TicSpritesSupported() { return false; }
 const float *SceneMVP() { return NULL; }
 bool ViewMVPNow(float *) { return false; }
-void RenderCameraTexture(const void *, int, int, float, fixed_t, fixed_t, fixed_t, unsigned int, int, float) {}
+bool RenderCameraTexture(const void *, int, int, float, fixed_t, fixed_t, fixed_t, unsigned int, int, float) { return false; }
 
 DFrameBuffer *CreateBackendFrameBuffer(void *, int, int, int, int, bool) { return NULL; }
 int BackendPaletteBrightness() { return 0; }

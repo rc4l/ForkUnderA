@@ -7,12 +7,14 @@
 
 namespace zx { namespace frame {
 
-void ComputeCamerasSeen(const std::vector<int> &cameras, std::vector<int> &textures, std::vector<unsigned char> &seen)
+void CamerasSeen::Begin(const std::vector<int> &cameras)
 {
-	std::sort(textures.begin(), textures.end());
-	seen.assign(cameras.size(), 0);
-	for (size_t i = 0; i < cameras.size(); i++)
-		seen[i] = std::binary_search(textures.begin(), textures.end(), cameras[i]) ? 1 : 0;
+	for (int t : m_cameras) m_state[t] = kOther;
+	m_cameras.clear();
+	for (int t : cameras) if (t >= 0) m_cameras.push_back(t);
+	if (m_cameras.empty()) return;
+	m_state.resize(std::max(m_state.size(), (size_t)*std::max_element(m_cameras.begin(), m_cameras.end()) + 1), kOther);
+	for (int t : m_cameras) m_state[t] = kAsked;
 }
 
 }} // namespace zx::frame

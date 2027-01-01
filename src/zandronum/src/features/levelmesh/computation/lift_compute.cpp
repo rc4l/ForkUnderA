@@ -86,6 +86,14 @@ void ComputeLiftedSortSpan(const LiftTable &t, int slot, float &centre, float &l
 	hi = ComputeLiftedY(e, hi);
 }
 
+float ComputeBakedY(const LiftTable &t, int slot, float y)
+{
+	if (slot < 0 || (size_t)(slot + 1) * kLiftFloats > t.values.size()) return y;
+	const float *at = &t.values[(size_t)slot * kLiftFloats];
+	const LiftEntry back = { at[2], at[3], at[0], at[1], 0.f, 0.f };
+	return ComputeLiftedY(back, y);
+}
+
 void ComputeLiftsSent(LiftTable &t)
 {
 	t.writes.clear();

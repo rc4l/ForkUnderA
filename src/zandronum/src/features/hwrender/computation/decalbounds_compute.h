@@ -27,6 +27,13 @@ bool ComputeDecalEye(const float *invMVP, float eye[3]);
 // [Doruk-Aksoy] The rectangle of the cube of half-size radius round a mark's centre, cut at the near plane (clip z 0): nothing for a mark wholly behind it, the part in front for one across it, and the whole screen with the eye inside the cube.
 DecalScreenRect ComputeDecalClippedRect(const float centre[3], float radius, const float eye[3], const float *mvp);
 
+// [Doruk-Aksoy] The left, right, bottom, top and near sides of a column-major view-projection, each a plane with how far a cube of half-size 1 reaches across it.
+struct DecalView { float plane[5][4]; float reach[5]; };
+DecalView ComputeDecalView(const float *mvp);
+
+// [Doruk-Aksoy] Whether the cube of half-size radius round centre reaches inside every side of the view, a cheap test never false for one ComputeDecalClippedRect shows.
+bool ComputeDecalInView(const DecalView &v, const float centre[3], float radius);
+
 // [Doruk-Aksoy] Whether a rectangle covers any of the screen.
 bool ComputeDecalRectShows(const DecalScreenRect &r);
 

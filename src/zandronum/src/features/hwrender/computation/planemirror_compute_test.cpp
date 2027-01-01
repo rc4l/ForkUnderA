@@ -142,6 +142,20 @@ TEST(PlaneMirror, OnlyABoxWhollyBehindAPlaneIsDropped)
 }
 
 // [Doruk-Aksoy] A box on the pass's right is off a window over its left half, and one low on it off a window over its top.
+// [Doruk-Aksoy] The eye at the origin looking down -z, then the same eye moved as a stack moves it.
+TEST(PlaneMirror, ABoxIsJudgedFromTheEyeTheStackMovesItTo)
+{
+	float m[16];
+	Perspective(m);
+	const float ahead[6] = { -1.f, -1.f, -9.f, 1.f, 1.f, -8.f };
+	EXPECT_TRUE(ComputeBoxShowsFrom(m, ahead, 0.f, 0.f));
+	EXPECT_FALSE(ComputeBoxShowsFrom(m, ahead, 0.f, -40.f)) << "the eye moved past it";
+	EXPECT_FALSE(ComputeBoxShowsFrom(m, ahead, 300.f, 0.f)) << "and to one side of it";
+	const float far[6] = { 299.f, -1.f, -9.f, 301.f, 1.f, -8.f };
+	EXPECT_FALSE(ComputeBoxShowsFrom(m, far, 0.f, 0.f));
+	EXPECT_TRUE(ComputeBoxShowsFrom(m, far, 300.f, 0.f));
+}
+
 TEST(PlaneMirror, ABoxOutsideTheShownPartOfAPassIsSkipped)
 {
 	const auto seen = [](const MirrorPictureRect &shown, const float mn[3], const float mx[3])

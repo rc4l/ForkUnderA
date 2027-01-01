@@ -147,6 +147,7 @@ struct FBackendRenderer : public zx::frame::FLevelRenderer
 	void RenderCameraRecord(FCanvasTexture *tex, int record, int fov)
 	{
 		const void *mat = zx::materials::MaterialForTexture(tex, false);
+		bool drawn = true;
 		if (mat != NULL && record >= 0)
 		{
 			int w, h;
@@ -156,10 +157,11 @@ struct FBackendRenderer : public zx::frame::FLevelRenderer
 			const FViewLens lens = { (float)fov, ratio, ratio };
 			const bool savedMain = zx::frame::BeginRecordViewpoint(record, lens, false, false);
 			zx::frame::StandaloneScene();
-			zx::frame::RenderBackendCamera(mat, record, fov);
+			drawn = zx::frame::RenderBackendCamera(mat, record, fov);
 			zx::frame::EndViewpoint(savedMain);
 		}
-		tex->SetUpdated();
+		// [Doruk-Aksoy] Asked for before the level reached the GPU it stays wanted, or a camera only the HUD shows kept its white stand-in for good.
+		if (drawn) tex->SetUpdated();
 	}
 
 	// [rc4l] The backend clears its own target every frame.

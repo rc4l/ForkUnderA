@@ -37,6 +37,8 @@ void ForgetLevel();
 void NoteMapLoaded();
 // [rc4l] Moves the copy's moving planes, scrolls and polyobjects to smoothratio of the way through the last tic, as the interpolations move the live game for one view.
 void BlendMap(zx::Fixed smoothratio);
+// [Doruk-Aksoy] Another number whenever any sector's planes in the copy have changed, so what is worked out from planes is kept until then rather than marked by every plane that moves.
+unsigned PlaneSerial();
 // [rc4l] Where each interpolation adds its values at the start and end of the tic while FillMap gathers them.
 Blends &GatheringBlends();
 

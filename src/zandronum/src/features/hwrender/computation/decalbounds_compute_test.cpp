@@ -145,3 +145,21 @@ TEST(DecalBounds, ThePaintRadius)
 	const float none[3] = { 0, 0, 0 };
 	EXPECT_FLOAT_EQ(20.f, ComputeDecalPaintRadius(runsOut, none, none));
 }
+
+TEST(DecalBounds, TheCheapTestKeepsEveryMarkThatShows)
+{
+	const DecalView view = ComputeDecalView(kVulkan);
+	int shown = 0, kept = 0, tried = 0;
+	for (float x = -40.f; x <= 40.f; x += 4.f)
+		for (float y = -40.f; y <= 40.f; y += 4.f)
+			for (float z = -40.f; z <= 40.f; z += 4.f)
+			{
+				const float centre[3] = { kEye[0] + x, kEye[1] + y, kEye[2] + z };
+				const bool shows = ComputeDecalRectShows(ComputeDecalClippedRect(centre, 1.5f, kEye, kVulkan)), in = ComputeDecalInView(view, centre, 1.5f);
+				EXPECT_TRUE(in || !shows) << x << " " << y << " " << z;
+				shown += shows; kept += in; tried++;
+			}
+	EXPECT_GT(shown, 0);
+	EXPECT_LT(kept, tried / 2);
+	EXPECT_LE(kept, shown * 2);
+}

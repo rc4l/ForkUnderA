@@ -16,6 +16,8 @@
 #ifndef ZX_FLATMESH_H
 #define ZX_FLATMESH_H
 
+#include <vector>
+
 #include "tarray.h"   // [rc4l] the moved sectors and changed sides RefreshFakePlanes takes
 #include "features/levelmesh/staticmesh.h"                   // [rc4l] MeshVertex, which PortalViewState holds
 #include "features/levelmesh/computation/flatmesh_compute.h" // [rc4l] the walk slots and sky lists
@@ -93,13 +95,13 @@ int StackViewCount();
 StackViewInfo StackView(int slot);
 const MeshVertex *StackViewVertices(int slot, int &count);
 
-// [rc4l] A subsector GL's walk accepted (DoSubsector) and a sidedef whose seg its clipper let through (AddLine), kept for the stacked view or the player's walk whose it is.
-void NoteWalkedSubsector(int subsector);
-void NoteWalkedSide(int side);
 // [rc4l] The id a stacked view keeps or drops a level-mesh piece by, and GL's light links name it by: the sidedef it was baked from (MeshPiece::linkId), else its subsector for a flat or numsubsectors plus the nearest sidedef for a wall, -1 if it cannot be placed.
 int PieceStackId(const MeshPiece &p);
 // [rc4l] This frame's ComputeMarkStackVisible bits over the subsectors then the sidedefs, or NULL when no pass reads them (ComputeWalkBitsNeeded).
 const unsigned int *StackVisibility(int &words);
+// [Doruk-Aksoy] The blocks of those words marked or cleared since the last take, ascending, which no longer names them.
+const unsigned kVisibilityBlockWords = 1024;
+void TakeTouchedVisibility(std::vector<unsigned> &blocks);
 // [rc4l] The player's walk's sky holes this frame (ComputeSkyHoleRecord, count of them), or NULL with none.
 const float *SkyHoles(int &count);
 
@@ -164,6 +166,8 @@ struct SkyboxWalk
 };
 // [rc4l] Whether a skybox walk marked anything since the player's walk began this frame.
 bool SkyboxWalked();
+// [Doruk-Aksoy] Every id slot's bits are set for, some more than once.
+const int *SlotMarkedIds(int slot, int &count);
 
 // [Doruk-Aksoy] Marks the actors a skybox's walk reached being built, so their pieces are that skybox's picture's alone (SkyboxCaptureView).
 struct SkyboxCapture

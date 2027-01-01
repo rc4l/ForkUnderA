@@ -19,7 +19,10 @@ never reads what that tic is changing.
   (`computation/linereshape_compute`), since the level mesh rebakes a wall only for its side's or sector's
   change; ZDCMP2's forcefield faded out by `TranslucentLine` kept the alpha it was first baked with.
 - `select.h`: code that reads either the live structures or the copy takes a `Sel`, `LiveSel` for the live
-  structures (the bake's vertex heights, the fake flats' live entry points) or `CopySel` for the backend's copy.
+  structures (the fake flats' live entry points) or `CopySel` for the backend's copy.
+- `PlaneSerial`: another number whenever any sector's planes in the copy changed. The wall bake works a vertex's
+  heights out again when they are from an older one (`vertex_t::rcHeightsAt`), where every moved plane used to mark
+  each vertex it and its 3D floors' sectors touch.
 
 ## In-engine hooks
 
@@ -184,12 +187,20 @@ never reads what that tic is changing.
   fill (`computation/seenmerge_compute`), since the rest still hold the bits that fill took. A fill with no scan,
   as every client's is, reads every subsector's bit too, and a sector's or line's only when its own whole compare
   found it changed (`TakeChangedSeen`, `ComputeSeenSource`).
-- `polyobjs.cpp`: every polyobject linked and the BSP of each subsector one is in built between tics, then copied.
-  A frame that draws a polyobject away from where the tic left it splits its sides along the level's BSP there
-  (`PO_SortSegsByPartition`, shared with linking, and `computation/polysplit_compute`) and builds the BSPs of the
-  subsectors it leaves or enters again with a node builder of its own, as UZDoom relinks an interpolated
-  polyobject; moving the tic's BSP vertices instead left the halves of a door that met that tic as one wall,
-  and the walk culled what showed between them (scenario `polyobjseam`).
+- `polyobjs.cpp`: every polyobject linked between tics, and the parts of those linked again copied.
+  A frame that draws a polyobject away from where the tic left it splits its sides along the level's BSP there, as
+  UZDoom relinks an interpolated polyobject; moving the tic's BSP vertices instead left the halves of a door that
+  met that tic as one wall, and the walk culled what showed between them (scenario `polyobjseam`). Splitting
+  (`PO_SplitByPartition`, shared with linking) tests a node against the box round the segs and sorts them one by one
+  only where the box meets the partition (`computation/polysplit_compute`).
+  A subsector's polyobject BSP is built by the first visibility walk to enter it, on that walk's lane
+  (`features/jobs` `LaneOnce`), and kept until its parts change (`computation/polyparts_compute`), so polyobjects
+  turning out of sight cost their split alone. Every one on the map was built each tic and again each frame, 4.4 ms a
+  frame and 2.3 a tic on Ar Luminae's 21 (scenario `polyobjhidden`, counter `copy/poly_built`).
+  It is built with few splitters tried (`FNodeBuilder::BuildMini`'s `quick`), which took Ar Luminae's largest from
+  0.89 ms to under 0.1 while another lane waited for it.
+- `BlendMap` blends the moving planes on the lanes, sorted by sector at the fill so that each chunk holds whole
+  sectors (`features/jobs` `ComputeRunStart`), and then the 3D floors that follow them, each writing its own sector's copy.
 - Sky viewpoints (`SkyBoxOf`, `DefaultSkyBox`) and camera textures (`CameraTextures`) are records too.
 
 <!-- boundary:begin (python3 tools/boundary_tripwire.py --doc writes this section) -->

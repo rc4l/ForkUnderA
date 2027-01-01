@@ -524,7 +524,6 @@ static void InitVertexData()
 	{
 		int cnt = vt_sectorlists[i].Size();
 
-		vertexes[i].dirty = true;
 		vertexes[i].numheights=0;
 		if (cnt>1)
 		{
@@ -593,7 +592,6 @@ static void PrepareSegs()
 	{
 		vertexes[i].fx = FIXED2FLOAT(vertexes[i].x);
 		vertexes[i].fy = FIXED2FLOAT(vertexes[i].y);
-		vertexes[i].dirty = true;
 	}
 
 	// count the segs
@@ -694,38 +692,11 @@ void PrepareLevel()
 	zx::nodeholes::FindHoles();
 	PrepareSectorData();
 	InitVertexData();
-	int *checkmap = new int[numvertexes];
-	memset(checkmap, -1, sizeof(int)*numvertexes);
 	for(i=0;i<numsectors;i++) 
 	{
 		sectors[i].sectornum = i;
 		PrepareTransparentDoors(&sectors[i]);
-
-		// This ignores vertices only used for seg splitting because those aren't needed here
-		for(int j = 0; j < sectors[i].linecount; j++)
-		{
-			line_t *l = sectors[i].lines[j];
-			if (l->sidedef[0]->Flags & WALLF_POLYOBJ) continue;	// don't bother with polyobjects
-
-			int vtnum1 = int(l->v1 - vertexes);
-			int vtnum2 = int(l->v2 - vertexes);
-
-			if (checkmap[vtnum1] < i)
-			{
-				checkmap[vtnum1] = i;
-				sectors[i].e->vertices.Push(&vertexes[vtnum1]);
-				vertexes[vtnum1].dirty = true;
-			}
-
-			if (checkmap[vtnum2] < i)
-			{
-				checkmap[vtnum2] = i;
-				sectors[i].e->vertices.Push(&vertexes[vtnum2]);
-				vertexes[vtnum2].dirty = true;
-			}
-		}
 	}
-	delete[] checkmap;
 
 	gl_InitPortals();
 	zx::levelmesh::SizeStackViews();

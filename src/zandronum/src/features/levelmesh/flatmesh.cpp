@@ -3,6 +3,7 @@
 
 #include <climits>
 #include <cstddef>
+#include <cstring>
 #include <vector>
 #include <unordered_set>
 #include <cmath>   // [Doruk-Aksoy] std::sqrt, a sky quad's length
@@ -21,6 +22,7 @@
 #include "features/levelmesh/computation/slabfaces_compute.h"   // [Doruk-Aksoy] ComputeSlabFaces
 #include "features/levelmesh/computation/lift_compute.h"   // [Doruk-Aksoy] the lift table flats and walls share
 #include "features/hwrender/computation/slot_compute.h"
+#include "features/jobs/computation/orderedmarks_compute.h"   // [Doruk-Aksoy] the blocks of walk bits written
 #include "features/levelmesh/computation/packedcolor_compute.h"
 #include "features/horizon/computation/horizon_compute.h"
 
@@ -766,8 +768,6 @@ static bool g_mainVisibility = false;
 static bool g_cameraVisibility = false;   // [Doruk-Aksoy] a camera texture's walk marked kCameraWalkSlot, since the player's last
 // [rc4l] The portal views (stacked views, skybox walks, line mirrors) came from a visibility walk since GL last walked.
 static bool g_portalViewsDerived = false;
-// [rc4l] Per walk slot, GL's walks filled it since a visibility walk last did, so all of it must be cleared.
-static TArray<bool> g_slotNeedsClear;
 // [rc4l] Per walk slot, the ids a visibility walk marked last, so the next clears just those.
 static TArray<TArray<int> > g_slotMarked;
 // [rc4l] One list per view the backend draws, indexed by the kSkyCapture* lists, and the one the walk in progress fills.
@@ -801,6 +801,7 @@ static TArray<TArray<MeshVertex> > g_stackVerts;
 static int g_stackUsed = 0;
 static int s_stackWalk = -1;
 static TArray<unsigned int> g_stackVis;
+static zx::jobs::OrderedMarks g_visTouched;   // [Doruk-Aksoy] its blocks written since the backend last took them
 // [rc4l] The views the level can show at once and the walk slots each id has with them, set at level load.
 static int g_stackCapacity = 0;
 // [Doruk-Aksoy] The portals that was made for, and the mirrors' share of the views with how many of it this frame's reflections took (ComputeStackSlotsOpen).
@@ -827,9 +828,8 @@ static void SetStackViewCapacity(int portals, int mirrors)
 	g_skyLists.Resize(lists);
 	g_skyWalks.Resize(lists);
 	for (int i = 0; i < lists; i++) { g_skyLists[i].Clear(); g_skyWalks[i] = 0; }
-	g_slotNeedsClear.Resize(g_walkSlots);
 	g_slotMarked.Resize(g_walkSlots);
-	for (int s = 0; s < g_walkSlots; s++) { g_slotNeedsClear[s] = true; g_slotMarked[s].Clear(); }
+	for (int s = 0; s < g_walkSlots; s++) g_slotMarked[s].Clear();
 	g_stackUsed = 0;
 	g_stackVis.Clear();
 }
@@ -977,18 +977,6 @@ static int StackWalkSlot() { return s_stackWalk < g_stackUsed ? s_stackWalk : -1
 // [Doruk-Aksoy] In a mirror or skybox too, each step of whose path is a scene of its own.
 int StackCaptureSlot() { return ComputeOutsideSkyboxCapture(s_skyboxCapture, ComputeStackCaptureSlot(s_mainView, s_sceneNesting - (int)s_mirrorPath.Size(), StackWalkSlot())); }
 
-// [rc4l] Marks an id for the walk in progress: a skybox's, a stacked view's, or the player's own, which a sky hole lets through what it drew.
-static void NoteWalked(int id)
-{
-	if (g_stackVis.Size() == 0) return;
-	const int slot = ComputeWalkSlot(s_skyboxWalk, s_stackWalk >= 0, StackCaptureSlot(), PlayerWalkActive());
-	if (slot < 0 || id < 0 || id >= numsubsectors + numsides) return;
-	ComputeMarkStackVisible(&g_stackVis[0], id, slot, g_walkSlots);
-	if (slot == kSkyboxWalkSlot) g_skyboxWalked = true;
-}
-void NoteWalkedSubsector(int subsector) { if (subsector < numsubsectors) NoteWalked(subsector); }
-void NoteWalkedSide(int side) { if (side >= 0 && side < numsides) NoteWalked(numsubsectors + side); }
-
 const unsigned int *StackVisibility(int &words)
 {
 	words = ComputeWalkBitsNeeded(g_stackUsed, (int)g_skyHoles.Size(), g_skyboxWalked, g_mainVisibility, g_cameraVisibility) ? (int)g_stackVis.Size() : 0;
@@ -1074,13 +1062,51 @@ struct SkyWalkNote { bool mainView; int nesting; int list; int heldBefore; };
 static SkyWalkNote g_walkNotes[8];
 static int g_walkNoteCount = 0;
 
+// [Doruk-Aksoy] The bits sized for the level, all clear and none marked when that changes.
+static void SizeVisibility()
+{
+	const unsigned words = (unsigned)ComputeStackVisWords(numsubsectors + numsides, g_walkSlots);
+	if (g_stackVis.Size() == words) return;
+	g_stackVis.Resize(words);
+	if (words > 0) memset(&g_stackVis[0], 0, words * sizeof(unsigned int));
+	const unsigned blocks = (words + kVisibilityBlockWords - 1) / kVisibilityBlockWords;
+	g_visTouched.Clear();
+	g_visTouched.Grow(blocks);
+	for (unsigned b = 0; b < blocks; b++) g_visTouched.Mark(b);
+	for (int s = 0; s < g_walkSlots; s++) g_slotMarked[s].Clear();
+}
+
+static void TouchVisibility(int id, int slot)
+{
+	g_visTouched.Mark((unsigned)(id * g_walkSlots + slot) / 32 / kVisibilityBlockWords);
+}
+
+void TakeTouchedVisibility(std::vector<unsigned> &blocks)
+{
+	blocks.clear();
+	g_visTouched.ComputeTake([&blocks](size_t b) { blocks.push_back((unsigned)b); });
+}
+
+// [Doruk-Aksoy] Only the ids marked, where wiping a large level's bits and then clearing each slot over again took longer than its walks marked them.
+static void ClearSlotMarks(int slot)
+{
+	TArray<int> &marked = g_slotMarked[slot];
+	for (unsigned i = 0; i < marked.Size(); i++)
+	{
+		ComputeClearStackVisible(&g_stackVis[0], marked[i], slot, g_walkSlots);
+		TouchVisibility(marked[i], slot);
+	}
+	marked.Clear();
+}
+
 // [rc4l] What the last frame's walks left: the skybox they named, the sky holes, the stacked views and the mirrors they reached.
 static void ForgetFrameWalks()
 {
 	g_mainVisibility = false;
 	g_cameraVisibility = false;
 	g_portalViewsDerived = false;
-	for (int s = 0; s < g_walkSlots; s++) g_slotNeedsClear[s] = true;
+	SizeVisibility();
+	for (int s = 0; s < g_walkSlots; s++) ClearSlotMarks(s);
 	ComputeClearSkyVotes(g_skyVotes);
 	g_skyHoles.Clear();
 	g_skyboxWalked = false;
@@ -1091,8 +1117,6 @@ static void ForgetFrameWalks()
 	ForgetSharedSkies();
 	g_mirrorPaths.clear();
 	g_viewReflectors.clear();
-	g_stackVis.Resize((unsigned)ComputeStackVisWords(numsubsectors + numsides, g_walkSlots));
-	if (g_stackVis.Size() > 0) memset(&g_stackVis[0], 0, g_stackVis.Size() * sizeof(unsigned int));
 }
 
 int BeginSkyWalk()
@@ -1114,46 +1138,28 @@ int BeginSkyWalk()
 void BeginSlotVisibility(int slot)
 {
 	// [rc4l] Only this slot: what GL's walks captured in the others before standalone (the mirrors' sheens) is all standalone has of them.
-	const int ids = numsubsectors + numsides;
-	const unsigned words = (unsigned)ComputeStackVisWords(ids, g_walkSlots);
-	if (g_stackVis.Size() != words)
-	{
-		g_stackVis.Resize(words);
-		if (words > 0) memset(&g_stackVis[0], 0, words * sizeof(unsigned int));
-		for (int s = 0; s < g_walkSlots; s++) { g_slotNeedsClear[s] = false; g_slotMarked[s].Clear(); }
-	}
-	TArray<int> &marked = g_slotMarked[slot];
-	if (g_slotNeedsClear[slot])
-	{
-		for (int id = 0; id < ids; id++) ComputeClearStackVisible(&g_stackVis[0], id, slot, g_walkSlots);
-		g_slotNeedsClear[slot] = false;
-	}
-	else
-		for (unsigned i = 0; i < marked.Size(); i++) ComputeClearStackVisible(&g_stackVis[0], marked[i], slot, g_walkSlots);
-	marked.Clear();
-}
-
-void NoteSlotVisible(int slot, int id)
-{
-	if (g_stackVis.Size() == 0 || id < 0 || id >= numsubsectors + numsides) return;
-	ComputeMarkStackVisible(&g_stackVis[0], id, slot, g_walkSlots);
-	g_slotMarked[slot].Push(id);
-	if (slot == kSkyboxWalkSlot) g_skyboxWalked = true;
-}
-
-void MarkSlotBits(int slot, const int *ids, int count)
-{
-	if (g_stackVis.Size() == 0) return;
-	for (int i = 0; i < count; i++)
-		if (ids[i] >= 0 && ids[i] < numsubsectors + numsides) ComputeMarkStackVisible(&g_stackVis[0], ids[i], slot, g_walkSlots);
+	SizeVisibility();
+	ClearSlotMarks(slot);
 }
 
 void NoteSlotMarked(int slot, const int *ids, int count)
 {
 	if (g_stackVis.Size() == 0 || count <= 0) return;
 	TArray<int> &marked = g_slotMarked[slot];
-	for (int i = 0; i < count; i++) marked.Push(ids[i]);
+	for (int i = 0; i < count; i++)
+	{
+		if (ids[i] < 0 || ids[i] >= numsubsectors + numsides || ComputeStackVisible(&g_stackVis[0], (int)g_stackVis.Size(), ids[i], slot, g_walkSlots)) continue;
+		ComputeMarkStackVisible(&g_stackVis[0], ids[i], slot, g_walkSlots);
+		marked.Push(ids[i]);
+		TouchVisibility(ids[i], slot);
+	}
 	if (slot == kSkyboxWalkSlot) g_skyboxWalked = true;
+}
+
+const int *SlotMarkedIds(int slot, int &count)
+{
+	count = slot >= 0 && (unsigned)slot < g_slotMarked.Size() ? (int)g_slotMarked[slot].Size() : 0;
+	return count > 0 ? &g_slotMarked[slot][0] : NULL;
 }
 
 void SetMainVisibility(bool on) { g_mainVisibility = on; }

@@ -18,7 +18,7 @@
 #include "features/gamecopy/polyobjs.h"
 #include "features/gamecopy/scanpool.h"   // [Doruk-Aksoy] the game thread's own pool at a tic's end
 #include "features/postprocess/postprocess.h"   // [Doruk-Aksoy] SetDrawnShaders
-#include "features/models/models.h"   // [Doruk-Aksoy] SpriteModelReach
+#include "features/models/models.h"   // [Doruk-Aksoy] ActorModelReach
 #include "features/change-model/changemodel.h"   // [Doruk-Aksoy] FindFrame, a weapon's HUD model under A_ChangeModel
 #include "features/modelreach/computation/modelreach_compute.h"   // [Doruk-Aksoy] an actor's reach at its scale
 #include "features/sprites/computation/spriteframe_compute.h"   // [Doruk-Aksoy] ComputeViewHider
@@ -60,6 +60,7 @@
 #include "v_palette.h"
 #include "features/jobs/jobs.h"   // [rc4l] the change scans split across the pool
 #include "features/jobs/computation/joinparts_compute.h"   // [Doruk-Aksoy] the actor list gathered by chunks
+#include "features/jobs/computation/runstart_compute.h"   // [Doruk-Aksoy] the moving planes shared by whole sectors
 #include "g_level.h"
 #include "g_game.h"   // [rc4l] GAME_GetEndLevelDelay
 #include "cl_demo.h"   // [rc4l] CLIENTDEMO_IsInFreeSpectateMode
@@ -73,6 +74,7 @@
 #include "textures/textures.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -381,26 +383,12 @@ void TakeVertex(vertex_t &v)
 #undef ZX_TAKE_line
 #undef ZX_TAKE_vertex
 
-// [rc4l] The vertices whose wall heights a sector's planes decide, its own and those of the sectors drawn with its planes, as SetAllVerticesDirty marks them live.
-void MarkVertexHeights(sector_t &s)
-{
-	if (s.e == NULL) return;
-	for (unsigned i = 0; i < s.e->vertices.Size(); i++) s.e->vertices[i]->rcDirty = true;
-	for (unsigned k = 0; k < s.e->FakeFloor.Sectors.Size(); k++)
-	{
-		extsector_t *e = s.e->FakeFloor.Sectors[k]->e;
-		if (e != NULL) for (unsigned i = 0; i < e->vertices.Size(); i++) e->vertices[i]->rcDirty = true;
-	}
-	for (unsigned k = 0; k < s.e->XFloor.attached.Size(); k++)
-	{
-		extsector_t *e = s.e->XFloor.attached[k]->e;
-		if (e != NULL) for (unsigned i = 0; i < e->vertices.Size(); i++) e->vertices[i]->rcDirty = true;
-	}
-}
+// [Doruk-Aksoy] Counts every change of a sector's planes in the copy, which any lane may make.
+std::atomic<unsigned> g_planeSerial{ 1 };
 
 void Bump(sector_t &s, int change)
 {
-	if (change & kShape) { s.rcShape++; MarkVertexHeights(s); }
+	if (change & kShape) { s.rcShape++; g_planeSerial.fetch_add(1, std::memory_order_relaxed); }
 	if (change & kPlacement) s.rcPlacement++;
 	if (change & kLook) s.rcLook++;
 }
@@ -1364,8 +1352,13 @@ void TakeActor(AActor &live, ActorRecord &out)
 	out.shownScaleY = scaleY;
 	// [Doruk-Aksoy] A negative RenderRadius is never drawn, as in UZDoom, nor a snapshot client's hidden legacy copy, whose mirror is drawn instead.
 	out.visible = live.IsVisibleToPlayer() && live.renderradius >= 0 && (live.STFlags & STFL_SNAPGHOSTHIDDEN) == 0;
-	// [Doruk-Aksoy] How far its sprite's models reach round it at its shown scale, at least its RenderRadius.
-	zx::modelreach::ModelReach reach = SpriteModelReach(sprite);
+	// [Doruk-Aksoy] A snapshot mirror shows the models its legacy copy was given, as its attached lights.
+	const AActor *models = &live;
+	if (live.NetworkFlags & NETFL_MIRROR)
+		if (const AActor *behind = zx::netsnapshot::ActorBehindMirror(&live)) models = behind;
+	out.changedModels = models->Ext().ChangedModels;
+	// [Doruk-Aksoy] How far its models reach round it at its shown scale, at least its RenderRadius.
+	zx::modelreach::ModelReach reach = ActorModelReach(zx::changemodel::FrameClassOf(out.changedModels, out.type), sprite);
 	zx::modelreach::ComputeApplyRenderRadius(live.renderradius, reach);
 	zx::modelreach::ComputeActorReach(reach, FIXED2FLOAT(scaleX), FIXED2FLOAT(scaleY), out.modelFootprint, out.modelReach);
 	out.isPlayer = live.player != NULL;
@@ -1414,11 +1407,6 @@ void TakeActor(AActor &live, ActorRecord &out)
 	out.visibleStartPitch = ext.VisibleStartPitch;
 	out.visibleEndPitch = ext.VisibleEndPitch;
 	out.angledRollOffset = ext.AngledRollOffset;
-	// [Doruk-Aksoy] A snapshot mirror shows the models its legacy copy was given, as its attached lights.
-	const AActor *models = &live;
-	if (live.NetworkFlags & NETFL_MIRROR)
-		if (const AActor *behind = zx::netsnapshot::ActorBehindMirror(&live)) models = behind;
-	out.changedModels = models->Ext().ChangedModels;
 }
 
 const ActorRecord *Actors(int &count)
@@ -1616,7 +1604,8 @@ void InitLevel()
 	for (int i = 0; i < numsectors; i++) { TakeSector(sectors[i]); sectors[i].rcShape = sectors[i].rcPlacement = sectors[i].rcLook = 0; }
 	for (int i = 0; i < numsides; i++) { TakeSide(sides[i]); sides[i].rcShape = 0; }
 	for (int i = 0; i < numlines; i++) TakeLine(lines[i]);
-	for (int i = 0; i < numvertexes; i++) { TakeVertex(vertexes[i]); vertexes[i].rcDirty = true; }
+	for (int i = 0; i < numvertexes; i++) TakeVertex(vertexes[i]);
+	g_planeSerial.fetch_add(1, std::memory_order_relaxed);
 	g_blends.Clear();
 	g_gathering.Clear();
 	KeepAllTaken();
@@ -2002,6 +1991,8 @@ void FillNow()
 	g_gathering.Clear();
 	{ ZX_ZONE("copy/interp_fill"); interpolator.CopyForRender(); }
 	g_blends.planes.swap(g_gathering.planes);
+	// [Doruk-Aksoy] By sector, so BlendMap's lanes can each take whole ones; a sector's floor and ceiling blend alike in either order.
+	std::sort(g_blends.planes.begin(), g_blends.planes.end(), [](const PlaneBlend &a, const PlaneBlend &b) { return a.sector < b.sector; });
 	g_blends.scrolls.swap(g_gathering.scrolls);
 	g_blends.walls.swap(g_gathering.walls);
 	g_blends.polys.swap(g_gathering.polys);
@@ -2011,21 +2002,46 @@ void FillNow()
 	RestartNoted(g_linesNoted, numlines);
 }
 
+unsigned PlaneSerial() { return g_planeSerial.load(std::memory_order_relaxed); }
+
+// [Doruk-Aksoy] Moving planes a lane blends at a time.
+static const int kBlendChunk = 128;
+
 void BlendMap(fixed_t smoothratio)
 {
 	ZX_SEAM("copy/blend", Main);
 	static std::vector<int> planesMoved;   // [Doruk-Aksoy] the sectors whose plane moved, which the 3D floors following them follow
-	planesMoved.clear();
-	for (const PlaneBlend &b : g_blends.planes)
+	ZX_COUNT("copy/blend_planes", "planes", g_blends.planes.size());
+	ZX_COUNT("copy/blend_polys", "polyobjects", g_blends.polys.size());
+	// [Doruk-Aksoy] Across the lanes, each sector's planes in one chunk of the sorted list, since Ar Luminae's 1,690 moving planes took 0.25 ms of every frame.
+	static std::vector<zx::jobs::Part<int>> movedParts;
+	zx::jobs::JobPool &pool = zx::jobs::Pool();
+	const int planes = (int)g_blends.planes.size(), chunk = zx::jobs::ComputeChunkFor(planes, kBlendChunk, pool.Workers());
+	zx::jobs::ComputeEmptyParts(movedParts, zx::jobs::ComputeChunkCount(planes, chunk));
+	std::atomic<unsigned> reshaped(0);
+	const auto sectorOf = [](int i) { return g_blends.planes[i].sector; };
+	auto blendPlanes = [&](int lo, int hi, int)
 	{
-		sector_t &s = sectors[b.sector];
-		const int pos = b.ceiling ? sector_t::ceiling : sector_t::floor;
-		secplane_core_t &plane = b.ceiling ? s.rc.ceilingplane : s.rc.floorplane;
-		const bool planeMoved = Put(plane.d, ComputeBlendFixed(b.oldD, b.curD, smoothratio));
-		if (planeMoved) planesMoved.push_back(b.sector);
-		const bool moved = Put(s.rc.planes[pos].TexZ, ComputeBlendFixed(b.oldTexZ, b.curTexZ, smoothratio)) || planeMoved;
-		if (moved) Bump(s, kShape);
-	}
+		std::vector<int> &into = movedParts[lo / chunk].items;
+		unsigned shaped = 0;
+		for (int i = zx::jobs::ComputeRunStart(lo, planes, sectorOf), to = zx::jobs::ComputeRunStart(hi, planes, sectorOf); i < to; i++)
+		{
+			const PlaneBlend &b = g_blends.planes[i];
+			sector_t &s = sectors[b.sector];
+			const int pos = b.ceiling ? sector_t::ceiling : sector_t::floor;
+			secplane_core_t &plane = b.ceiling ? s.rc.ceilingplane : s.rc.floorplane;
+			const bool planeMoved = Put(plane.d, ComputeBlendFixed(b.oldD, b.curD, smoothratio));
+			if (planeMoved) into.push_back(b.sector);
+			if (!Put(s.rc.planes[pos].TexZ, ComputeBlendFixed(b.oldTexZ, b.curTexZ, smoothratio)) && !planeMoved) continue;
+			s.rcShape++;
+			shaped++;
+		}
+		reshaped.fetch_add(shaped, std::memory_order_relaxed);
+	};
+	if (planes > 0) { ZX_ZONE("copy/plane_blend"); pool.ParallelChunks(planes, chunk, blendPlanes); }
+	g_planeSerial.fetch_add(reshaped.load(), std::memory_order_relaxed);
+	static std::vector<int> movedStarts;
+	zx::jobs::ComputeJoinParts(movedParts, planesMoved, movedStarts);
 	for (const ScrollBlend &b : g_blends.scrolls)
 	{
 		sector_t &s = sectors[b.sector];

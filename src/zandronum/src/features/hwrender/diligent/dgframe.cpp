@@ -124,6 +124,7 @@ static bool AutoSetupForLevel()
 			// [rc4l] Every wall and plane straight from the map, so the level is baked whole before its first view.
 			const int built = zx::levelmesh::BakeLevelFromMap();
 			const int flats = zx::levelmesh::BakeFlatsFromMap();
+			zx::levelmesh::MeshLevelBaked();
 			if (built > 0 || flats > 0)
 				zx::hwrender::DgReport("vulkan: %d wall parts and %d planes built from the map\n", built, flats);
 		}

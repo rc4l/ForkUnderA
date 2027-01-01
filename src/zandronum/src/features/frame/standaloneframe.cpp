@@ -4,6 +4,7 @@
 #include "features/frame/standaloneframe.h"
 #include "features/frame/computation/actorcull_compute.h"
 #include "features/frame/computation/cameraseen_compute.h"
+#include "features/actor-layout/actorprefetch.h"   // [Doruk-Aksoy] PrefetchAhead
 #include "features/frame/computation/ticstream_compute.h"
 #include "features/viewsetup/spriteview.h"     // [Doruk-Aksoy] the view's actor, which the tic stream leaves out
 #include "features/rendersettings/colormap.h"   // [Doruk-Aksoy] gl_fixedcolormap
@@ -184,25 +185,28 @@ void SweepActors(bool ticStream, bool newTic, bool swept, bool ticBuilt)
 void MarkSeenCameraTextures(const zx::levelmesh::WalkedThisFrame &walked)
 {
 	static std::vector<FCanvasTexture *> canvases;
-	static std::vector<int> cameras, textures;
-	static std::vector<unsigned char> seen;
+	static std::vector<int> cameras;
+	static CamerasSeen seen;
 	canvases.clear();
 	cameras.clear();
 	// [rc4l] features/gamecopy: the cameras and the map's textures as the copy holds them, since ACS SetCameraToTexture and a switch change the live ones from a tic beside this frame.
 	for (const zx::gamecopy::CameraTexture &c : zx::gamecopy::CameraTextures())
 		if (c.texture != NULL) { canvases.push_back(c.texture); cameras.push_back(c.picnum.GetIndex()); }
 	if (cameras.empty()) return;
-	textures.clear();
+	seen.Begin(cameras);
 	for (int i = 0; i < walked.sideCount; i++)
-		for (int part = side_t::top; part <= side_t::bottom; part++) textures.push_back(sides[walked.sides[i]].rc.GetTexture(part).GetIndex());
+	{
+		zx::actorlayout::PrefetchAhead(i, walked.sideCount, sizeof(sides[0].rc.textures), [&walked](int k) { return &sides[walked.sides[k]].rc.textures; });
+		for (int part = side_t::top; part <= side_t::bottom; part++) seen.Note(sides[walked.sides[i]].rc.GetTexture(part).GetIndex());
+	}
 	for (int i = 0; i < walked.sectorCount; i++)
 	{
-		textures.push_back(sectors[walked.sectors[i]].rc.GetTexture(sector_t::floor).GetIndex());
-		textures.push_back(sectors[walked.sectors[i]].rc.GetTexture(sector_t::ceiling).GetIndex());
+		zx::actorlayout::PrefetchAhead(i, walked.sectorCount, sizeof(sectors[0].rc.planes), [&walked](int k) { return &sectors[walked.sectors[k]].rc.planes; });
+		seen.Note(sectors[walked.sectors[i]].rc.GetTexture(sector_t::floor).GetIndex());
+		seen.Note(sectors[walked.sectors[i]].rc.GetTexture(sector_t::ceiling).GetIndex());
 	}
-	ComputeCamerasSeen(cameras, textures, seen);
 	for (size_t i = 0; i < canvases.size(); i++)
-		if (seen[i]) canvases[i]->NeedUpdate();
+		if (seen.Seen(cameras[i])) canvases[i]->NeedUpdate();
 }
 
 } // namespace

@@ -53,6 +53,7 @@
 #include "r_state.h"
 
 const int MaxSegs = 64;
+const unsigned QuickSplitters = 6;	// [Doruk-Aksoy] the splitters a quick build tries a set
 const int SplitCost = 8;
 const int AAPreference = 16;
 
@@ -94,8 +95,10 @@ FNodeBuilder::~FNodeBuilder()
 	}
 }
 
-void FNodeBuilder::BuildMini(bool makeGLNodes)
+void FNodeBuilder::BuildMini(bool makeGLNodes, bool quick)
 {
+	Mini = true;
+	Quick = quick;
 	GLNodes = makeGLNodes;
 	GroupSegPlanesSimple();
 	BuildTree();
@@ -144,7 +147,10 @@ int FNodeBuilder::CreateNode (DWORD set, unsigned int count, fixed_t bbox[4])
 	// When building GL nodes, count may not be an exact count of the number of segs
 	// in the set. That's okay, because we just use it to get a skip count, so an
 	// estimate is fine.
-	if ((selstat = SelectSplitter (set, node, splitseg, skip, true)) > 0 ||
+	// [Doruk-Aksoy] Every splitter only once none of the few splits the set, and nothing is kept whole, since the caller names the subsectors' sector.
+	if (Quick) skip = int(count / QuickSplitters);
+	if (Quick ? SelectSplitter (set, node, splitseg, skip, false) > 0 || (skip > 1 && SelectSplitter (set, node, splitseg, 1, false) > 0) || CheckSubsector (set, node, splitseg) :
+		(selstat = SelectSplitter (set, node, splitseg, skip, true)) > 0 ||
 		(skip > 0 && (selstat = SelectSplitter (set, node, splitseg, 1, true)) > 0) ||
 		(selstat < 0 && (SelectSplitter (set, node, splitseg, skip, false) > 0 ||
 						(skip > 0 && SelectSplitter (set, node, splitseg, 1, false)))) ||
@@ -212,7 +218,6 @@ void FNodeBuilder::CreateSubsectorsForReal ()
 
 	sub.sector = NULL;
 	sub.polys = NULL;
-	sub.BSP = NULL;
 	sub.flags = 0;
 	sub.render_sector = NULL;
 
@@ -813,7 +818,7 @@ void FNodeBuilder::SplitSegs (DWORD set, node_t &node, DWORD splitseg, DWORD &ou
 			unsigned int vertnum;
 			int seg2;
 
-			if (seg->loopnum)
+			if (seg->loopnum && !Mini)
 			{
 				Printf ("   Split seg %u (%d,%d)-(%d,%d) of sector %td in loop %d\n",
 					set,
@@ -829,7 +834,7 @@ void FNodeBuilder::SplitSegs (DWORD set, node_t &node, DWORD splitseg, DWORD &ou
 			newvert.y += fixed_t(frac * double(Vertices[seg->v2].y - newvert.y));
 			vertnum = VertexMap->SelectVertexClose (newvert);
 
-			if (vertnum == (unsigned int)seg->v1 || vertnum == (unsigned int)seg->v2)
+			if ((vertnum == (unsigned int)seg->v1 || vertnum == (unsigned int)seg->v2) && !Mini)
 			{
 				Printf("SelectVertexClose selected endpoint of seg %u\n", set);
 			}

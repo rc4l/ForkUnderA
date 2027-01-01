@@ -4,6 +4,7 @@
 #include "features/gamecopy/xfloors.h"
 #include "features/gamecopy/computation/memberindex_compute.h"
 #include "features/gamecopy/computation/groupindex_compute.h"
+#include "features/jobs/jobs.h"
 #include "features/telemetry/telemetry.h"
 
 #include "p_3dfloors.h"
@@ -288,6 +289,9 @@ static void BlendSector(SectorXFloors &x)
 	if (moved) sectors[x.sector].rcShape++;
 }
 
+// [Doruk-Aksoy] Sectors' 3D floors a lane blends at a time.
+static const int kBlendChunk = 64;
+
 void BlendXFloors(const int *movedSectors, int count)
 {
 	// [Doruk-Aksoy] Only what follows a plane the blend moved, since a pass over every 3D floor each frame was 7% of a ZDCMP2 frame where none moved.
@@ -304,7 +308,9 @@ void BlendXFloors(const int *movedSectors, int count)
 		if (g_blendVisit.size() != g_sectors.size()) g_blendVisit.assign(g_sectors.size(), 0);
 		visits.clear();
 		ComputeGroupMembers(movedSectors, count, g_followStart, g_followEntries, g_blendVisit, ++g_blendSerial, visits);
-		for (int entry : visits) BlendSector(g_sectors[entry]);
+		// [Doruk-Aksoy] Across the lanes, since each only reads the planes blended before this and writes its own sector's copy.
+		auto blend = [](int lo, int hi, int) { for (int i = lo; i < hi; i++) BlendSector(g_sectors[visits[i]]); };
+		zx::jobs::Pool().ParallelChunks((int)visits.size(), kBlendChunk, blend);
 		blended = (int)visits.size();
 	}
 	ZX_COUNT("copy/xfloors_blended", "sectors", blended);

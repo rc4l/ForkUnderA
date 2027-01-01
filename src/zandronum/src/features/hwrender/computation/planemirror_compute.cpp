@@ -53,6 +53,12 @@ bool ComputeBoxMayBeVisible(const float *mvp, const float mn[3], const float mx[
 	return allOutside == 0;
 }
 
+bool ComputeBoxShowsFrom(const float mvp[16], const float box[6], float dx, float dy)
+{
+	const float mn[3] = { box[0] - dx, box[1], box[2] - dy }, mx[3] = { box[3] - dx, box[4], box[5] - dy };
+	return ComputeBoxMayBeVisible(mvp, mn, mx);
+}
+
 MirrorPictureRect ComputePlaneMirrorRect(const float mvp[16], const float mn[3], const float mx[3], int sceneW, int sceneH, int width, int height, const MirrorPictureRect &within, const MirrorPictureRect &already)
 {
 	float corners[8][3];

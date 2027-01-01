@@ -97,15 +97,15 @@ int FLevelRenderer::GetMaxViewPitch(bool down)
 
 void FLevelRenderer::Init() { gl_ParseDefs(); }
 
-// [Doruk-Aksoy] Drawn from the view R_SetupFrameFromRecord set up, as UZDoom's RenderViewpoint draws a camera texture, so its pitch, view angles and uzdoom@a1a916a823's follow show.
-void RenderBackendCamera(zx::materials::MaterialRef mat, int record, int fov)
+// [Doruk-Aksoy] Drawn from the view R_SetupFrameFromRecord set up, as UZDoom's RenderViewpoint draws a camera texture, so its pitch, view angles and uzdoom@a1a916a823's follow show; false when it must be asked for again, the level not on the GPU yet.
+bool RenderBackendCamera(zx::materials::MaterialRef mat, int record, int fov)
 {
 	const zx::gamecopy::ActorRecord *const viewpoint = zx::gamecopy::Record(record);
-	if (mat == NULL || viewpoint == NULL) return;
+	if (mat == NULL || viewpoint == NULL) return true;
 	int width, height, storedW, storedH;
 	zx::materials::MaterialRenderSize(mat, width, height);
 	zx::materials::MaterialStoredSize(mat, storedW, storedH);
-	zx::hwrender::RenderCameraTexture(mat, storedW, storedH,
+	return zx::hwrender::RenderCameraTexture(mat, storedW, storedH,
 		::hwrender::ComputeCameraTextureRatio(width, height, glset.pixelstretch), viewx, viewy, viewz, (unsigned int)viewangle, viewpitch, (float)fov);
 }
 

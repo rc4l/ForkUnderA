@@ -259,6 +259,8 @@ void ShadePiece(const ShadingInput &in, const ShadingEnv &env, MeshPiece &out);
 void ApplyShading(const Shading &s, MeshPiece &out);
 
 void MeshInitForLevel();
+// [Doruk-Aksoy] The level is baked whole, so from here the mesh may only grow in proportion to it.
+void MeshLevelBaked();
 void MeshFreeLevel();
 
 // Reserve (or reuse) a range and copy `count` triangle-list vertices into it. Returns false if the

@@ -52,6 +52,8 @@ void ComputeSetLift(LiftTable &t, int slot, const LiftEntry &e);
 bool ComputeLiftAway(const LiftTable &t, int slot);
 // [Doruk-Aksoy] A translucent piece's sort centre and height span moved as entry slot of t draws its vertices now, unchanged for a slot the table does not hold.
 void ComputeLiftedSortSpan(const LiftTable &t, int slot, float &centre, float &lo, float &hi);
+// [Doruk-Aksoy] The baked height entry slot of t draws at height y, the other way about, and y itself for a slot the table does not hold.
+float ComputeBakedY(const LiftTable &t, int slot, float y);
 // [Doruk-Aksoy] A level's table, empty and owed whole.
 void ComputeClearLifts(LiftTable &t);
 // [Doruk-Aksoy] After a send: nothing owed.

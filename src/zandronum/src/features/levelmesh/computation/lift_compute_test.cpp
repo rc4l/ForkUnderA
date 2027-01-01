@@ -283,3 +283,17 @@ TEST(LiftCompute, ALiftedTranslucentPieceSortsWhereItIsDrawn)
 	ComputeLiftedSortSpan(t, 7, c, lo, hi);
 	EXPECT_EQ(c, 1.f); EXPECT_EQ(lo, 2.f); EXPECT_EQ(hi, 3.f);
 }
+
+TEST(LiftCompute, ADrawnHeightIsFoundWhereItWasBaked)
+{
+	LiftTable t;
+	const int flat = ComputeAllocLift(t), wall = ComputeAllocLift(t);
+	ComputeSetLift(t, flat, ComputeFlatLift(0.f, 40.f));
+	ComputeSetLift(t, wall, LiftEntry{ 0.f, 64.f, 0.f, 96.f, 0.f, 0.f });
+	EXPECT_EQ(64.f, ComputeBakedY(t, flat, 104.f));
+	EXPECT_FLOAT_EQ(32.f, ComputeBakedY(t, wall, 48.f));
+	EXPECT_EQ(64.f, ComputeBakedY(t, wall, 96.f));
+	// [Doruk-Aksoy] With no entry, or one past the table, it is where it is drawn.
+	EXPECT_EQ(5.f, ComputeBakedY(t, -1, 5.f));
+	EXPECT_EQ(5.f, ComputeBakedY(t, 7, 5.f));
+}
