@@ -4906,7 +4906,7 @@ fixed_t P_AimLineAttack(AActor *t1, angle_t angle, fixed_t distance, FTranslated
 	// [Doruk-Aksoy] uzdoom@814c6f21: a SHADOWAIMVERT monster's aim at a shadow takes a random pitch, roughly the SSG's spread.
 	fixed_t shadowPenalty;
 	if (t1->player == NULL && (t1->flags9 & MF9_SHADOWAIMVERT) &&
-		zx::decorateuzdoom::PerformShadowChecks(t1, target != NULL ? target : aim.linetarget, t1->x, t1->y, aim.shootz, shadowPenalty))
+		zx::decorateuzdoom::PerformShadowChecks(t1, target != NULL ? target : aim.linetarget.linetarget, t1->x, t1->y, aim.shootz, shadowPenalty))
 	{
 		const fixed_t pitch = fixed_t::FromSignedBits(zx::decorateuzdoom::ShadowSpread(t1, pr_shadowaimz.Random2(), zx::decorateuzdoom::SHADOW_STEP_AIMVERT, shadowPenalty));
 		if (aim.linetarget != NULL)
