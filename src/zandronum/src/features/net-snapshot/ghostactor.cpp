@@ -1208,8 +1208,8 @@ struct GhostHot
 	// did, which the catch-up cap counts from, low 16 bits each.
 	WORD	animTic;
 	WORD	animFrame;
-	// [Kaori-Chani] Its work tier (GTIER_), and while it rests whether it may turn solid and is
-	// linked.
+	// [Kaori-Chani] Its work tier (GTIER_), whether it may turn solid if its class does, and while
+	// it rests whether it is linked.
 	BYTE	tier : 2;
 	BYTE	bSolid : 1;
 	BYTE	bCollides : 1;
@@ -3684,6 +3684,48 @@ static void ghost_SettleFloor(AActor* pActor)
 	{
 		P_FindFloorCeiling(pActor, 0);
 		++g_ghostFloorScans;
+	}
+}
+
+// [Kaori-Chani] Where the body stood as the mirrors' solidity was last judged (SolidAhead).
+static fixed_t g_solidFrom[2] = { 0, 0 };
+
+static void ghost_JudgedFrom(const AActor * pSelf)
+{
+	g_solidFrom[0] = pSelf->x;
+	g_solidFrom[1] = pSelf->y;
+}
+
+static long long ghost_BodyDistSq(const AActor * pSelf, fixed_t x, fixed_t y)
+{
+	const long long dx = (long long)(x - pSelf->x) >> FRACBITS;
+	const long long dy = (long long)(y - pSelf->y) >> FRACBITS;
+	return dx * dx + dy * dy;
+}
+
+// [Kaori-Chani] The mirrors a body walked up to since the last run turn solid, as a frame that
+// makes up a stall's tics can walk it past the band; the next run drops those it left.
+void zx::netsnapshot::SolidAhead()
+{
+	const AActor * const pSelf = ((consoleplayer >= 0) && (consoleplayer < MAXPLAYERS))
+		? players[consoleplayer].mo : NULL;
+	if ((g_hot == NULL) || (pSelf == NULL) || (fua_csnap_collide == false)
+		|| (ComputeSolidStale(ghost_BodyDistSq(pSelf, g_solidFrom[0], g_solidFrom[1]),
+			fua_csnap_collide_dist) == false))
+		return;
+	ghost_JudgedFrom(pSelf);
+	const long long in = (long long)fua_csnap_collide_dist * (long long)fua_csnap_collide_dist;
+	for (unsigned int k = 0; k < g_mirrorIds.Size(); ++k)
+	{
+		const unsigned int id = g_mirrorIds[k];
+		GhostHot & h = g_hot[id];
+		if (h.bSolid || (h.bCollides == 0) || (g_mirror[id] == NULL)
+			|| (ghost_BodyDistSq(pSelf, h.x, h.y) > in)
+			|| (ghost_ClassCollides(GhostClassId(id)) == false))
+			continue;
+		// [Kaori-Chani] One with no legacy copy is linked as its class is, so only this changes.
+		g_mirror[id]->flags &= ~MF_NOCLIP;
+		h.bSolid = 1;
 	}
 }
 
@@ -11653,11 +11695,7 @@ static bool ghost_FarSkipsEarly(unsigned int id, const AActor *pCam, long long f
 	f.farIn = farIn;
 	f.selfDistSq = -1;
 	if (pSelf != NULL)
-	{
-		const long long sdx = (long long)(h.x - pSelf->x) >> FRACBITS;
-		const long long sdy = (long long)(h.y - pSelf->y) >> FRACBITS;
-		f.selfDistSq = sdx * sdx + sdy * sdy;
-	}
+		f.selfDistSq = ghost_BodyDistSq(pSelf, h.x, h.y);
 	f.collideOut = collideOut;
 	f.bOffPhase = ((id & 1) != g_cullRotor);
 	f.sinceTics = ComputeWalkSince(g_mirrorClock, h.animTic);
@@ -11752,10 +11790,10 @@ static SnapRestStep ghost_RestStep(unsigned int id, const GhostRestView & v, boo
 	bool bWant = false;
 	if ((v.pSelf != NULL) && h.bCollides)
 	{
-		const long long sdx = (long long)(h.x - v.pSelf->x) >> FRACBITS;
-		const long long sdy = (long long)(h.y - v.pSelf->y) >> FRACBITS;
-		bWant = ComputeMirrorSolid(true, true, h.bSolid, sdx * sdx + sdy * sdy, v.collideIn,
-			v.collideOut);
+		const long long distSq = ghost_BodyDistSq(v.pSelf, h.x, h.y);
+		const bool bClass = (h.bSolid == 0) && (distSq <= v.collideIn)
+			&& ghost_ClassCollides(GhostClassId(id));
+		bWant = ComputeMirrorSolid(true, bClass, h.bSolid, distSq, v.collideIn, v.collideOut);
 	}
 	bMoves = bMoves || (bWant != (bool)h.bSolid);
 	g_restWakes += bMoves ? 1u : 0u;
@@ -11770,8 +11808,7 @@ static SnapRestStep ghost_RestStep(unsigned int id, const GhostRestView & v, boo
 
 // [Kaori-Chani] A visited mirror with nothing left to do falls asleep till its frame's end or its
 // cap, which the fills then pass over.
-static void ghost_TakeRest(unsigned int id, AActor * pActor, const SnapRestVisit & v,
-	bool bCollides)
+static void ghost_TakeRest(unsigned int id, AActor * pActor, const SnapRestVisit & v)
 {
 	GhostHot & h = g_hot[id];
 	const int rest = ComputeMayRest(v) ? ComputeRestTics(pActor->tics, ComputeRestCap(id)) : 0;
@@ -11792,7 +11829,6 @@ static void ghost_TakeRest(unsigned int id, AActor * pActor, const SnapRestVisit
 	h.restTics = (BYTE)rest;
 	h.restCheck = (BYTE)ComputeRestCheckAt(id, ++g_restTurn, rest, fua_csnap_restcheck);
 	h.restFill = g_restFill;
-	h.bCollides = bCollides;
 	h.bLinked = ((pActor->flags & MF_NOBLOCKMAP) == 0);
 	pActor->NetworkFlags |= NETFL_RESTING;
 	++g_restCount;
@@ -12285,6 +12321,8 @@ void zx::netsnapshot::GhostFrame()
 	const AActor* pSelf = ((consoleplayer >= 0) && (consoleplayer < MAXPLAYERS))
 		? players[consoleplayer].mo : NULL;
 	const bool collideActive = fua_csnap_collide && (pSelf != NULL);
+	if (collideActive)
+		ghost_JudgedFrom(pSelf);
 	const long long collideIn = (long long)fua_csnap_collide_dist * (long long)fua_csnap_collide_dist;
 	// Hysteresis: 25% further out to drop it again, or a mirror sitting on the
 	// boundary relinks twice a frame forever.
@@ -12575,7 +12613,6 @@ void zx::netsnapshot::GhostFrame()
 			camDistSq = ghost_CamDistSq(pCam, pose.x, pose.y);
 
 		// Solidity before the tier logic, both directions unlinking first.
-		bool bCollides = false;
 		{
 			// [Doruk-Aksoy] Below level 3 the hidden legacy copy, which follows this mirror, is the one in the blockmap.
 			const bool mayCollide = ComputeMirrorMayCollide((g_hidLegacy != NULL) && g_hidLegacy[id]);
@@ -12586,12 +12623,11 @@ void zx::netsnapshot::GhostFrame()
 			// [Kaori-Chani] Solid is MF_NOCLIP clear, the band's switch, apart from the link.
 			const bool isSolid = ((pActor->flags & MF_NOCLIP) == 0);
 			bool want = false;
-			bCollides = (corpse == false) && mayCollide;
+			const bool bCollides = (corpse == false) && mayCollide;
+			g_hot[id].bCollides = bCollides;
 			if (collideActive)
 			{
-				const long long sdx = (long long)(pose.x - pSelf->x) >> FRACBITS;
-				const long long sdy = (long long)(pose.y - pSelf->y) >> FRACBITS;
-				const long long sdsq = sdx * sdx + sdy * sdy;
+				const long long sdsq = ghost_BodyDistSq(pSelf, pose.x, pose.y);
 				const bool bClass = (isSolid == false) && (sdsq <= collideIn)
 					&& ghost_ClassCollides(GhostClassId(id));
 				want = ComputeMirrorSolid(bCollides, bClass, isSolid, sdsq, collideIn, collideOut);
@@ -13565,8 +13601,7 @@ void zx::netsnapshot::GhostFrame()
 				|| ghost_InChain(pActor) || (g_wasHeld[id] != 0)
 				|| ((pActor->fua_flags & FUAF_HELD) != 0) || (g_hidLegacy[id] != 0)
 				|| ((pExactVel != NULL) && (pExactVel != pActor));
-			ghost_TakeRest(id, pActor, rest,
-				bCollides && (g_hot[id].bSolid || ghost_ClassCollides(GhostClassId(id))));
+			ghost_TakeRest(id, pActor, rest);
 		}
 		segs.Mark(kSegShow);
 	}

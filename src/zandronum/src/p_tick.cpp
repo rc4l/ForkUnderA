@@ -440,6 +440,7 @@ void P_Ticker (void)
 		// [Kaori-Chani] features/net-snapshot: scripts that waited for their activator's mirror
 		// start here, before the thinkers run and ahead of the tic's end scan.
 		zx::netsnapshot::RunEarlyCalls( );
+		zx::netsnapshot::SolidAhead( );	// [Kaori-Chani] those a long frame walks up to
 		zx::smartchase::Tick ();	// [Doruk-Aksoy] features/smart-chase
 		{
 			ZX_ZONE ("sim/thinkers"); // [rc4l] actors, scripts and lights in features/telemetry, which perf.ticprof reads too

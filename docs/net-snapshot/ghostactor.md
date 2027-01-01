@@ -214,7 +214,11 @@ rather than the previous frame's:
    script reads as the player.
 5. Decides solidity against the local player's pawn, before the cull: a mirror whose class is solid
    becomes a blocker inside `fua_csnap_collide_dist`, stops being one past a quarter further out,
-   and never while the wire says corpse or that its actor ended. Solid is `MF_NOCLIP` clear. The blockmap link is apart
+   and never while the wire says corpse or that its actor ended. A frame that makes up a stall runs
+   up to 34 tics, in which a body can go past all of that, so once it went half the band since
+   (`ComputeSolidStale`), `SolidAhead` turns solid those it came up to, before the next tic's
+   thinkers, and the next run drops those it left. Solid is `MF_NOCLIP` clear.
+   The blockmap link is apart
    from it: a standing mirror is linked as its class is, any other only while solid, and a link
    change unlinks before `MF_NOBLOCKMAP` changes and relinks after, since the flag gates the
    unlink. Health is set too, but for a player's: `HealthBase` plus the
@@ -1581,6 +1585,8 @@ Lookups:
 - `RunEarlyCalls`: the drain at the start of the client's tic, before the thinkers: a waiting call
   runs on its actor once found, else with none once its id left, snapshot traffic stopped or both
   bounds passed (`ComputeEarlyCallFate`).
+- `SolidAhead`: before the client's thinkers, the mirrors its body walked up to since the last run
+  turn solid, read from the hot records, as legacy's monsters always are.
 - `ActorForNetID`: the actor a script's net id names, the legacy actor holding it, else a mirror
   that stands in, counted on the `[snap] netid` line; ACS's `SetActivatorByNetID`,
   `client_EarthQuake`'s centre and `client_SetCameraToTexture`'s camera resolve through it, and
@@ -2199,7 +2205,7 @@ Thirty-one files call this header:
 - `cl_pred.cpp`: `CensusScope` around the prediction replay's `P_PlayerThink` and the pawn's `Tick`
   in `client_predict_DoPrediction`.
 - `p_tick.cpp`: `CensusScope` around `DThinker::RunThinkers` and `P_RunEffects`, and
-  `RunEarlyCalls` before the thinkers run.
+  `RunEarlyCalls` and `SolidAhead` before the thinkers run.
 - `g_shared/a_artifacts.cpp`: `ServerTellsFreeze` before each change `APowerTimeFreezer` makes to
   the level's flag.
 - `features/gameloop/loop.cpp`: `CensusScope` around `G_TickerPlaysim` and the per-tic `NetUpdate`.
@@ -2235,6 +2241,8 @@ packets past a leaver's cycle and releases them at once, and every leave after i
 record; its shot configs, inline and on the game thread, have the player fire a lane gun a shot a
 tic, in windows the shot log holds, through a target a script steps once and removes a tic later,
 the smoothing still owing, and no shot inside the target's hold may hit it.
+The lane `tools/fuactl/scenarios/netstallwalk.mjs` has a fast player run at a solid monster through
+a stall of 1.2 s, begun outside the band: none of the tics made up after it may have them inside.
 The lane `tools/fuactl/scenarios/netclimbframes.mjs` has actors make effects as they go straight
 up, each at the height the server's was at on its tic, one as soon as its climb begins.
 The lane `tools/fuactl/scenarios/netlapframes.mjs` has trails, barrels and monsters go round a loop

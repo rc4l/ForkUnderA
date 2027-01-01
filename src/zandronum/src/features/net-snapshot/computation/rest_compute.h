@@ -63,6 +63,10 @@ struct SnapTierBands
 };
 int ComputeViewTier(int tier, long long distSq, const SnapTierBands& bands);
 
+// [Kaori-Chani] Whether the body went half the solid band's distance or more from where solidity
+// was last judged, its way squared in map units.
+bool ComputeSolidStale(long long movedSq, int dist);
+
 // [Kaori-Chani] Whether a mirror is solid at a distance from the body, one that is keeping it to
 // `out`, one that isn't turning so within `in` where its class collides.
 bool ComputeMirrorSolid(bool bMay, bool bClass, bool bSolid, long long distSq, long long in,

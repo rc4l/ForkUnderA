@@ -67,6 +67,11 @@ int zx::netsnapshot::ComputeViewTier(int tier, long long distSq, const SnapTierB
 	return (distSq < bands.farIn) ? 1 : 2;
 }
 
+bool zx::netsnapshot::ComputeSolidStale(long long movedSq, int dist)
+{
+	return movedSq * 4 >= (long long)dist * (long long)dist;
+}
+
 bool zx::netsnapshot::ComputeMirrorSolid(bool bMay, bool bClass, bool bSolid, long long distSq,
 	long long in, long long out)
 {

@@ -130,6 +130,9 @@ void StopMirrorSounds(unsigned int netID);
 // [Kaori-Chani] The client tic's drain, before the thinkers: a waiting call runs on its actor once
 // found, else with none once its id left, traffic stopped, or 35 tics and 35 frames passed.
 void RunEarlyCalls();
+// [Kaori-Chani] Before a client tic's thinkers: mirrors its body walked up to since the last run
+// turn solid, as a frame can run a stall's tics at once.
+void SolidAhead();
 
 // The property sets this client is holding, and where they have gone.
 unsigned int PropsKept();

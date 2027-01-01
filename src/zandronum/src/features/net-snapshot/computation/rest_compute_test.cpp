@@ -179,3 +179,14 @@ TEST(SnapshotRest, EachFieldAVisitWritesIsCompared)
 	ComputeRestPartsText(511, tight, sizeof(tight));
 	EXPECT_STREQ("place s", tight);
 }
+
+// [Kaori-Chani] A frame that makes up a stall's tics walks a body into mirrors that were out of the
+// band as it began, so solidity is judged again each half of it; two tics' walk judges nothing.
+TEST(SnapshotRest, SolidityIsJudgedAgainOnceTheBodyWentHalfTheBand)
+{
+	EXPECT_FALSE(ComputeSolidStale(0, 512));
+	EXPECT_FALSE(ComputeSolidStale(34 * 34, 512)) << "two tics' run";
+	EXPECT_FALSE(ComputeSolidStale(255 * 255, 512));
+	EXPECT_TRUE(ComputeSolidStale(256 * 256, 512));
+	EXPECT_TRUE(ComputeSolidStale(1000000000000LL, 512)) << "a teleport";
+}
