@@ -43,6 +43,7 @@
 #include "w_wad.h"
 #include "doomdef.h"
 #include "p_local.h"
+#include "features/portals/linkedgroups.h"	// [Doruk-Aksoy] sounds past linked portals
 #include "doomstat.h"
 #include "cmdlib.h"
 #include "v_video.h"
@@ -958,6 +959,20 @@ static void CalcPosVel(FSoundChan *chan, FVector3 *pos, FVector3 *vel)
 		chan->EntChannel, chan->ChanFlags, pos, vel);
 }
 
+// [Doruk-Aksoy] features/portals: what takes the listener into the group a sound comes from, nothing within one.
+static fixedvec2 ListenerAway(int type, const AActor *actor, const sector_t *sector, const FPolyObj *poly, const float pt[3])
+{
+	const AActor *const listener = players[consoleplayer].camera;
+	const fixedvec2 none = { 0, 0 };
+	if (!portalGroupsActive || listener == NULL) return none;
+	const sector_t *from = NULL;
+	if (type == SOURCE_Actor) from = actor != NULL ? actor->Sector : NULL;
+	else if (type == SOURCE_Sector) from = sector;
+	else if (type == SOURCE_Polyobj) from = poly->CenterSubsector != NULL ? poly->CenterSubsector->sector : NULL;
+	else if (type == SOURCE_Unattached) from = P_PointInSector(FLOAT2FIXED(pt[0]), FLOAT2FIXED(pt[2]));
+	return from != NULL ? P_GroupOffset(listener->Sector->PortalGroup, from->PortalGroup) : none;
+}
+
 //=========================================================================
 //
 // CalcPosVel
@@ -983,6 +998,10 @@ static void CalcPosVel(int type, const AActor *actor, const sector_t *sector,
 		{
 			z = y = x = 0;
 		}
+		// [Doruk-Aksoy] uzdoom: a sound past a linked portal is heard from where its group stands beside the listener's, found as if the listener were there.
+		const fixedvec2 away = ListenerAway(type, actor, sector, poly, pt);
+		x += away.x;
+		z += away.y;
 
 		switch (type)
 		{
@@ -1023,9 +1042,9 @@ static void CalcPosVel(int type, const AActor *actor, const sector_t *sector,
 			break;
 
 		case SOURCE_Unattached:
-			pos->X = pt[0];
+			pos->X = pt[0] - FIXED2FLOAT(away.x);
 			pos->Y = !(chanflags & CHAN_LISTENERZ) ? pt[1] : FIXED2FLOAT(y);
-			pos->Z = pt[2];
+			pos->Z = pt[2] - FIXED2FLOAT(away.y);
 			break;
 		}
 		if (type != SOURCE_Unattached)
@@ -1034,9 +1053,9 @@ static void CalcPosVel(int type, const AActor *actor, const sector_t *sector,
 			{
 				y = players[consoleplayer].camera != NULL ? players[consoleplayer].camera->z : 0;
 			}
-			pos->X = FIXED2FLOAT(x);
+			pos->X = FIXED2FLOAT(x - away.x);
 			pos->Y = FIXED2FLOAT(y);
-			pos->Z = FIXED2FLOAT(z);
+			pos->Z = FIXED2FLOAT(z - away.y);
 		}
 	}
 	if (vel != NULL)
@@ -1071,12 +1090,8 @@ static void CalcSectorSoundOrg(const sector_t *sec, int channum, fixed_t *x, fix
 	{
 		// Are we inside the sector? If yes, the closest point is the one we're on.
 		// [BB] We need to check if players[consoleplayer].camera is valid.
-		if ( (P_PointInSector(*x, *y) == sec) && (players[consoleplayer].camera != NULL) )
-		{
-			*x = players[consoleplayer].camera->x;
-			*y = players[consoleplayer].camera->y;
-		}
-		else
+		// [Doruk-Aksoy] And x and y are the listener's already, as the sector's group sees them.
+		if ( (P_PointInSector(*x, *y) != sec) || (players[consoleplayer].camera == NULL) )
 		{
 			// Find the closest point on the sector's boundary lines and use
 			// that as the perceived origin of the sound.

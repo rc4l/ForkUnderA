@@ -87,6 +87,9 @@ bool P_CellHasPortal(int cell);
 // [Doruk-Aksoy] uzdoom AActor::GetPortalTransition and p_trace.cpp's: a point that high carried through the linked planes it is past, its sector moved along; a point right on a plane is above it with `onplane`, as an actor's is, and below for a trace.
 void P_ThroughLinkedPlanes(fixed_t &x, fixed_t &y, fixed_t z, sector_t *&sec, bool onplane);
 
+// [Doruk-Aksoy] The same for a point of no known sector, as a particle's, which is looked up only on a level with linked planes.
+void P_ThroughLinkedPlanesAt(fixed_t &x, fixed_t &y, fixed_t z);
+
 // [Doruk-Aksoy] uzdoom GetPortalTransition at half its height: where an actor's middle is, which it uses things and lines from.
 inline fixedvec2 P_MiddleOf(const AActor *actor)
 {

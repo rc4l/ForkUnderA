@@ -43,6 +43,7 @@
 #include "m_random.h"
 #include "m_bbox.h"
 #include "p_local.h"
+#include "features/portals/linkedgroups.h"	// [Doruk-Aksoy] the eye goes through linked planes
 #include "r_sky.h"
 #include "st_stuff.h"
 #include "c_cvars.h"
@@ -648,8 +649,12 @@ static void R_InterpolateView (const zx::gamecopy::PlayerRecord *player, const z
 	}
 	else
 	{
-		viewx = iview->oviewx + FixedMul (frac, iview->nviewx - iview->oviewx);
-		viewy = iview->oviewy + FixedMul (frac, iview->nviewy - iview->oviewy);
+		// [Doruk-Aksoy] uzdoom: a camera gone through a linked plane is followed in the space it came from, and its eye goes through below.
+		fixedvec2 back = { 0, 0 };
+		if (portalGroupsActive)
+			back = P_GroupOffset (P_PointInSector (iview->nviewx, iview->nviewy)->PortalGroup, P_PointInSector (iview->oviewx, iview->oviewy)->PortalGroup);
+		viewx = iview->oviewx + FixedMul (frac, iview->nviewx + back.x - iview->oviewx);
+		viewy = iview->oviewy + FixedMul (frac, iview->nviewy + back.y - iview->oviewy);
 	}
 	viewz = oldz + FixedMul (frac, newz - oldz);
 	const zx::gamecopy::ActorRecord *body = player != NULL ? zx::gamecopy::Record(player->mo) : NULL;
@@ -730,6 +735,7 @@ static void R_InterpolateView (const zx::gamecopy::PlayerRecord *player, const z
 
 	// Due to interpolation this is not necessarily the same as the sector the camera is in.
 	viewsector = R_PointInSubsector(viewx, viewy)->sector;
+	if (portalGroupsActive) P_ThroughLinkedPlanes (viewx, viewy, viewz, viewsector, true);
 }
 
 //==========================================================================
@@ -1088,13 +1094,13 @@ void R_SetupFrameFromRecord (int record, bool interpolateLive)
 	if (source == NULL || source->unrestricted == false)
 	{
 		fixed_t theZ = viewsector->rc.ceilingplane.ZatPoint (viewx, viewy) - 4*FRACUNIT;
-		if (viewz > theZ)
+		if (viewz > theZ && viewsector->PortalBlocksMovement (sector_t::ceiling))
 		{
 			viewz = theZ;
 		}
 
 		theZ = viewsector->rc.floorplane.ZatPoint (viewx, viewy) + 4*FRACUNIT;
-		if (viewz < theZ)
+		if (viewz < theZ && viewsector->PortalBlocksMovement (sector_t::floor))
 		{
 			viewz = theZ;
 		}
