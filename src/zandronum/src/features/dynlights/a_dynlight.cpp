@@ -656,12 +656,9 @@ static bool g_lookOn = false;	// [Doruk-Aksoy] whether the light being linked ma
 // [Doruk-Aksoy] The linked lines and planes of a subsector the light reaches through.
 void ADynamicLight::CollectWaysOn(const subsector_t *subSec, const fixedvec2 &at, float radius)
 {
-	fixed_t midx = 0, midy = 0;
 	for (unsigned int i = 0; i < subSec->numlines; i++)
 	{
 		seg_t *const seg = subSec->firstline + i;
-		midx += seg->v1->x / int(subSec->numlines);
-		midy += seg->v1->y / int(subSec->numlines);
 		const line_t *const line = seg->linedef;
 		if (line == NULL || seg->sidedef != line->sidedef[0] || P_PointOnLineSide(at.x, at.y, line) != 0) continue;
 		const FLinePortal *const portal = P_GetLinePortal(line);
@@ -678,8 +675,14 @@ void ADynamicLight::CollectWaysOn(const subsector_t *subSec, const fixedvec2 &at
 		if (sec->PortalBlocksSight(plane)) continue;
 		const fixed_t planez = P_PortalPlaneZ(sec, plane);
 		if (plane == sector_t::ceiling ? planez >= z + this->radius : planez <= z - this->radius) continue;
-		const fixedvec2 d = P_PlaneDisplacement(sec, plane);
-		NoteWayOn(midx + d.x, midy + d.y, P_GroupPastPlane(sec, plane));
+		// [Doruk-Aksoy] The room past the plane is entered over the subsector's middle.
+		fixedvec2 mid = P_PlaneDisplacement(sec, plane);
+		for (unsigned int i = 0; i < subSec->numlines; i++)
+		{
+			mid.x += subSec->firstline[i].v1->x / int(subSec->numlines);
+			mid.y += subSec->firstline[i].v1->y / int(subSec->numlines);
+		}
+		NoteWayOn(mid.x, mid.y, P_GroupPastPlane(sec, plane));
 	}
 }
 

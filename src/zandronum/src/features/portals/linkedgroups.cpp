@@ -36,7 +36,6 @@ std::vector<uint8_t> g_nearPortalCells;
 static std::vector<GroupSpan> g_groupSpans;	// each group's heights between its linked planes
 static std::vector<int> g_lineSums, g_portalSums;	// ComputeMarkedSums of the cells with a linked line, and of those with either
 bool g_linkedPlanes;
-static std::vector<int> g_planeSectors;		// the sectors with a linked plane
 static bool g_linkedPolys = false;			// a polyobject carries a linked line, which leaves its cells
 
 static GroupOffset portals_Raw(fixed_t x, fixed_t y)
@@ -56,7 +55,6 @@ void P_ClearPortalGroups()
 	g_groupSpans.clear();
 	g_portalSums.clear();
 	g_linkedPlanes = false;
-	g_planeSectors.clear();
 	g_linkedPolys = false;
 }
 
@@ -226,7 +224,6 @@ static void portals_OpenPlanes()
 			sec.planes[plane].Flags |= PLANEF_LINKED;
 			g_groupSpans[size_t(sec.PortalGroup)].Narrow(plane == sector_t::ceiling, P_PortalPlaneZ(&sec, plane).Raw());
 			g_linkedPlanes = true;
-			if (g_planeSectors.empty() || g_planeSectors.back() != i) g_planeSectors.push_back(i);
 			sec.NoteChanged();
 		}
 	}
@@ -419,11 +416,6 @@ void P_RelinkAcrossGroups()
 	}
 }
 
-const std::vector<int> &P_LinkedPlaneSectors()
-{
-	return g_planeSectors;
-}
-
 // ---- What a box reaches -------------------------------------------------------
 
 bool P_CellHasPortal(int cell)
@@ -433,8 +425,13 @@ bool P_CellHasPortal(int cell)
 
 bool P_BetweenLinkedPlanes(const AActor *a, const AActor *b)
 {
-	const GroupSpan &span = g_groupSpans[size_t(a->Sector->PortalGroup)];
-	return span.Holds(a->z.Raw(), (a->z + a->height).Raw()) && span.Holds(b->z.Raw(), (b->z + b->height).Raw());
+	const int group = a->Sector->PortalGroup;
+	return P_ClearOfLinkedPlanes(group, a->z, a->z + a->height) && P_ClearOfLinkedPlanes(group, b->z, b->z + b->height);
+}
+
+bool P_ClearOfLinkedPlanes(int group, fixed_t bottom, fixed_t top)
+{
+	return g_groupSpans[size_t(group)].Holds(bottom.Raw(), top.Raw());
 }
 
 bool P_PortalsInBox(const FBoundingBox &box, bool planes)

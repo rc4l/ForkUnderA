@@ -23,9 +23,6 @@ void P_LinkPortalGroups(bool supported);
 // [Doruk-Aksoy] Forgets the last level's groups.
 void P_ClearPortalGroups();
 
-// [Doruk-Aksoy] The sectors that have a linked plane (g_linkedPlanes, actor.h, tells whether any does).
-const std::vector<int> &P_LinkedPlaneSectors();
-
 // [Doruk-Aksoy] What takes a point of one group to where it stands seen from another's.
 fixedvec2 P_GroupOffset(int from, int to);
 
@@ -101,6 +98,8 @@ bool P_PortalsInBox(const FBoundingBox &box, bool planes);
 
 // [Doruk-Aksoy] Whether two things of one group both stand between all of its linked planes, so no look from one to the other goes through any.
 bool P_BetweenLinkedPlanes(const AActor *a, const AActor *b);
+// [Doruk-Aksoy] Whether heights from `bottom` to `top` in a group's sectors stay between all of its linked planes.
+bool P_ClearOfLinkedPlanes(int group, fixed_t bottom, fixed_t top);
 
 // [Doruk-Aksoy] By blockmap cell, whether it or one beside it holds a linked line or a line beside a linked plane; every cell where a polyobject carries a linked line.
 extern std::vector<uint8_t> g_nearPortalCells;

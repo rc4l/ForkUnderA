@@ -12,8 +12,11 @@ namespace zx { namespace gamecopy {
 
 struct ActorRecord;
 
-// [Doruk-Aksoy] The far-side records of the last fill's actors, each made from its actor's own, valid until the next call; empty on a level without such portals.
-const std::vector<ActorRecord> &ActorsAcrossPortals();
+// [Doruk-Aksoy] Whether an actor's sprite may reach a linked plane of its sector's, asked as its record is taken.
+bool MayCrossPlane(const ActorRecord &r);
+
+// [Doruk-Aksoy] The far-side records of the last fill's actors, each made from its actor's own, valid until the next call; empty on a level without such portals. `nearPlanes` lists the records MayCrossPlane held for.
+const std::vector<ActorRecord> &ActorsAcrossPortals(const std::vector<int> &nearPlanes);
 
 } }
 

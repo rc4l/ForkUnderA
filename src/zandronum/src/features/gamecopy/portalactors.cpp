@@ -97,11 +97,18 @@ static void portals_AcrossLines(const ActorRecord &a)
 	}
 }
 
-const std::vector<ActorRecord> &ActorsAcrossPortals()
+bool MayCrossPlane(const ActorRecord &r)
+{
+	// [Doruk-Aksoy] ComputeSpriteReachesPlane's 64 units, and one more so a sprite that just reaches counts.
+	const fixed_t reach = 65 * FRACUNIT;
+	return g_linkedPlanes && r.Sector != NULL && P_HasOpenPlane(r.Sector) && !P_ClearOfLinkedPlanes(r.Sector->PortalGroup, r.z - reach, r.z + r.height + reach);
+}
+
+const std::vector<ActorRecord> &ActorsAcrossPortals(const std::vector<int> &nearPlanes)
 {
 	g_across.clear();
 	const bool pairs = !P_PairedPortals().empty();
-	if (!g_linkedPlanes && !pairs) return g_across;
+	if (nearPlanes.empty() && !pairs && g_acrossIds.empty()) return g_across;
 	int count;
 	const ActorRecord *const actors = Actors(count);
 	if (pairs)
@@ -112,14 +119,10 @@ const std::vector<ActorRecord> &ActorsAcrossPortals()
 			if (a.Sector != NULL && P_NearPairedPortal(a.x, a.y)) portals_AcrossLines(a);
 		}
 	}
-	// [Doruk-Aksoy] Only the actors in sectors with an open plane are looked at, so a level's others cost nothing.
-	for (const int s : P_LinkedPlaneSectors())
+	for (const int i : nearPlanes)
 	{
-		for (int i = P_HasOpenPlane(&sectors[s]) ? FirstActorIn(&sectors[s]) : -1; i >= 0; i = actors[i].nextInSector)
-		{
-			portals_AcrossPlanes(actors[i], sector_t::ceiling);
-			portals_AcrossPlanes(actors[i], sector_t::floor);
-		}
+		portals_AcrossPlanes(actors[i], sector_t::ceiling);
+		portals_AcrossPlanes(actors[i], sector_t::floor);
 	}
 	for (auto it = g_acrossIds.begin(); it != g_acrossIds.end(); )
 	{
