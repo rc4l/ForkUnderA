@@ -4,6 +4,7 @@
 // [Doruk-Aksoy] UZDoom's P_Thing_Warp (playsim/p_things.cpp) on 48.16 positions, its maths in computation/warp_compute.
 
 #include "features/warp/warp.h"
+#include "features/portals/linkedgroups.h"   // [Doruk-Aksoy] P_SeenFrom
 
 #include "actor.h"
 #include "p_local.h"
@@ -40,6 +41,7 @@ bool ThingWarp(AActor *caller, AActor *reference, fixed_t xofs, fixed_t yofs, fi
 	}
 
 	const fixed_t oldx = caller->x, oldy = caller->y, oldz = caller->z;
+	const sector_t *const oldsec = caller->Sector;
 	const MoveThingData before(caller);
 
 	angle = ComputeWarpAngle(angle, caller->angle, reference->angle, flags);
@@ -86,10 +88,14 @@ bool ThingWarp(AActor *caller, AActor *reference, fixed_t xofs, fixed_t yofs, fi
 	switch (ComputeWarpInterpolation(flags))
 	{
 	case kMoveWithWarp:
-		caller->PrevX += caller->x - oldx;
-		caller->PrevY += caller->y - oldy;
+	{
+		// [Doruk-Aksoy] features/portals: the old place as the new one's portal group sees it, as uzdoom maps it.
+		const fixedvec2 was = P_SeenFrom(oldsec, caller->Sector, oldx, oldy);
+		caller->PrevX += caller->x - was.x;
+		caller->PrevY += caller->y - was.y;
 		caller->PrevZ += caller->z - oldz;
 		break;
+	}
 	case kCopyReference:
 		caller->PrevX = caller->x + reference->PrevX - reference->x;
 		caller->PrevY = caller->y + reference->PrevY - reference->y;

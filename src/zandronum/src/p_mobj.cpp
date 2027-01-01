@@ -3057,9 +3057,11 @@ explode:
 				// [Doruk-Aksoy] features/destructible: stopped by a floor or ceiling with no line or actor, as UZDoom's BlockingFloor and BlockingCeiling.
 				if (zx::destructible::Active() && mo->BlockingLine == NULL && BlockingMobj == NULL)
 				{
-					if (tm.ceilingsector != NULL && mo->z + mo->height > tm.ceilingsector->ceilingplane.ZatPoint(ptryx, ptryy))
+					// [Doruk-Aksoy] features/portals: as each plane's own group sees the point.
+					const fixedvec2 up = P_SeenFrom(mo->Sector, tm.ceilingsector, ptryx, ptryy), down = P_SeenFrom(mo->Sector, tm.floorsector, ptryx, ptryy);
+					if (tm.ceilingsector != NULL && mo->z + mo->height > tm.ceilingsector->ceilingplane.ZatPoint(up.x, up.y))
 						zx::destructible::ProjectileHitPlane(mo, zx::destructible::kPartCeiling);
-					if (tm.floorsector != NULL && mo->z < tm.floorsector->floorplane.ZatPoint(ptryx, ptryy))
+					if (tm.floorsector != NULL && mo->z < tm.floorsector->floorplane.ZatPoint(down.x, down.y))
 						zx::destructible::ProjectileHitPlane(mo, zx::destructible::kPartFloor);
 				}
 

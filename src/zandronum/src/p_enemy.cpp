@@ -757,8 +757,9 @@ bool P_Move (AActor *actor)
 			}
 			else
 			{ // The monster just hit the floor, so trigger any actions.
+				const fixedvec3 at = actor->PosRelative(actor->floorsector);	// [Doruk-Aksoy] features/portals
 				if (actor->floorsector->SecActTarget != NULL &&
-					actor->floorz == actor->floorsector->floorplane.ZatPoint(actor->x, actor->y))
+					actor->floorz == actor->floorsector->floorplane.ZatPoint(at.x, at.y))
 				{
 					actor->floorsector->SecActTarget->TriggerAction(actor, SECSPAC_HitFloor);
 				}

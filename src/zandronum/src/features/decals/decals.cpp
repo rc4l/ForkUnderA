@@ -2,6 +2,7 @@
 // Copyright (C) 2026 rc4l
 
 #include "features/decals/decals.h"
+#include "features/portals/linkedgroups.h"   // [Doruk-Aksoy] P_SeenFrom
 #include "features/decals/flatdecal.h"
 #include "features/decals/computation/markrules_compute.h"
 
@@ -400,14 +401,16 @@ void MarkMissile (AActor *mo, line_t *line, AActor *target, fixed_t velx, fixed_
 		return;
 	}
 
-	int side = P_PointOnLineSidePrecise(mo->x, mo->y, line);
+	// [Doruk-Aksoy] features/portals: where the line's own group sees the missile.
+	const fixedvec2 at = P_SeenFrom (mo->Sector, line, mo->x, mo->y);
+	int side = P_PointOnLineSidePrecise(at.x, at.y, line);
 	if (line->sidedef[side] == NULL) side ^= 1;
 	if (line->sidedef[side] == NULL) return;
 
 	// Find the nearest point on the line, and stick a decal there
 	const SQWORD den = (SQWORD)((SQWORD)line->dx*line->dx + (SQWORD)line->dy*line->dy);
 	if (den == 0) return;
-	const SQWORD num = (SQWORD)((SQWORD)(mo->x-line->v1->x)*line->dx+(SQWORD)(mo->y-line->v1->y)*line->dy);
+	const SQWORD num = (SQWORD)((SQWORD)(at.x-line->v1->x)*line->dx+(SQWORD)(at.y-line->v1->y)*line->dy);
 	SDWORD frac;
 	if (num <= 0) frac = 0;
 	else if (num >= den) frac = 1<<30;
