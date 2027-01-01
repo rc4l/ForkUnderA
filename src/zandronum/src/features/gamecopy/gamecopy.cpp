@@ -913,15 +913,15 @@ int g_extraRecords = 0;   // [Doruk-Aksoy] how many records at the end of the la
 int (*g_extraCount)() = NULL;
 bool (*g_extraTake)(int, ActorRecord &) = NULL;
 
-// [Doruk-Aksoy] A record after the actors', first in its sector's list.
-void AppendExtra(const ActorRecord &record)
+// [Doruk-Aksoy] A record after the actors', first in its sector's list; `wide` when one whose sprite passes its radius is to be drawn from every sector it covers, as an actor is, which pooled effects aren't.
+void AppendExtra(const ActorRecord &record, bool wide)
 {
 	const int index = (int)g_records.actors.size();
 	const int sector = int(record.Sector - sectors);
 	g_records.actors.push_back(record);
 	g_records.actors.back().nextInSector = g_firstIn[sector];
 	g_firstIn[sector] = index;
-	if (RecordIsWide(record)) g_records.wide.push_back(index);
+	if (wide && RecordIsWide(record)) g_records.wide.push_back(index);
 	if (zx::modelreach::ComputeReachIsSome(record.modelReach)) g_records.reaching.push_back(index);
 	g_records.cullPoints.push_back(CullPointOf(record));
 	g_extraRecords++;
@@ -935,8 +935,8 @@ void AppendExtraActors()
 	const int count = g_extraCount != NULL ? g_extraCount() : 0;
 	ActorRecord record;
 	for (int i = 0; i < count; i++)
-		if (g_extraTake(i, record) && record.Sector != NULL) AppendExtra(record);
-	for (const ActorRecord &across : ActorsAcrossPortals()) AppendExtra(across);
+		if (g_extraTake(i, record) && record.Sector != NULL) AppendExtra(record, false);
+	for (const ActorRecord &across : ActorsAcrossPortals()) AppendExtra(across, true);
 }
 
 // [rc4l] Every actor in thinker order, then each sector's records linked in its thinglist's order, the list and links the tic's end made when they still hold (listed).
