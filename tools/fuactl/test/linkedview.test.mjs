@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { buildLinkedViewMap, buildLinkedViewWad, BOXES, DX, HANGING, PLANE_Z, SIDE_Y, VANTAGES } from "../scenarios/linkedview.mjs";
 import { planeSteps } from "../scenarios/linkedplay.mjs";
-import { THING } from "../src/doomnums.mjs";
+import { SPECIAL, THING } from "../src/doomnums.mjs";
 import { readWad } from "../src/udmf.mjs";
 
 const bright = buildLinkedViewMap({ lightlevel: 192 }), dark = buildLinkedViewMap({ lightlevel: 96, dark: true });
@@ -34,5 +34,7 @@ test("a pillar hangs through the plane and another stands in the window; the dar
   assert.ok(bright.things.some((t) => t.type === THING.TechPillar));
   assert.equal(dark.things.filter((t) => t.type === THING.PointLight && t.x > DX).length, 2);
   assert.ok(readWad(buildLinkedViewWad()).some((l) => l.name === "DECORATE"));
-  assert.ok(VANTAGES.length === 4 && Object.keys(BOXES).length === 2);
+  const mirrors = buildLinkedViewMap({ lightlevel: 192, mirror: true }).lines.filter((l) => l.special === SPECIAL.Line_Mirror);
+  assert.ok(mirrors.length === 1 && !bright.lines.some((l) => l.special === SPECIAL.Line_Mirror));
+  assert.ok(VANTAGES.length === 4 && Object.keys(BOXES).length === 3);
 });
