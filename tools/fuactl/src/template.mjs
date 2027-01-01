@@ -256,6 +256,19 @@ export function quickAdjust(adjust = (o) => o) {
   };
 }
 
+// [Kaori-Chani] An adjustment for running a failed scenario again: the map and config pairs of its
+// failed netgames alone, or all of it where the run couldn't tell which failed.
+export function failedGamesAdjust(games, adjust = (o) => o) {
+  return (opts, compare) => {
+    const a = adjust(opts, compare);
+    if (!a || a.skip || !games?.length) return a;
+    const mapsOf = (name) => games.filter(([, config]) => config === name).map(([map]) => map);
+    return { ...a, maps: a.maps.filter((m) => games.some(([map]) => map === m)),
+      configs: a.configs.filter((c) => mapsOf(c.name).length)
+        .map((c) => ({ ...c, maps: mapsOf(c.name) })) };
+  };
+}
+
 // [Doruk-Aksoy] The map and config names a scenario's options hold, which --map and --config of a suite run are matched against.
 function pickNames(opts) {
   return { maps: opts.maps || [], configs: (opts.configs || []).map((c) => c.name) };
@@ -571,7 +584,8 @@ export function scenarioOutcome(name, r) {
   // [Doruk-Aksoy] A comparison may find it cannot judge here (the platform, a hidden desktop) and skip, counted as the suite counts a skip.
   if (r.skipped) return { lines: r.lines, code: 0, skipped: true };
   const summary = r.failed ? `${r.failed} failed` : `all ${name} checks within their limits`;
-  return { lines: [...r.lines, summary], code: r.refused ? 3 : r.failed ? 1 : 0 };
+  return { lines: [...r.lines, summary], code: r.refused ? 3 : r.failed ? 1 : 0,
+    ...(r.failedGames?.length ? { failedGames: r.failedGames } : {}) };
 }
 
 // [rc4l] Whether the module at metaUrl is the file node was started with.
@@ -824,12 +838,12 @@ export async function compareNetplay({ name, wad, maps, configs, iwad = FREEDOOM
   const { launch = launchNetplay, close = closeNetplay, seams = seamViolations, fills = fillMisses, crash = setCrash, mode = assertLaunchMode,
     replication = async (set) => replicationMisses(await cap.exec(set.server.c, "fua_net_replication")) } = deps;
   const wadPath = writeTemplateFile(name, wad);
-  const lines = [];
+  const lines = [], failedGames = [];
   let failed = 0;
   for (const map of maps) for (const config of configs) {
     // [rc4l] A config naming its maps runs on those alone.
     if (config.maps && !config.maps.includes(map)) continue;
-    const label = `${map} ${config.name}`;
+    const label = `${map} ${config.name}`, failedBefore = failed;
     // [Doruk-Aksoy] A config may bring its own file in place of the scenario's, such as its map in a pk3.
     const filePath = config.wad ? writeTemplateFile(`${name}-${config.name}`, config.wad) : wadPath;
     let set = null;
@@ -859,8 +873,9 @@ export async function compareNetplay({ name, wad, maps, configs, iwad = FREEDOOM
     } finally {
       if (set) await close(set);
     }
+    if (failed > failedBefore) failedGames.push([map, config.name]);
   }
-  return { lines, failed };
+  return { lines, failed, ...(failed ? { failedGames } : {}) };
 }
 compareNetplay.netgame = true;
 // [Doruk-Aksoy] Netgames are judged by state on their own ports, so scenarios --jobs runs them side by side.
