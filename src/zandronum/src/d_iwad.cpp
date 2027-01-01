@@ -53,6 +53,7 @@
 
 #include "features/iwad-startup/computation/iwadstartup_compute.h" // [rc4l] which IWAD starts, and whether to ask
 #include "features/wad-folders/zx_wadfolders.h" // [rc4l] the player's WAD folders
+#include "features/config-import/zx_configimport.h" // [Doruk-Aksoy] the first launch's offer of another port's settings
 #include <cstddef>
 #include <cstring>
 #include <string>
@@ -802,7 +803,9 @@ rescan:
 
 	pickwad = 0;
 
-	if (!iwadparmfound && numwads > 1)
+	// [Doruk-Aksoy] A first launch that finds another port's settings asks even with one IWAD, since the dialog is where they are imported.
+	const bool importasks = !iwadparmfound && zx::configimport::StartupAsks();
+	if (!iwadparmfound && (numwads > 1 || importasks))
 	{
 		// [rc4l] Freedoom alone starts without asking, and a player's own IWAD new since the last pick is offered even past "don't ask" (features/iwad-startup).
 		std::vector<zx::IwadStartupCandidate> found;
@@ -819,7 +822,7 @@ rescan:
 		extern FIWadManager *g_IWadMan;
 		g_IWadMan = this;
 #endif
-		pickwad = I_PickIWad (&wads[0], (int)numwads, choice.ask, choice.pick);
+		pickwad = I_PickIWad (&wads[0], (int)numwads, choice.ask || importasks, choice.pick);
 		if (pickwad == zx::kIwadPickRescan)
 		{
 			// [Doruk-Aksoy] The player is choosing, so the saved pick must not start by itself now.

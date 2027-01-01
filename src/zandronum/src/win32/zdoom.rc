@@ -235,7 +235,8 @@ BEGIN
 END
 */
 // [rc4l] Add WAD folder adds a folder searched for IWADs and server files, and the renderer radios are the vid_backend values.
-IDD_IWADDIALOG DIALOGEX 0, 0, 224, 284
+// [Doruk-Aksoy] WelcomeHideImport closes the import section's 52 units up when a launch has none.
+IDD_IWADDIALOG DIALOGEX 0, 0, 224, 336
 STYLE DS_MODALFRAME | DS_FIXEDSYS | DS_CENTER | WS_POPUP | WS_CAPTION |
     WS_SYSMENU
 EXSTYLE WS_EX_APPWINDOW
@@ -263,11 +264,16 @@ BEGIN
                     BS_AUTORADIOBUTTON,12,208,100,10
 	CONTROL         "Fullscreen",IDC_WELCOME_FULLSCREEN,"Button",
                     BS_AUTOCHECKBOX | WS_GROUP | WS_TABSTOP, 124,178,48,10
+	GROUPBOX        "Import settings and keys from another port",IDC_WELCOME_IMPORTGROUP,8,238,224-16,48
+	COMBOBOX        IDC_WELCOME_IMPORTLIST,12,250,146,80,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+	PUSHBUTTON      "Browse...",IDC_WELCOME_IMPORTBROWSE,162,249,50,14,WS_TABSTOP
+	PUSHBUTTON      "Import",IDC_WELCOME_IMPORT,12,267,50,14,WS_TABSTOP
+	LTEXT           "",IDC_WELCOME_IMPORTNOTE,66,267,146,16
 	CONTROL         "Don't ask me this again",IDC_DONTASKIWAD,"Button",
-                    BS_AUTOCHECKBOX | WS_TABSTOP,72,240,87,10
-	CTEXT           "", IDC_WELCOME_SHIFTLABEL,12,252,200,8
-    DEFPUSHBUTTON   "Play",IDOK,8,284-18,90,14
-    PUSHBUTTON      "Exit",IDCANCEL,224-58,284-18,50,14
+                    BS_AUTOCHECKBOX | WS_TABSTOP,72,292,87,10
+	CTEXT           "", IDC_WELCOME_SHIFTLABEL,12,304,200,8
+    DEFPUSHBUTTON   "Play",IDOK,8,336-18,90,14
+    PUSHBUTTON      "Exit",IDCANCEL,224-58,336-18,50,14
 
 END
 
