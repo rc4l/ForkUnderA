@@ -18,6 +18,7 @@
 #include <gtest/gtest.h>
 
 #include <string.h>
+#include <vector>
 
 using namespace zx::netsnapshot;
 
@@ -2601,4 +2602,66 @@ TEST(SnapshotAnim, ANewMirrorThatCantReachItsFirstRecordsStateInTimeIsSetThere)
 	EXPECT_FALSE(ComputeNewMirrorSets(true, true, true, -1)) << "in the state told, its tics taken";
 	EXPECT_FALSE(ComputeNewMirrorSets(true, false, false, -1)) << "a replay walked it on";
 	EXPECT_FALSE(ComputeNewMirrorSets(false, true, false, -1)) << "one that walked before";
+}
+
+namespace {
+// [Kaori-Chani] 1 to 4, each acting but 1, where 4 rests; 11 to 14 whose last loops on 13; and 21
+// to 25, 22 of which may jump to 24 or back to 21, where 25 rests. 31 to 33 end in a jump to 32.
+struct AnimLeftOps
+{
+	int Next(int s) const
+	{
+		if (s == 14)
+			return 13;
+		return ((s % 10 == 0) || (s == 4) || (s == 25) || (s == 33) || (s > 33)) ? 0 : s + 1;
+	}
+	int Targets(int s, int* pOut, int) const
+	{
+		if (s == 22)
+		{
+			pOut[0] = 24;
+			pOut[1] = 21;
+			return 2;
+		}
+		if (s == 33)
+			pOut[0] = 32;
+		return (s == 33) ? 1 : 0;
+	}
+	bool Acts(int s) const { return s % 10 != 1; }
+};
+static std::vector<int> animtest_Left(int from, int to)
+{
+	int out[SNAP_MS_WAY];
+	const int n = ComputeMsLeftForGood(from, to, AnimLeftOps(), out);
+	return std::vector<int>(out, out + n);
+}
+}
+
+// [Kaori-Chani] A joining client's mirror set in a rest past a frame that sets a variable and the
+// one whose script reads it runs both, in that order, and the rest's own, each once.
+TEST(SnapshotAnim, TheFramesAnActorLeftForGoodAreRunInOrder)
+{
+	EXPECT_EQ(std::vector<int>({ 2, 3, 4 }), animtest_Left(1, 4));
+	EXPECT_EQ(std::vector<int>({ 2 }), animtest_Left(1, 2)) << "none it hasn't come to";
+	EXPECT_EQ(std::vector<int>({ 4 }), animtest_Left(4, 4));
+}
+
+// [Kaori-Chani] Those its loop comes round to again are left out, whether by its chain or a jump.
+TEST(SnapshotAnim, TheFramesALoopComesBackToArentLeftForGood)
+{
+	EXPECT_EQ(std::vector<int>({ 12 }), animtest_Left(11, 13));
+	EXPECT_EQ(std::vector<int>({ 12 }), animtest_Left(11, 14));
+	EXPECT_EQ(std::vector<int>(), animtest_Left(13, 14));
+	EXPECT_EQ(std::vector<int>(), animtest_Left(31, 33)) << "33 jumps back to 32";
+}
+
+// [Kaori-Chani] And those a jump may have skipped, as the server may never have run them, or any
+// where the chain doesn't lead to the state told.
+TEST(SnapshotAnim, AFrameAJumpMayHaveSkippedIsntRunLate)
+{
+	EXPECT_EQ(std::vector<int>({ 22, 24, 25 }), animtest_Left(21, 25)) << "23 is unsure";
+	EXPECT_EQ(std::vector<int>({ 24 }), animtest_Left(24, 24));
+	EXPECT_EQ(std::vector<int>(), animtest_Left(1, 13));
+	EXPECT_EQ(std::vector<int>(), animtest_Left(4, 1));
+	EXPECT_EQ(std::vector<int>(), animtest_Left(0, 0));
 }

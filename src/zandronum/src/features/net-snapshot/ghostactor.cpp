@@ -1415,6 +1415,8 @@ struct MsRing : SnapMsRing<const FState*>
 	int				seedTic;		// [Kaori-Chani] gametic of its last seed
 	int				clockTic;		// [Kaori-Chani] its animation's server tic, for draws
 	int				firstTic;		// [MGOOOOOO] the last server tic of its actor's first one's entries
+	// [Kaori-Chani] Its actor's first mirror here, with no copy before it, no record having set it.
+	bool			bFirst;
 	SnapMsReplay<const FState*>	replay;	// [Kaori-Chani] a resync's entries entered again
 	unsigned int	id;				// [Kaori-Chani] the id it is kept for
 	// [Doruk-Aksoy] The state its last record set and that record's own entry tic, exact where a walk's may be off.
@@ -8519,16 +8521,30 @@ static int ghost_AdvanceAnim(AActor* pActor, int tics, MsRing* pRing, bool bHold
 	return 0;
 }
 
+static void ms_RunLeft(MsRing& ring, AActor* pActor, FState* pFirst, const FState* pTo,
+	int entryTic, bool bOwn);
+static bool ms_SpawnRunsOwn(const AActor* pActor);
+
 // [Kaori-Chani] The tics of a stall too long to make up: the state and the ring's clock go through
 // them as the server's did, past a freeze too, with no effects, as those are long over (A13).
+// [Kaori-Chani] But for the frames it left for good, up to pTold where a record tells one entered
+// on toldTic, which run late rather than never (ms_RunLeft).
 static void ghost_WalkPast(unsigned int id, AActor* pActor, MsRing* pRing, int pastTics,
-	int& animTics)
+	int& animTics, const FState* pTold, int toldTic)
 {
 	// [Kaori-Chani] One held still walks on from its record once it is released (ghost_HoldStep).
 	if ((pRing != NULL) && (g_wasHeld[id] != 0))
 		pRing->clockTic += pastTics;
 	else if (pRing != NULL)
+	{
+		FState* const pNext = ((pActor->state != NULL) && (pActor->tics > 0))
+			? pActor->state->GetNextState() : NULL;
 		ghost_AdvanceAnim(pActor, pastTics, pRing, true, INT_MIN);
+		const bool bWalked = (pRing->count > 0) && (pRing->e[pRing->head].state == pActor->state);
+		ms_RunLeft(*pRing, pActor, pNext, (pTold != NULL) ? pTold : pActor->state,
+			(pTold != NULL) ? toldTic : (bWalked ? pRing->e[pRing->head].clock : pRing->clockTic),
+			true);
+	}
 	// [Kaori-Chani] With no ring there are no effects to leave out.
 	else
 		animTics += pastTics;
@@ -9260,6 +9276,72 @@ static void ms_RunBetween(MsRing& ring, AActor* pActor, FState* pFirst, const FS
 }
 
 namespace {
+// [Kaori-Chani] The engine's states for ComputeMsLeftForGood: a frame acts where its mirror would
+// run it and hasn't, a moving actor's spawners left out as where it stood then isn't known.
+struct MsLeftOps
+{
+	const AActor* pActor;
+	const MsRing& ring;
+	const FState* Next(const FState* p) const { return (p->Tics < 0) ? NULL : p->GetNextState(); }
+	int Targets(const FState* p, const FState** pOut, int max) const
+	{
+		FState* targets[SNAP_MS_WAY_TARGETS];
+		const int n = StateJumpTargets(p, pActor->GetClass(), targets,
+			MIN(max, SNAP_MS_WAY_TARGETS));
+		for (int k = 0; k < n; ++k)
+			pOut[k] = targets[k];
+		return n;
+	}
+	bool Acts(const FState* p) const
+	{
+		const bool bMoves = (pActor->velx != 0) || (pActor->vely != 0) || (pActor->velz != 0);
+		return (MirrorRunsSetter(pActor, p) || IsSpawnerState(p)) && ms_ParamsSafe(p)
+			&& (p->FuaClientSetup == 0) && ((bMoves && IsSpawnerState(p, false)) == false)
+			&& ((p != pActor->SpawnState) || ms_SpawnRunsOwn(pActor))
+			&& (ComputeMsRanClock(ring, p) == SNAP_MS_NORUN);
+	}
+};
+}
+
+// [Kaori-Chani] Runs the frames from pFirst to pTo, entered on entryTic, that the mirror's actor
+// left for good, each once and in order, pTo's own only with bOwn: one a loop comes back to runs
+// then, and one it doesn't would be lost, a script's variable among them.
+static void ms_RunLeft(MsRing& ring, AActor* pActor, FState* pFirst, const FState* pTo,
+	int entryTic, bool bOwn)
+{
+	if ((pFirst == NULL) || (pTo == NULL))
+		return;
+	const MsLeftOps ops = { pActor, ring };
+	const FState* left[SNAP_MS_WAY];
+	const int n = ComputeMsLeftForGood((const FState*)pFirst, pTo, ops, left);
+	if (n == 0)
+		return;
+	const FState* path[SNAP_MS_RING];
+	bool jumped[SNAP_MS_RING];
+	int at[SNAP_MS_RING];
+	const int dated = ms_ChainBack(pActor, pFirst, pTo, entryTic, path, jumped, at);
+	for (int k = 0; k < n; ++k)
+	{
+		if ((left[k] == pTo) && (bOwn == false))
+			continue;
+		// [Kaori-Chani] On its own tic where the chain tells it, and as new where that is long ago.
+		int tic = entryTic;
+		for (int j = 0; j < dated; ++j)
+			if (path[j] == left[k])
+				tic = at[j];
+		const int ago = MAX(g_mirrorClock - tic, 0);
+		const unsigned int owed = (ago <= (int)MS_MAXOWED) ? (unsigned int)ago : 0;
+		if (fua_snap_debug_jumplog)
+			Printf("[jumpdraw] mirror id %u gametic %d left state %d for good, tic %d\n", ring.id,
+				gametic, (int)QStateForState(pActor->GetClass(), const_cast<FState*>(left[k])),
+				tic);
+		if (ms_SpawnAt(pActor, ring.id, const_cast<FState*>(left[k]), tic, owed, true) == false)
+			return;
+		ComputeMsPush(ring, left[k], gametic - ago, tic, true);
+	}
+}
+
+namespace {
 // [Kaori-Chani] The engine's states for ComputeMsWays: every state a frame names, and an A_Jump's
 // draw as its server made it for this mirror's actor on the tic.
 struct MsWayOps
@@ -9676,6 +9758,7 @@ static void ms_RunLeadIn(unsigned int id, AActor* pActor, const FState* pWire, c
 	const SnapLeadIn lead = ComputeLeadIn(facts, g_msFresh ? SNAP_SPAWNAGE_HORIZON : (int)MS_MAXOWED);
 	const unsigned int owed = g_msFresh ? 0 : lead.owed;
 	ring.firstTic = lead.lastEntry;
+	ring.bFirst = (facts.bSeen == false) && (facts.bCopyTicked == false);
 	if ((lead.bRuns == false) || (path.Size() == 0))
 		return;
 	const angle_t angle = pActor->angle;
@@ -10001,6 +10084,11 @@ static void ms_RecordSet(MsRing* pRing, AActor* pActor, FState* pState, bool bNa
 	const unsigned int runAge = (unsigned int)ComputeLeftAge((int)setAge, ReadLeftFor());
 	g_msSetOwed = bRuns ? (int)ms_Owed(setTic) : -1;
 	const bool bWay = ms_RunWay(*pRing, pActor, verdict == MS_SEED, setTic, setAge);
+	// [Kaori-Chani] A client that joined late runs what its actor left for good before this record.
+	if ((verdict == MS_SEED) && bNamedSet && pRing->bFirst && (pRing->seedTic == gametic)
+		&& (bWay == false) && (pActor->state == pActor->SpawnState))
+		ms_RunLeft(*pRing, pActor, pActor->SpawnState, pState, entryTic, bSeedRuns == false);
+	pRing->bFirst = false;
 	if (verdict == MS_BEHIND)
 		ms_RunBetween(*pRing, pActor, (pActor->state != NULL) ? pActor->state->GetNextState() : NULL,
 			pState, entryTic, ageTics, true);
@@ -13205,7 +13293,12 @@ void zx::netsnapshot::GhostFrame()
 				pRing->lastAnim = gametic;
 			}
 			if (pastTics > 0)
-				ghost_WalkPast(id, pActor, pRing, pastTics, animTics);
+			{
+				const bool bTold = (pose.stateIdx != g_mirrorSyncedState[id])
+					|| (g_mirrorEventSeq[id] != pose.eventSeq);
+				ghost_WalkPast(id, pActor, pRing, pastTics, animTics, bTold ? pWireState : NULL,
+					NewestGameTic() - (int)pose.appearAgeTics - 1);
+			}
 			// [MGOOOOOO] A new mirror has its told look before its first states run, as what they spawn may take it over.
 			if (bCreated)
 				ghost_TakeLooks(id, pActor, pose, pTicLooks);

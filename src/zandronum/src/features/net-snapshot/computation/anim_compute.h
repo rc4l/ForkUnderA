@@ -1118,6 +1118,80 @@ static const int SNAP_MS_WAY = 64;
 static const int SNAP_MS_WAY_TARGETS = 16;
 static const int SNAP_MS_WAY_STEPS = 1024;
 
+// [Kaori-Chani] The most states a frame's own ways on are followed through before they are unsure.
+static const int SNAP_MS_LEFT_REACH = 256;
+
+// [Kaori-Chani] The frames from `from` to `to` by the default chain that act (ops.Acts) and that an
+// actor in `to` can't come back to, in order, `to` itself last where it can't enter that again;
+// none for a frame a jump on the way may have skipped, nor where `to` is off the chain.
+template <typename State, typename Ops>
+inline int ComputeMsLeftForGood(State from, State to, const Ops & ops, State * pOut)
+{
+	State path[SNAP_MS_WAY];
+	State targets[SNAP_MS_WAY_TARGETS];
+	int n = 0;
+	bool bActs = false;
+	for (State p = from; ; p = ops.Next(p))
+	{
+		if ((p == State()) || (n >= SNAP_MS_WAY))
+			return 0;
+		path[n++] = p;
+		bActs = bActs || ops.Acts(p);
+		if (p == to)
+			break;
+	}
+	if (bActs == false)
+		return 0;
+	// [Kaori-Chani] Every state `to` leads to, `to` among them only by a way back to it.
+	State seen[SNAP_MS_LEFT_REACH];
+	int nSeen = 0;
+	State at = to;
+	for (int i = 0; ; ++i)
+	{
+		const int jumps = ops.Targets(at, targets, SNAP_MS_WAY_TARGETS);
+		for (int k = -1; k < jumps; ++k)
+		{
+			const State on = (k < 0) ? ops.Next(at) : targets[k];
+			int j = 0;
+			while ((j < nSeen) && (seen[j] != on))
+				++j;
+			if ((on == State()) || (j < nSeen))
+				continue;
+			if (nSeen >= SNAP_MS_LEFT_REACH)
+				return 0;
+			seen[nSeen++] = on;
+		}
+		if (i >= nSeen)
+			break;
+		at = seen[i];
+	}
+	// [Kaori-Chani] A jump that comes back further down may have skipped those between.
+	bool unsure[SNAP_MS_WAY] = {};
+	for (int i = 0; i + 1 < n; ++i)
+	{
+		const int jumps = ops.Targets(path[i], targets, SNAP_MS_WAY_TARGETS);
+		for (int k = 0; k < jumps; ++k)
+		{
+			State p = targets[k];
+			int j = n;
+			for (int s = 0; (s < SNAP_MS_WAY) && (p != State()) && (j == n); ++s, p = ops.Next(p))
+				for (j = 0; (j < n) && (path[j] != p); )
+					++j;
+			for (int u = i + 1; (j < n) && (u < j); ++u)
+				unsure[u] = true;
+		}
+	}
+	int left = 0;
+	for (int i = 0; i < n; ++i)
+	{
+		int j = 0;
+		while ((j < nSeen) && (seen[j] != path[i]))
+			++j;
+		if ((j == nSeen) && (unsure[i] == false) && ops.Acts(path[i]))
+			pOut[left++] = path[i];
+	}
+	return left;
+}
 // [Kaori-Chani] The ways a server can have gone in one tic: how many, whether any took a jump, and
 // the frames every one of them ran, in their order.
 template <typename State>

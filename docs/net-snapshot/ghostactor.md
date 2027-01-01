@@ -365,7 +365,9 @@ advancing by the mirror clock's tics since its last visit, up to 64 (`ComputeAni
 mirror at a low frame rate and a FAR mirror the rotor skips still owe every tic (A13), with action
 functions skipped. More than that, a long stall's or a client's load as it joins, it walks whole in
 the same visit with no effects (`ComputePastTics`, `ghost_WalkPast`): left owing, a mirror no later
-record set stayed that far behind, and skipped the tics of a freeze that had ended. A ring's advance
+record set stayed that far behind, and skipped the tics of a freeze that had ended. The frames it
+passed that its actor can't come back to run once there (`ms_RunLeft`), up to the state a new record
+names, else to the one it walked to. A ring's advance
 holds before a frame whose action a mirror runs (`ms_RunsAhead`, a setter of told user variables
 among them) on a tic past the newest snapshot's, or past a new
 record's entry, and owes the tics it held (A14). A record set in the same visit ages the state to
@@ -427,8 +429,11 @@ agrees on the frame still sets the phase, as does a record where the mirror's ow
 state over a tic from the told tics (`ComputeMirrorLeaves`, `ComputeAgreedRecordSets`), since the
 server withholds what follows from those, and one where a new mirror, in a spawn state that draws
 the same, wouldn't come to the state in time (`ComputeNewMirrorSets`), or a joining client's monster
-stood that frame out and looped as late from then on. The state the wire names is preferred over
-one a frame
+stood that frame out and looped as late from then on. An actor's first mirror, set by its first
+record past frames of its spawn chain, first runs those the actor left for good, each once and in
+order (`ms_RunLeft`), as a joining legacy client does: a variable one sets is there for the script a
+later one runs. A loop's frames wait for its next lap, and a moving actor's spawners are left out.
+The state the wire names is preferred over one a frame
 search finds, its remaining tics come from the wire, and the record's age in tics is run forward.
 Two exceptions hold the mirror: a state whose chain dead-ends in destruction is shown frame-only and
 held (`ghost_SetStateSafe`), and a mirror resting in a final state the wire's state leads to is not
@@ -1761,6 +1766,9 @@ state pointer:
   itself, which the mirror's walk leaves alone, mark one it had made already, and let go of them as
   its actor's end comes, whose runs are its own. `ComputeMsRunsOn`: how often it ran a state on one
   tic, as a state told more than once there is one it was in again only for a loop shorter than a tic.
+- `ComputeMsLeftForGood`: the frames from one state to another on the default chain that a mirror
+  runs and that an actor in the second can't come back to by its chain or any state its frames name,
+  in order. None for a frame a jump may have skipped, nor past `SNAP_MS_LEFT_REACH` (256) states.
 - `ComputeLeadIn` (`SnapLeadIn`): whether a new mirror runs the states its actor's first tic went through,
   once an actor: on its spawn's tic or the next, unless a loop could be a lap on by then
   (`ComputeMsBackNextTic`, by the actor's speeds and the time its state was entered with) or it names the spawn state, which only a lap enters after the spawn, and for a still one also after a late join, as a joiner's legacy copy does.
@@ -2244,6 +2252,10 @@ tic, in windows the shot log holds, through a target a script steps once and rem
 the smoothing still owing, and no shot inside the target's hold may hit it.
 The lane `tools/fuactl/scenarios/netstallwalk.mjs` has a fast player run at a solid monster through
 a stall of 1.2 s, begun outside the band: none of the tics made up after it may have them inside.
+The lane `tools/fuactl/scenarios/netleftonce.mjs` has things set a variable, run a client script
+that reads it and make an effect, then rest, while one client stands still for 3.2 s and before
+another joins: each runs them once, the script reading the value set.
+
 The lane `tools/fuactl/scenarios/netstallmarks.mjs` holds a client still for 1.2 s, four times, by
 monsters that make effects in turn: it must make each the other client does, once.
 The lane `tools/fuactl/scenarios/netstallclock.mjs` holds one still for eight seconds from early in
