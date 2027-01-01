@@ -25,6 +25,15 @@ void P_ClearPortalGroups();
 // [Doruk-Aksoy] What takes a point of one group to where it stands seen from another's.
 fixedvec2 P_GroupOffset(int from, int to);
 
+// [Doruk-Aksoy] A point of one sector's group as a line sees it.
+inline fixedvec2 P_SeenFrom(const sector_t *sec, const line_t *line, fixed_t x, fixed_t y)
+{
+	const fixedvec2 here = { x, y };
+	if (!portalGroupsActive) return here;
+	const fixedvec2 o = P_GroupOffset(sec->PortalGroup, line->frontsector->PortalGroup);
+	return { x + o.x, y + o.y };
+}
+
 // [Doruk-Aksoy] An actor and where it was last tic moved by a linked portal's displacement, so frames run on across the seam.
 void portals_Displace(AActor *actor, fixed_t dx, fixed_t dy);
 
