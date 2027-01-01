@@ -421,9 +421,12 @@ bool zx::netsnapshot::ComputeNewMirrorSets(bool bNew, bool bInSpawn, bool bOnSta
 	return bNew && bInSpawn && (bOnState == false) && (mirrorLeaves < 0);
 }
 
-bool zx::netsnapshot::ComputeWireEnded(int recordLeaves, int clock)
+bool zx::netsnapshot::ComputeWireEnded(int recordLeaves, int clock, int entered)
 {
-	return (recordLeaves >= 0) && (recordLeaves <= clock);
+	if (recordLeaves < 0)
+		return false;
+	return (recordLeaves <= clock) || ((recordLeaves - clock <= SNAP_MS_SLACK)
+		&& (entered >= recordLeaves - SNAP_MS_SLACK) && (entered <= clock));
 }
 
 bool zx::netsnapshot::ComputeWalkFast(bool bAlwaysFast, bool bNeverFast, bool bSkillFast)

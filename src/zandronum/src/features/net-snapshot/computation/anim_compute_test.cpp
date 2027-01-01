@@ -17,6 +17,7 @@
 #include "features/subtic/computation/subtic_compute.h"	// [MGOOOOOO] ComputeFrameTics
 #include <gtest/gtest.h>
 
+#include <limits.h>
 #include <string.h>
 #include <vector>
 
@@ -2197,10 +2198,33 @@ TEST(SnapshotAnim, AnAgreeingRecordSetsAMirrorOffItsPhase)
 // that never ends never has.
 TEST(SnapshotAnim, AStaleWiresStateEndsByTheMirrorsClock)
 {
-	EXPECT_TRUE(ComputeWireEnded(834, 835)) << "netmirroronce's lead-in, the clock a tic past";
-	EXPECT_TRUE(ComputeWireEnded(835, 835));
-	EXPECT_FALSE(ComputeWireEnded(836, 835));
-	EXPECT_FALSE(ComputeWireEnded(-1, 835));
+	EXPECT_TRUE(ComputeWireEnded(834, 835, INT_MIN)) << "netmirroronce's lead-in, a tic past";
+	EXPECT_TRUE(ComputeWireEnded(835, 835, INT_MIN));
+	EXPECT_FALSE(ComputeWireEnded(836, 835, INT_MIN)) << "no telling when the mirror left it";
+	EXPECT_FALSE(ComputeWireEnded(-1, 835, 835));
+}
+
+// [Kaori-Chani] A mirror a tic ahead enters its effect's state 2 on the tic a hard resync comes, a
+// tic before the record's state 1 ends, and isn't set back to 1 to make the effect again.
+TEST(SnapshotAnim, AMirrorATicAheadOfAStaleWireIsntSetBack)
+{
+	const AnimBranchOps none = { -1, 0, -1, 0 };
+	const int clock = 835;
+	EXPECT_TRUE(ComputeMsWalkedOn(1, 2, clock + 1, clock, clock, none));
+	EXPECT_TRUE(ComputeMsWalkedOn(1, 2, clock + SNAP_MS_SLACK, clock, clock, none));
+	EXPECT_FALSE(ComputeMsWalkedOn(1, 2, clock + SNAP_MS_SLACK + 1, clock, clock, none));
+}
+
+// [Kaori-Chani] One that is wrong still is: on a state the record's doesn't lead to, or not yet,
+// or in the state after the record's since a lap of the loop before.
+TEST(SnapshotAnim, AMirrorThatIsWrongIsSetToAStaleWire)
+{
+	const AnimBranchOps none = { -1, 0, -1, 0 };
+	const int clock = 835;
+	EXPECT_FALSE(ComputeMsWalkedOn(4, 2, clock + 1, clock, clock, none)) << "off its chain";
+	EXPECT_FALSE(ComputeMsWalkedOn(2, 1, clock + 1, clock, clock, none)) << "5 tics on";
+	EXPECT_FALSE(ComputeMsWalkedOn(1, 2, clock + 1, clock, clock - 30, none)) << "the last lap's";
+	EXPECT_FALSE(ComputeMsWalkedOn(1, 2, clock + 30, clock, clock, none)) << "30 tics early";
 }
 
 // [Kaori-Chani] A record walks a mirror its clamp left short to the tic before its entry, as the

@@ -935,9 +935,10 @@ bool ComputeAgreedRecordSets(int mirrorLeaves, int recordLeaves);
 // left it, in a replay or before, may be past an old record.
 bool ComputeNewMirrorSets(bool bNew, bool bInSpawn, bool bOnState, int mirrorLeaves);
 
-// [Kaori-Chani] Whether a stale wire's state ended by the mirror's clock, so a mirror past it on
-// its chain walked on as the server derives and takes no hard set.
-bool ComputeWireEnded(int recordLeaves, int clock);
+// [Kaori-Chani] Whether a stale wire's state ended by the mirror's clock, or ends within
+// SNAP_MS_SLACK tics of it with the mirror in its own state from no earlier than as long before, as
+// one that far ahead walked there; `entered` is INT_MIN where that tic isn't known.
+bool ComputeWireEnded(int recordLeaves, int clock, int entered);
 
 // [Kaori-Chani] Exactly elapsedTics on from a state with ticsRemaining left (negative, held), the
 // landing returned, a null key where the chain ends; bFast and bSlow are the skill's scaling.
@@ -1059,6 +1060,17 @@ inline bool ComputeMsReachesBranching(State from, int ticsLeft, State to, int bu
 		return false;
 	int steps = 0;
 	return ComputeMsBranchWalk(ops.Next(from), ticsLeft, to, budget, ops, SNAP_MS_BRANCH_DEPTH, steps);
+}
+
+// [Kaori-Chani] Whether a mirror in `at` since `entered` walked on past a stale wire's state, as
+// the server derives, so takes no hard set: that ended (ComputeWireEnded), and its chain or a
+// synced draw reaches `at` by then and the slack.
+template <typename State, typename Ops>
+inline bool ComputeMsWalkedOn(State wire, State at, int recordLeaves, int clock, int entered,
+	const Ops & ops)
+{
+	return ComputeWireEnded(recordLeaves, clock, entered)
+		&& ComputeMsReachesBranching(wire, 0, at, clock - recordLeaves + SNAP_MS_SLACK, ops);
 }
 
 // [MGOOOOOO] The states from p on to `to` within budget tics, by the chain or a synced draw's targets depth draws deep, written to pOut from its nth on: how many it then holds, `to` left out, or -1 where no way of at most max states leads there.

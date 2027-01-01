@@ -2373,8 +2373,8 @@ struct MsDieOps
 
 }
 
-// [Kaori-Chani] Whether a mirror walked on past a stale wire's state, ended by its clock, to one
-// its chain reaches in that and the slack, a told 255 taking the state's longest stay.
+// [Kaori-Chani] Whether a mirror walked on past a stale wire's state, ended by its clock or the
+// slack after, to one its chain reaches by then, a told 255 taking the state's longest stay.
 // [Doruk-Aksoy] Its walk follows the synced draws it drew on the way, as a mirror past a round's A_Jump is on a branch the chain never names (netjumpdraw).
 static bool ms_WalkedOn(unsigned int id, AActor* pActor, const FState* pWire,
 	BYTE wireTics, unsigned int ageTics, unsigned int toldTics)
@@ -2386,9 +2386,11 @@ static bool ms_WalkedOn(unsigned int id, AActor* pActor, const FState* pWire,
 	const int leaves = ghost_FrozenLeaves(id, pActor, (wireTics != 255) ? toldTics : ageTics,
 		ComputeRecordLeaves(NewestGameTic() - (int)ageTics - 1, wireTics, longest));
 	const MsBranchOps ops = { pActor };
-	return ComputeWireEnded(leaves, g_mirrorClock)
-		&& ComputeMsReachesBranching(pWire, 0, (const FState*)pActor->state,
-			g_mirrorClock - leaves + SNAP_MS_SLACK, ops);
+	const MsRing* const pRing = ms_RingOf(id);
+	const bool bKnown = (pRing != NULL) && (pRing->count > 0)
+		&& (pRing->e[pRing->head].state == pActor->state);
+	return ComputeMsWalkedOn(pWire, (const FState*)pActor->state, leaves, g_mirrorClock,
+		bKnown ? pRing->e[pRing->head].clock : INT_MIN, ops);
 }
 
 // [Kaori-Chani] The tics a mirror's state has left for the behind test, none where it can't jump,

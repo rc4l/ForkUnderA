@@ -441,8 +441,10 @@ pulled back while the wire runs forward toward that rest (`ghost_HoldsTerminal`)
 back up the chain, as a player's `PlayRunning` entering See again from a one-shot run, is taken.
 When the wire has been quiet past 1 s and the mirror disagrees, the wire's frame is
 taken once per wire frame, unless the wire's state ended by the mirror's clock and the mirror is
-past it on its chain (`ComputeRecordLeaves`, `ComputeWireEnded`), the walk the server derived
-when it went quiet.
+past it on its chain (`ComputeRecordLeaves`, `ComputeWireEnded`, `ComputeMsWalkedOn`), the walk the
+server derived when it went quiet. A mirror may run up to `SNAP_MS_SLACK` (4) tics ahead, so one
+that left that state as little before its end is past it too: set back, it made the effect it had
+just made again.
 
 At or above `fua_csnap_localanim`, the mirror takes the wire's sprite and frame verbatim, and its
 state is resynced when it is promoted to an animating tier.
