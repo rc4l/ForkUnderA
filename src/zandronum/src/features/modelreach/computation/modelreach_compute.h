@@ -78,20 +78,25 @@ Box ComputeEmptyBox();
 void ComputeGrowBox(Box &b, const Box &other);
 
 // [Doruk-Aksoy] Each sector's box from its lines' ends as the copy (rc) holds them, never the live ones, which a tic on the game thread may be moving.
-template <class Sector> void ComputeSectorBoxes(const Sector *sectors, int count, std::vector<Box> &out)
+template <class Sector> Box ComputeSectorBox(const Sector &sector)
 {
-	out.assign(count, ComputeEmptyBox());
-	const auto grow = [](Box &b, const auto &end)
+	Box b = ComputeEmptyBox();
+	const auto grow = [&b](const auto &end)
 	{
 		const double x = double(end.x) / 65536., y = double(end.y) / 65536.;
 		ComputeGrowBox(b, { x, y, x, y });
 	};
-	for (int i = 0; i < count; i++)
-		for (int l = 0; l < int(sectors[i].linecount); l++)
-		{
-			grow(out[i], sectors[i].lines[l]->v1->rc);
-			grow(out[i], sectors[i].lines[l]->v2->rc);
-		}
+	for (int l = 0; l < int(sector.linecount); l++)
+	{
+		grow(sector.lines[l]->v1->rc);
+		grow(sector.lines[l]->v2->rc);
+	}
+	return b;
+}
+template <class Sector> void ComputeSectorBoxes(const Sector *sectors, int count, std::vector<Box> &out)
+{
+	out.clear();
+	for (int i = 0; i < count; i++) out.push_back(ComputeSectorBox(sectors[i]));
 }
 
 // [Doruk-Aksoy] Whether the square `radius` around a point meets a box, never an empty one.

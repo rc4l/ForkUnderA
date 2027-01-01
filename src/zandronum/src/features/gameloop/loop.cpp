@@ -38,6 +38,7 @@
 #include "features/net-snapshot/ghostactor.h"   // [Kaori-Chani] the client census scope
 #include "cl_main.h"   // [Doruk-Aksoy] CLIENT_GetPackets, at a frame's top or a take-back
 #include "network.h"   // [Doruk-Aksoy] NETWORK_DeferPackets
+#include "features/level-edit/leveledit.h"   // [Doruk-Aksoy] Commit
 #include "features/net-session/netrole.h"   // [Doruk-Aksoy] InClientMode, whether a take-back parses
 
 // [rc4l] Runs each tic's playsim on the game thread while the main thread draws, wherever ComputeThreadedTic allows.
@@ -156,6 +157,7 @@ void AfterTic(bool drawn, bool takenBack = false)
 	MCP_SimTrace_TicDone ();
 	gametic++;
 	DrainEffects ();
+	zx::leveledit::Commit ();	// [Doruk-Aksoy] what this tic's scripts changed of the map, while no tic or frame reads it
 	// [Kaori-Chani] features/net-snapshot: the per-tic NetUpdate, which the ghostframe line
 	// reports beside the parse so a client's send cost reads apart from its receive.
 	{

@@ -122,6 +122,16 @@ TEST(SurfaceChange, ASurfaceThatTookALiftEntryIsRepainted)
 	EXPECT_EQ((unsigned)kRepaintLift, ComputeRepaintCauses(Wall(), lifted));
 }
 
+// [Doruk-Aksoy] A floor whose subsector features/level-edit made again in the same shape under another number is repainted, or it goes on asking the light lists for the old one's lights.
+TEST(SurfaceChange, ASurfaceOfAnotherSubsectorIsRepainted)
+{
+	SurfaceKey was = Wall(), now = Wall();
+	was.linkId = 12; now.linkId = 40;
+	EXPECT_EQ(kSurfaceRepaint, ComputeSurfaceChange(was, now));
+	EXPECT_EQ(kSurfaceUnchanged, ComputeSurfaceChange(now, now));
+	EXPECT_EQ((unsigned)kRepaintLink, ComputeRepaintCauses(was, now));
+}
+
 // [rc4l] The normal decides which dynamic lights reach a surface (MeshPiece::normX), so a slope that turns without moving must be repainted or it lights from the wrong side.
 TEST(SurfaceChange, ANormalThatTurnedIsRepainted)
 {
@@ -227,6 +237,16 @@ TEST(SurfaceChange, ARepaintNamesEveryKindOfFieldThatChanged)
 	// [rc4l] Several at once are all named.
 	k = Wall(); k.material = &kTexB; k.colorR = 0.25f; k.scrollU = 0.5f;
 	EXPECT_EQ((unsigned)(kRepaintMaterial | kRepaintShading | kRepaintScroll), ComputeRepaintCauses(Wall(), k));
+}
+
+// [Doruk-Aksoy] A platform's floor was gone for a frame when a train's change of the level gave it another subsector's number and its record waited its turn.
+TEST(SurfaceChange, ARepaintWaitsUnlessTheSurfaceIsNamedAnew)
+{
+	EXPECT_TRUE(ComputeRepaintWaits(0));
+	EXPECT_TRUE(ComputeRepaintWaits(kRepaintMaterial | kRepaintAlpha | kRepaintShading | kRepaintNormal | kRepaintScroll));
+	EXPECT_FALSE(ComputeRepaintWaits(kRepaintLink));
+	EXPECT_FALSE(ComputeRepaintWaits(kRepaintLift));
+	EXPECT_FALSE(ComputeRepaintWaits(kRepaintLink | kRepaintShading));
 }
 
 // [rc4l] A surface whose light comes from somewhere else in the sector light table has a different record however alike its colours are.

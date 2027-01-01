@@ -671,6 +671,7 @@ struct SectorState : SectorReads<SectorState>
 	WORD MoreFlags;
 	DWORD Flags;
 	float reflect[2];
+	int floorCarries;	// [Doruk-Aksoy] features/level-edit: how often the pictures of the sector's 3D floors were carried
 };
 
 // [Doruk-Aksoy] features/sector-damage: UZDoom's damage fields, the sector's own beside what its special does; a negative amount heals.
@@ -896,6 +897,8 @@ struct sector_t : SectorReads<sector_t>
 	int			fua_dirty;
 	// [rc4l] features/levelmesh: bumped by the plane texture placement setters (a scroller, its interpolation, a script), which re-bake this sector's flats and none of its walls.
 	int			fua_placement;
+	// [Doruk-Aksoy] features/level-edit: bumped when the pictures of this sector's 3D floors are carried with it, which changes nothing else features/gamecopy compares.
+	int			floorCarries;
 
 	// [RH] give floor and ceiling even more properties
 	FDynamicColormap *ColorMap;	// [RH] Per-sector colormap

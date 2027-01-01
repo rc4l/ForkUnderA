@@ -140,4 +140,46 @@ void ComputeRenumberGrid(StartGrid &grid, const std::vector<int> &newIndex)
 		if (s >= 0) s = newIndex[(size_t)s];
 }
 
+void ComputeStartLists(const StartGrid &grid, int nodes, int subs, StartLists &out)
+{
+	out.atNode.assign((size_t)nodes, -1);
+	out.atSub.assign((size_t)subs, -1);
+	out.next.resize(grid.start.size());
+	for (size_t cell = grid.start.size(); cell-- > 0;)
+	{
+		const int at = grid.start[cell];
+		int &head = at >= 0 ? out.atNode[(size_t)at] : out.atSub[(size_t)(-1 - at)];
+		out.next[cell] = head;
+		head = (int)cell;
+	}
+}
+
+void ComputeRestart(StartGrid &grid, StartLists &lists, const std::vector<ReplacedPart> &parts)
+{
+	std::vector<int> kept(parts.size(), -1);
+	for (size_t p = 0; p < parts.size(); p++)
+	{
+		const auto take = [&](int &head)
+		{
+			for (int cell = head; cell >= 0;)
+			{
+				const int next = lists.next[(size_t)cell];
+				grid.start[(size_t)cell] = parts[p].to;
+				lists.next[(size_t)cell] = kept[p];
+				kept[p] = cell;
+				cell = next;
+			}
+			head = -1;
+		};
+		for (int n : parts[p].nodes) take(lists.atNode[(size_t)n]);
+		for (int s : parts[p].subs) take(lists.atSub[(size_t)s]);
+	}
+	// [Doruk-Aksoy] Only once every part gave up its lists, as a start may stand where one of them was.
+	for (size_t p = 0; p < parts.size(); p++)
+	{
+		const int to = parts[p].to;
+		(to >= 0 ? lists.atNode[(size_t)to] : lists.atSub[(size_t)(-1 - to)]) = kept[p];
+	}
+}
+
 }} // namespace zx::bspgrid

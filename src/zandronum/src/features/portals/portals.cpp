@@ -298,6 +298,13 @@ FLinePortal *P_GetLinePortal(const line_t *line)
 	return line != NULL && line->portalindex < linePortals.Size() ? &linePortals[line->portalindex] : NULL;
 }
 
+bool P_IsLinePortalEnd(const line_t *line)
+{
+	for (unsigned i = 0; i < linePortals.Size(); i++)
+		if (linePortals[i].mOrigin == line || linePortals[i].mDestination == line) return true;
+	return false;
+}
+
 bool P_LinePortalShows(const FLinePortal &p)
 {
 	return ComputeLinePortalShows(p.mFlags, p.mDestination != NULL);
@@ -561,14 +568,16 @@ static void portals_SetupStackThing(AStackPoint *point, FName partner, int plane
 	pairings.Push(p);
 }
 
+void P_ClearLinePortal(line_t *line)
+{
+	line->portalindex = line->portaltransferred = UINT_MAX;
+	line->portaldest = -1;
+	line->portalalign = kPorgAbsolute;
+}
+
 void P_ClearLinePortals()
 {
-	for (int i = 0; i < numlines; i++)
-	{
-		lines[i].portalindex = lines[i].portaltransferred = UINT_MAX;
-		lines[i].portaldest = -1;
-		lines[i].portalalign = kPorgAbsolute;
-	}
+	for (int i = 0; i < numlines; i++) P_ClearLinePortal(&lines[i]);
 }
 
 void P_SetupPortals()

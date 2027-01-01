@@ -95,9 +95,9 @@ struct FakePlane
 };
 
 // [rc4l] HandleMissingTextures' hole case over every filed entry in order: each fill that succeeds puts its entry's plane over every subsector it covers, and settles the other entries of those subsectors when it covers more than one.
-// [Doruk-Aksoy] Every sector edge the floods read goes on checks, which ComputeSameFloods asks again.
+// [Doruk-Aksoy] Every sector edge the floods read goes on checks, which ComputeSameFloods asks again, and every subsector they came to is not 0 in visited.
 std::vector<FakePlane> ComputeFakePlanes(bool upper, const std::vector<MissingEntry> &entries, const FillSeg *segs, const int *first,
-	const int *count, int numSubs, std::vector<FloodCheck> *checks = nullptr);
+	const int *count, int numSubs, std::vector<FloodCheck> *checks = nullptr, std::vector<int> *visited = nullptr);
 
 // [Doruk-Aksoy] Whether floods over now would cover what they did over was: the same subsectors and models in the same order, and every edge they read coming out as it did at the heights now, since a fill keeps no height and ZDCMP2 flooded its whole level again for every floor that moved.
 bool ComputeSameFloods(bool upper, const std::vector<MissingEntry> &was, const std::vector<MissingEntry> &now, const std::vector<FloodCheck> &checks,

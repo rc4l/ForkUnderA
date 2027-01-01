@@ -550,6 +550,8 @@ public:
 	static void StaticLoadDefaultModules ();
 	static void StaticUnloadModules ();
 	static bool StaticCheckAllGood ();
+	// [Doruk-Aksoy] Whether any loaded script calls a built-in function from first to last, for features/level-edit.
+	static bool StaticCallsAny (int first, int last);
 	static FBehavior *StaticGetModule (int lib);
 	static int StaticModuleCount () { return (int)StaticModules.Size(); }
 	static void StaticSerializeModuleStates (FArchive &arc);

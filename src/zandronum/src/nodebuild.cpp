@@ -51,10 +51,12 @@
 #include "m_bbox.h"
 #include "c_console.h"
 #include "r_state.h"
+#include "features/telemetry/telemetry.h"	// [Doruk-Aksoy] parts left whole
 
 const int MaxSegs = 64;
 const int SplitCost = 8;
 const int AAPreference = 16;
+const int DEEPEST_NODE = 1024;	// [Doruk-Aksoy] far past any map, and well short of the stack's end
 
 #if 0
 #define D(x) x
@@ -140,15 +142,17 @@ int FNodeBuilder::CreateNode (DWORD set, unsigned int count, fixed_t bbox[4])
 	DWORD splitseg;
 
 	skip = int(count / MaxSegs);
+	Depth++;
 
 	// When building GL nodes, count may not be an exact count of the number of segs
 	// in the set. That's okay, because we just use it to get a skip count, so an
 	// estimate is fine.
-	if ((selstat = SelectSplitter (set, node, splitseg, skip, true)) > 0 ||
+	// [Doruk-Aksoy] Walls a hair apart can be divided the same way for ever, so a part this deep stays whole.
+	if (Depth < DEEPEST_NODE && ((selstat = SelectSplitter (set, node, splitseg, skip, true)) > 0 ||
 		(skip > 0 && (selstat = SelectSplitter (set, node, splitseg, 1, true)) > 0) ||
 		(selstat < 0 && (SelectSplitter (set, node, splitseg, skip, false) > 0 ||
 						(skip > 0 && SelectSplitter (set, node, splitseg, 1, false)))) ||
-		CheckSubsector (set, node, splitseg))
+		CheckSubsector (set, node, splitseg)))
 	{
 		// Create a normal node
 		DWORD set1, set2;
@@ -164,10 +168,16 @@ int FNodeBuilder::CreateNode (DWORD set, unsigned int count, fixed_t bbox[4])
 		bbox[BOXBOTTOM] = MIN (node.bbox[0][BOXBOTTOM], node.bbox[1][BOXBOTTOM]);
 		bbox[BOXLEFT] = MIN (node.bbox[0][BOXLEFT], node.bbox[1][BOXLEFT]);
 		bbox[BOXRIGHT] = MAX (node.bbox[0][BOXRIGHT], node.bbox[1][BOXRIGHT]);
+		Depth--;
 		return (int)Nodes.Push (node);
 	}
 	else
 	{
+		if (Depth >= DEEPEST_NODE)
+		{
+			ZX_COUNT("nodes/too_deep", "parts", 1);
+		}
+		Depth--;
 		return 0x80000000 | CreateSubsector (set, bbox);
 	}
 }

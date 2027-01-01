@@ -1,0 +1,73 @@
+// fuactl scenario leveleditchase: walls moved, sectors added and removed and a 3D floor made and moved while the smart chase's maps are in use.
+// Build: zt-bcc -target fua -i <zt-bcc>/lib chase.bcs chase.o
+#library "chase"
+#import "zcommon.bcs"
+
+enum { BAR_TAG = 30, PILLAR_TAG = 31, CONTROL_TAG = 32, SLAB_TAG = 33, GATE_LINE = 40 };
+
+void Say( str what, int value ) {
+   Log( s: "GEO ", s: what, s: " ", d: value );
+}
+
+// The bar slides along, so the only gap past it closes and another opens at its other end.
+// The noise wakes the walkers behind it.
+script 950 ( void ) {
+   NoiseAlert( 0, 0 );
+   for ( int t = 0; t < 16; ++t ) {
+      fua_MoveSector( fua_TaggedSector( BAR_TAG, 0 ), 0.0, 8.0 );
+      Delay( 1 );
+   }
+   Say( "bar", fua_VertexY( fua_SectorVertex( fua_TaggedSector( BAR_TAG, 0 ), 0 ) ) >> 16 );
+   Say( "done", 1 );
+}
+
+// A pillar grows out of the floor.
+script 951 ( void ) {
+   int pillar = fua_AddSector( 1400.0, 352.0, 64.0, 6, PILLAR_TAG );
+   Delay( 1 );
+   Floor_RaiseByValue( PILLAR_TAG, 32000, 96 );
+   Say( "added", pillar > 0 );
+   Say( "done", 1 );
+}
+
+// It goes again, and a 3D floor made of nothing slides over the floor.
+script 952 ( void ) {
+   Say( "removed", fua_RemoveSector( fua_TaggedSector( PILLAR_TAG, 0 ) ) );
+   int control = fua_AddSector( -512.0, 512.0, 64.0, 4, CONTROL_TAG ), slab = fua_AddSector( 1300.0, 200.0, 64.0, 4, SLAB_TAG );
+   Delay( 1 );
+   Ceiling_MoveToValue( CONTROL_TAG, 32000, 56 );
+   Floor_MoveToValue( CONTROL_TAG, 32000, 40 );
+   Delay( 2 );
+   Say( "shown", fua_Add3DFloor( slab, control ) );
+   Delay( 60 );
+   for ( int t = 0; t < 30; ++t ) {
+      fua_MoveSector( slab, 4.0, 4.0 );
+      Delay( 1 );
+   }
+   Say( "done", 1 );
+}
+
+int g_middle = -1;
+
+// The teleport line in two, then one again.
+script 954 ( void ) {
+   g_middle = fua_SplitLine( fua_LineWithId( GATE_LINE, 0 ), 0.5 );
+   Say( "split", g_middle >= 0 );
+   Say( "done", 1 );
+}
+script 955 ( void ) {
+   Say( "joined", fua_RemoveVertex( g_middle ) );
+   Say( "done", 1 );
+}
+
+// How many of the walkers are past the bar.
+script 953 ( void ) {
+   int there = 0;
+   for ( int tid = 100; tid < 108; ++tid ) {
+      if ( GetActorX( tid ) < 1724.0 ) {
+         ++there;
+      }
+   }
+   Say( "there", there );
+   Say( "done", 1 );
+}

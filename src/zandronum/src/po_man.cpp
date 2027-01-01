@@ -1963,6 +1963,31 @@ void FPolyObj::ClosestPoint(fixed_t fx, fixed_t fy, fixed_t &ox, fixed_t &oy, si
 //
 //==========================================================================
 
+// [Doruk-Aksoy] features/level-edit: every polyobject out of the blockmap and the subsectors, before either is made again.
+void PO_DropLinks ()
+{
+	FPolyObj::ClearAllSubsectorLinks ();
+	for (int i = 0; PolyBlockMap != NULL && i < bmapwidth*bmapheight; i++)
+	{
+		for (polyblock_t *link = PolyBlockMap[i]; link != NULL;)
+		{
+			polyblock_t *next = link->next;
+			delete link;
+			link = next;
+		}
+	}
+	delete[] PolyBlockMap;
+	PolyBlockMap = NULL;
+}
+
+// [Doruk-Aksoy] features/level-edit: every polyobject into the new blockmap and subsectors.
+void PO_MakeLinks ()
+{
+	InitBlockMap ();
+	for (int i = 0; i < po_NumPolyobjs; i++)
+		polyobjs[i].CenterSubsector = R_PointInSubsector (polyobjs[i].CenterSpot.x, polyobjs[i].CenterSpot.y);
+}
+
 static void InitBlockMap (void)
 {
 	int i;

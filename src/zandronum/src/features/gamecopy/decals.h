@@ -46,6 +46,8 @@ void ScanDecalSides();
 void NoteDecalSide(const side_t *side);
 // [Doruk-Aksoy] A level's start: which sides hold decals is unknown until a whole scan finds them.
 void ResetDecalSides();
+// [Doruk-Aksoy] features/level-edit: room for the sides a change added, none with a decal.
+void GrowDecalSides();
 // [rc4l] The sides holding decals now that the tic's end did not find, for fua_copy_prescan_check.
 int DecalSidesMissed();
 // [rc4l] Takes every side's decals, or with scanned those of the sides the tic's end found, and the marks PreTakeFlatDecals took when preTaken; part of the fill.

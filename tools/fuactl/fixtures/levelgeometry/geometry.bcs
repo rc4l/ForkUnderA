@@ -1,0 +1,241 @@
+// fuactl scenarios levelgeometry: the map's sectors, lines and vertices by index, read on the scenario's template map and on Freedoom's own maps.
+// Scripts 1901 to 1905 are 901's to 905's CLIENTSIDE copies, for netlevelgeometry.
+// Build: zt-bcc -target fua -i <zt-bcc>/lib geometry.bcs geometry.o
+#library "geometry"
+#import "zcommon.bcs"
+
+void Say( str what, int value ) {
+   Log( s: "GEO ", s: what, s: " ", d: value );
+}
+
+int TagOf( int sector ) {
+   return sector < 0 ? -1 : fua_SectorInfo( sector, SI_TAG );
+}
+
+int IdOf( int line ) {
+   return line < 0 ? -1 : fua_LineInfo( line, LI_ID );
+}
+
+int Tagged( int tag ) {
+   return fua_TaggedSector( tag, 0 );
+}
+
+// Where points are, and the sectors there.
+void Points( void ) {
+   // The hall is sector 0, and has no tag, so its ledges' heights count.
+   Say( "actorsector", fua_ActorSector( 40 ) );
+   Say( "noactor", fua_ActorSector( 9999 ) );
+   Say( "hall", fua_PointSector( 128.0, 512.0 ) );
+   Say( "ledge", TagOf( fua_PointSector( 880.0, 880.0 ) ) );
+   Say( "pillar", fua_PointSector( 464.0, 464.0 ) );
+   Say( "outside", fua_PointSector( -64.0, 512.0 ) );
+   Say( "between", fua_PointSector( 1500.0, 512.0 ) );
+   Say( "faraway", fua_PointSector( 30000.0, -30000.0 ) );
+   Say( "onwall", fua_PointSector( 0.0, 512.0 ) );
+   Say( "open", fua_PointLocation( 128.0, 512.0, 0.0 ) );
+   Say( "void", fua_PointLocation( 464.0, 464.0, 32.0 ) );
+   Say( "belowfloor", fua_PointLocation( 880.0, 880.0, 100.0 ) );
+   Say( "aboveceiling", fua_PointLocation( 128.0, 512.0, 257.0 ) );
+   Say( "in3dfloor", fua_PointLocation( 170.0, 330.0, 72.0 ) );
+   Say( "over3dfloor", fua_PointLocation( 170.0, 330.0, 80.0 ) );
+   Say( "inpolyobj", fua_PointLocation( 640.0, 700.0, 32.0 ) );
+   Say( "slopelow", fua_SectorPlaneZ( Tagged( 7 ), 0, 701.0, 300.0 ) >> 16 );
+   Say( "slopehigh", fua_SectorPlaneZ( Tagged( 7 ), 0, 763.0, 300.0 ) >> 16 );
+   Say( "ceiling", fua_SectorPlaneZ( 0, 1, 128.0, 512.0 ) >> 16 );
+}
+
+// A sector's lines, vertices, bounds and neighbours.
+void Shapes( void ) {
+   int ledge = Tagged( 2 );
+   Say( "lines", fua_SectorInfo( ledge, SI_LINECOUNT ) );
+   Say( "vertices", fua_SectorInfo( ledge, SI_VERTEXCOUNT ) );
+   Say( "area", fua_SectorInfo( ledge, SI_AREA ) );
+   Say( "centre", ( fua_SectorInfo( ledge, SI_CENTREX ) >> 16 ) * 10000 + ( fua_SectorInfo( ledge, SI_CENTREY ) >> 16 ) );
+   Say( "min", ( fua_SectorInfo( ledge, SI_MINX ) >> 16 ) * 10000 + ( fua_SectorInfo( ledge, SI_MINY ) >> 16 ) );
+   Say( "max", ( fua_SectorInfo( ledge, SI_MAXX ) >> 16 ) * 10000 + ( fua_SectorInfo( ledge, SI_MAXY ) >> 16 ) );
+   // The walk's corners in order, each line's ends among them.
+   int found = 0;
+   for ( int i = 0; fua_SectorVertex( ledge, i ) >= 0; ++i ) {
+      int v = fua_SectorVertex( ledge, i );
+      Say( "corner", ( fua_VertexX( v ) >> 16 ) * 10000 + ( fua_VertexY( v ) >> 16 ) );
+      for ( int l = 0; fua_SectorLine( ledge, l ) >= 0; ++l ) {
+         int line = fua_SectorLine( ledge, l );
+         found += ( fua_LineInfo( line, LI_V1 ) == v ) + ( fua_LineInfo( line, LI_V2 ) == v );
+      }
+   }
+   Say( "ends", found );
+   Say( "neighbour", fua_SectorNeighbour( ledge, 0 ) );
+   Say( "neighbours", fua_SectorNeighbour( ledge, 1 ) );
+   Say( "noline", fua_SectorLine( ledge, 4 ) );
+   Say( "nosector", fua_SectorLine( fua_LevelCount( FUA_COUNT_SECTORS ), 0 ) );
+   int east = fua_LineWithId( 21, 0 );
+   Say( "length", fua_LineInfo( east, LI_LENGTH ) >> 16 );
+   Say( "angle", fua_LineInfo( east, LI_ANGLE ) );
+   Say( "secondid", fua_LineWithId( 21, 1 ) );
+   Say( "secondtag", fua_TaggedSector( 2, 1 ) );
+}
+
+// The nearest walls to points and actors.
+void Walls( void ) {
+   Say( "nearwest", IdOf( fua_NearestLine( 60.0, 512.0, 500.0 ) ) );
+   Say( "tooshort", fua_NearestLine( 60.0, 512.0, 50.0 ) );
+   int pillar = fua_NearestLine( 390.0, 464.0, 500.0 );
+   Say( "nearpillar", IdOf( pillar ) );
+   Say( "distance", fua_LineFromPoint( pillar, 390.0, 464.0, FUA_NEAR_DISTANCE ) >> 16 );
+   Say( "nearx", fua_LineFromPoint( pillar, 390.0, 464.0, FUA_NEAR_X ) >> 16 );
+   Say( "neary", fua_LineFromPoint( pillar, 390.0, 464.0, FUA_NEAR_Y ) >> 16 );
+   Say( "front", fua_LineFromPoint( pillar, 390.0, 464.0, FUA_NEAR_SIDE ) );
+   Say( "back", fua_LineFromPoint( pillar, 410.0, 464.0, FUA_NEAR_SIDE ) );
+   // Beside the ledge: no wall to a point, one to something 56 tall, and the window's blocking lines are walls either way.
+   Say( "ledgeline", IdOf( fua_NearestLine( 790.0, 880.0, 50.0 ) ) );
+   Say( "ledgewall", IdOf( fua_NearestLine( 790.0, 880.0, 50.0, FUA_WALL_BLOCKING, 0.0, 56.0 ) ) );
+   Say( "ledgeany", IdOf( fua_NearestLine( 790.0, 880.0, 50.0, FUA_WALL_ANY ) ) );
+   Say( "window", IdOf( fua_NearestLine( 90.0, 820.0, 50.0 ) ) );
+   Say( "windowonesided", fua_NearestLine( 90.0, 820.0, 50.0, FUA_WALL_ONESIDED ) );
+   // The barrel stands 20 from the ledge; the one by the step can climb it, so its nearest wall is the hall's south one.
+   Say( "actorwall", IdOf( fua_ActorNearestLine( 40, 200.0 ) ) );
+   Say( "actorstep", IdOf( fua_ActorNearestLine( 41, 200.0 ) ) );
+   int n = fua_FindLines( 60.0, 60.0, 100.0 );
+   Say( "found", n );
+   Say( "found0", IdOf( fua_FoundLine( 0 ) ) );
+   Say( "found2", fua_FoundLine( n ) );
+   Say( "fits", fua_PointFits( 128.0, 512.0, 0.0, 16.0, 56.0 ) );
+   Say( "touches", fua_PointFits( 16.0, 512.0, 0.0, 16.0, 56.0 ) );
+   Say( "inwall", fua_PointFits( 15.0, 512.0, 0.0, 16.0, 56.0 ) );
+   Say( "underledge", fua_PointFits( 790.0, 880.0, 0.0, 16.0, 56.0 ) );
+   Say( "overledge", fua_PointFits( 790.0, 880.0, 200.0, 16.0, 56.0 ) );
+   Say( "under3dfloor", fua_PointFits( 170.0, 330.0, 0.0, 16.0, 64.0 ) );
+   Say( "through3dfloor", fua_PointFits( 170.0, 330.0, 0.0, 16.0, 65.0 ) );
+   // Every spot picked is in the sector and fits; a sector with no room for the box has none.
+   int good = 0;
+   for ( int i = 0; i < 50; ++i ) {
+      if ( fua_FindSpot( 0, 24.0, 64.0 ) ) {
+         good += fua_PointSector( fua_SpotX(), fua_SpotY() ) == 0
+            && fua_PointFits( fua_SpotX(), fua_SpotY(), fua_SpotZ(), 24.0, 64.0 );
+      }
+   }
+   Say( "spots", good );
+   Say( "nospot", fua_FindSpot( Tagged( 8 ), 65.0, 56.0 ) );
+}
+
+// Which sectors a player gets to: the state, the climb, and whether the default climb does.
+void Play( void ) {
+   for ( int tag = 1; tag <= 12; ++tag ) {
+      int s = Tagged( tag );
+      if ( s >= 0 ) {
+         Say( "state", tag * 10 + fua_SectorInfo( s, SI_INPLAY ) );
+         Say( "climb", tag * 1000 + ( fua_SectorInfo( s, SI_CLIMB ) >> 16 ) );
+         Say( "inplay", tag * 10 + fua_SectorInPlay( s ) );
+      }
+   }
+   // The untagged sectors, whose heights count, by a point in each.
+   Say( "highledge", fua_SectorInfo( fua_PointSector( 580.0, 880.0 ), SI_CLIMB ) >> 16 );
+   Say( "highledge60", fua_SectorInPlay( fua_PointSector( 580.0, 880.0 ) ) );
+   Say( "highledge200", fua_SectorInPlay( fua_PointSector( 580.0, 880.0 ), 200.0 ) );
+   Say( "step", fua_SectorInfo( fua_PointSector( 732.0, 132.0 ), SI_CLIMB ) >> 16 );
+   Say( "shut", fua_SectorInfo( fua_PointSector( 480.0, 132.0 ), SI_INPLAY ) );
+   Say( "windowed", fua_SectorInfo( fua_PointSector( 130.0, 820.0 ), SI_INPLAY ) );
+   Say( "closet", fua_SectorInfo( fua_PointSector( 2176.0, 128.0 ), SI_INPLAY ) );
+   Say( "teleported", fua_SectorInfo( fua_PointSector( 2176.0, 1152.0 ), SI_INPLAY ) );
+}
+
+// Actors with no TID, which only their references name: one on the ledge, one 60 from the west wall.
+void Refs( void ) {
+   Spawn( "ExplosiveBarrel", 880.0, 880.0, 200.0, FUA_NEWREF );
+   int ledge = fua_LastSpawned();
+   Spawn( "ExplosiveBarrel", 60.0, 512.0, 0.0, FUA_NEWREF );
+   int hall = fua_LastSpawned();
+   Say( "isref", fua_IsRef( ledge ) && fua_IsRef( hall ) && ledge != hall );
+   Say( "refledge", TagOf( fua_ActorSector( ledge ) ) );
+   Say( "refhall", fua_ActorSector( hall ) );
+   Say( "refwall", IdOf( fua_ActorNearestLine( hall, 200.0 ) ) );
+   Say( "handleof", fua_ActorSector( fua_GetActorHandle( 40 ) ) );
+   Say( "activator", fua_ActorSector( ActivatorRef() ) == fua_ActorSector( 0 ) );
+   Say( "refcount", ThingCountSector( T_NONE, ledge, 2 ) * 10 + ThingCountSector( T_NONE, ledge, 6 ) );
+   Say( "reffloor", GetActorFloorZ( ledge ) >> 16 );
+   Thing_Remove( ledge );
+   Thing_Remove( hall );
+   Say( "refgone", fua_ActorSector( hall ) );
+   Say( "refgonewall", fua_ActorNearestLine( hall, 200.0 ) );
+}
+
+// The specials that act on a sector's actors: a group, its origins and a victim each named by a reference, another barrel in the sector left alone.
+void RefSpecials( void ) {
+   Spawn( "ExplosiveBarrel", 840.0, 840.0, 200.0, FUA_NEWREF );
+   int moved = fua_LastSpawned();
+   Spawn( "ExplosiveBarrel", 935.0, 935.0, 200.0, FUA_NEWREF );
+   int kept = fua_LastSpawned();
+   Spawn( "MapSpot", 880.0, 880.0, 200.0, FUA_NEWREF );
+   int from = fua_LastSpawned();
+   Spawn( "TeleportDest", 240.0, 560.0, 0.0, FUA_NEWREF );
+   int dest = fua_LastSpawned();
+   TeleportInSector( 2, from, dest, 0, moved );
+   Say( "moved", ( GetActorX( moved ) >> 16 ) * 10000 + ( GetActorY( moved ) >> 16 ) );
+   Say( "movedsector", fua_ActorSector( moved ) );
+   Say( "kept", TagOf( fua_ActorSector( kept ) ) );
+   Thing_Destroy( kept, 0, 6 );
+   Say( "othersector", GetActorProperty( kept, APROP_Health ) );
+   Thing_Destroy( kept, 0, 2 );
+   Say( "destroyed", GetActorProperty( kept, APROP_Health ) <= 0 );
+   Say( "spared", GetActorProperty( moved, APROP_Health ) );
+}
+
+script 901 ( void ) net { Points(); }
+script 902 ( void ) net { Shapes(); }
+script 903 ( void ) net { Walls(); }
+script 904 ( void ) net { Play(); }
+script 905 ( void ) net { Refs(); }
+script 906 ( void ) net { RefSpecials(); }
+script 1901 ( void ) clientside { Points(); }
+script 1902 ( void ) clientside { Shapes(); }
+script 1903 ( void ) clientside { Walls(); }
+script 1904 ( void ) clientside { Play(); }
+script 1905 ( void ) clientside { Refs(); }
+
+// A grid of 1s and 0s over the whole map, 1 where a point a unit over the floor is in the open, for UZDoom's Level.IsPointInLevel to be held against.
+script 910 ( void ) {
+   int minx = 32767, miny = 32767, maxx = -32768, maxy = -32768;
+   for ( int v = 0; v < fua_LevelCount( FUA_COUNT_VERTICES ); ++v ) {
+      int vx = fua_VertexX( v ) >> 16, vy = fua_VertexY( v ) >> 16;
+      if ( vx < minx ) minx = vx;
+      if ( vx > maxx ) maxx = vx;
+      if ( vy < miny ) miny = vy;
+      if ( vy > maxy ) maxy = vy;
+   }
+   int stepx = ( maxx - minx ) / 60 + 1, stepy = ( maxy - miny ) / 60 + 1;
+   for ( int row = -1; row <= 60; ++row ) {
+      fixed y = (fixed) ( ( ( miny + row * stepy ) << 16 ) + 0x6000 );
+      Log( s: "GRID ", d: row, s: " ", s: GridRow( minx, stepx, y ) );
+      if ( row % 8 == 0 )
+         Delay( 1 );
+   }
+   Log( s: "GRIDEND ", d: minx, s: " ", d: miny, s: " ", d: stepx, s: " ", d: stepy );
+}
+
+str GridRow( int minx, int stepx, fixed y ) {
+   str line = "";
+   for ( int column = -1; column <= 60; ++column ) {
+      fixed x = (fixed) ( ( ( minx + column * stepx ) << 16 ) + 0x6000 );
+      int s = fua_PointSector( x, y );
+      bool open = s >= 0 && fua_SectorPlaneZ( s, 1, x, y ) >= fua_SectorPlaneZ( s, 0, x, y ) + 1.0;
+      line = StrParam( s: line, s: open ? "1" : "0" );
+   }
+   return line;
+}
+
+// How the map's monsters and sectors stand: monsters in the void, and sectors and monsters by play state.
+script 911 ( void ) {
+   int sectors[ 3 ] = { 0, 0, 0 }, monsters[ 3 ] = { 0, 0, 0 };
+   for ( int s = 0; s < fua_LevelCount( FUA_COUNT_SECTORS ); ++s )
+      ++sectors[ fua_SectorInfo( s, SI_INPLAY ) ];
+   int q = fua_QueryCreate(), lost = 0;
+   fua_QueryFilter( q, FQ_MONSTER );
+   int n = fua_FindActorsOfClass( q, "Actor", true );
+   for ( int i = 0; i < n; ++i ) {
+      int m = fua_FoundActor( q, i );
+      lost += fua_PointSector( GetActorX( m ), GetActorY( m ) ) < 0;
+      ++monsters[ fua_SectorInfo( fua_ActorSector( m ), SI_INPLAY ) ];
+   }
+   Log( s: "PLAY sectors ", d: sectors[ 0 ], s: " ", d: sectors[ 1 ], s: " ", d: sectors[ 2 ], s: " monsters ", d: monsters[ 0 ], s: " ",
+      d: monsters[ 1 ], s: " ", d: monsters[ 2 ], s: " lost ", d: lost );
+}

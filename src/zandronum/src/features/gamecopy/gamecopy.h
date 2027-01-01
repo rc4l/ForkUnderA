@@ -10,6 +10,8 @@
 
 #include <vector>
 
+namespace zx { namespace leveledit { struct LevelPatch; } }
+
 namespace zx { namespace gamecopy {
 
 // [rc4l] Copies every sector, side, line, polyobject vertex and actor the renderer reads, bumping each one's change counters where its copy changed, and gathers the interpolations' blends; between tics only, and once a tic (ComputeFillDue).
@@ -33,6 +35,8 @@ void SetClientTicsThreaded(bool on);
 void InitLevel();
 // [rc4l] The level's data is about to be freed: no list keeps an index into it, and nothing is filled until the next InitLevel.
 void ForgetLevel();
+// [Doruk-Aksoy] features/level-edit: only what a change of the level's geometry touched taken again, its new sectors, sides and lines among it.
+void PatchLevel(const leveledit::LevelPatch &patch);
 // [Doruk-Aksoy] A save, hub return or map reset rewrote the map without the setters noting it, so the next scan compares every sector, side and line and finds every decal.
 void NoteMapLoaded();
 // [rc4l] Moves the copy's moving planes, scrolls and polyobjects to smoothratio of the way through the last tic, as the interpolations move the live game for one view.

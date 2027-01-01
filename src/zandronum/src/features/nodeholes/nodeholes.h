@@ -14,6 +14,8 @@ namespace zx { namespace nodeholes {
 // [Doruk-Aksoy] Links the loaded level's minisegs that are each other's partners and finds its holes, once its render sectors are set.
 void FindHoles();
 void ForgetHoles();
+// [Doruk-Aksoy] Or one subsector's, which features/level-edit changed.
+void ForgetHole(int subsector);
 
 // [Doruk-Aksoy] The triangles (three points each, clockwise) a subsector's flats draw past its own edges, or NULL; `solid` false for a translucent plane, which one subsector of each hole's edge draws alone.
 const std::vector<HolePoint> *FillFor(int subsector, bool solid);

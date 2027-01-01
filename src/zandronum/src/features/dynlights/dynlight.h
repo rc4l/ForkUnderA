@@ -115,6 +115,9 @@ public:
 	float GetRadius() const { return (IsActive() ? GetIntensity() * 2.f : 0.f); }
 	void LinkLight();
 	void UnlinkLight();
+	void DropLinks();
+	bool TouchesAny(const std::vector<char> &subsectorMarks) const;
+	void MakeLinks();
 	size_t PointerSubstitution (DObject *old, DObject *notOld);
 
 	void BeginPlay();

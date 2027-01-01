@@ -8,11 +8,16 @@
 #include "features/levelmesh/computation/wallcache_compute.h"   // [rc4l] SideLook, SectorLook
 #include "features/levelmesh/captureshading.h"
 #include "features/levelmesh/flatmesh.h"
+#include "features/jobs/jobs.h"
 #include "features/levelmesh/fakeplanes.h"   // [rc4l] SideTexturesChanged, for the fills a switch can open or close
 #include "features/levelmesh/computation/flatmesh_compute.h"
 #include "features/levelmesh/computation/lift_compute.h"   // [Doruk-Aksoy] the lift table and when a wall may lift
 #include "i_system.h"   // [Doruk-Aksoy] I_MSTime, how long a lifted wall has stood still
+#include "features/level-patch/levelpatch.h"
+#include "features/level-patch/spareslots.h"   // [Doruk-Aksoy] the spare slots a map keeps
+#include <algorithm>
 #include <cstdint>   // [Doruk-Aksoy] uintptr_t, for the lift shape
+#include <unordered_set>
 #include <vector>
 
 #include "r_defs.h"
@@ -53,6 +58,7 @@ CVAR(Bool, fua_mesh_liftwalls, true, CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
 CVAR(Bool, fua_mesh_settle, true, CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
 
 #include "features/surfaces/surfacebuild.h"
+#include "features/levelmesh/computation/meshmove_compute.h"	// [Doruk-Aksoy] the walls of what a change moved whole
 #include "features/surfaces/computation/wallbands_compute.h"
 #include "features/surfaces/computation/ffblocks_compute.h"
 #include "features/horizon/computation/horizon_compute.h"
@@ -80,6 +86,14 @@ static TArray<SegCache> g_cache;
 // See InvalidateMovedSectors: a moving sector's geometry has to be dropped from the mesh whether or
 // not the BSP happens to walk it, and answering "which segs belong to this sector" by scanning all
 // segs every frame would be silly when the mapping never changes.
+// [Doruk-Aksoy] Sized for the map with the spare slots features/level-edit adds into, so its first change copies no whole table.
+template <class Table>
+static void SizeWithRoom(Table &table, int count, int spare)
+{
+	if (table.Capacity() < unsigned(count + spare)) table.Grow(unsigned(count + spare) - table.Size());
+	table.Resize(unsigned(count));
+}
+
 static TArray<int>          g_sectorDirty;
 // [rc4l] Per-sidedef fua_dirty as of the last sweep, so a switch's new texture reaches the map bake.
 static TArray<int>          g_sideDirty;
@@ -119,6 +133,7 @@ static WallsDrawnFrom g_windowWalls;
 static void KeepBakedLooks();
 static void ForgetBakedLooks();
 static void ForgetLifts();
+static void ForgetOwed();
 // [rc4l] Bumped once per level load. A backend that wants to set itself up per level needs to know a
 // level happened, and "numsegs changed" is not that -- reloading the same map gives the same count.
 static int              g_levelGeneration = 0;
@@ -147,6 +162,7 @@ void AllocForLevel(int numsegs)
 	zx::levelmesh::ClearFlats();
 	zx::levelmesh::ClearSprites();
 	ForgetLifts();
+	ForgetOwed();
 	g_cache.Clear();
 	if (numsegs <= 0) return;
 	g_cache.Resize(numsegs);
@@ -158,14 +174,14 @@ void AllocForLevel(int numsegs)
 	g_sideDirty.Clear();
 	if (numsides > 0)
 	{
-		g_sideDirty.Resize(numsides);
+		SizeWithRoom(g_sideDirty, numsides, leveledit::kSpareSides);
 		for (int i = 0; i < numsides; i++) g_sideDirty[i] = sides[i].rcShape;
 	}
 	if (numsectors > 0)
 	{
-		g_sectorDirty.Resize(numsectors);
-		g_sectorPlacement.Resize(numsectors);
-		g_sectorSegs.Resize(numsectors);
+		SizeWithRoom(g_sectorDirty, numsectors, leveledit::kSpareSectors);
+		SizeWithRoom(g_sectorPlacement, numsectors, leveledit::kSpareSectors);
+		SizeWithRoom(g_sectorSegs, numsectors, leveledit::kSpareSectors);
 		for (int i = 0; i < numsectors; i++)
 		{
 			g_sectorDirty[i] = sectors[i].rcShape;
@@ -204,6 +220,7 @@ void AllocForLevel(int numsegs)
 void FreeLevel()
 {
 	g_cache.Clear();
+	ForgetOwed();
 	ForgetLifts();
 	ForgetWalks();
 }
@@ -221,11 +238,15 @@ static TArray<int> g_sideOwner;      // sidedef index -> the one seg that bakes 
 // [rc4l] Each sidedef as its owner seg last baked it, so a scroller's offset can move the pieces already baked.
 static TArray<zx::levelmesh::SideLook> g_sideBaked;
 static TArray<bool> g_sideBakedValid;
+// [Doruk-Aksoy] On a level that features/level-edit changes, where a side's line stood when its walls were last baked or moved, between which sectors, and the light its direction gave it.
+struct SideStood { WallPoints points; int front = -1, back = -1, contrast = 0; };
+static std::vector<SideStood> g_sideStood;
 
 static void BuildSideOwners()
 {
 	g_sideOwner.Clear();
 	if (sides == NULL || numsides <= 0 || segs == NULL) return;
+	g_sideOwner.Grow(numsides + leveledit::kSpareSides);
 	g_sideOwner.Reserve(numsides);
 	for (int i = 0; i < numsides; i++) g_sideOwner[i] = -1;
 	for (int i = 0; i < numsegs; i++)
@@ -796,14 +817,31 @@ static zx::levelmesh::SideLook SideLookOf(const side_t &sd)
 	return l;
 }
 
+// [Doruk-Aksoy] Where seg's line stands, its sidedef's start first.
+static SideStood SideStandsAt(const seg_t *seg)
+{
+	const line_t &line = *seg->linedef;
+	const bool front = seg->sidedef == line.sidedef[0];
+	const vertex_t &a = front ? *line.v1 : *line.v2, &b = front ? *line.v2 : *line.v1;
+	const side_t &side = *seg->sidedef;
+	SideStood s;
+	s.points.Add(FIXED2FLOAT(a.rc.x), FIXED2FLOAT(a.rc.y), 0.f);
+	s.points.Add(FIXED2FLOAT(b.rc.x), FIXED2FLOAT(b.rc.y), 1.f);
+	for (int i = 0; r_seamless && i + 1 < side.numsegs; i++) s.points.Add(side.segs[i]->v2->fx, side.segs[i]->v2->fy, side.segs[i]->sidefrac);
+	s.front = seg->frontsector != NULL ? int(seg->frontsector - sectors) : -1;
+	s.back = seg->backsector != NULL ? int(seg->backsector - sectors) : -1;
+	seg->sidedef->GetRcLightLevel(false, 0, side_t::mid, false, &s.contrast);
+	return s;
+}
+
 // [rc4l] The look a sidedef's walls were just baked with, so a later scroll is measured from it.
 static void RecordSideBaked(int sideIndex)
 {
 	if (sides == NULL || sideIndex < 0 || sideIndex >= numsides) return;
 	if (g_sideBaked.Size() != (unsigned)numsides)
 	{
-		g_sideBaked.Resize((unsigned)numsides);
-		g_sideBakedValid.Resize((unsigned)numsides);
+		SizeWithRoom(g_sideBaked, numsides, leveledit::kSpareSides);
+		SizeWithRoom(g_sideBakedValid, numsides, leveledit::kSpareSides);
 		for (int i = 0; i < numsides; i++) g_sideBakedValid[i] = false;
 	}
 	g_sideBaked[sideIndex] = SideLookOf(sides[sideIndex]);
@@ -981,9 +1019,26 @@ static void NoteBoundPlanes(WallLift &wl, const MeshPiece &mp)
 	if (bound > wl.boundPlanes) wl.boundPlanes = bound;
 }
 
+// [Doruk-Aksoy] Lift states whose wall is gone, for the next wall that needs one.
+static std::vector<int> g_spareWallLifts;
+
+static int TakeWallLift()
+{
+	if (g_spareWallLifts.empty())
+	{
+		g_wallLifts.emplace_back();
+		return (int)g_wallLifts.size() - 1;
+	}
+	const int lift = g_spareWallLifts.back();
+	g_spareWallLifts.pop_back();
+	g_wallLifts[lift] = WallLift();
+	return lift;
+}
+
 static void ForgetLifts()
 {
 	g_wallLifts.clear();
+	g_spareWallLifts.clear();
 	g_liftsMoved.Clear();
 	ComputeClearLifts(LevelLifts());
 }
@@ -1084,7 +1139,7 @@ int BakeSegFromMap(int segIndex)
 
 	// [Doruk-Aksoy] A wall a moved sector bakes takes lift entries, set here to lift nothing, so its next moves rise in the shader.
 	WallLift *wl = NULL;
-	if (sc.lift < 0 && g_bakeForMove && SegMayLift(seg)) { sc.lift = (int)g_wallLifts.size(); g_wallLifts.emplace_back(); }
+	if (sc.lift < 0 && g_bakeForMove && SegMayLift(seg)) sc.lift = TakeWallLift();
 	if (sc.lift >= 0)
 	{
 		wl = &g_wallLifts[sc.lift];
@@ -1742,9 +1797,9 @@ static int FaceChanges(const sector_t &s)
 // [Doruk-Aksoy] The looks the map bake just drew every sector from, the copy's own, which a later change is measured against.
 static void KeepBakedLooks()
 {
-	g_lastLook.Resize((unsigned)numsectors);
-	g_lastControl.Resize((unsigned)numsectors);
-	g_sectorFaces.Resize((unsigned)numsectors);
+	SizeWithRoom(g_lastLook, numsectors, leveledit::kSpareSectors);
+	SizeWithRoom(g_lastControl, numsectors, leveledit::kSpareSectors);
+	SizeWithRoom(g_sectorFaces, numsectors, leveledit::kSpareSectors);
 	for (int i = 0; i < numsectors; i++)
 	{
 		g_lastLook[i] = LookOf(sectors[i]);
@@ -1815,6 +1870,277 @@ static void ReplaceSectorFlats(int s)
 	if (ComputeTakeChange(g_sectorPlacement[s], PlacementChanges(sectors[s]))) ForSectorAndTargets(s, RebakeSectorFlats);
 }
 
+// [Doruk-Aksoy] What changes of the level's geometry owe the mesh until its next sweep: the sides to bake, and whether any flats too.
+static std::vector<int> g_owedSides, g_owedSectors;
+static bool g_owed = false;
+static std::vector<int> g_changedNodes;
+static bool g_nodesUnknown = true;
+
+bool TakeChangedNodes(std::vector<int> &out)
+{
+	out.clear();
+	out.swap(g_changedNodes);
+	const bool known = !g_nodesUnknown;
+	g_nodesUnknown = false;
+	return known;
+}
+
+static void ForgetOwed()
+{
+	g_owedSides.clear();
+	g_owedSectors.clear();
+	g_sideStood.clear();
+	g_owed = false;
+	g_changedNodes.clear();
+	g_nodesUnknown = true;
+}
+
+// [Doruk-Aksoy] A seg that draws nothing any more: its ranges and its lift go back.
+static void DropSeg(SegCache &sc)
+{
+	for (int k = 0; k < kMaxMapPieces; k++) MeshRetireRange(sc.pieces[k].range);
+	if (sc.lift >= 0)
+	{
+		for (int k = 0; k < kMaxMapPieces; k++) ComputeFreeLift(LevelLifts(), g_wallLifts[sc.lift].piece[k].slot);
+		g_wallLifts[sc.lift] = WallLift();
+		g_spareWallLifts.push_back(sc.lift);
+	}
+	sc = SegCache();
+}
+
+// [Doruk-Aksoy] Room for the sectors and sides a change added, as AllocForLevel leaves them.
+static void GrowForPatch(const leveledit::LevelPatch &patch)
+{
+	const unsigned hadSectors = g_sectorDirty.Size(), hadSides = g_sideDirty.Size();
+	g_sectorDirty.Resize((unsigned)numsectors);
+	g_sectorPlacement.Resize((unsigned)numsectors);
+	g_sectorSegs.Resize((unsigned)numsectors);
+	const bool looks = g_lastLook.Size() == hadSectors;
+	if (looks)
+	{
+		g_lastLook.Resize((unsigned)numsectors);
+		g_lastControl.Resize((unsigned)numsectors);
+		g_sectorFaces.Resize((unsigned)numsectors);
+	}
+	const auto takeSector = [looks](int i)
+	{
+		g_sectorDirty[i] = ShapeChanges(sectors[i]);
+		g_sectorPlacement[i] = PlacementChanges(sectors[i]);
+		if (!looks) return;
+		g_lastLook[i] = LookOf(sectors[i]);
+		g_lastControl[i] = ControlLookOf(sectors[i]);
+		g_sectorFaces[i] = FaceChanges(sectors[i]);
+	};
+	for (int i = (int)hadSectors; i < numsectors; i++) takeSector(i);
+	for (int i : patch.madeSectors) takeSector(i);
+	g_sideDirty.Resize((unsigned)numsides);
+	const bool baked = g_sideBaked.Size() == hadSides;
+	if (baked) { g_sideBaked.Resize((unsigned)numsides); g_sideBakedValid.Resize((unsigned)numsides); }
+	g_sideOwner.Resize((unsigned)numsides);
+	for (int i = (int)hadSides; i < numsides; i++)
+	{
+		g_sideDirty[i] = sides[i].rcShape;
+		if (baked) g_sideBakedValid[i] = false;
+		g_sideOwner[i] = -1;
+	}
+}
+
+// [Doruk-Aksoy] Each changed side's walls handed from the seg that baked them to the one that does now, so they are written over where they lie in the mesh.
+static void PatchWalls(const leveledit::LevelPatch &patch)
+{
+	GrowForPatch(patch);
+	// [Doruk-Aksoy] A side whose walls the same seg bakes between the same sectors stays as it is filed.
+	std::vector<int> rehomed, owners;
+	g_sideStood.resize((size_t)numsides);
+	for (int i : patch.sides)
+	{
+		const side_t &side = sides[i];
+		int owner = -1;
+		for (int k = 0; k < side.numsegs; k++)
+		{
+			const int seg = int(side.segs[k] - segs);
+			if (owner < 0 || seg < owner) owner = seg;
+		}
+		const sector_t *const front = owner >= 0 ? segs[owner].frontsector : NULL, *const back = owner >= 0 ? segs[owner].backsector : NULL;
+		if (owner >= 0 && owner == g_sideOwner[i] && front != NULL && g_sideStood[i].front == int(front - sectors) &&
+			g_sideStood[i].back == (back != NULL ? int(back - sectors) : -1))
+			continue;
+		rehomed.push_back(i);
+		owners.push_back(owner);
+	}
+	std::vector<SegCache> held(rehomed.size());
+	std::unordered_set<int> movedSegs;
+	std::vector<int> near = patch.sectors;
+	const auto nearSectors = [&near](int side)
+	{
+		const line_t *const line = sides[side].linedef;
+		for (const sector_t *s : { line->frontsector, line->backsector }) if (s != NULL) near.push_back(int(s - sectors));
+	};
+	for (size_t i = 0; i < rehomed.size(); i++)
+	{
+		const int owner = g_sideOwner[rehomed[i]];
+		if (owner < 0) continue;
+		held[i] = g_cache[owner];
+		g_cache[owner] = SegCache();
+		movedSegs.insert(owner);
+		nearSectors(rehomed[i]);
+	}
+	std::sort(near.begin(), near.end());
+	near.erase(std::unique(near.begin(), near.end()), near.end());
+	for (int s : near)
+	{
+		TArray<int> &list = g_sectorSegs[s];
+		unsigned kept = 0;
+		for (unsigned k = 0; k < list.Size(); k++) if (movedSegs.count(list[k]) == 0) list[kept++] = list[k];
+		list.Resize(kept);
+	}
+	for (size_t i = 0; i < rehomed.size(); i++)
+	{
+		const int owner = owners[i];
+		g_sideOwner[rehomed[i]] = owner;
+		if (owner < 0) { DropSeg(held[i]); continue; }
+		g_cache[owner] = held[i];
+		const sector_t *const front = segs[owner].frontsector, *const back = segs[owner].backsector;
+		if (front != NULL) g_sectorSegs[int(front - sectors)].Push(owner);
+		if (back != NULL && back != front) g_sectorSegs[int(back - sectors)].Push(owner);
+	}
+	if (!g_enabled) return;
+	g_owedSides.insert(g_owedSides.end(), patch.sides.begin(), patch.sides.end());
+	g_owedSectors.insert(g_owedSectors.end(), patch.sectors.begin(), patch.sectors.end());
+	// [Doruk-Aksoy] A wall's ends are split at the heights of the sectors meeting there.
+	for (const leveledit::PatchCorner &c : patch.corners)
+		for (int line : c.lines)
+			for (const side_t *side : lines[line].sidedef)
+			{
+				if (side == NULL) continue;
+				g_owedSides.push_back(int(side - sides));
+				g_sideStood[side - sides].points = WallPoints();
+			}
+}
+
+// [Doruk-Aksoy] Whether every plane a sector's walls end at is level.
+static bool SectorLevel(const sector_t *s)
+{
+	if (s == NULL) return true;
+	if (zx::fakeflat::ViewDependent(s) || (s->rc.floorplane.a | s->rc.floorplane.b | s->rc.ceilingplane.a | s->rc.ceilingplane.b) != 0) return false;
+	if (s->e == NULL) return true;
+	const TArray<F3DFloor *> &ff = s->e->rcXFloor.ffloors;
+	for (unsigned k = 0; k < ff.Size(); k++)
+		if ((ff[k]->top.plane->a | ff[k]->top.plane->b | ff[k]->bottom.plane->a | ff[k]->bottom.plane->b) != 0) return false;
+	return true;
+}
+
+// [Doruk-Aksoy] What became of a side's walls as its line went elsewhere: the pieces put there, those of them that face another way, and whether that was all but its offsets.
+struct SideMove
+{
+	int side, owner;
+	bool stays, scrolls;
+	unsigned moved, turned;
+	float x, z;
+};
+static_assert(kMaxMapPieces <= 32, "a side's pieces fit SideMove's bits");
+
+// [Doruk-Aksoy] A side's walls put where its line went, with nothing else of them worked out, on any thread since no two sides share a piece; false when they need a bake.
+static bool PlaceSide(SideMove &m)
+{
+	const SegCache &sc = g_cache[m.owner];
+	if (!sc.mapBaked || (unsigned)m.side >= g_sideBakedValid.Size() || !g_sideBakedValid[m.side]) return false;
+	const seg_t *const seg = &segs[m.owner];
+	// [Doruk-Aksoy] A line portal's wall is cut to its far sector, which g_windowWalls files by the seg that baked it.
+	if (zx::surfaces::PortalFarSector(seg) != NULL) return false;
+	const SideChange look = zx::levelmesh::ComputeSideChange(g_sideBaked[m.side], SideLookOf(sides[m.side]));
+	if (look == kSideRebuild || (look == kSideSame && g_sideDirty[m.side] != sides[m.side].rcShape)) return false;
+	SideStood &was = g_sideStood[m.side];
+	const SideStood now = SideStandsAt(seg);
+	const WallMove move = ComputeWallMove(was.points, now.points);
+	if (move == kWallChanges || was.front != now.front || was.back != now.back || was.contrast != now.contrast) return false;
+	if (move == kWallMoves)
+	{
+		if (!SectorLevel(seg->frontsector) || !SectorLevel(seg->backsector)) return false;
+		ComputeWallFacing(now.points, m.x, m.z);
+		for (int k = 0; k < kMaxMapPieces; k++)
+		{
+			const MeshRange range = sc.pieces[k].range;
+			if (range.count == 0) continue;
+			const MeshPiece *const p = MeshFindPiece(range.offset);
+			if (p == NULL) return false;
+			if (p->range.count == 0) continue;
+			// [Doruk-Aksoy] A flooded gap shows a plane that lies in the map's own coordinates.
+			if (p->flood) return false;
+			if (!ComputeMoveVertices(MeshRangeVertices(range), range.count, was.points, now.points)) return false;
+			m.moved |= 1u << k;
+			if (!ComputeSameFacing(p->normX, p->normZ, m.x, m.z)) m.turned |= 1u << k;
+		}
+		was.points = now.points;
+	}
+	m.scrolls = look != kSideSame;
+	return true;
+}
+
+// [Doruk-Aksoy] Tells the mesh of what PlaceSide moved, also for a side that is baked after all; false when it needs that.
+static bool TakeSideMove(const SideMove &m)
+{
+	for (int k = 0; k < kMaxMapPieces; k++)
+	{
+		if (!(m.moved >> k & 1)) continue;
+		const MeshRange range = g_cache[m.owner].pieces[k].range;
+		if (m.turned >> k & 1) MeshTurnRange(range, m.x, m.z);
+		else MeshMoveRange(range);
+	}
+	if (m.moved != 0) ZX_COUNT("mesh/walls_moved", "walls", 1);
+	return m.stays && (!m.scrolls || RescrollSide(m.side));
+}
+
+void PatchLevel(const leveledit::LevelPatch &patch)
+{
+	if (g_cache.Size() != (unsigned)numsegs || g_sideOwner.Size() == 0) return;
+	PatchWalls(patch);
+	PatchFlats(patch);
+	g_changedNodes.insert(g_changedNodes.end(), patch.nodes.begin(), patch.nodes.end());
+	g_owed = g_enabled;
+}
+
+// [Doruk-Aksoy] What is owed made, the sides whose textures changed joining those the fills read again.
+static void BakeOwed(TArray<int> &fillSides)
+{
+	if (!g_owed) return;
+	ZX_ZONE("mesh/patched");
+	g_owed = false;
+	const MeshRoomScope roomy;
+	{
+		ZX_ZONE("mesh/patched_walls");
+		std::sort(g_owedSides.begin(), g_owedSides.end());
+		g_owedSides.erase(std::unique(g_owedSides.begin(), g_owedSides.end()), g_owedSides.end());
+		static std::vector<SideMove> moves;
+		moves.clear();
+		for (int side : g_owedSides)
+		{
+			const int owner = SideOwnerSeg(side);
+			if (owner >= 0) moves.push_back({ side, owner, false, false, 0, 0, 0.f, 0.f });
+		}
+		auto place = [](int lo, int hi, int) { for (int i = lo; i < hi; i++) moves[i].stays = PlaceSide(moves[i]); };
+		zx::jobs::ParallelChunksHere((int)moves.size(), 32, place);
+		for (const SideMove &m : moves)
+		{
+			const int side = m.side, owner = m.owner;
+			if (!TakeSideMove(m))
+			{
+				RebakeChangedSeg(owner, true);
+				g_sideStood[side] = SideStandsAt(&segs[owner]);
+			}
+			// [Doruk-Aksoy] Its walls are as it is now, so the sweep has nothing more to do for it.
+			if (!ComputeTakeChange(g_sideDirty[side], sides[side].rcShape)) continue;
+			if (zx::levelmesh::SideTexturesChanged(side)) fillSides.Push(side);
+		}
+		g_owedSides.clear();
+	}
+	BakePatchedFlats();
+	// [Doruk-Aksoy] Nor for a sector whose planes only went along.
+	for (int s : g_owedSectors)
+		if (g_sectorPlacement[s] != PlacementChanges(sectors[s]) && zx::levelmesh::SectorFlatsFresh(s)) g_sectorPlacement[s] = PlacementChanges(sectors[s]);
+	g_owedSectors.clear();
+}
+
 // [rc4l] Re-bakes from the map every seg and flat of a sector whose look changed, visible or not, so a moved far face never keeps its old quad.
 void InvalidateMovedSectors(const WalkedThisFrame *walked)
 {
@@ -1834,6 +2160,7 @@ void InvalidateMovedSectors(const WalkedThisFrame *walked)
 	}
 	// [rc4l] GL's missing-texture fills hang on the heights and textures round them, so a move or a texture change works them out again below.
 	TArray<int> fillMoved, fillSides;
+	BakeOwed(fillSides);
 	// [rc4l] With the walks' lists only what they reached is looked at, and the rest stays dirty until a walk reaches it.
 	const int sectorCount = walked != NULL ? walked->sectorCount : numsectors;
 	const int sideCount = walked != NULL ? walked->sideCount : numsides;

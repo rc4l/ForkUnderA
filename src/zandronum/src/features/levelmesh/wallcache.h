@@ -25,6 +25,8 @@ class FTextureID;
 class AActor;
 class GLWall;
 
+namespace zx { namespace leveledit { struct LevelPatch; } }
+
 namespace zx { namespace levelmesh {
 
 // [rc4l] How many mesh ranges a seg can own: a wall in a sector with 3D floors is cut into a piece per light band, so three parts by five bands, then the 3D-floor faces.
@@ -161,6 +163,10 @@ void AllocForLevel(int numsegs);
 int LevelGeneration();
 void FreeLevel();
 void InvalidateAll();
+// [Doruk-Aksoy] features/level-edit: the walls and flats a change touched drop out of the mesh or are owed a bake, which the next InvalidateMovedSectors makes.
+void PatchLevel(const leveledit::LevelPatch &patch);
+// [Doruk-Aksoy] The BSP nodes changes made other since the last call, for the one table kept of them; false when that must be made whole.
+bool TakeChangedNodes(std::vector<int> &out);
 
 // [rc4l] Whether the level mesh is kept, which the backend turns on (and invalidates once) as it first draws a level; nothing turns it off.
 bool Enabled();

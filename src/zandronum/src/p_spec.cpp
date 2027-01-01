@@ -1855,6 +1855,14 @@ DScroller::DScroller (EScrollType type, fixed_t dx, fixed_t dy,
 	}
 }
 
+void DScroller::CopyTo (int side) const
+{
+	DScroller *const copy = new DScroller (m_Type, m_dx, m_dy, m_Control, side, m_Accel, m_Parts);
+	copy->m_LastHeight = m_LastHeight;
+	copy->m_vdx = m_vdx;
+	copy->m_vdy = m_vdy;
+}
+
 void DScroller::Destroy ()
 {
 	for(int i=0;i<3;i++)

@@ -24,6 +24,9 @@ struct FLevelRenderer : public FRenderer
 	void SetFogParams(int fogdensity, PalEntry outsidefogcolor, int outsidefogdensity, int skyfog);
 	void PreprocessLevel();
 	void CleanLevelData();
+	void ForgetGeometry();
+	void PrepareGeometry();
+	bool PatchGeometry(zx::leveledit::LevelPatch &patch);
 	bool RequireGLNodes();
 	int GetMaxViewPitch(bool down);
 	void Init();

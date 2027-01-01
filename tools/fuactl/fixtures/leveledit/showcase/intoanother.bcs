@@ -1,0 +1,75 @@
+// What a sector does when a script sends it into another: three platforms, two with a block in their way and one with the block in it.
+#import "zcommon.bcs"
+
+enum { PLATFORM_TAG = 10, PACE = 3 };
+
+int g_refused[ 3 ];
+
+// All three lanes at once.
+script "Showcase" open {
+   ACS_Execute( 970, 0 );
+   ACS_Execute( 971, 0 );
+   ACS_Execute( 972, 0 );
+}
+
+// The answer thrown away: it stands at the block's edge for ever, and nothing says so.
+script 970 ( void ) {
+   int platform = fua_TaggedSector( PLATFORM_TAG, 0 );
+   while ( true ) {
+      if ( ! fua_MoveSector( platform, PACE * 1.0, 0.0 ) ) {
+         ++g_refused[ 0 ];
+         Sector_SetColor( PLATFORM_TAG, 255, 48, 40, 0 );
+      }
+      Delay( 1 );
+   }
+}
+
+// The answer read: false means it didn't fit, so it goes back the way it came.
+script 971 ( void ) {
+   int platform = fua_TaggedSector( PLATFORM_TAG + 1, 0 );
+   fixed step = PACE * 1.0;
+   int gone = 0;
+   while ( true ) {
+      if ( fua_MoveSector( platform, step, 0.0 ) ) {
+         gone += step > 0 ? 1 : -1;
+      }
+      else {
+         ++g_refused[ 1 ];
+         step = -step;
+      }
+      if ( gone == 0 ) {
+         step = PACE * 1.0;
+      }
+      Delay( 1 );
+   }
+}
+
+// The block inside the platform: it is part of what moves, so nothing is in the way.
+script 972 ( void ) {
+   int platform = fua_TaggedSector( PLATFORM_TAG + 2, 0 );
+   fixed step = PACE * 1.0;
+   for ( int t = 1;; ++t ) {
+      if ( ! fua_MoveSector( platform, step, 0.0 ) ) {
+         ++g_refused[ 2 ];
+      }
+      if ( t % 125 == 0 ) {
+         step = -step;
+      }
+      Delay( 1 );
+   }
+}
+
+script 973 ( int x, int y, int z, int look ) {
+   // A camera at a place; look is the angle * 100 + the pitch, in degrees.
+   Spawn( "SecurityCamera", x << 16, y << 16, z << 16, 900 );
+   Delay( 1 );
+   SetActorAngle( 900, ( look / 100 << 16 ) / 360 );
+   SetActorPitch( 900, ( look % 100 << 16 ) / 360 );
+   SetActivator( 0, AAPTR_PLAYER1 );
+   ChangeCamera( 900, true, false );
+}
+
+script 974 ( void ) {
+   Log( s: "EDGE refused ", d: g_refused[ 0 ], s: " ", d: g_refused[ 1 ], s: " ", d: g_refused[ 2 ],
+      s: " at ", f: fua_SectorInfo( fua_TaggedSector( 10, 0 ), SI_CENTREX ), s: " ", f: fua_SectorInfo( fua_TaggedSector( 11, 0 ), SI_CENTREX ), s: " ", f: fua_SectorInfo( fua_TaggedSector( 12, 0 ), SI_CENTREX ) );
+}

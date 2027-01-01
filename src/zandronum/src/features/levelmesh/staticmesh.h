@@ -22,6 +22,7 @@
 #ifndef ZX_STATICMESH_H
 #define ZX_STATICMESH_H
 
+#include <vector>
 #include <stddef.h>
 #include "features/levelmesh/computation/shading_compute.h"
 #include "features/levelmesh/computation/sectorlight_compute.h"   // [rc4l] SectorLightRef
@@ -135,7 +136,7 @@ struct MeshPiece
 	int           stackSlot;    // [rc4l] the stacked view whose walk alone drew it (ComputeStackCaptureSlot), or -1 for the frame's
 	int           skyView;      // [Doruk-Aksoy] the skybox (its record) whose walk alone drew it (SkyboxCaptureView), or -1 for the frame's
 	int           onMirror;     // [rc4l] the line mirror whose face a decal is stuck to, drawn over that mirror's surface, or -1
-	int           linkId;       // [rc4l] numsubsectors plus the sidedef a wall was baked from, the id GL's light links name it by, or -1 to place it by geometry (PieceStackId)
+	int           linkId;       // [rc4l] a flat's subsector or numsubsectors plus the sidedef a wall was baked from, the id GL's light links name it by, or -1 to place it by geometry (PieceStackId)
 	// [rc4l] Where a level surface's light comes from when the sector light table reproduces it exactly (CaptureLevelShadingFrom), sector -1 for a surface shaded only as baked.
 	SectorLightRef sectorLight;
 	bool          sectorLitNoFog;   // [rc4l] the noFog its shading was captured with
@@ -265,16 +266,30 @@ void MeshFreeLevel();
 // buffer is full or the input is unusable, in which case the caller keeps streaming that wall.
 // Make a range draw nothing without freeing it, so a re-bake can write straight back over it.
 void MeshSquash(const MeshRange &range);
+// [Doruk-Aksoy] A piece's vertices, to be moved where they lie by any thread that has the piece to itself; MeshMoveRange or MeshTurnRange tells of it.
+MeshVertex *MeshRangeVertices(const MeshRange &range);
+// [Doruk-Aksoy] A piece whose vertices moved where they lie, which the backend sends again with nothing else of the piece but where it faces.
+void MeshMoveRange(const MeshRange &range);
+// [Doruk-Aksoy] ...and one that faces another way then.
+void MeshTurnRange(const MeshRange &range, float normX, float normZ);
 
 bool MeshStore(MeshRange &range, const MeshVertex *verts, int count);
+// [Doruk-Aksoy] While one lives, a range stored at another size than it has gets room to spare, for surfaces a change of the level's geometry reshapes tic after tic.
+struct MeshRoomScope
+{
+	MeshRoomScope();
+	~MeshRoomScope();
+};
 
 // [rc4l] The span the backend must upload again after a door, lift or crusher rewrote a seg's vertices, in mesh-vertex units and only when the bytes actually changed.
 void MeshTakeDirty(unsigned int &lo, unsigned int &hi);
 
 // [rc4l] The dirty spans, itemised. One lo..hi covers everything BETWEEN two changes, which on a
-// large level is the whole world; these are the ranges that actually moved. NULL means the list
-// overflowed and the caller should fall back to the span.
+// large level is the whole world; these are the ranges that actually moved. A count of -1 means the
+// list overflowed and the caller should fall back to the span.
 const MeshRange *MeshTakeDirtyRanges(int &count);
+// [Doruk-Aksoy] The ranges MeshMoveRange gave out since, which MeshTakeDirtyRanges leaves out.
+const std::vector<MeshRange> &MeshMovedRanges();
 
 // [rc4l] Changes when the piece LAYOUT changes -- a piece appearing, moving, resizing, or changing
 // the base texture or blend mode that decides its batch. Not shading, and not an animated material
@@ -320,6 +335,8 @@ unsigned int MeshRebatchRevision();
 unsigned int MeshRepaintRevision();
 void MeshTakeRepaints(const unsigned int *&list, int &count);
 void MeshClearRepaints();
+// [Doruk-Aksoy] Those of them that may not wait (ComputeRepaintWaits), listed apart and handed over once.
+void MeshTakeUrgentRepaints(std::vector<unsigned int> &out);
 // [rc4l] The pieces that moved between batches since the last clear, by index, and whether the list was cut short, so a backend moves just those instead of rebuilding.
 void MeshTakeRebatches(const unsigned int *&list, int &count, bool &overflowed);
 void MeshClearRebatches();

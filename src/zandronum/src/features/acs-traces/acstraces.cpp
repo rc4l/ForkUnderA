@@ -27,6 +27,7 @@
 #include "features/acs-fields/computation/fields_compute.h"
 #include "features/acs-handles/acshandles.h"
 #include "features/acs-queries/acsqueries.h"
+#include "features/level-geometry/levelgeometry.h"
 #include "features/net-snapshot/ghostactor.h"
 
 // [Doruk-Aksoy] The SAVEVER from which scripts save their tracers, and from which tracers save their rules.
@@ -439,25 +440,29 @@ int32_t LineInfo(int line, int prop)
 {
 	if (line < 0 || line >= numlines)
 		return 0;
+	if (prop >= kLiOwnCount)
+		return levelgeometry::LineProp(line, prop);
 	const line_t &l = lines[line];
-	const int32_t values[kLiPropCount] = {
+	const int32_t values[kLiOwnCount] = {
 		int32_t(l.flags), l.special, l.args[0], l.args[1], l.args[2], l.args[3], l.args[4],
 		tagManager.GetFirstLineID(&l), SectorOf(l.frontsector), SectorOf(l.backsector), int32_t(l.activation), ToAcs(l.Alpha),
 		ToAcs(l.v1->x), ToAcs(l.v1->y), ToAcs(l.v2->x), ToAcs(l.v2->y),
 	};
-	return ComputeInfoProp(values, kLiPropCount, prop);
+	return ComputeInfoProp(values, kLiOwnCount, prop);
 }
 
 int32_t SectorInfo(int sector, int prop)
 {
 	if (sector < 0 || sector >= numsectors)
 		return 0;
+	if (prop >= kSiOwnCount)
+		return levelgeometry::SectorProp(sector, prop);
 	const sector_t &s = sectors[sector];
-	const int32_t values[kSiPropCount] = {
+	const int32_t values[kSiOwnCount] = {
 		ToAcs(s.GetPlaneTexZ(sector_t::floor)), ToAcs(s.GetPlaneTexZ(sector_t::ceiling)), s.lightlevel, s.special,
 		tagManager.GetFirstSectorTag(&s), int32_t(s.Flags), s.damage.amount,
 	};
-	return ComputeInfoProp(values, kSiPropCount, prop);
+	return ComputeInfoProp(values, kSiOwnCount, prop);
 }
 
 void SerializeScript(FArchive &arc, ScriptTracers &tracers)

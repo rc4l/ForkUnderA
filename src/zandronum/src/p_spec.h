@@ -108,6 +108,7 @@ public:
 	bool AffectsWall (int wallnum) const { return m_Type == sc_side && m_Affectee == wallnum; }
 	int GetWallNum () const { return m_Type == sc_side ? m_Affectee : -1; }
 	void SetRate (fixed_t dx, fixed_t dy) { m_dx = dx; m_dy = dy; }
+	void CopyTo (int side) const;	// [Doruk-Aksoy] features/level-edit: another of a wall's, for a side split from it
 	bool IsType (EScrollType type) const { return type == m_Type; }
 	int GetAffectee () const { return m_Affectee; }
 	int GetScrollParts() const { return m_Parts; }

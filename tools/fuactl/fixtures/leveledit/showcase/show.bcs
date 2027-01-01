@@ -1,0 +1,161 @@
+// What scripts can do with fua_MoveVertex, fua_MoveSector, fua_RotateSector, fua_SplitLine and fua_AddSector, one idea a map.
+#import "zcommon.bcs"
+
+int Tagged( int tag ) {
+   return fua_TaggedSector( tag, 0 );
+}
+
+// Each map starts its own.
+script "Showcase" open {
+   Delay( 35 );
+   switch ( GetLevelInfo( LEVELINFO_LEVELNUM ) ) {
+   case 1: ACS_NamedExecute( "Raft", 0 ); break;
+   case 2: ACS_NamedExecute( "Breathe", 0 ); break;
+   case 3: Print( s: "Fire rockets at the floor and the walls" ); break;
+   case 4: ACS_NamedExecute( "Close", 0 ); break;
+   case 5: ACS_NamedExecute( "Maze", 0 ); break;
+   case 6: ACS_NamedExecute( "Stairs", 0 ); break;
+   }
+}
+
+script "Camera" ( int x, int y, int z, int look ) {
+   // look is the angle * 100 + the pitch, in degrees.
+   int angle = look / 100, pitch = look % 100;
+   Thing_Remove( 900 );
+   Spawn( "SecurityCamera", x << 16, y << 16, z << 16, 900 );
+   // The camera sets its own pitch as it starts.
+   Delay( 1 );
+   SetActorAngle( 900, ( angle << 16 ) / 360 );
+   SetActorPitch( 900, ( pitch << 16 ) / 360 );
+   SetActivator( 0, AAPTR_PLAYER1 );
+   ChangeCamera( 900, true, false );
+}
+
+// MAP01: a raft that crosses the nukage and a turning island, real floors with monsters on them.
+script "Raft" ( void ) {
+   int raft = Tagged( 1 ), island = Tagged( 2 );
+   while ( true ) {
+      for ( int i = 0; i < 160; ++i ) {
+         fua_MoveSector( raft, i < 80 ? 4.0 : -4.0, 0.0 );
+         fua_RotateSector( island, 1.0 / 210 );
+         Delay( 1 );
+      }
+   }
+}
+
+// MAP02: a corridor whose walls breathe.
+int corridor[ 64 ];
+fixed homey[ 64 ];
+script "Breathe" ( void ) {
+   int count = 0;
+   for ( int side = 1; side <= 2; ++side ) {
+      int wall = fua_LineWithId( side, 0 );
+      // Each split leaves the rest of the wall as a new line, cut again at the next step.
+      for ( int left = 24; left > 1; --left ) {
+         int vertex = fua_SplitLine( wall, 1.0 / left );
+         corridor[ count ] = vertex;
+         homey[ count++ ] = fua_VertexY( vertex );
+         wall = fua_VertexLine( vertex, 1 );
+      }
+   }
+   for ( int t = 0;; ++t ) {
+      for ( int i = 0; i < count; ++i ) {
+         int corner = corridor[ i ];
+         fixed swell = Sin( FixedDiv( fua_VertexX( corner ), 512.0 ) + t * 1.0 / 105 ) * 28 + Sin( FixedDiv( fua_VertexX( corner ), 190.0 ) - t * 1.0 / 60 ) * 12;
+         fua_MoveVertex( corner, fua_VertexX( corner ), homey[ i ] + ( homey[ i ] > 0 ? swell : -swell ) );
+      }
+      Delay( 1 );
+   }
+}
+
+// MAP03: a rocket (its Death state) digs a pit in the floor, or knocks a dent in the wall.
+script "Blast" ( void ) {
+   fixed x = GetActorX( 0 ), y = GetActorY( 0 );
+   int wall = fua_NearestLine( x, y, 32.0, FUA_WALL_ONESIDED );
+   if ( wall < 0 ) {
+      // Each pit has a tag of its own, so one is dug without the rest.
+      int tag = 1000 + fua_LevelCount( FUA_COUNT_SECTORS );
+      if ( GetActorZ( 0 ) - GetActorFloorZ( 0 ) < 32.0 && fua_AddSector( x, y, Random( 44.0, 60.0 ), Random( 6, 9 ), tag, Random( 0.0, 1.0 ) ) >= 0 ) {
+         Delay( 1 );
+         ChangeFloor( tag, "FLAT10" );
+         SetLineTexture( tag, 0, 2, "ASHWALL2" );
+         SetLineTexture( tag, 1, 2, "ASHWALL2" );
+         Floor_LowerByValue( tag, 96, 24 );
+      }
+      terminate;
+   }
+   fixed length = fua_LineInfo( wall, LI_LENGTH );
+   fixed along = FixedDiv( VectorLength( fua_LineFromPoint( wall, x, y, FUA_NEAR_X ) - fua_VertexX( fua_LineInfo( wall, LI_V1 ) ),
+      fua_LineFromPoint( wall, x, y, FUA_NEAR_Y ) - fua_VertexY( fua_LineInfo( wall, LI_V1 ) ) ), length );
+   fixed half = FixedDiv( 40.0, length );
+   if ( along - half < 0.02 || along + half > 0.98 ) {
+      terminate;
+   }
+   fixed angle = fua_LineInfo( wall, LI_ANGLE );
+   int first = fua_SplitLine( wall, along - half );
+   int middle = fua_SplitLine( fua_VertexLine( first, 1 ), FixedDiv( half, 1.0 - along + half ) );
+   fua_SplitLine( fua_VertexLine( middle, 1 ), FixedDiv( half, 1.0 - along ) );
+   // A wall's front is on its right, so its left is into the rock.
+   fua_MoveVertex( middle, fua_VertexX( middle ) - Sin( angle ) * 36, fua_VertexY( middle ) + Cos( angle ) * 36 );
+}
+
+// MAP04: an arena that closes in, and lets go.
+script "Close" ( void ) {
+   int arena = Tagged( 4 );
+   int count = fua_SectorInfo( arena, SI_VERTEXCOUNT );
+   int who[32], homeX[32], homeY[32];
+   int query = fua_QueryCreate();
+   fua_QueryFilter( query, FQ_MONSTER );
+   int monsters = fua_FindActors( query, 0, 0, 0, 1024.0 );
+   for ( int m = 0; m < monsters && m < 32; ++m ) {
+      who[m] = fua_FoundActor( query, m );
+      homeX[m] = GetActorX( who[m] );
+      homeY[m] = GetActorY( who[m] );
+   }
+   while ( true ) {
+      for ( int t = 0; t < 280; ++t ) {
+         fixed scale = t < 140 ? 1.0 - 0.004 : FixedDiv( 1.0, 1.0 - 0.004 );
+         for ( int i = 0; i < count; ++i ) {
+            int vertex = fua_SectorVertex( arena, i );
+            fua_MoveVertex( vertex, FixedMul( fua_VertexX( vertex ), scale ), FixedMul( fua_VertexY( vertex ), scale ) );
+         }
+         Delay( 1 );
+      }
+      fua_ResetVertex( -1 );
+      Delay( 1 );
+      for ( int back = 0; back < monsters && back < 32; ++back ) {
+         SetActorPosition( who[back], homeX[back], homeY[back], 0, 0 );
+      }
+      Delay( 34 );
+   }
+}
+
+// MAP05: a maze of turning walls.
+script "Maze" ( void ) {
+   while ( true ) {
+      for ( int group = 0; group < 2; ++group ) {
+         for ( int t = 0; t < 45; ++t ) {
+            for ( int i = 0; i < 25; ++i ) {
+               if ( i % 2 == group ) {
+                  fua_RotateSector( Tagged( 100 + i ), 0.25 / 45 );
+               }
+            }
+            Delay( 1 );
+         }
+         Delay( 20 );
+      }
+   }
+}
+
+// MAP06: steps grow out of the floor up to a ledge, wherever the script wants them.
+script "Stairs" ( void ) {
+   for ( int i = 0; i < 14; ++i ) {
+      fixed turn = i * 1.0 / 16 + 0.104;
+      fua_AddSector( Cos( turn ) * 200, Sin( turn ) * 200, 36.0, i % 2 ? 6 : 4, 200 + i, turn + 0.125 );
+   }
+   Delay( 1 );
+   for ( int step = 0; step < 14; ++step ) {
+      Floor_RaiseByValue( 200 + step, 24, 14 * ( step + 1 ) );
+      Delay( 6 );
+   }
+}

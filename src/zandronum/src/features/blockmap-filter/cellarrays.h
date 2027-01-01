@@ -8,6 +8,7 @@
 #include "features/blockmap-filter/computation/cellarrays_compute.h"
 #include <cstddef>
 #include <cstdint>
+#include <vector>
 
 class AActor;
 struct FBlockNode;
@@ -36,6 +37,9 @@ const std::vector<ThingEntry> &Things(int cell);
 
 // [Doruk-Aksoy] Builds the static line arrays not built yet, at the end of level setup so no later thread builds them.
 void BuildStaticLines();
+
+// [Doruk-Aksoy] features/level-edit: the static line arrays of these cells read again off the blockmap, whose lines moved.
+void PatchStaticLines(const std::vector<int> &cells);
 
 // [Doruk-Aksoy] Whether the sight arrays hold this level's lines, which they do unless a line lies past 32 bits.
 bool SightReady();

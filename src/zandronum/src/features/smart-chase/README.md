@@ -170,6 +170,10 @@ Everything that moves is read again at the next refresh, only round where it mov
   it, so both stops are linked. Stepping on and off costs `kLiftWait` each, and a monster it is not there for waits
   as it does for another in its way. A platform that stays where it goes, and one not running, is read as it stands.
 
+- **Walls moved by scripts** (`features/level-edit`): the links are read again where they were and are. Once sectors, lines or
+  3D floors came or went, the maps are made anew a second after the last change, and until then the plain chase leads. A solid 3D
+  floor carried by its sector is walked onto by the plain chase alone, since its layer keeps the cells it had.
+
 ## Tools
 
 All are dev-mode tools left out of public builds.
@@ -182,7 +186,7 @@ All are dev-mode tools left out of public builds.
   refreshes, the players to build for, and whether a map ends once every monster using it is reached.
 - `fua_dev_smartchase_times` times each chase call and look and checks each walk for `stats`; it costs more than what it
   measures, so it is off when a total is taken.
-- `fua_dev_smartchase_do stats | reset | walk [count] [spots] | check [floors] | dump <file> [group]`: costs and
+- `fua_dev_smartchase_do stats | reset | walk [count] [spots] | check [floors, 0 for none] | dump <file> [group]`: costs and
   answers, a walk of the routes to the players (or to random monsters' places) with the engine's own position
   check, links read again after random floors move against a full reading, and the distances for a picture.
 
@@ -194,6 +198,7 @@ All are dev-mode tools left out of public builds.
 - `po_man.cpp`, where a polyobject moved or turned: `PolyMoved`.
 - `p_spec.cpp`, `P_ActivateLine`: `PlayerCrossed`.
 - `p_spec.h`: `DPlat::GetType`.
+- `features/level-edit/leveledit.cpp`, before a change is taken over: `WallsMoved`, `LevelRemade`.
 - `p_lnspec.cpp` and `p_acs.cpp`, where a line's blocking changes: `LinesChanged`.
 - `features/fine-chase`: `A_fua_Chase` plans by these maps and settles its jams by `Step` and `P_NewChaseDir`; `Follows` counts its walkers without the flag.
 - `p_enemy.cpp`: `Turn` in `P_NewChaseDir`, `Holds` and `Step` for `P_SmartMove` in `A_DoChase`, `Bend` in `P_Move`, and `NoteWalk`.

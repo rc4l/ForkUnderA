@@ -24,6 +24,10 @@ void ComputeSliceSeed(ClipRanges &clip, unsigned from, unsigned to);
 
 // [rc4l] Each node's subsector count, so a walk can number each subsector by its place in the front-to-back order from any eye: the front child's leaves come first.
 void ComputeLeafCounts(const CoverageNode *nodes, int count, std::vector<int> &leaves);
+// [Doruk-Aksoy] Those counts for the nodes at 0 alone, each node above one of them at 0 too.
+void ComputeMissingLeafCounts(const CoverageNode *nodes, int count, std::vector<int> &leaves);
+// [Doruk-Aksoy] The links up (parent times two plus child, -1 at the root) of a subtree made anew at child `up`, and the leaf counts in it and above it put back to 0 for ComputeMissingLeafCounts.
+void ComputePatchedLinks(const CoverageNode *nodes, int root, int up, std::vector<int> &nodeUp, std::vector<int> &subUp, std::vector<int> &leaves);
 
 // [rc4l] A box's sides as a node keeps them, raw 16.16.
 enum { kBoxTop, kBoxBottom, kBoxLeft, kBoxRight };

@@ -29,6 +29,7 @@
 
 
 #include <math.h>
+#include <cstddef>
 #include <cstring>
 #ifdef _MSC_VER
 #include <malloc.h>		// for alloca()
@@ -113,6 +114,11 @@
 #include "features/fine-chase/finechase.h"
 #include "features/smart-chase/smartchase.h"
 #include "features/bspgrid/bspgrid.h"   // [Doruk-Aksoy] where a subsector walk starts
+#include "features/level-patch/spareslots.h"   // [Doruk-Aksoy] the slots kept free for lines and sectors added in play
+#include "features/level-edit/leveledit.h"   // [Doruk-Aksoy] ForgetLevel, PrepareLevel, LevelLoaded
+#include "features/level-edit/leveltree.h"   // [Doruk-Aksoy] HasRoom
+#include "features/level-edit/computation/blockcells_compute.h"   // [Doruk-Aksoy] ComputeBlockCells
+#include "features/level-geometry/levelgeometry.h"   // [Doruk-Aksoy] what ACS asked of the last level goes with it
 #include "features/blockmap-filter/cellarrays.h"   // [Doruk-Aksoy] the cells' arrays beside the blockmap's lists
 #include "features/net-session/netrole.h"
 #include "features/hud-hidden/hudhidden.h"   // [Doruk-Aksoy] zx::hudhidden::Reset
@@ -1601,7 +1607,7 @@ void P_LoadSectors (MapData *map, FMissingTextureTracker &missingtex)
 	int					lumplen = map->Size(ML_SECTORS);
 
 	numsectors = lumplen / sizeof(mapsector_t);
-	sectors = new sector_t[numsectors];		
+	sectors = new sector_t[numsectors + zx::leveledit::kSpareSectors];	// [Doruk-Aksoy] features/level-edit: room for sectors added in play
 	memset (sectors, 0, numsectors*sizeof(sector_t));
 
 	if (level.flags & LEVEL_SNDSEQTOTALCTRL)
@@ -1618,7 +1624,7 @@ void P_LoadSectors (MapData *map, FMissingTextureTracker &missingtex)
 	ss = sectors;
 	
 	// Extended properties
-	sectors[0].e = new extsector_t[numsectors];
+	sectors[0].e = new extsector_t[numsectors + zx::leveledit::kSpareSectors];
 
 	for (i = 0; i < numsectors; i++, ss++, ms++)
 	{
@@ -2288,7 +2294,7 @@ void P_LoadLineDefs (MapData * map)
 	maplinedef_t *mld;
 		
 	numlines = lumplen / sizeof(maplinedef_t);
-	lines = new line_t[numlines];
+	lines = new line_t[numlines + zx::leveledit::kSpareLines];
 	linemap.Resize(numlines);
 	memset (lines, 0, numlines*sizeof(line_t));
 
@@ -2377,7 +2383,7 @@ void P_LoadLineDefs2 (MapData * map)
 	maplinedef2_t *mld;
 		
 	numlines = lumplen / sizeof(maplinedef2_t);
-	lines = new line_t[numlines];
+	lines = new line_t[numlines + zx::leveledit::kSpareLines];
 	linemap.Resize(numlines);
 	memset (lines, 0, numlines*sizeof(line_t));
 
@@ -2479,7 +2485,7 @@ static void P_AllocateSideDefs (int count)
 {
 	int i;
 
-	sides = new side_t[count];
+	sides = new side_t[count + zx::leveledit::kSpareSides];
 	memset (sides, 0, count*sizeof(side_t));
 
 	sidetemp = new sidei_t[MAX(count,numvertexes)];
@@ -2947,9 +2953,9 @@ static void CreatePackedBlockmap (TArray<int> &BlockMap, TArray<int> *blocks, in
 #define BLOCKBITS 7
 #define BLOCKSIZE 128
 
-static void P_CreateBlockMap ()
+static void P_CreateBlockMap (int margin = 0)
 {
-	TArray<int> *BlockLists, *block, *endblock;
+	TArray<int> *BlockLists;
 	int adder;
 	int bmapwidth, bmapheight;
 	int minx, maxx, miny, maxy;
@@ -2976,6 +2982,12 @@ static void P_CreateBlockMap ()
 	maxy >>= FRACBITS;
 	miny >>= FRACBITS;
 
+	// [Doruk-Aksoy] Room round a map whose outer walls move, short of where coordinates end.
+	minx = MIN (minx, MAX (minx - margin, -32768));
+	miny = MIN (miny, MAX (miny - margin, -32768));
+	maxx = MAX (maxx, MIN (maxx + margin, 32767));
+	maxy = MAX (maxy, MIN (maxy + margin, 32767));
+
 	bmapwidth =	 ((maxx - minx) >> BLOCKBITS) + 1;
 	bmapheight = ((maxy - miny) >> BLOCKBITS) + 1;
 
@@ -2988,120 +3000,16 @@ static void P_CreateBlockMap ()
 
 	BlockLists = new TArray<int>[bmapwidth * bmapheight];
 
+	// [Doruk-Aksoy] The walk is features/level-edit's ComputeBlockCells, which finds a moved line's cells too.
+	const zx::leveledit::BlockShape shape = { minx, miny, bmapwidth, bmapheight };
 	for (line = 0; line < numlines; ++line)
 	{
-		int x1 = (int)(lines[line].v1->x >> FRACBITS);
-		int y1 = (int)(lines[line].v1->y >> FRACBITS);
-		int x2 = (int)(lines[line].v2->x >> FRACBITS);
-		int y2 = (int)(lines[line].v2->y >> FRACBITS);
-		int dx = x2 - x1;
-		int dy = y2 - y1;
-		int bx = (x1 - minx) >> BLOCKBITS;
-		int by = (y1 - miny) >> BLOCKBITS;
-		int bx2 = (x2 - minx) >> BLOCKBITS;
-		int by2 = (y2 - miny) >> BLOCKBITS;
-
-		block = &BlockLists[bx + by * bmapwidth];
-		endblock = &BlockLists[bx2 + by2 * bmapwidth];
-
-		if (block == endblock)	// Single block
-		{
-			block->Push (line);
-		}
-		else if (by == by2)		// Horizontal line
-		{
-			if (bx > bx2)
-			{
-				swapvalues (block, endblock);
-			}
-			do
-			{
-				block->Push (line);
-				block += 1;
-			} while (block <= endblock);
-		}
-		else if (bx == bx2)	// Vertical line
-		{
-			if (by > by2)
-			{
-				swapvalues (block, endblock);
-			}
-			do
-			{
-				block->Push (line);
-				block += bmapwidth;
-			} while (block <= endblock);
-		}
-		else				// Diagonal line
-		{
-			int xchange = (dx < 0) ? -1 : 1;
-			int ychange = (dy < 0) ? -1 : 1;
-			int ymove = ychange * bmapwidth;
-			int adx = abs (dx);
-			int ady = abs (dy);
-
-			if (adx == ady)		// 45 degrees
-			{
-				int xb = (x1 - minx) & (BLOCKSIZE-1);
-				int yb = (y1 - miny) & (BLOCKSIZE-1);
-				if (dx < 0)
-				{
-					xb = BLOCKSIZE-xb;
-				}
-				if (dy < 0)
-				{
-					yb = BLOCKSIZE-yb;
-				}
-				if (xb < yb)
-					adx--;
-			}
-			if (adx >= ady)		// X-major
-			{
-				int yadd = dy < 0 ? -1 : BLOCKSIZE;
-				do
-				{
-					int stop = (Scale ((by << BLOCKBITS) + yadd - (y1 - miny), dx, dy) + (x1 - minx)) >> BLOCKBITS;
-					while (bx != stop)
-					{
-						block->Push (line);
-						block += xchange;
-						bx += xchange;
-					}
-					block->Push (line);
-					block += ymove;
-					by += ychange;
-				} while (by != by2);
-				while (block != endblock)
-				{
-					block->Push (line);
-					block += xchange;
-				}
-				block->Push (line);
-			}
-			else					// Y-major
-			{
-				int xadd = dx < 0 ? -1 : BLOCKSIZE;
-				do
-				{
-					int stop = (Scale ((bx << BLOCKBITS) + xadd - (x1 - minx), dy, dx) + (y1 - miny)) >> BLOCKBITS;
-					while (by != stop)
-					{
-						block->Push (line);
-						block += ymove;
-						by += ychange;
-					}
-					block->Push (line);
-					block += xchange;
-					bx += xchange;
-				} while (bx != bx2);
-				while (block != endblock)
-				{
-					block->Push (line);
-					block += ymove;
-				}
-				block->Push (line);
-			}
-		}
+		if (zx::leveledit::IsRemoved (lines[line]))
+			continue;
+		const std::vector<int> cells = zx::leveledit::ComputeBlockCells ((int)(lines[line].v1->x >> FRACBITS), (int)(lines[line].v1->y >> FRACBITS),
+			(int)(lines[line].v2->x >> FRACBITS), (int)(lines[line].v2->y >> FRACBITS), shape);
+		for (size_t c = 0; c < cells.size(); ++c)
+			BlockLists[cells[c]].Push (line);
 	}
 
 	BlockMap.Reserve (bmapwidth * bmapheight);
@@ -3197,11 +3105,12 @@ static bool P_VerifyBlockMap(int count)
 // killough 3/30/98: Rewritten to remove blockmap limit
 //
 
+static void P_UseBlockMap ();
 void P_LoadBlockMap (MapData * map)
 {
 	int count = map->Size(ML_BLOCKMAP);
 
-	if (ForceNodeBuild || genblockmap ||
+	if (ForceNodeBuild || genblockmap || zx::leveledit::HasRoom () ||	// [Doruk-Aksoy] features/level-edit patches only one made here
 		count/2 >= 0x10000 || count == 0 ||
 		Args->CheckParm("-blockmap")
 		)
@@ -3244,6 +3153,12 @@ void P_LoadBlockMap (MapData * map)
 
 	}
 
+	P_UseBlockMap ();
+}
+
+// [Doruk-Aksoy] The blockmap lump's origin and size read and its cells emptied, split from P_LoadBlockMap for features/level-edit.
+static void P_UseBlockMap ()
+{
 	bmaporgx = blockmaplump[0] << FRACBITS;
 	bmaporgy = blockmaplump[1] << FRACBITS;
 	bmapwidth = blockmaplump[2];
@@ -3255,7 +3170,7 @@ void P_LoadBlockMap (MapData * map)
 	bmapnegy = bmapheight > 255 ? bmapheight - 512 : -257;
 
 	// clear out mobj chains
-	count = bmapwidth*bmapheight;
+	const int count = bmapwidth*bmapheight;
 	blocklinks = new FBlockNode *[count];
 	memset (blocklinks, 0, count*sizeof(*blocklinks));
 	blockmap = blockmaplump+4;
@@ -3273,7 +3188,81 @@ void P_LoadBlockMap (MapData * map)
 struct linf { short tag; WORD count; };
 line_t**				linebuffer;
 
-static void P_GroupLines (bool buildmap)
+// [Doruk-Aksoy] features/level-edit: the blockmap made again from the lines as they stand, once nothing is linked in the old one.
+void P_RemakeBlockMap ()
+{
+	delete[] blockmaplump;
+	delete[] blocklinks;
+	P_CreateBlockMap (1024);
+	P_UseBlockMap ();
+}
+
+static void P_GroupLines (bool buildmap, bool again = false);
+
+// [Doruk-Aksoy] features/level-edit: each sector's lines, sound origin and subsectors worked out again, its tags and slopes left alone.
+void P_RegroupLines ()
+{
+	delete[] linebuffer;
+	for (int i = 0; i < numsectors; i++)
+	{
+		sectors[i].linecount = 0;
+		sectors[i].lines = NULL;
+	}
+	P_GroupLines (true, true);
+}
+
+// [Doruk-Aksoy] Where a sector's sounds come from, split from P_GroupLines for features/level-edit.
+void P_PlaceSoundOrg (sector_t *sector)
+{
+	int j;
+	line_t *li;
+	FBoundingBox bbox;
+
+	if (sector->linecount != 0)
+	{
+		bbox.ClearBox ();
+		for (j = 0; j < sector->linecount; ++j)
+		{
+			li = sector->lines[j];
+			bbox.AddToBox (li->v1->x, li->v1->y);
+			bbox.AddToBox (li->v2->x, li->v2->y);
+		}
+	}
+
+	// set the soundorg to the middle of the bounding box
+	sector->soundorg[0] = bbox.Right()/2 + bbox.Left()/2;
+	sector->soundorg[1] = bbox.Top()/2 + bbox.Bottom()/2;
+
+	// For triangular sectors the above does not calculate good points unless the longest of the triangle's lines is perfectly horizontal and vertical
+	if (sector->linecount == 3)
+	{
+		vertex_t *Triangle[2];
+		Triangle[0] = sector->lines[0]->v1;
+		Triangle[1] = sector->lines[0]->v2;
+		if (sector->linecount > 1)
+		{
+			fixed_t dx = Triangle[1]->x - Triangle[0]->x;
+			fixed_t dy = Triangle[1]->y - Triangle[0]->y;
+			// Find another point in the sector that does not lie
+			// on the same line as the first two points.
+			for (j = 0; j < 2; ++j)
+			{
+				vertex_t *v;
+
+				v = (j == 1) ? sector->lines[1]->v1 : sector->lines[1]->v2;
+				if (DMulScale32 (v->y - Triangle[0]->y, dx,
+								Triangle[0]->x - v->x, dy) != 0)
+				{
+					sector->soundorg[0] = Triangle[0]->x / 3 + Triangle[1]->x / 3 + v->x / 3;
+					sector->soundorg[1] = Triangle[0]->y / 3 + Triangle[1]->y / 3 + v->y / 3;
+					break;
+				}
+			}
+		}
+	}
+}
+
+static void P_GroupLines (bool buildmap, bool again)
 {
 	cycle_t times[16];
 	int*				linesDoneInEachSector;
@@ -3283,7 +3272,6 @@ static void P_GroupLines (bool buildmap)
 	int					totallights;
 	line_t* 			li;
 	sector_t*			sector;
-	FBoundingBox		bbox;
 	bool				flaggedNoFronts = false;
 	unsigned int		jj;
 
@@ -3296,7 +3284,8 @@ static void P_GroupLines (bool buildmap)
 	times[0].Clock();
 	for (i = 0; i < numsubsectors; i++)
 	{
-		subsectors[i].sector = subsectors[i].firstline->sidedef->sector;
+		if (subsectors[i].numlines > 0 && subsectors[i].firstline->sidedef != NULL)	// [Doruk-Aksoy] features/level-edit names the rest
+			subsectors[i].sector = subsectors[i].firstline->sidedef->sector;
 	}
 	if (glsegextras != NULL)
 	{
@@ -3316,6 +3305,8 @@ static void P_GroupLines (bool buildmap)
 	totallights = 0;
 	for (i = 0, li = lines; i < numlines; i++, li++)
 	{
+		if (zx::leveledit::IsRemoved (*li))
+			continue;
 		if (li->frontsector == NULL)
 		{
 			if (!flaggedNoFronts)
@@ -3352,6 +3343,8 @@ static void P_GroupLines (bool buildmap)
 
 	for (sector = sectors, i = 0; i < numsectors; i++, sector++)
 	{
+		if (sector->linecount == 0 && again)
+			continue;	// [Doruk-Aksoy] said when the level loaded
 		if (sector->linecount == 0)
 		{
 			Printf ("Sector %i (tag %i) has no lines\n", i, tagManager.GetFirstSectorTag(sector));
@@ -3367,6 +3360,8 @@ static void P_GroupLines (bool buildmap)
 
 	for (i = numlines, li = lines; i > 0; --i, ++li)
 	{
+		if (zx::leveledit::IsRemoved (*li))
+			continue;
 		if (li->frontsector != NULL)
 		{
 			li->frontsector->lines[linesDoneInEachSector[li->frontsector - sectors]++] = li;
@@ -3383,49 +3378,7 @@ static void P_GroupLines (bool buildmap)
 		{
 			I_Error ("P_GroupLines: miscounted");
 		}
-		if (sector->linecount != 0)
-		{
-			bbox.ClearBox ();
-			for (j = 0; j < sector->linecount; ++j)
-			{
-				li = sector->lines[j];
-				bbox.AddToBox (li->v1->x, li->v1->y);
-				bbox.AddToBox (li->v2->x, li->v2->y);
-			}
-		}
-
-		// set the soundorg to the middle of the bounding box
-		sector->soundorg[0] = bbox.Right()/2 + bbox.Left()/2;
-		sector->soundorg[1] = bbox.Top()/2 + bbox.Bottom()/2;
-
-		// For triangular sectors the above does not calculate good points unless the longest of the triangle's lines is perfectly horizontal and vertical
-		if (sector->linecount == 3)
-		{
-			vertex_t *Triangle[2];
-			Triangle[0] = sector->lines[0]->v1;
-			Triangle[1] = sector->lines[0]->v2;
-			if (sector->linecount > 1)
-			{
-				fixed_t dx = Triangle[1]->x - Triangle[0]->x;
-				fixed_t dy = Triangle[1]->y - Triangle[0]->y;
-				// Find another point in the sector that does not lie
-				// on the same line as the first two points.
-				for (j = 0; j < 2; ++j)
-				{
-					vertex_t *v;
-
-					v = (j == 1) ? sector->lines[1]->v1 : sector->lines[1]->v2;
-					if (DMulScale32 (v->y - Triangle[0]->y, dx,
-									Triangle[0]->x - v->x, dy) != 0)
-					{
-						sector->soundorg[0] = Triangle[0]->x / 3 + Triangle[1]->x / 3 + v->x / 3;
-						sector->soundorg[1] = Triangle[0]->y / 3 + Triangle[1]->y / 3 + v->y / 3;
-						break;
-					}
-				}
-			}
-		}
-
+		P_PlaceSoundOrg (sector);
 	}
 	delete[] linesDoneInEachSector;
 	times[3].Unclock();
@@ -3433,7 +3386,8 @@ static void P_GroupLines (bool buildmap)
 	// [RH] Moved this here
 	times[4].Clock();
 	// killough 1/30/98: Create xref tables for tags
-	tagManager.HashTags();
+	if (!again)	// [Doruk-Aksoy] features/level-edit hashes only what it tagged
+		tagManager.HashTags();
 	times[4].Unclock();
 
 	times[5].Clock();
@@ -3745,6 +3699,8 @@ void P_FreeLevelData ()
 	zx::bspgrid::ForgetLevel();
 	zx::finechase::ForgetLevel();	// [Doruk-Aksoy] features/fine-chase
 	zx::smartchase::ForgetLevel();	// [Doruk-Aksoy] features/smart-chase
+	zx::levelgeometry::ForgetLevel();
+	zx::leveledit::ForgetLevel();
 	// [Doruk-Aksoy] Adapted from uzdoom@d347415aee: interpolations no thinker holds outlive their thinkers until a tic retires them, so they go before the sides and sectors they write to.
 	interpolator.ClearInterpolations();	// [RH] Nothing to interpolate on a fresh level.
 	Renderer->CleanLevelData();
@@ -4397,6 +4353,8 @@ void P_SetupLevel (const char *lumpname, int position)
 		hasglnodes = P_CheckForGLNodes();
 	}
 
+	zx::leveledit::PrepareLevel ();	// [Doruk-Aksoy] features/level-edit: spare nodes when the level's scripts may change its geometry
+
 	// [Doruk-Aksoy] Both trees are final here, so where a point's walk to its subsector can start is worked out once.
 	zx::bspgrid::BuildForLevel();
 
@@ -4518,6 +4476,7 @@ void P_SetupLevel (const char *lumpname, int position)
 		}
 		delete[] buildthings;
 	}
+	zx::levelgeometry::RememberLevel(MapThingsConverted, map->HasBehavior);
 	delete map;
 	if (oldvertextable != NULL)
 	{
@@ -4775,7 +4734,8 @@ void P_SetupLevel (const char *lumpname, int position)
 	MapThingsUserDataIndex.Clear();
 	MapThingsUserData.Clear();
 
-	if (glsegextras != NULL)
+	zx::leveledit::LevelLoaded ();
+	if (glsegextras != NULL && !zx::leveledit::HasRoom ())	// [Doruk-Aksoy] features/level-edit keeps them while it patches the nodes
 	{
 		delete[] glsegextras;
 		glsegextras = NULL;

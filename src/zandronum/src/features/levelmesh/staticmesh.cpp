@@ -2,6 +2,8 @@
 // Copyright (C) 2026 rc4l
 
 #include "features/levelmesh/staticmesh.h"
+#include <algorithm>
+#include "features/levelmesh/computation/meshroom_compute.h"   // [Doruk-Aksoy] ComputeRoomyCount
 #include "features/surfaces/computation/surfacechange_compute.h"
 #include "features/telemetry/telemetry.h"
 #include "features/hwrender/computation/dynlayout_compute.h"   // [Doruk-Aksoy] ComputeDynVertexCeiling, the stream's ceiling from the device
@@ -14,6 +16,7 @@
 #include <string.h>
 #include <algorithm>
 #include <iterator>
+#include <unordered_set>
 #include <vector>
 
 namespace zx { namespace levelmesh {
@@ -38,6 +41,7 @@ static unsigned int        g_bkDirtyHi = 0;
 // correct and merely slow; silently patching less than moved would be neither.
 static TArray<MeshRange>   g_bkDirtyList;
 static bool                g_bkDirtyOverflow = false;
+static std::vector<MeshRange> g_bkMoved;   // [Doruk-Aksoy] those whose vertices and facing alone changed
 enum { kMaxDirtyRanges = 32768 };   // a heavy frame on Sunder MAP16 re-bakes thousands of pieces
 
 static void NoteBackendDirty(unsigned int offset, unsigned int count)
@@ -115,6 +119,20 @@ static int                 g_pieces = 0, g_reallocs = 0;
 static TArray<MeshPiece>   g_pieceList; // declared here; the piece registry below fills it
 // [rc4l] range offset -> index into g_pieceList, so re-registering a piece is a lookup not a scan.
 static TMap<unsigned int, unsigned int> g_pieceByOffset;
+// [Doruk-Aksoy] Places in g_pieceList whose range was given back, for the next new pieces, or a level that changes shape every tic grew the list for good.
+static std::vector<unsigned int> g_spareListed;
+// [Doruk-Aksoy] Ranges made with room to spare (MeshRoomScope), which take fewer vertices where they lie, by offset.
+static std::unordered_set<unsigned int> g_roomy;
+static bool g_storeRoomy = false;
+MeshRoomScope::MeshRoomScope() { g_storeRoomy = true; }
+MeshRoomScope::~MeshRoomScope() { g_storeRoomy = false; }
+
+static void ForgetPieces()
+{
+	g_pieceList.Clear();
+	g_pieceByOffset.Clear();
+	g_spareListed.clear();
+}
 
 // [rc4l] See staticmesh.h; a second, hand-kept copy of GL's lighting once drifted and lost rellight, extralight and desaturation, which is why this one is ComputeShading, tested against GL's arithmetic.
 void ShadePiece(const ShadingInput &in, const ShadingEnv &env, MeshPiece &out)
@@ -333,8 +351,7 @@ void MeshInitForLevel()
 	g_used = 0;
 	g_full = false;
 	g_pieces = g_reallocs = 0;
-	g_pieceList.Clear();
-	g_pieceByOffset.Clear();
+	ForgetPieces();
 	MeshClearRebatches();
 }
 
@@ -344,6 +361,7 @@ void MeshFreeLevel()
 	g_used = 0;
 	g_full = false;
 	g_pieces = g_reallocs = 0;
+	g_roomy.clear();
 	FreeListClear();
 }
 
@@ -373,8 +391,10 @@ static void RetireRange(const MeshRange &old)
 	if (found != NULL && *found < g_pieceList.Size())
 	{
 		g_pieceList[*found].range.count = 0;   // emitters skip empty pieces
+		g_spareListed.push_back(*found);
 		g_pieceByOffset.Remove(old.offset);
 	}
+	g_roomy.erase(old.offset);
 	// ...and hand the vertices back, which is the whole of the fix.
 	FreeListPush(old.offset, old.count);
 }
@@ -403,9 +423,45 @@ void MeshSquash(const MeshRange &range)
 		g_pieceList[*found].range.count = 0;   // emitters skip it; the slot is reused on re-bake
 }
 
+MeshVertex *MeshRangeVertices(const MeshRange &range) { return &g_verts[range.offset]; }
+
+void MeshMoveRange(const MeshRange &range)
+{
+	g_bkMoved.push_back(range);
+	g_bkDirtyLo = std::min(g_bkDirtyLo, range.offset);
+	g_bkDirtyHi = std::max(g_bkDirtyHi, range.offset + range.count);
+}
+
+void MeshTurnRange(const MeshRange &range, float normX, float normZ)
+{
+	if (const unsigned *found = g_pieceByOffset.CheckKey(range.offset))
+	{
+		g_pieceList[*found].normX = normX;
+		g_pieceList[*found].normZ = normZ;
+	}
+	MeshMoveRange(range);
+}
+
+static bool StoreExactly(MeshRange &range, const MeshVertex *verts, int count);
+
 bool MeshStore(MeshRange &range, const MeshVertex *verts, int count)
 {
 	if (verts == NULL || count <= 0) return false;
+	if (range.count == (unsigned int)count) return StoreExactly(range, verts, count);
+	const bool roomy = range.count != 0 && g_roomy.count(range.offset) != 0;
+	if (!roomy && !g_storeRoomy) return StoreExactly(range, verts, count);
+	// [Doruk-Aksoy] The rest of the range is triangles of no size.
+	const int room = ComputeRoomyCount(count, roomy ? (int)range.count : 0);
+	static std::vector<MeshVertex> padded;
+	padded.assign(verts, verts + count);
+	padded.resize(room, verts[count - 1]);
+	if (!StoreExactly(range, padded.data(), room)) return false;
+	g_roomy.insert(range.offset);
+	return true;
+}
+
+static bool StoreExactly(MeshRange &range, const MeshVertex *verts, int count)
+{
 	if (g_full) return false;
 
 	// Reuse in place when the size is unchanged -- the normal case, since a wall's vertex count only
@@ -494,18 +550,21 @@ void MeshTakeDirty(unsigned int &lo, unsigned int &hi)
 	g_bkDirtyHi = 0;
 }
 
-// The same claim, itemised. Returns NULL when the list overflowed, which means "assume everything
+// The same claim, itemised. Returns NULL and a count of -1 when the list overflowed, which means "assume everything
 // in lo..hi moved" rather than "nothing did".
 const MeshRange *MeshTakeDirtyRanges(int &count)
 {
-	if (g_bkDirtyOverflow) { count = 0; return NULL; }
+	if (g_bkDirtyOverflow) { count = -1; return NULL; }
 	count = (int)g_bkDirtyList.Size();
 	return count ? &g_bkDirtyList[0] : NULL;
 }
 
+const std::vector<MeshRange> &MeshMovedRanges() { return g_bkMoved; }
+
 void MeshClearDirtyRanges()
 {
 	g_bkDirtyList.Clear();
+	g_bkMoved.clear();
 	g_bkDirtyOverflow = false;
 }
 
@@ -534,6 +593,7 @@ static int g_layoutNew = 0, g_layoutResized = 0, g_layoutRebatched = 0;
 // MeshRegisterPiece and features/surfaces/computation/surfacechange_compute.h.
 static unsigned int g_rebatchRevision = 0, g_repaintRevision = 0;
 static TArray<unsigned int> g_repaints;
+static std::vector<unsigned int> g_urgentRepaints;
 // [rc4l] The pieces that moved between batches since the backend last looked, and whether more did than the list holds.
 static TArray<unsigned int> g_rebatches;
 static bool g_rebatchesOverflowed = false;
@@ -577,6 +637,7 @@ static zx::surfaces::SurfaceKey KeyOf(const MeshPiece &p)
 	k.litContrast = p.sectorLight.contrast;
 	k.litFlags = (p.sectorLight.sideAbsolute ? 1u : 0u) | (p.sectorLight.sideLightFog ? 2u : 0u) | (p.sectorLitNoFog ? 4u : 0u);
 	k.liftSlot = p.liftSlot;
+	k.linkId = p.linkId;
 	const float terms[] = { p.tint.r, p.tint.g, p.tint.b, p.tint.strength, p.tint.top, p.tint.bottom, p.tint.glow ? 1.f : 0.f, p.floodZ, p.flood ? 1.f : 0.f, (float)p.desaturation };
 	static_assert(4 * 4 + sizeof(p.floodUV) / sizeof(float) + sizeof(terms) / sizeof(float) == zx::surfaces::SurfaceKey::kPaintFloats, "the key holds every one of these");
 	float *to = k.paint;
@@ -595,6 +656,7 @@ static void CountRepaintCauses(unsigned causes)
 	if (causes & zx::surfaces::kRepaintNormal) ZX_COUNT("levelmesh/repaint_normal", "pieces", 1);
 	if (causes & zx::surfaces::kRepaintScroll) ZX_COUNT("levelmesh/repaint_scroll", "pieces", 1);
 	if (causes & zx::surfaces::kRepaintLift) ZX_COUNT("levelmesh/repaint_lift", "pieces", 1);
+	if (causes & zx::surfaces::kRepaintLink) ZX_COUNT("levelmesh/repaint_link", "pieces", 1);
 }
 
 void MeshRegisterPiece(const MeshPiece &piece)
@@ -619,7 +681,8 @@ void MeshRegisterPiece(const MeshPiece &piece)
 		// which is why moving geometry needed a separate dirty-vertex channel to be repainted.
 		const zx::surfaces::SurfaceKey was = KeyOf(g_pieceList[*found]), now = KeyOf(piece);
 		const zx::surfaces::SurfaceChange what = zx::surfaces::ComputeSurfaceChange(was, now);
-		if (what == zx::surfaces::kSurfaceRepaint) CountRepaintCauses(zx::surfaces::ComputeRepaintCauses(was, now));
+		const unsigned causes = what == zx::surfaces::kSurfaceRepaint ? zx::surfaces::ComputeRepaintCauses(was, now) : 0;
+		CountRepaintCauses(causes);
 		g_pieceList[*found] = piece;
 		if (what == zx::surfaces::kSurfaceRebatch)
 		{
@@ -637,12 +700,20 @@ void MeshRegisterPiece(const MeshPiece &piece)
 			//
 			// Since the per-piece shading moved out of the vertices and into a record of its own, a
 			// repaint is a sixty-four byte upload, so there is no reason to be shy about listing one.
-			if (g_repaints.Size() < 8192) g_repaints.Push(*found);
+			if (!zx::surfaces::ComputeRepaintWaits(causes)) g_urgentRepaints.push_back(*found);
+			else if (g_repaints.Size() < 8192) g_repaints.Push(*found);
 			g_repaintRevision++;
 		}
 		return;
 	}
-	const unsigned idx = g_pieceList.Push(piece);
+	unsigned idx;
+	if (g_spareListed.empty()) idx = g_pieceList.Push(piece);
+	else
+	{
+		idx = g_spareListed.back();
+		g_spareListed.pop_back();
+		g_pieceList[idx] = piece;
+	}
 	g_pieceByOffset.Insert(piece.range.offset, idx);
 	g_layoutGen++; g_layoutNew++;   // a piece that was not there before
 }
@@ -657,7 +728,13 @@ void MeshTakeRepaints(const unsigned int *&list, int &count)
 	list = count ? &g_repaints[0] : 0;
 }
 
-void MeshClearRepaints() { g_repaints.Clear(); }
+void MeshClearRepaints() { g_repaints.Clear(); g_urgentRepaints.clear(); }
+
+void MeshTakeUrgentRepaints(std::vector<unsigned int> &out)
+{
+	out.clear();
+	out.swap(g_urgentRepaints);
+}
 
 void MeshTakeRebatches(const unsigned int *&list, int &count, bool &overflowed)
 {
@@ -713,8 +790,7 @@ const MeshPiece *MeshPieces(int &count)
 void MeshClearPieces()
 {
 	g_layoutGen++;
-	g_pieceList.Clear();
-	g_pieceByOffset.Clear();
+	ForgetPieces();
 	MeshClearRebatches();
 }
 

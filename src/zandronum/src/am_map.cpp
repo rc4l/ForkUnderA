@@ -25,6 +25,7 @@
 //-----------------------------------------------------------------------------
 
 #include <stdio.h>
+#include "features/level-edit/levelfollow.h"
 #include "features/line-specials/computation/automap_compute.h"	// [Doruk-Aksoy] automap styles
 #include "features/handoff/effects.h"   // [rc4l] QueuedForHandoff
 
@@ -2030,11 +2031,15 @@ void AM_drawSubsectors()
 					floorplane = rover->top.plane;
 					sector_t *model = rover->top.model;
 					int selector = (rover->flags & FF_INVERTPLANES) ? sector_t::floor : sector_t::ceiling;
-					rotation = 0 - model->GetAngle(selector);
+					// [Doruk-Aksoy] features/level-edit: where a sector that moved took it.
+					fixed_t xoffs = model->GetXOffset(selector), yoffs = model->GetYOffset(selector);
+					angle_t angle = model->GetAngle(selector);
+					zx::leveledit::PlaceOnFloor(*rover, model, xoffs, yoffs, angle);
+					rotation = 0 - angle;
 					scalex = model->GetXScale(selector);
 					scaley = model->GetYScale(selector);
-					originpt.x = -model->GetXOffset(selector) >> FRACTOMAPBITS;
-					originpt.y = model->GetYOffset(selector) >> FRACTOMAPBITS;
+					originpt.x = -xoffs >> FRACTOMAPBITS;
+					originpt.y = yoffs >> FRACTOMAPBITS;
 					break;
 				}
 			}

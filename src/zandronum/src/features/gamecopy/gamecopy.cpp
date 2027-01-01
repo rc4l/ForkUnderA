@@ -14,6 +14,8 @@
 #include "features/gamecopy/level.h"
 #include "features/gamecopy/particles.h"
 #include "features/gamecopy/decals.h"
+#include "features/level-patch/levelpatch.h"
+#include "features/level-patch/spareslots.h"   // [Doruk-Aksoy] the spare slots a map keeps
 #include "features/gamecopy/seen.h"
 #include "features/gamecopy/polyobjs.h"
 #include "features/gamecopy/scanpool.h"   // [Doruk-Aksoy] the game thread's own pool at a tic's end
@@ -122,6 +124,7 @@ enum { kShape = 1, kPlacement = 2, kLook = 4 };
 
 Blends g_blends;      // [rc4l] what frames blend, from the last fill
 FillStamp g_filled;   // [rc4l] the tic and server packets the copy was last taken at, tic -1 for none this level
+bool g_reshaped = false;   // [Doruk-Aksoy] whether the map changed shape since the last fill, whose tic's scan is void though the logs hold everything else that changed
 bool g_levelLoaded = false;   // [rc4l] whether a level is set up for the copy to read, from InitLevel until ForgetLevel
 Blends g_gathering;   // [rc4l] what the interpolations add while a fill gathers
 zx::frame::OracleTally g_before, g_after;
@@ -195,6 +198,7 @@ int ChangePlane(const sector_splane_t (&rc)[2], const sector_splane_t (&live)[2]
 	return change;
 }
 template <class R, class L> int ChangeShape(const R &rc, const L &live) { return Same(rc, live) ? 0 : kShape; }
+template <class R, class L> int ChangePlacement(const R &rc, const L &live) { return Same(rc, live) ? 0 : kPlacement; }
 template <class R, class L> int ChangeLook(const R &rc, const L &live) { return Same(rc, live) ? 0 : (kLook | kShape); }
 
 template <class R, class L> void Take(R &rc, const L &live) { rc = live; }
@@ -454,6 +458,10 @@ static void RestartNoted(NotedKind &k, int count)
 // [rc4l] Every item's state as the copy holds it now kept for the next scan, as a level starts.
 void KeepAllTaken()
 {
+	// [Doruk-Aksoy] With the room features/level-edit adds into, or the first side it added to Sunder MAP11 had all 65,929 copied.
+	g_sectorTaken.reserve(numsectors + leveledit::kSpareSectors);
+	g_sideTaken.reserve(numsides + leveledit::kSpareSides);
+	g_lineTaken.reserve(numlines + leveledit::kSpareLines);
 	g_sectorTaken.resize(numsectors);
 	g_sideTaken.resize(numsides);
 	g_lineTaken.resize(numlines);
@@ -1671,6 +1679,7 @@ void InitLevel()
 void ForgetLevel()
 {
 	g_levelLoaded = false;
+	g_reshaped = false;
 	ResetNoted(false);
 	ComputeLogReset(g_sectorsTaken, 0, true);
 	// [Doruk-Aksoy] The actors the held list points at are about to be freed.
@@ -1684,6 +1693,41 @@ void ForgetLevel()
 	g_firstIn.clear();
 	g_skyViewpoints.clear();
 	g_planeSlots.clear();
+}
+
+void PatchLevel(const leveledit::LevelPatch &patch)
+{
+	if (!g_levelLoaded) return;
+	const auto grow = [](auto &taken, NotedKind &noted, int count, auto take)
+	{
+		const int had = (int)taken.size();
+		if (had == 0 || had >= count) return;
+		taken.resize(count);
+		if (!noted.log.whole) ComputeLogGrow(noted.log, count);
+		for (int i = had; i < count; i++) take(i);
+	};
+	const auto takeSector = [](int i) { TakeSector(sectors[i]); Bump(sectors[i], kShape | kPlacement | kLook); g_sectorTaken[i] = sectors[i].rc; };
+	const auto takeSide = [](int i, bool changed) { TakeSide(sides[i]); if (changed) sides[i].rcShape++; g_sideTaken[i] = sides[i].rc; };
+	const auto takeLine = [](int i) { TakeLine(lines[i]); g_lineTaken[i] = lines[i].rc; };
+	grow(g_sectorTaken, g_sectorsNoted, numsectors, takeSector);
+	grow(g_sideTaken, g_sidesNoted, numsides, [&takeSide](int i) { takeSide(i, true); });
+	grow(g_lineTaken, g_linesNoted, numlines, takeLine);
+	for (int i : patch.madeSectors) takeSector(i);
+	PatchXFloors(patch.madeSectors);
+	PatchXFloors(patch.floorSectors);
+	for (int i : patch.vertices) TakeVertex(vertexes[i]);
+	for (int i : patch.lines)
+	{
+		// [Doruk-Aksoy] Where a wall is the mesh has from the patch, and only its look is said here.
+		const bool reshaped = ComputeLineReshapesWalls(WallLookOf(lines[i].rc), WallLookOf(lines[i]));
+		takeLine(i);
+		for (const side_t *side : lines[i].sidedef) if (side != NULL) takeSide(int(side - sides), reshaped || SideChange(*side) != 0);
+	}
+	GrowDecalSides();
+	PatchSeen(patch);
+	g_prescan.stamp.found = false;
+	g_preTakenFresh = false;
+	g_reshaped = true;
 }
 
 void FillMap()
@@ -1941,7 +1985,9 @@ void FillNow()
 	const bool scanned = ComputePrescanFresh(g_prescan.stamp, StampNow(true), MapScanUntrusted());
 	const bool listed = ComputeActorScanFresh(g_prescan.stamp, StampNow(true), ActorScanUntrusted());
 	// [Doruk-Aksoy] A client's tics leave no scan, so its fill lists the sides from their logs itself, where comparing all 65,929 of Sunder MAP11's took 5 ms of a DnD client's tic.
-	const bool logged = ComputeFillListsNoted(scanned, client);
+	// [Doruk-Aksoy] So does one after a change of the map's shape, which its tic's scan came before.
+	const bool logged = ComputeFillListsNoted(scanned, client || g_reshaped);
+	g_reshaped = false;
 	// [Doruk-Aksoy] A client fills on almost every frame a server packet reaches, and between its tics no thinker joins or leaves a list 97% of the time.
 	const bool kept = !listed && ComputeActorListKept(g_heldMade, ListStampNow());
 	g_prescan.stamp.found = false;

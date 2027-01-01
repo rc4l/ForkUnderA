@@ -18,6 +18,8 @@ static std::unordered_map<int, SubsectorFill> g_fills;
 
 void ForgetHoles() { g_fills.clear(); }
 
+void ForgetHole(int subsector) { g_fills.erase(subsector); }
+
 void FindHoles()
 {
 	ForgetHoles();

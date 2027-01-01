@@ -35,6 +35,7 @@
 
 
 #include "p_tags.h"
+#include "features/level-edit/computation/tagitems_compute.h"
 #include "c_dispatch.h"
 
 FTagManager tagManager;
@@ -108,8 +109,26 @@ void FTagManager::RemoveSectorTags(int sect)
 				allTags[start].tag = allTags[start].target = -1;
 				start++;
 			}
+			startForSector[sect] = -1;	// [Doruk-Aksoy] so the sector can be given tags again
 		}
 	}
+}
+
+void FTagManager::RemoveLineIDs(int line)
+{
+	if (!LineHasIDs(line))
+		return;
+	for (int i = startForLine[line]; i < (int)allIDs.Size() && allIDs[i].target == line; i++)
+		allIDs[i].tag = allIDs[i].target = -1;
+	startForLine[line] = -1;
+}
+
+void FTagManager::CopyLineIDs(int from, int to)
+{
+	if (!LineHasIDs(from))
+		return;
+	for (int i = startForLine[from]; i < (int)allIDs.Size() && allIDs[i].target == from; i++)
+		AddLineID(to, allIDs[i].tag);
 }
 
 //-----------------------------------------------------------------------------
@@ -154,6 +173,10 @@ void FTagManager::AddLineID(int line, int tag)
 
 void FTagManager::HashTags()
 {
+	// [Doruk-Aksoy] features/level-edit hashes them again in play, without what it removed and the last end marker.
+	allTags.Resize((unsigned int)zx::leveledit::ComputePackedTags(allTags.Size() > 0 ? &allTags[0] : NULL, allTags.Size(), startForSector.Size() > 0 ? &startForSector[0] : NULL, startForSector.Size()));
+	allIDs.Resize((unsigned int)zx::leveledit::ComputePackedTags(allIDs.Size() > 0 ? &allIDs[0] : NULL, allIDs.Size(), startForLine.Size() > 0 ? &startForLine[0] : NULL, startForLine.Size()));
+
 	// add an end marker so we do not need to check for the array's size in the other functions.
 	static FTagItem it = { -1, -1, -1 };
 	allTags.Push(it);
