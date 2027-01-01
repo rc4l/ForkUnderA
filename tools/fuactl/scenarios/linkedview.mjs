@@ -1,22 +1,23 @@
-// [Doruk-Aksoy] Linked portals seen, UZDoom against ours: exit 0 when a linked ceiling, floor and wall window show the rooms past them, a thing standing in one shows on both its sides (MAP01), and a light shines on through both (MAP02), as UZDoom draws them.
+// [Doruk-Aksoy] Linked portals seen, UZDoom against ours: exit 0 when a linked ceiling, floor and wall window show the rooms past them, a thing standing in one shows on both its sides (MAP01), a light shines on through both (MAP02) and a mirror in the lower room is seen from above (MAP03), as UZDoom draws them.
 //
 // usage:  node scenarios/linkedview.mjs [port]
 import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";
 import { runScenarioIfMain } from "../src/template.mjs";
-import { THING } from "../src/doomnums.mjs";
+import { SPECIAL, THING } from "../src/doomnums.mjs";
 import { linkedGate, linkLine, linkPlanes } from "./linkedplay.mjs";
 
 export const DX = 4096, SIDE_Y = 2048, PLANE_Z = 128, HANGING = 20001;
 const WINDOW = [128, 384], IDS = [1, 2], TAGS = [11, 12];
 const LOWER = { heightfloor: 0, heightceiling: PLANE_Z, texturefloor: "FLOOR4_8", textureceiling: "CEIL3_5", id: TAGS[0] };
-const UPPER = { heightfloor: PLANE_Z, heightceiling: 384, texturefloor: "FLOOR0_1", textureceiling: "CEIL5_1", id: TAGS[1] };
+// [Doruk-Aksoy] No gravity, or the player would be gone through the open floor before the picture is taken.
+const UPPER = { gravity: 0, heightfloor: PLANE_Z, heightceiling: 384, texturefloor: "FLOOR0_1", textureceiling: "CEIL5_1", id: TAGS[1] };
 const BESIDE = { heightfloor: 0, heightceiling: PLANE_Z, texturefloor: "FLOOR0_1", textureceiling: "CEIL5_1" };
 
 // [Doruk-Aksoy] A tall pillar that stays where it hangs.
-export const DECORATE = `actor FuaHanging : TallTechnoPillar ${HANGING}\n{\n\t+NOGRAVITY\n}\n`;
+export const DECORATE = `actor FuaHanging : TechPillar ${HANGING}\n{\n\t+NOGRAVITY\n}\n`;
 
 // [Doruk-Aksoy] A lower room, one on its ceiling and one past its east wall's window; each wall a texture of its own.
-export function buildLinkedViewMap({ lightlevel, dark }) {
+export function buildLinkedViewMap({ lightlevel, dark, mirror }) {
   const m = new UdmfMap(), links = linkPlanes(...TAGS);
   const walled = (texturemiddle, lines, split, [x, y]) => (sector) => {
     const [a, b] = WINDOW.map((v) => y + v), side = { texturemiddle };
@@ -27,7 +28,7 @@ export function buildLinkedViewMap({ lightlevel, dark }) {
       linkedGate(m, px, ends[1], ends[2], sector, side, split.line, { ...BESIDE, lightlevel });
     }
   };
-  walled("STARTAN2", links.lower, { edge: "east", line: linkLine(...IDS) }, [0, 0])(m.sector({ ...LOWER, lightlevel }));
+  walled("STARTAN2", { ...links.lower, ...(mirror ? { north: { special: SPECIAL.Line_Mirror } } : {}) }, { edge: "east", line: linkLine(...IDS) }, [0, 0])(m.sector({ ...LOWER, lightlevel }));
   walled("BRICK1", links.upper, null, [DX, 0])(m.sector({ ...UPPER, lightlevel }));
   walled("COMPBLUE", {}, { edge: "west", line: linkLine(IDS[1], IDS[0]) }, [DX, SIDE_Y])(m.sector({ ...BESIDE, lightlevel }));
   m.thing({ x: 64, y: 256, angle: 0, type: 1 });
@@ -43,7 +44,7 @@ export function buildLinkedViewMap({ lightlevel, dark }) {
 }
 
 export function buildLinkedViewWad() {
-  return wad([{ name: "DECORATE", data: DECORATE }, ...mapLumps("MAP01", buildLinkedViewMap({ lightlevel: 192 })), ...mapLumps("MAP02", buildLinkedViewMap({ lightlevel: 96, dark: true }))]);
+  return wad([{ name: "DECORATE", data: DECORATE }, ...mapLumps("MAP01", buildLinkedViewMap({ lightlevel: 192 })), ...mapLumps("MAP02", buildLinkedViewMap({ lightlevel: 96, dark: true })), ...mapLumps("MAP03", buildLinkedViewMap({ lightlevel: 192, mirror: true }))]);
 }
 
 // [Doruk-Aksoy] From the lower room up through its ceiling and out of its window, and back from each of the others.
@@ -54,6 +55,6 @@ export const VANTAGES = [
   { name: "back", at: { x: DX + 320, y: SIDE_Y + 300, z: 0, angle: 190, pitch: 0 } },
 ];
 const SCENE = { scene: { box: [0.05, 0.05, 0.95, 0.65], ceiling: 3 } };
-export const BOXES = { MAP01: SCENE, MAP02: SCENE };
+export const BOXES = { MAP01: SCENE, MAP02: SCENE, MAP03: SCENE };
 
-runScenarioIfMain(import.meta.url, () => ({ name: "linkedview", wad: buildLinkedViewWad(), maps: ["MAP01", "MAP02"], vantages: VANTAGES, boxes: BOXES }));
+runScenarioIfMain(import.meta.url, () => ({ name: "linkedview", wad: buildLinkedViewWad(), maps: ["MAP01", "MAP02", "MAP03"], vantages: VANTAGES, boxes: BOXES }));

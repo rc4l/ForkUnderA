@@ -684,6 +684,28 @@ TEST(FlatMeshCompute, ASkyboxIsAStepOfAMirrorViewsPath)
 	for (int i = 0; i < 3; i++) EXPECT_EQ(want[i], steps[i]) << i;
 }
 
+// [Doruk-Aksoy] A linked floor showed the closet behind a window in the room below, as no path went through a stacked view.
+TEST(FlatMeshCompute, AStackedViewIsAStepOfAPathAndNoSkybox)
+{
+	EXPECT_TRUE(ComputeIsSkyboxStep(ComputeSkyboxStep(0)));
+	EXPECT_TRUE(ComputeIsSkyboxStep(ComputeSkyboxStep(100000)));
+	EXPECT_FALSE(ComputeIsSkyboxStep(ComputeStackStep(0)));
+	EXPECT_FALSE(ComputeIsSkyboxStep(ComputeStackStep(64)));
+	EXPECT_FALSE(ComputeIsSkyboxStep(kNoMirrorView));
+	EXPECT_FALSE(ComputeIsSkyboxStep(10));
+	EXPECT_NE(ComputeStackStep(0), ComputeStackStep(1));
+	std::vector<std::vector<int> > paths;
+	const int window[3] = { 10, ComputeStackStep(2), 20 }, stack[2] = { 10, ComputeStackStep(2) };
+	ComputeAddMirrorPath(paths, stack, 2);
+	EXPECT_EQ(9001, 9000 + ComputeAddMirrorPath(paths, window, 3));
+	EXPECT_EQ(9001, ComputeMirrorViewOf(paths, window, 3, 9000));
+	int records[2];
+	EXPECT_EQ(0, ComputeSkyboxesUnder(paths, stack, 1, records, 2));
+	std::vector<int> steps;
+	ComputeMirrorSteps(paths, 9000, steps);
+	EXPECT_TRUE(steps.empty());
+}
+
 // [Doruk-Aksoy] SSNX MAP16: a reflection hid buildings behind the player's sky walls, not its own.
 TEST(FlatMeshCompute, EachMirrorViewKeepsTheSkyWallsItsWalkSaw)
 {

@@ -1,7 +1,7 @@
 // [Doruk-Aksoy] linkedplay's map, script and judges, without an engine.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildDecorate, buildLinkedWad, buildScript, FAR_X, GATE_X, judgeAgainst, judgeLaunch, judgeLinks, judgeOurs, LANES, LANE_STEP, LOOK_ROOM, planeSteps, POSTS, readLog, result, tidOf, TICS, uzdoomRun } from "../scenarios/linkedplay.mjs";
+import { buildDecorate, buildLinkedWad, buildScript, FAR_X, GATE_X, judgeAgainst, judgeLaunch, judgeLinks, judgeOurs, laneY, LANES, LOOK_ROOM, planeSteps, POSTS, readLog, result, tidOf, TICS, uzdoomRun } from "../scenarios/linkedplay.mjs";
 import { firstDifference } from "../src/lanelog.mjs";
 import { parseUdmf, readWad } from "../src/udmf.mjs";
 
@@ -9,10 +9,10 @@ const FIX = 65536;
 function goodLog({ lane = (p) => p, post = (p) => p, woken = 1 } = {}) {
   const rows = LANES.flatMap((l, i) => Array.from({ length: TICS }, (_, t) => {
     const p = lane({ x: (t >= 10 && l.through) !== Boolean(l.up) ? FAR_X + 100 : 300, vx: 0 }, l, t);
-    return p && `linkedlane ${[i, t, p.x * FIX, (384 + i * LANE_STEP) * FIX, 0, 0, p.vx * FIX, 0, 0].join(" ")} `;
+    return p && `linkedlane ${[i, t, p.x * FIX, (384 + laneY(i)) * FIX, 0, 0, p.vx * FIX, 0, 0].join(" ")} `;
   })).filter(Boolean);
   const posts = POSTS.map((p, i) => post(`linkedpost ${i} ${1000 - (p.hurt ?? 7)} ${p.sees ?? 1} `, p)).filter(Boolean);
-  return [...rows, ...posts, ...Array(woken).fill(`linkedlook ${4396 * FIX} ${(400 + LOOK_ROOM * LANE_STEP) * FIX} `)].join("\n");
+  return [...rows, ...posts, ...Array(woken).fill(`linkedlook ${4396 * FIX} ${(400 + laneY(LOOK_ROOM)) * FIX} `)].join("\n");
 }
 const LINKS = Array.from({ length: LOOK_ROOM + 1 }, (_, i) => [{ from: 2 * i + 1, to: 2 * i + 2, dx: FAR_X, dy: 0 }, { from: 2 * i + 2, to: 2 * i + 1, dx: -FAR_X, dy: 0 }]).flat();
 
@@ -33,7 +33,7 @@ test("each linked line has the line it leads to, and each linked plane its ancho
 test("a good run passes, and each thing that goes wrong is named", () => {
   const bad = (edit) => judgeOurs(readLog(goodLog(edit))).join("; ");
   assert.equal(bad(), "");
-  assert.match(bad({ lane: (p, l) => (l.name === "fall" ? { ...p, x: FAR_X + 1 } : p) }), /fall: never came out/);
+  assert.match(bad({ lane: (p, l) => (l.name === "fallslant" ? { ...p, x: FAR_X + 1 } : p) }), /fallslant: never came out/);
   assert.match(bad({ lane: (p, l) => (l.name === "ledge" ? { ...p, x: FAR_X + 1 } : p) }), /ledge: went through/);
   assert.match(bad({ lane: (p, l, t) => (l.name === "roll" && t === 3 ? null : p) }), /roll: 59 of 60/);
   assert.match(bad({ post: (r, p) => (p.name === "aimed" ? null : r) }), /aimed: nothing logged/);
@@ -48,6 +48,7 @@ test("a run is held to UZDoom's", () => {
   assert.match(judgeAgainst(good, readLog(goodLog({ post: (r, p) => (p.name === "blast" ? null : r), woken: 0 }))).join("; "), /blast: UZDoom logged nothing; 1 sleepers woke, where UZDoom wakes 0/);
   assert.match(judgeAgainst(good, readLog(goodLog({ post: (r, p) => (p.name === "blast" ? "linkedpost 6 900 1 " : r) }))).join("; "), /blast: hurt 7 where UZDoom has 100/);
   assert.equal(firstDifference(good.lanes[0], good.lanes[0]), null);
+  assert.deepEqual(judgeAgainst(good, readLog(goodLog({ lane: (p, l, t) => (l.name === "shotup" && t >= l.until ? { ...p, vx: 2 } : p) }))), [], "a flight is not compared once it has landed");
 });
 
 test("links come in pairs of the same step", () => {

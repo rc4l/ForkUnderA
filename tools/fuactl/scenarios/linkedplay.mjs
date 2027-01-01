@@ -41,20 +41,23 @@ export const LANES = [
   { name: "fast", join: "line", type: FAST, vel: [120, 0, 0], through: true },
   // [Doruk-Aksoy] Its turns are drawn by chance, so only ours is held to come out.
   { name: "walker", join: "line", type: WALKER, at: [440, MIDDLE], goal: true, through: true, oursOnly: true },
-  { name: "fall", join: "plane", type: FALLER, vel: [0, 0, 0], up: true, z: 120, through: true },
+  // [Doruk-Aksoy] One that has never moved still has the floor it started over, in UZDoom too, so it rests on the seam.
+  { name: "unmoved", join: "plane", type: FALLER, vel: [0, 0, 0], up: true, z: 120, through: false },
   { name: "fallslant", join: "plane", type: FALLER, vel: [6, 2, 0], up: true, z: 120, through: true },
   { name: "rise", join: "plane", type: ROLLER, vel: [1, 0, 8], through: true },
   { name: "riseslow", join: "plane", type: ROLLER, vel: [2, 1, 3.5], z: 120, through: true },
-  { name: "shotup", join: "plane", type: SHOT, vel: [3, 0, 20], through: true },
-  { name: "shotdown", join: "plane", type: SHOT, vel: [3, 0, -20], up: true, z: 120, through: true },
+  // [Doruk-Aksoy] Compared until they land, where ours ends a flight on the spot it struck (features/plane-impact).
+  { name: "shotup", join: "plane", type: SHOT, vel: [3, 0, 20], through: true, until: 23 },
+  { name: "shotdown", join: "plane", type: SHOT, vel: [3, 0, -20], up: true, z: 120, through: true, until: 18 },
   { name: "bounce", join: "plane", type: BALL, vel: [3, 0, -12], up: true, z: 60, through: true },
   { name: "closed", join: "plane", type: FALLER, vel: [0, 0, 0], up: true, z: 120, far: { portal_floor_nopass: true }, through: false },
-  { name: "perch", join: "plane", type: FALLER, vel: [0, 0, 0], up: true, z: 120, block: 240, through: true },
+  { name: "perch", join: "plane", type: FALLER, vel: [1, 0, 0], up: true, z: 120, block: 240, through: true },
   { name: "onpillar", join: "plane", type: FALLER, vel: [0, 0, 0], up: true, z: 120, pillar: [MIDDLE, MIDDLE, 0], through: false },
   // [Doruk-Aksoy] Half out of its room, it meets a wall only the lower one has.
   { name: "across", join: "plane", type: ROLLER, vel: [12, 0, 0], z: 250, block: 255, at: [150, MIDDLE], through: false },
 ];
-const laneY = (i) => i * LANE_STEP;
+// [Doruk-Aksoy] From the south end of the map's range, which the lanes would pass if they began at 0.
+export const laneY = (i) => i * LANE_STEP - 24 * 1024;
 export const tidOf = (i) => 100 + i;
 const GOAL_TID = 90;
 
@@ -62,10 +65,10 @@ const GOAL_TID = 90;
 export const POSTS = [
   { name: "shot", join: "line", fire: bullet(LEVEL), dummy: [160, 392, 0], hurt: 40, sees: 1 },
   { name: "aimed", join: "line", fire: bullet(AIMFACING), dummy: [200, MIDDLE, 120], hurt: 40, sees: 1 },
-  { name: "slanted", join: "line", angle: 20, fire: bullet(LEVEL), dummy: [160, 490, 0], hurt: 40, sees: 1 },
+  { name: "slanted", join: "line", angle: 20, fire: bullet(LEVEL), dummy: [160, 535, 0], hurt: 40, sees: 1 },
   { name: "besidewindow", join: "line", fire: bullet(LEVEL), dummy: [60, 680, 0], hurt: 0, sees: 0 },
-  { name: "shotup", join: "plane", fire: bullet(AIMFACING | EXPLICIT | 8, -60), dummy: [512, 388, 20], hurt: 40, sees: 1 },
-  { name: "shotclosed", join: "plane", far: { portal_floor_nopass: true }, fire: bullet(AIMFACING | EXPLICIT | 8, -60), dummy: [512, 388, 20], hurt: null, sees: null },
+  { name: "shotup", join: "plane", fire: bullet(AIMFACING | EXPLICIT | 8, -60), dummy: [411, MIDDLE, 20], hurt: 40, sees: 1 },
+  { name: "shotclosed", join: "plane", far: { portal_floor_nopass: true }, fire: bullet(AIMFACING | EXPLICIT | 8, -60), dummy: [411, MIDDLE, 20], hurt: null, sees: null },
   { name: "blast", join: "line", at: [480, MIDDLE], fire: "A_Explode(100, 128, 0)", dummy: [60, MIDDLE, 0], hurt: null, sees: 1 },
   { name: "blastup", join: "plane", z: 190, fire: "A_Explode(100, 128, 0)", dummy: [MIDDLE, MIDDLE, 30], hurt: null, sees: 1 },
 ];

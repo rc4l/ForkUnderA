@@ -53,11 +53,11 @@ export function firstDifference(ours, theirs, shift = 0) {
   return null;
 }
 
-// [Doruk-Aksoy] What parts two runs of every lane but those ours alone gets right, by the one shift that fits most.
+// [Doruk-Aksoy] What parts two runs of every lane but those ours alone gets right, by the one shift that fits most; a lane with `until` is compared that many tics.
 export function compareLanes(lanes, ours, theirs, tics) {
   const compared = lanes.map((lane, i) => ({ lane, i })).filter(({ lane }) => !lane.oursOnly);
   if (compared.some(({ i }) => theirs[i].filter(Boolean).length !== tics)) return ["UZDoom did not log every lane"];
-  const shifts = [0, 1, -1].map((shift) => compared.map(({ lane, i }) => ({ lane, d: firstDifference(ours[i], theirs[i], shift) })).filter(({ d }) => d));
+  const shifts = [0, 1, -1].map((shift) => compared.map(({ lane, i }) => ({ lane, d: firstDifference(ours[i].slice(0, lane.until), theirs[i], shift) })).filter(({ d }) => d));
   const best = shifts.reduce((a, b) => (b.length < a.length ? b : a));
   return best.map(({ lane, d }) => `${lane.name}: parts from UZDoom at tic ${d.tic}, ${d.text}`);
 }

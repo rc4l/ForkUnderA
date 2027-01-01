@@ -891,13 +891,14 @@ MirrorWalk::MirrorWalk(int line, bool mirror) : savedView(s_mirrorView), savedMi
 }
 
 // [Doruk-Aksoy] The player's own skybox is no mirror's view, its actors going by its record (SkyboxCapture).
-SkyboxStep::SkyboxStep(int record) : savedView(s_mirrorView)
+// [Doruk-Aksoy] Nor is the player's own stacked view, whose actors go by its slot (StackWalk).
+ViewStep::ViewStep(int step) : savedView(s_mirrorView)
 {
-	s_mirrorPath.Push(ComputeSkyboxStep(record));
+	s_mirrorPath.Push(step);
 	const int depth = (int)s_mirrorPath.Size();
 	s_mirrorView = depth > 1 ? ComputeMirrorViewId(depth, s_mirrorPath[0], ComputeAddMirrorPath(g_mirrorPaths, &s_mirrorPath[0], depth), numlines) : -1;
 }
-SkyboxStep::~SkyboxStep()
+ViewStep::~ViewStep()
 {
 	s_mirrorView = savedView;
 	s_mirrorPath.Resize(s_mirrorPath.Size() - 1);

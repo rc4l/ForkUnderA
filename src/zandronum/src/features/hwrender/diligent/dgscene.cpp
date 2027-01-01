@@ -1472,7 +1472,7 @@ void DrawSceneOnce(bool present, bool pump)
 		BeginStackFrame();
 		RenderSkyPortal(ctx);
 		RenderSkyLooks(ctx);
-		RenderStackViews(ctx, -1, false, MirrorPassShown(-1));
+		RenderStackViews(ctx, -1, false, MirrorPassShown(-1), -1);
 		RenderPlaneMirrors(ctx);
 		RenderMirrors(ctx);
 

@@ -30,8 +30,8 @@ backend renders that eye's view as it renders a mirror's reflection (`RenderLine
 into the part of a shared picture its window shows. So what a mirror shows, a portal does: skyboxes, stacks, reflective
 floors, and the mirrors and portals beyond it. Portals nest to `r_portal_recursions` (default 4, at most 16) and
 mirrors to `r_mirror_recursions`, counted together, where UZDoom's one `r_portal_recursions` limits both; past its limit a
-window is black. The view fog's centre moves through it with the eye. The player's view, a skybox and those through
-mirrors and other line portals show it; a stacked view and a camera texture do not, and with ray-traced mirrors a
+window is black. The view fog's centre moves through it with the eye. The player's view, a skybox, a stacked view and those through
+mirrors and other line portals show it; a camera texture does not, and with ray-traced mirrors a
 portal's view shows no mirrors. Line_SetPortalTarget points one at another line, or at none, when its wall shows again. A server sends each
 retarget as its own line family (`kLinePortalTarget`, `SVC2_FUASETLINEPORTALTARGET`), a late joiner included, and the
 client applies it with `P_SetLinePortalDestination`, so `P_LinePortalMove` gives where a portal leads now on every

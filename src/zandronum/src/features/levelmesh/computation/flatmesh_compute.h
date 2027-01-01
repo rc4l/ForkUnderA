@@ -346,6 +346,12 @@ int ComputeAddMirrorPath(std::vector<std::vector<int> > &paths, const int *path,
 // [Doruk-Aksoy] A skybox's step in a path of line mirrors, by its record: below every line and kNoMirrorView, so never either.
 int ComputeSkyboxStep(int record);
 
+// [Doruk-Aksoy] A stacked view's step in such a path, by its slot: below every skybox's.
+enum { kFirstStackStep = -(1 << 30) };
+int ComputeStackStep(int slot);
+// [Doruk-Aksoy] Whether a step is a skybox's.
+bool ComputeIsSkyboxStep(int step);
+
 // [Doruk-Aksoy] The skyboxes the view down the path of `depth` steps looks into, those of the paths one step longer, in the order they were added: their records into out, at most max; returns how many.
 int ComputeSkyboxesUnder(const std::vector<std::vector<int> > &paths, const int *path, int depth, int *out, int max);
 
