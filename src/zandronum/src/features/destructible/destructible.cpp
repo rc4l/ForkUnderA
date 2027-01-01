@@ -337,6 +337,12 @@ void InitHealthGroups()
 	RebuildCells();
 }
 
+void GeometryChanged()
+{
+	if (g_active)
+		RebuildCells();
+}
+
 void ResetHealth()
 {
 	if (!g_active || g_lineStart.size() != (size_t)numlines || g_sectorStart.size() != (size_t)numsectors * 3)

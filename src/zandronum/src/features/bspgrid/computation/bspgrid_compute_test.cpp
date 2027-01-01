@@ -5,6 +5,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <climits>
 #include <cstdint>
 #include <vector>
@@ -272,4 +273,70 @@ TEST(BspGridCompute, PreorderKeepsEveryNodeOnce)
 	ComputeRenumberGrid(grid, std::vector<int>{ 2, 3, 1, 0 });
 	EXPECT_EQ(grid.root, -1) << "no root stays none";
 	EXPECT_EQ(grid.start, (std::vector<int>{ 0, -2, 3 }));
+}
+
+// [Doruk-Aksoy] A part of a random tree cut out for what stands in its place: just the cells that started in it start there, and may again be found there.
+TEST(BspGridCompute, CellsOfAPartStartAtWhatTookItsPlace)
+{
+	Rng rng = { 5 };
+	std::vector<GridNode> nodes;
+	int leaves = 0;
+	const int64_t far = 20000 * kUnit;
+	int root = -1;
+	while (root < 0 || nodes[(size_t)root].child[0] < 0)
+	{
+		nodes.clear();
+		leaves = 0;
+		root = Build(nodes, rng, 9, -far, -far, far, far, leaves);
+	}
+	StartGrid grid;
+	ComputeStartGrid(nodes, root, -far, -far, far, far, 22, 1 << 14, grid);
+	StartLists lists;
+	ComputeStartLists(grid, (int)nodes.size(), leaves + 1, lists);
+	std::vector<int> partNodes, partSubs, stack(1, nodes[(size_t)root].child[0]);
+	while (!stack.empty())
+	{
+		const int at = stack.back();
+		stack.pop_back();
+		if (at < 0) { partSubs.push_back(-1 - at); continue; }
+		partNodes.push_back(at);
+		stack.push_back(nodes[(size_t)at].child[0]);
+		stack.push_back(nodes[(size_t)at].child[1]);
+	}
+	const StartGrid before = grid;
+	const auto inPart = [&](int start) {
+		const std::vector<int> &part = start >= 0 ? partNodes : partSubs;
+		return std::find(part.begin(), part.end(), start >= 0 ? start : -1 - start) != part.end();
+	};
+	// [Doruk-Aksoy] First a subsector of its own, then a node, which was the part's and is its new root.
+	int moved = 0;
+	for (const int to : { -1 - leaves, partNodes[0] })
+	{
+		ComputeRestart(grid, lists, { ReplacedPart{ to < 0 ? partNodes : std::vector<int>(), to < 0 ? partSubs : std::vector<int>{ leaves }, to } });
+		for (size_t cell = 0; cell < grid.start.size(); cell++)
+		{
+			EXPECT_EQ(grid.start[cell], inPart(before.start[cell]) ? to : before.start[cell]);
+			moved += inPart(before.start[cell]);
+		}
+		int listed = 0;
+		for (int cell = to >= 0 ? lists.atNode[(size_t)to] : lists.atSub[(size_t)leaves]; cell >= 0; cell = lists.next[(size_t)cell], listed++)
+			EXPECT_EQ(grid.start[(size_t)cell], to);
+		EXPECT_EQ(listed * (to < 0 ? 1 : 2), moved);
+	}
+	EXPECT_GT(moved, 0);
+}
+
+// [Doruk-Aksoy] A wall pushed into a room put every point of the next sector moved in the room round it, as the second part's old node was the first one's new root.
+TEST(BspGridCompute, APartMayTakeTheNumbersAnotherGaveUp)
+{
+	StartGrid grid;
+	grid.root = 0;
+	grid.start = { 1, 2, 1, 2, -1, -2, 0 };
+	StartLists lists;
+	ComputeStartLists(grid, 4, 3, lists);
+	ComputeRestart(grid, lists, { ReplacedPart{ { 1 }, { 0 }, 2 }, ReplacedPart{ { 2 }, { 1 }, -1 } });
+	EXPECT_EQ(grid.start, (std::vector<int>{ 2, -1, 2, -1, 2, -1, 0 }));
+	// [Doruk-Aksoy] Each is found again under its own.
+	ComputeRestart(grid, lists, { ReplacedPart{ {}, { 0 }, 3 } });
+	EXPECT_EQ(grid.start, (std::vector<int>{ 2, 3, 2, 3, 2, 3, 0 }));
 }

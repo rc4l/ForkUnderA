@@ -80,6 +80,7 @@ std::vector<uint8_t> g_dirty;		// by sector
 std::vector<int> g_dirtyList;
 bool g_allLines = false;
 bool g_stairs = false;				// features/monster-stairs as the links were last read, since it says what walkers climb
+int g_restsAt = 0;					// when a level that was made otherwise counts as at rest
 bool g_checked = false;				// whether this level was asked for followers
 std::vector<Task> g_tasks;
 size_t g_task = 0;
@@ -130,34 +131,13 @@ struct LineList
 	}
 };
 
-// [Doruk-Aksoy] A box in sixteenths.
-struct Box
-{
-	int64_t minX = INT64_MAX, minY = INT64_MAX, maxX = INT64_MIN, maxY = INT64_MIN;
-	void Add(const FBoundingBox &box)
-	{
-		minX = std::min(minX, Sixteenths(box.Left()));
-		minY = std::min(minY, Sixteenths(box.Bottom()));
-		maxX = std::max(maxX, Sixteenths(box.Right()));
-		maxY = std::max(maxY, Sixteenths(box.Top()));
-	}
-	void Add(const line_t &line) { Add(FBoundingBox(line.bbox[BOXLEFT], line.bbox[BOXBOTTOM], line.bbox[BOXRIGHT], line.bbox[BOXTOP])); }
-	bool Meets(const Box &other) const { return minX <= other.maxX && other.minX <= maxX && minY <= other.maxY && other.minY <= maxY; }
-	Box Wider(int64_t by) const
-	{
-		Box box;
-		box.minX = minX - by;
-		box.minY = minY - by;
-		box.maxX = maxX + by;
-		box.maxY = maxY + by;
-		return box;
-	}
-	FBoundingBox Raw() const { return FBoundingBox(FromSixteenths(minX), FromSixteenths(minY), FromSixteenths(maxX), FromSixteenths(maxY)); }
-};
+Area AreaOf(const FBoundingBox &box) { return Area{ Sixteenths(box.Left()), Sixteenths(box.Bottom()), Sixteenths(box.Right()), Sixteenths(box.Top()) }; }
+Area AreaOf(const line_t &line) { return AreaOf(FBoundingBox(line.bbox[BOXLEFT], line.bbox[BOXBOTTOM], line.bbox[BOXRIGHT], line.bbox[BOXTOP])); }
+FBoundingBox RawOf(const Area &area) { return FBoundingBox(FromSixteenths(area.minX), FromSixteenths(area.minY), FromSixteenths(area.maxX), FromSixteenths(area.maxY)); }
 // [Doruk-Aksoy] The box of a grid's rect of cells.
-Box BoxOf(const Grid &grid, const Rect &rect)
+Area BoxOf(const Grid &grid, const Rect &rect)
 {
-	Box box;
+	Area box;
 	box.minX = grid.x0 + (int64_t)rect.i0 * kCell;
 	box.minY = grid.y0 + (int64_t)rect.j0 * kCell;
 	box.maxX = grid.x0 + (int64_t)(rect.i1 + 1) * kCell;
@@ -166,7 +146,7 @@ Box BoxOf(const Grid &grid, const Rect &rect)
 }
 
 // [Doruk-Aksoy] Where bosses of a size cannot get out of, until something near moves.
-struct Pen { int g; unsigned layers; Box box; };
+struct Pen { int g; unsigned layers; Area box; };
 std::vector<Pen> g_pens;
 
 unsigned LayersAt(const AActor *actor) { return g_grid.layers == 1 ? 1 : LayersOf(actor); }
@@ -176,7 +156,7 @@ bool Penned(const AActor *actor, int g)
 {
 	const int64_t x = Sixteenths(actor->x), y = Sixteenths(actor->y), radius = kSizeGroups[g].radius * kUnit;
 	const unsigned layers = LayersAt(actor);
-	Box here;
+	Area here;
 	here.minX = here.maxX = x;
 	here.minY = here.maxY = y;
 	for (const Pen &pen : g_pens)
@@ -185,10 +165,10 @@ bool Penned(const AActor *actor, int g)
 	int layer = 0;
 	while (layer < g_grid.layers - 1 && !(layers >> layer & 1))
 		layer++;
-	const Box window = here.Wider(kPenReach * kCell);
+	const Area window = here.Wider(kPenReach * kCell);
 	const Grid grid = ComputeGrid(window.minX, window.minY, window.maxX, window.maxY, kMaxCells);
 	LineList list;
-	FBlockLinesIterator it(window.Wider(radius + 3 * kCell).Raw());
+	FBlockLinesIterator it(RawOf(window.Wider(radius + 3 * kCell)));
 	while (const line_t *line = it.Next())
 		list.Add(*line, StateOf(*line, kSizeGroups[g], layer));
 	Links links;
@@ -200,7 +180,7 @@ bool Penned(const AActor *actor, int g)
 		Rect rect;
 		if (!ComputePenned(grid, links, cell, kPenCells, rect))
 			return false;
-		const Box cells = BoxOf(grid, rect);
+		const Area cells = BoxOf(grid, rect);
 		pen.box.minX = std::min(x, cells.minX);
 		pen.box.minY = std::min(y, cells.minY);
 		pen.box.maxX = std::max(x, cells.maxX);
@@ -213,7 +193,7 @@ bool Penned(const AActor *actor, int g)
 }
 
 // [Doruk-Aksoy] Something moved in a box, or with NULL anywhere: a boss in a pen that may have opened asks again.
-void OpenPens(const Box *moved)
+void OpenPens(const Area *moved)
 {
 	for (size_t k = 0; k < g_pens.size();)
 	{
@@ -336,14 +316,15 @@ void BuildLevel()
 	ReadSizes();
 }
 
-std::vector<Box> g_moved;		// where polyobjects were and are
+std::vector<Area> g_moved;		// where polyobjects and walls that moved were and are
+std::vector<int> g_movedLines;	// those walls
 
 // [Doruk-Aksoy] A rect of cells read on one layer, from the lines round it in the states they were last found in; whether any pocket's links changed.
 bool ReadRect(int g, int layer, const Rect &rect)
 {
 	Group &group = g_groups[g];
 	LineList list;
-	FBlockLinesIterator it(BoxOf(g_grid, rect).Wider(kSizeGroups[g].radius * kUnit + 3 * kCell).Raw());
+	FBlockLinesIterator it(RawOf(BoxOf(g_grid, rect).Wider(kSizeGroups[g].radius * kUnit + 3 * kCell)));
 	while (const line_t *line = it.Next())
 		list.Add(*line, group.lines[LineOn(layer, (int)(line - lines))]);
 	return list.Read(g, layer, rect, group.links, group.pockets);
@@ -387,7 +368,7 @@ void ReadOn()
 }
 
 // [Doruk-Aksoy] The links near a box read again on one layer, from the lines as they are and the states they were last found in.
-void RereadBox(const Box &box, int g, int layer)
+void RereadBox(const Area &box, int g, int layer)
 {
 	Group &group = g_groups[g];
 	// [Doruk-Aksoy] A pair of steps reaches at most half a cell past the radius.
@@ -415,7 +396,7 @@ void RereadLines(const std::vector<int> &changed, int g)
 		return;
 	for (int layer = 0; layer < g_grid.layers; layer++)
 	{
-		Box box;
+		Area box;
 		for (int i : changed)
 		{
 			const LineState now = StateOf(lines[i], kSizeGroups[g], layer);
@@ -423,7 +404,7 @@ void RereadLines(const std::vector<int> &changed, int g)
 			if (!(now != was))
 				continue;
 			was = now;
-			box.Add(lines[i]);
+			box.Grow(AreaOf(lines[i]));
 		}
 		if (box.minX <= box.maxX)
 			RereadBox(box, g, layer);
@@ -446,12 +427,15 @@ void RereadWorld()
 		for (int g = 0; g < kGroups; g++)
 			RereadLines(list, g);
 	}
+	std::sort(g_movedLines.begin(), g_movedLines.end());
+	g_movedLines.erase(std::unique(g_movedLines.begin(), g_movedLines.end()), g_movedLines.end());
 	if (!g_moved.empty())
-		for (int g = 0; g < kGroups; g++)
-			for (int layer = 0; layer < g_grid.layers && g_groups[g].reading != kUnread; layer++)
-				for (int i : PolyLines())
-					g_groups[g].lines[LineOn(layer, i)] = StateOf(lines[i], kSizeGroups[g], layer);
-	for (const Box &box : g_moved)
+		g_movedLines.insert(g_movedLines.end(), PolyLines().begin(), PolyLines().end());
+	for (int g = 0; g < kGroups; g++)
+		for (int layer = 0; layer < g_grid.layers && g_groups[g].reading != kUnread; layer++)
+			for (int i : g_movedLines)
+				g_groups[g].lines[LineOn(layer, i)] = StateOf(lines[i], kSizeGroups[g], layer);
+	for (const Area &box : g_moved)
 	{
 		OpenPens(&box);
 		for (int g = 0; g < kGroups; g++)
@@ -459,6 +443,7 @@ void RereadWorld()
 				RereadBox(box, g, layer);
 	}
 	g_moved.clear();
+	g_movedLines.clear();
 	// [Doruk-Aksoy] Sector by sector, so two far apart do not read everything between them again.
 	for (int s : g_dirtyList)
 	{
@@ -467,11 +452,11 @@ void RereadWorld()
 		if (g_allLines)
 			continue;
 		list.clear();
-		Box box;
+		Area box;
 		for (int i = 0; i < sectors[s].linecount; i++)
 		{
 			list.push_back((int)(sectors[s].lines[i] - lines));
-			box.Add(*sectors[s].lines[i]);
+			box.Grow(AreaOf(*sectors[s].lines[i]));
 		}
 		OpenPens(&box);
 		for (int g = 0; g < kGroups; g++)
@@ -926,7 +911,7 @@ void Tick()
 	}
 	if (!g_built)
 	{
-		if (!g_wanted && !fua_dev_smartchase)
+		if ((!g_wanted && !fua_dev_smartchase) || gametic < g_restsAt)
 			return;
 		BuildLevel();
 	}
@@ -963,12 +948,13 @@ void ForgetLevel()
 	ForgetCrowd();
 	ForgetWays();
 	g_moved.clear();
+	g_movedLines.clear();
 	g_pens.clear();
 	g_dirty.clear();
 	g_dirtyList.clear();
 	g_tasks.clear();
 	g_task = 0;
-	g_refreshStart = 0;
+	g_refreshStart = g_restsAt = 0;
 	g_allLines = g_built = g_refused = g_started = g_checked = g_wanted = false;
 	g_stats = Stats();
 }
@@ -997,19 +983,28 @@ void PolyMoved(const FBoundingBox &area)
 {
 	if (!g_built || g_refused)
 		return;
-	Box box;
-	box.Add(area);
-	for (Box &moved : g_moved)
+	ComputeAreaAdded(g_moved, AreaOf(area));
+}
+
+void WallsMoved(const std::vector<int> &moved, const FBoundingBox &area)
+{
+	if (!g_built || g_refused)
+		return;
+	if (!ComputeOnGrid(g_grid, AreaOf(area)))
 	{
-		if (!moved.Meets(box))
-			continue;
-		moved.minX = std::min(moved.minX, box.minX);
-		moved.minY = std::min(moved.minY, box.minY);
-		moved.maxX = std::max(moved.maxX, box.maxX);
-		moved.maxY = std::max(moved.maxY, box.maxY);
+		LevelRemade();
 		return;
 	}
-	g_moved.push_back(box);
+	g_movedLines.insert(g_movedLines.end(), moved.begin(), moved.end());
+	ComputeAreaAdded(g_moved, AreaOf(area));
+}
+
+void LevelRemade()
+{
+	const bool wanted = g_wanted;
+	ForgetLevel();
+	g_wanted = wanted;
+	g_restsAt = gametic + TICRATE;
 }
 
 void LinesChanged()

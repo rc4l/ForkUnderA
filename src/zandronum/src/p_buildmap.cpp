@@ -13,6 +13,7 @@
 #include "templates.h"
 #include "r_sky.h"
 #include "r_defs.h"
+#include "features/level-patch/spareslots.h"   // [Doruk-Aksoy] the slots kept free for lines and sectors added in play
 #include "p_setup.h"
 #include "g_level.h"
 #include "r_data/colormaps.h"
@@ -394,10 +395,10 @@ static void LoadSectors (sectortype *bsec)
 	sector_t *sec;
 	char tnam[9];
 
-	sec = sectors = new sector_t[numsectors];
+	sec = sectors = new sector_t[numsectors + zx::leveledit::kSpareSectors];	// [Doruk-Aksoy] features/level-edit: room for what play adds
 	memset (sectors, 0, sizeof(sector_t)*numsectors);
 
-	sectors[0].e = new extsector_t[numsectors];
+	sectors[0].e = new extsector_t[numsectors + zx::leveledit::kSpareSectors];
 
 	for (int i = 0; i < numsectors; ++i, ++bsec, ++sec)
 	{
@@ -497,7 +498,7 @@ static void LoadWalls (walltype *walls, int numwalls, sectortype *bsec)
 	numsides = numvertexes = numwalls;
 	numlines = 0;
 
-	sides = new side_t[numsides];
+	sides = new side_t[numsides + zx::leveledit::kSpareSides];
 	memset (sides, 0, numsides*sizeof(side_t));
 
 	vertexes = new vertex_t[numvertexes];
@@ -570,7 +571,7 @@ static void LoadWalls (walltype *walls, int numwalls, sectortype *bsec)
 	}
 
 	// Set line properties that Doom doesn't store per-sidedef
-	lines = new line_t[numlines];
+	lines = new line_t[numlines + zx::leveledit::kSpareLines];
 	memset (lines, 0, numlines*sizeof(line_t));
 
 	for (i = 0, j = -1; i < numwalls; ++i)

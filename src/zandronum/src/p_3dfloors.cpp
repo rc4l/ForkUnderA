@@ -42,6 +42,7 @@
 #include "sc_man.h"
 #include "g_level.h"
 #include "r_data/colormaps.h"
+#include "features/level-edit/computation/floorkind_compute.h"
 
 #ifdef _3DFLOORS
 EXTERN_CVAR(Int, vid_renderer)
@@ -209,6 +210,35 @@ static void P_Add3DFloor(sector_t* sec, sector_t* sec2, line_t* master, int flag
 	}
 }
 
+void P_Attach3DFloor(sector_t *sector, sector_t *control, line_t *master, int flags, int alpha)
+{
+	P_Add3DFloor(sector, control, master, flags, alpha);
+}
+
+// [Doruk-Aksoy] What overlapping split off the others goes too, and they are whole until the list is settled again.
+void P_Detach3DFloor(sector_t *sector, sector_t *control)
+{
+	TArray<F3DFloor *> &floors = sector->e->XFloor.ffloors;
+	for (unsigned i = floors.Size(); i-- > 0;)
+	{
+		if (floors[i]->model == control || (floors[i]->flags & FF_DYNAMIC))
+		{
+			delete floors[i];
+			floors.Delete(i);
+		}
+		else if (floors[i]->flags & FF_CLIPPED)
+			floors[i]->flags = (floors[i]->flags & ~FF_CLIPPED) | FF_EXISTS;
+	}
+	TArray<sector_t *> &shown = control->e->XFloor.attached;
+	for (unsigned i = shown.Size(); i-- > 0;)
+	{
+		if (shown[i] == sector)
+			shown.Delete(i);
+	}
+	if (floors.Size() == 0)
+		sector->e->XFloor.lightlist.Clear();
+}
+
 //==========================================================================
 //
 // Creates all 3D floors defined by one linedef
@@ -280,36 +310,14 @@ static int P_Set3DFloor(line_t * line, int param, int param2, int alpha)
 		}
 		else 
 		{
-			static const int defflags[]= {0, 
-										  FF_SOLID, 
-										  FF_SWIMMABLE|FF_BOTHPLANES|FF_ALLSIDES|FF_SHOOTTHROUGH|FF_SEETHROUGH, 
-										  FF_SHOOTTHROUGH|FF_SEETHROUGH, 
-			};
-
-			flags = defflags[param&3] | FF_EXISTS|FF_RENDERALL;
-
-			if (param&4) flags |= FF_ALLSIDES|FF_BOTHPLANES;
-			if (param&16) flags ^= FF_SEETHROUGH;
-			if (param&32) flags ^= FF_SHOOTTHROUGH;
-
-			if (param2&1) flags |= FF_NOSHADE;
-			if (param2&2) flags |= FF_DOUBLESHADOW;
-			if (param2&4) flags |= FF_FOG;
-			if (param2&8) flags |= FF_THINFLOOR;
-			if (param2&16) flags |= FF_UPPERTEXTURE;
-			if (param2&32) flags |= FF_LOWERTEXTURE;
-			if (param2&64) flags |= FF_ADDITIVETRANS|FF_TRANSLUCENT;
-			// if flooding is used the floor must be non-solid and is automatically made shootthrough and seethrough
-			if ((param2&128) && !(flags & FF_SOLID)) flags |= FF_FLOOD|FF_SEETHROUGH|FF_SHOOTTHROUGH;
-			if (param2&512) flags |= FF_FADEWALLS;
 			FTextureID tex = line->sidedef[0]->GetTexture(side_t::top);
 			if (!tex.Exists() && alpha<255)
 			{
 				alpha = -tex.GetIndex();
 			}
-			alpha = clamp(alpha, 0, 255);
-			if (alpha==0) flags&=~(FF_RENDERALL|FF_BOTHPLANES|FF_ALLSIDES);
-			else if (alpha!=255) flags|=FF_TRANSLUCENT;
+			const zx::leveledit::FloorKind kind = zx::leveledit::ComputeFloorKind(param, param2, alpha);
+			flags = kind.flags;
+			alpha = kind.alpha;
 										 
 		}
 		P_Add3DFloor(ss, sec, line, flags, alpha);

@@ -60,6 +60,43 @@ LineFacts Open()
 
 } // namespace
 
+TEST(SmartChaseLinks, MovedAreasThatMeetBecomeOne)
+{
+	std::vector<Area> areas;
+	ComputeAreaAdded(areas, Area{ 0, 0, 10, 10 });
+	ComputeAreaAdded(areas, Area{ 100, 0, 110, 10 });
+	ComputeAreaAdded(areas, Area{ 0, 50, 10, 60 });
+	ASSERT_EQ(areas.size(), 3u);
+	// [Doruk-Aksoy] It meets the second, and only with that the first and third.
+	ComputeAreaAdded(areas, Area{ 5, 20, 100, 30 });
+	EXPECT_EQ(areas.size(), 4u);
+	ComputeAreaAdded(areas, Area{ 60, 10, 105, 50 });
+	ASSERT_EQ(areas.size(), 1u);
+	EXPECT_EQ(areas[0].minX, 0);
+	EXPECT_EQ(areas[0].minY, 0);
+	EXPECT_EQ(areas[0].maxX, 110);
+	EXPECT_EQ(areas[0].maxY, 60);
+	const Area wider = areas[0].Wider(5);
+	EXPECT_EQ(wider.minX, -5);
+	EXPECT_EQ(wider.minY, -5);
+	EXPECT_EQ(wider.maxX, 115);
+	EXPECT_EQ(wider.maxY, 65);
+}
+
+TEST(SmartChaseLinks, AnAreaIsOnTheGridOnlyWhole)
+{
+	Grid grid;
+	grid.x0 = -kCell;
+	grid.y0 = 0;
+	grid.w = 4;
+	grid.h = 2;
+	EXPECT_TRUE(ComputeOnGrid(grid, Area{ -kCell, 0, 3 * kCell, 2 * kCell }));
+	EXPECT_FALSE(ComputeOnGrid(grid, Area{ -kCell - 1, 0, 0, 1 }));
+	EXPECT_FALSE(ComputeOnGrid(grid, Area{ 0, -1, 1, 1 }));
+	EXPECT_FALSE(ComputeOnGrid(grid, Area{ 0, 0, 3 * kCell + 1, 1 }));
+	EXPECT_FALSE(ComputeOnGrid(grid, Area{ 0, 0, 1, 2 * kCell + 1 }));
+}
+
 TEST(SmartChaseWalkLinks, GridHoldsTheBoxWithACellToSpare)
 {
 	const Grid grid = ComputeGrid(0, -64 * kUnit, 100 * kUnit, 0, 1000);

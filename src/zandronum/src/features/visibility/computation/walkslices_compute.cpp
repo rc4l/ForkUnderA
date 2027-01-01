@@ -54,7 +54,27 @@ void ComputeSliceSeed(ClipRanges &clip, unsigned from, unsigned to)
 void ComputeLeafCounts(const CoverageNode *nodes, int count, std::vector<int> &leaves)
 {
 	leaves.assign(count, 0);
-	if (count == 0) return;
+	ComputeMissingLeafCounts(nodes, count, leaves);
+}
+
+void ComputePatchedLinks(const CoverageNode *nodes, int root, int up, std::vector<int> &nodeUp, std::vector<int> &subUp, std::vector<int> &leaves)
+{
+	std::vector<std::pair<int, int> > stack(1, std::make_pair(root, up));
+	while (!stack.empty())
+	{
+		const std::pair<int, int> at = stack.back();
+		stack.pop_back();
+		if (at.first < 0) { subUp[~at.first] = at.second; continue; }
+		nodeUp[at.first] = at.second;
+		leaves[at.first] = 0;
+		for (int c = 0; c < 2; c++) stack.push_back(std::make_pair(nodes[at.first].child[c], at.first * 2 + c));
+	}
+	for (int b = up; b >= 0; b = nodeUp[b / 2]) leaves[b / 2] = 0;
+}
+
+void ComputeMissingLeafCounts(const CoverageNode *nodes, int count, std::vector<int> &leaves)
+{
+	if (count == 0 || leaves[count - 1] != 0) return;
 	// [rc4l] Post-order from the root without recursion: a node is summed once both its children are.
 	std::vector<int> stack(1, count - 1);
 	while (!stack.empty())

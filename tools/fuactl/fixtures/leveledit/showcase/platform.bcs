@@ -1,0 +1,89 @@
+// A platform made of nothing: a control sector added outside the map, shown as a 3D floor in a sector added in the chasm, that carries barrels and the player over and up.
+#import "zcommon.bcs"
+
+enum { CONTROL_TAG = 70, PLATFORM_TAG = 71, TRAVEL = 175, RISE = 96 };
+
+bool g_running = false;
+
+// How far along after t of TRAVEL tics, 0 to 1, slow at both ends.
+fixed Along( int t ) {
+   return ( 1.0 - Cos( t * 0.5 / TRAVEL ) ) / 2;
+}
+
+// The switch on the near side.
+script 960 ( void ) {
+   if ( g_running ) {
+      terminate;
+   }
+   g_running = true;
+   // Neither of these is in the map: the first lies in the void, the second in the chasm.
+   int control = fua_AddSector( -1200.0, 0.0, 48.0, 4, CONTROL_TAG );
+   int platform = fua_AddSector( -210.0, 0.0, 86.0, 8, PLATFORM_TAG, 0.0625 );
+   Delay( 1 );
+   // A slab 16 units thick, its top level with the near side.
+   Ceiling_MoveToValue( CONTROL_TAG, 32000, 0 );
+   Floor_MoveToValue( CONTROL_TAG, 32000, 16, 1 );
+   ChangeFloor( CONTROL_TAG, "FLAT20" );
+   ChangeCeiling( CONTROL_TAG, "FLOOR4_8" );
+   // A 3D floor lights what is under it by its control sector's light: dark, it casts a shadow that goes where it goes.
+   Light_ChangeToValue( CONTROL_TAG, 96 );
+   SetLineTexture( CONTROL_TAG, SIDE_FRONT, TEXTURE_MIDDLE, "METAL" );
+   Delay( 2 );
+   fua_Add3DFloor( platform, control );
+   Delay( 1 );
+   for ( int i = 0; i < 3; ++i ) {
+      Spawn( "ExplosiveBarrel", -240.0 + 30.0 * i, i % 2 ? 48.0 : -48.0, 24.0, 71 + i );
+   }
+   Print( s: "Step onto the platform" );
+   Delay( 105 );
+   for ( int leg = 0; leg < 2; ++leg ) {
+      for ( int t = 0; t < TRAVEL; ++t ) {
+         fixed step = Along( t + 1 ) - Along( t );
+         fua_MoveSector( platform, FixedMul( leg ? -420.0 : 420.0, step ), 0.0 );
+         if ( t == TRAVEL / 4 ) {
+            // The control sector's own planes lift it, as any 3D floor's do.
+            if ( leg ) {
+               FloorAndCeiling_LowerByValue( CONTROL_TAG, 8, RISE );
+            }
+            else {
+               FloorAndCeiling_RaiseByValue( CONTROL_TAG, 8, RISE );
+            }
+         }
+         Delay( 1 );
+      }
+      Delay( 105 );
+   }
+   // Gone again: the barrels fall, and the map is as it was.
+   fua_RemoveSector( control );
+   fua_RemoveSector( platform );
+   g_running = false;
+}
+
+script 961 ( int x, int y, int z, int look ) {
+   // A camera at a place; look is the angle * 100 + the pitch, in degrees.
+   Thing_Remove( 900 );
+   Spawn( "SecurityCamera", x << 16, y << 16, z << 16, 900 );
+   Delay( 1 );
+   SetActorAngle( 900, ( look / 100 << 16 ) / 360 );
+   SetActorPitch( 900, ( look % 100 << 16 ) / 360 );
+   SetActivator( 0, AAPTR_PLAYER1 );
+   ChangeCamera( 900, true, false );
+}
+
+// Where the platform and what it carries are, for a check.
+script 962 ( void ) {
+   SetActivator( 0, AAPTR_PLAYER1 );
+   int platform = fua_TaggedSector( PLATFORM_TAG, 0 );
+   Log( s: "CONJURE sectors ", d: fua_LevelCount( FUA_COUNT_SECTORS ), s: " platform ", d: platform, s: " at ", f: platform < 0 ? 0 : fua_SectorInfo( platform, SI_CENTREX ),
+      s: " player ", f: GetActorX( 0 ), s: " ", f: GetActorZ( 0 ),
+      s: " barrels ", f: GetActorX( 71 ), s: " ", f: GetActorZ( 71 ), s: " ", f: GetActorX( 72 ), s: " ", f: GetActorZ( 72 ), s: " ", f: GetActorX( 73 ), s: " ", f: GetActorZ( 73 ) );
+}
+
+script 963 ( void ) {
+   // The rider turns round to see what rides behind them.
+   for ( int i = 0; i < 35; ++i ) {
+      SetActorAngle( 0, GetActorAngle( 0 ) + 0.5 / 35 );
+      SetActorPitch( 0, GetActorPitch( 0 ) + 0.03 / 35 );
+      Delay( 1 );
+   }
+}

@@ -13,6 +13,8 @@ struct sector_t;
 struct line_t;
 namespace zx { namespace gamecopy { struct ActorRecord; } }
 
+namespace zx { namespace leveledit { struct LevelPatch; } }
+
 namespace zx { namespace visibility {
 
 // [rc4l] What the walks hand their caller as they go, each NULL when unwanted: a subsector's particles with its sector as GL's walk sees it, a stacked view's or mirror's actors from inside that view, and the sidedefs carrying decals that a view saw, from inside it, ordered by index.
@@ -44,6 +46,8 @@ zx::portaltable::PortalMove LinePortalMove(const line_t *origin);
 
 // [rc4l] Forget the level's walk, at level unload.
 void ForgetWalk();
+// [Doruk-Aksoy] features/level-edit: what the walks keep of the BSP and the map, for only what a change touched.
+void PatchWalk(const leveledit::LevelPatch &patch);
 
 }} // namespace zx::visibility
 

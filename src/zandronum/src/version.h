@@ -232,7 +232,9 @@ int GetRevisionNumber();
 // [Doruk-Aksoy] 4584: actors save their sub-tic carry, own timing and frame-set phases, and weapon layers theirs (features/subtic, kSubTicSaveVersion).
 // [Doruk-Aksoy] 4585: a held actor saves its tics left, its pose and what it owes once released (features/actor-hold, kSaveVersion).
 // [MGOOOOOO] 4586: sectors save the special a map reset gives back as an int, and the map's own fog density and glow (guarded in P_SerializeWorld).
-#define SAVEVER 4586
+// [Doruk-Aksoy] 4587: the level saves what scripts changed of its geometry (features/level-edit, kEditSaveVersion).
+// [Doruk-Aksoy] 4588: and the pits scripts dug, with the map's own walls they reach (features/level-edit, kDigSaveVersion).
+#define SAVEVER 4588
 
 
 #define SAVEVERSTRINGIFY2(x) #x

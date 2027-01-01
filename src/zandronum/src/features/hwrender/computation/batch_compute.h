@@ -24,6 +24,9 @@ void ComputeGroupByKey(const uint64_t *keys, int count, std::vector<int> &order,
 // [rc4l] Whether a re-baked piece can stay in the batch it was built into: the same material, or another frame of the same base texture, which the batch re-resolves from that base every frame anyway; a switch changes the base too.
 bool ComputeStaysInBatch(const void *pieceMaterial, const void *pieceBase, const void *batchMaterial, const void *batchBase);
 
+// [Doruk-Aksoy] Whether a piece put on the end of the vertices joins the batch put there just before it: an opaque one of the very material and base texture, whose vertices end where the piece's begin.
+bool ComputeJoinsAppended(int blend, const void *pieceMaterial, const void *pieceBase, const void *batchMaterial, const void *batchBase, unsigned batchEnd, unsigned pieceFirst);
+
 // [rc4l] What a backend does about the pieces that moved between batches: nothing, append each into a batch of its own, or rebuild the scene when the list was cut short.
 // [Doruk-Aksoy] A translucent piece is appended too, as a sorted batch of its own.
 enum class RebatchPlan { None, Append, Rebuild };

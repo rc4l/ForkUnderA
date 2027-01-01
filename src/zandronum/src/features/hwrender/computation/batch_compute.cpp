@@ -11,6 +11,11 @@ bool ComputeStaysInBatch(const void *pieceMaterial, const void *pieceBase, const
 	return pieceMaterial == batchMaterial || (pieceBase != nullptr && pieceBase == batchBase);
 }
 
+bool ComputeJoinsAppended(int blend, const void *pieceMaterial, const void *pieceBase, const void *batchMaterial, const void *batchBase, unsigned batchEnd, unsigned pieceFirst)
+{
+	return blend == 0 && pieceMaterial == batchMaterial && pieceBase == batchBase && batchEnd == pieceFirst;
+}
+
 RebatchPlan ComputeRebatchPlan(int pieces, bool overflowed)
 {
 	if (overflowed) return RebatchPlan::Rebuild;

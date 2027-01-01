@@ -245,6 +245,23 @@ void ForgetXFloors()
 	g_blendAll = true;
 }
 
+void PatchXFloors(const std::vector<int> &changed)
+{
+	for (int s : changed)
+	{
+		size_t at = 0;
+		while (at < g_sectors.size() && g_sectors[at].sector != s) at++;
+		if (at == g_sectors.size())
+		{
+			if (sectors[s].e->XFloor.ffloors.Size() == 0) continue;
+			g_sectors.emplace_back();
+			g_sectors.back().sector = s;
+		}
+		FillEntry((int)at);
+		g_indexStale = true;
+	}
+}
+
 void FillXFloors(const int *changedSectors, int count, std::vector<int> *missed)
 {
 	// [Doruk-Aksoy] Only the entries reading a sector the fill took or the frames blended, since copying all 1,858 of ZDCMP2's took 5 ms of a tic where one moved.

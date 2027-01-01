@@ -1,0 +1,56 @@
+// Two platforms over a flooded canal: each a sector whose 3D floor slab floats above the 3D floor water it carries along.
+#import "zcommon.bcs"
+
+enum { WEST_BOAT = 11, EAST_BOAT = 12, TRAVEL = 140, WAIT = 105 };
+
+bool g_running = false;
+
+// How far out the platforms are after t of TRAVEL tics, slow at both ends.
+fixed Reach( int t ) {
+   return FixedMul( 225.0, ( 1.0 - Cos( t * 0.5 / TRAVEL ) ) / 2 );
+}
+
+// The switches on both banks.
+script 950 ( void ) {
+   if ( g_running ) {
+      terminate;
+   }
+   g_running = true;
+   int west = fua_TaggedSector( WEST_BOAT, 0 ), east = fua_TaggedSector( EAST_BOAT, 0 );
+   Print( s: "Step onto the platform" );
+   Delay( 70 );
+   for ( int leg = 0; leg < 2; ++leg ) {
+      for ( int t = 0; t < TRAVEL; ++t ) {
+         fixed step = leg ? Reach( TRAVEL - t - 1 ) - Reach( TRAVEL - t ) : Reach( t + 1 ) - Reach( t );
+         fua_MoveSector( west, step, 0.0 );
+         fua_MoveSector( east, -step, 0.0 );
+         Delay( 1 );
+      }
+      if ( leg == 0 ) {
+         Print( s: "Cross over" );
+         Delay( WAIT );
+      }
+   }
+   g_running = false;
+}
+
+script 951 ( int x, int y, int z, int look ) {
+   // A camera at a place; look is the angle * 100 + the pitch, in degrees.
+   Thing_Remove( 900 );
+   Spawn( "SecurityCamera", x << 16, y << 16, z << 16, 900 );
+   Delay( 1 );
+   SetActorAngle( 900, ( look / 100 << 16 ) / 360 );
+   SetActorPitch( 900, ( look % 100 << 16 ) / 360 );
+   SetActivator( 0, AAPTR_PLAYER1 );
+   ChangeCamera( 900, true, false );
+}
+
+// Where the platforms, the player and the crates are, for a check.
+script 952 ( void ) {
+   SetActivator( 0, AAPTR_PLAYER1 );
+   int west = fua_TaggedSector( WEST_BOAT, 0 ), east = fua_TaggedSector( EAST_BOAT, 0 );
+   Log( s: "FERRY west ", f: fua_SectorInfo( west, SI_CENTREX ), s: " east ", f: fua_SectorInfo( east, SI_CENTREX ),
+      s: " player ", f: GetActorX( 0 ), s: " ", f: GetActorY( 0 ), s: " ", f: GetActorZ( 0 ), s: " sector ", d: fua_ActorSector( 0 ) == west ? 1 : fua_ActorSector( 0 ) == east ? 2 : 0,
+      s: " crates ", f: GetActorX( 60 ), s: " ", f: GetActorZ( 60 ), s: " ", f: GetActorX( 61 ), s: " ", f: GetActorZ( 61 ),
+      s: " diver ", f: GetActorX( 62 ), s: " ", f: GetActorZ( 62 ), s: " ", d: fua_ActorSector( 62 ) == west, s: " water ", d: GetActorProperty( 62, APROP_Waterlevel ) );
+}

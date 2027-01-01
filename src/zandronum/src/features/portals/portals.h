@@ -66,6 +66,12 @@ void P_ClearPortals();
 // [Doruk-Aksoy] Every line's portal fields emptied once its lines load, before the things whose SkyCamCompats copy to walls spawn.
 void P_ClearLinePortals();
 
+// [Doruk-Aksoy] Whether any line portal is on this line or leads to it.
+bool P_IsLinePortalEnd(const line_t *line);
+
+// [Doruk-Aksoy] One line's portal fields emptied.
+void P_ClearLinePortal(line_t *line);
+
 // [Doruk-Aksoy] The slot for a skybox, NULL the plain sky's, made if it has none.
 unsigned P_GetSkyboxPortal(ASkyViewpoint *box);
 

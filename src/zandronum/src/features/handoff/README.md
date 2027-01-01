@@ -96,7 +96,7 @@ Copied by `features/gamecopy/fields.h`:
 - line: `flags`, `special`, `Alpha`, `args`, `portaltransferred`, `portaldest`, `portalalign`
 - player: `viewz`, `playerstate`, `cheats`, `bSpectating`, `extralight`, `fixedcolormap`, `fixedlightlevel`, `DesiredFOV`, `FOV`, `centering`, `MinPitch`, `MaxPitch`, `timefreezer`, `BlendR`, `BlendG`, `BlendB`, `BlendA`
 - player, worked out by the fill: `who`, `number`, `mo`, `camera`, `lightPower`, `hasWeapon`, `weaponFOVScale`, `weaponType`, `weaponYAdjust`, `weaponModels`, `hudModel`, `bobIn`, `layers`, `screenBlend`
-- sector: `planes`, `floorplane`, `ceilingplane`, `ColorMap`, `FogDensity`, `special`, `lightlevel`, `MoreFlags`, `Flags`, `reflect`
+- sector: `planes`, `floorplane`, `ceilingplane`, `ColorMap`, `FogDensity`, `special`, `lightlevel`, `MoreFlags`, `Flags`, `reflect`, `floorCarries`
 - side: `textures`, `Light`, `Flags`
 - vertex: `x`, `y`
 

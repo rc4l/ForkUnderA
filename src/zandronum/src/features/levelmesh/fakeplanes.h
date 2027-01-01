@@ -11,6 +11,8 @@
 
 struct sector_t;
 
+namespace zx { namespace leveledit { struct LevelPatch; } }
+
 namespace zx { namespace levelmesh {
 
 // [rc4l] Works the fills out from the map as it stands, every candidate read again, and adds to changedSubs every subsector whose fake planes differ from last time.
@@ -30,6 +32,8 @@ const int *FakeSubsModelledOn(int sector, int &count);
 
 // [rc4l] Forgets every fill, for a new level.
 void ClearFakePlanes();
+// [Doruk-Aksoy] features/level-edit: what the fills read of the segs and subsectors a change touched, read again at their next recompute.
+void PatchFakePlanes(const leveledit::LevelPatch &patch);
 
 
 }} // namespace zx::levelmesh

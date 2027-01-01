@@ -83,6 +83,17 @@ TEST(BatchCompute, AnotherFrameOfTheSameBaseStaysButANewTextureDoesNot)
 }
 } // namespace
 
+// [Doruk-Aksoy] The walls a change of the geometry adds share a batch by material, where one each had the whole scene built again to merge them.
+TEST(Batch, AnAppendedPieceJoinsOnlyTheBatchItContinues)
+{
+	int stone, wood, base;
+	EXPECT_TRUE(hwrender::ComputeJoinsAppended(0, &stone, &base, &stone, &base, 90, 90));
+	EXPECT_FALSE(hwrender::ComputeJoinsAppended(1, &stone, &base, &stone, &base, 90, 90));
+	EXPECT_FALSE(hwrender::ComputeJoinsAppended(0, &wood, &base, &stone, &base, 90, 90));
+	EXPECT_FALSE(hwrender::ComputeJoinsAppended(0, &stone, nullptr, &stone, &base, 90, 90));
+	EXPECT_FALSE(hwrender::ComputeJoinsAppended(0, &stone, &base, &stone, &base, 84, 90));
+}
+
 // [rc4l] A gun switch on Sunder MAP16 rebuilt the whole scene, a 57 ms frame, when only its own piece had changed batch.
 // [Doruk-Aksoy] A translucent piece is one of them: a ZDCMP2 door into fog rebuilt the level for one, a 200 ms frame.
 TEST(Batch, RebatchedPiecesAreAppendedUnlessTheListWasCut)

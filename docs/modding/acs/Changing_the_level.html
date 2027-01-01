@@ -1,0 +1,540 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Changing the level in ACS · FUA modding reference</title>
+<script>try{var t=localStorage.getItem("fua-docs-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body data-root="../">
+<header class="topbar">
+  <button class="menu-btn" aria-label="Open navigation" aria-expanded="false"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+  <a class="brand" href="../index.html"><span class="brand-mark">fua</span><span class="brand-text">FUA modding reference</span></a>
+  <div class="search">
+    <svg class="search-icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 16l4.5 4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+    <input type="search" id="q" placeholder="Search the docs" autocomplete="off" aria-label="Search the docs">
+    <kbd>/</kbd>
+    <div class="results" id="results" role="listbox" hidden></div>
+  </div>
+  <button class="print-btn" aria-label="Print or save as PDF" title="Print or save as PDF"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M7 9V3h10v6M7 17H4v-7h16v7h-3M7 14h10v7H7z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></button>
+  <button class="theme-btn" aria-label="Toggle colour theme" title="Toggle colour theme"><svg class="i-sun" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="4.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><svg class="i-moon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></button>
+</header>
+<div class="layout">
+  <nav class="sidebar" aria-label="Pages"><div class="nav-group"><h2>Start</h2><ul><li><a href="../index.html">Overview</a></li></ul></div><div class="nav-group"><h2>ACS</h2><ul><li><a href="../acs/Actor_size_properties.html">Actor size properties in ACS</a></li><li><a href="../acs/Post-process_shaders.html">Post-process shaders in ACS</a></li><li><a href="../acs/View_fog.html">View fog in ACS</a></li><li><a href="../gldefs/Actor_materials.html">Actor materials</a></li><li><a href="../acs/Vectors.html">Vector math in ACS</a></li><li><a href="../acs/Function_references.html">Function references in ACS</a></li><li><a href="../acs/UZDoom_functions.html">UZDoom's ACS functions</a></li><li><a href="../acs/Q-Zandronum_functions.html">Q-Zandronum's ACS functions</a></li><li><a href="../acs/Intercept.html">Leading a moving target in ACS</a></li><li><a href="../acs/Actor_motion.html">Actor motion in ACS</a></li><li><a href="../acs/Monster_moves.html">Monster moves in ACS</a></li><li><a href="../acs/Holding_actors.html">Holding actors still in ACS</a></li><li><a href="../acs/Naming_actors.html">Naming actors: references, indices, TIDs and net IDs</a></li><li><a href="../acs/Actor_handles.html">Actor handles in ACS</a></li><li><a href="../acs/Actor_fields.html">Actor fields by name in ACS</a></li><li><a href="../acs/Player_fields.html">Player fields and handle checks in ACS</a></li><li><a href="../acs/Actor_data.html">Values stored on an actor in ACS</a></li><li><a href="../acs/Actor_queries.html">Finding actors in ACS</a></li><li><a href="../acs/Line_traces.html">Line traces in ACS</a></li><li><a href="../acs/Random_streams.html">Named random streams in ACS</a></li><li><a href="../acs/Level_exits.html">Level exits in ACS</a></li><li><a href="../acs/Leaving_players.html">Leaving players in ACS</a></li><li><a href="../acs/HudMessage_layers.html">HudMessage layers</a></li><li><a href="../acs/Hiding_HUD_parts.html">Hiding HUD parts</a></li><li><a href="../acs/Key_input.html">Key input in ACS</a></li><li><a href="../acs/User_cvars.html">User cvars read by actors</a></li><li><a href="../acs/Burrowing.html">Burrowing in ACS</a></li><li><a href="../acs/Sticking.html">Sticking in ACS</a></li></ul></div><div class="nav-group"><h2>DECORATE — psprite layers</h2><ul><li><a href="../decorate/Psprite_layers.html">Psprite layers</a></li><li><a href="../decorate/A_Overlay.html">A_Overlay</a></li><li><a href="../decorate/A_ClearOverlays.html">A_ClearOverlays</a></li><li><a href="../decorate/A_OverlayFlags.html">A_OverlayFlags</a></li><li><a href="../decorate/A_OverlayOffset.html">A_OverlayOffset</a></li><li><a href="../decorate/A_OverlayScale.html">A_OverlayScale</a></li><li><a href="../decorate/A_OverlayAlpha.html">A_OverlayAlpha</a></li><li><a href="../decorate/A_OverlayRenderStyle.html">A_OverlayRenderStyle</a></li><li><a href="../decorate/A_OverlayRotate.html">A_OverlayRotate</a></li><li><a href="../decorate/A_OverlayPivot.html">A_OverlayPivot</a></li><li><a href="../decorate/A_OverlayPivotAlign.html">A_OverlayPivotAlign</a></li><li><a href="../decorate/A_OverlayVertexOffset.html">A_OverlayVertexOffset</a></li><li><a href="../decorate/A_OverlayTranslation.html">A_OverlayTranslation</a></li><li><a href="../decorate/OverlayID.html">OverlayID</a></li></ul></div><div class="nav-group"><h2>DECORATE — ripping</h2><ul><li><a href="../decorate/Ripping.html">Ripping</a></li><li><a href="../decorate/RipperMaxDamage.html">RipperMaxDamage</a></li><li><a href="../decorate/RipperCount.html">RipperCount</a></li><li><a href="../decorate/RipperMaxCount.html">RipperMaxCount</a></li><li><a href="../decorate/RipperDamageFactor.html">RipperDamageFactor</a></li><li><a href="../decorate/RipperLevel.html">RipperLevel</a></li><li><a href="../decorate/RipLevelMin.html">RipLevelMin</a></li><li><a href="../decorate/RipLevelMax.html">RipLevelMax</a></li><li><a href="../decorate/RipSound.html">RipSound</a></li><li><a href="../decorate/NORIPSOUND.html">NORIPSOUND</a></li><li><a href="../decorate/RIPEXPLODEONLIMIT.html">RIPEXPLODEONLIMIT</a></li><li><a href="../decorate/RIPPERNOPAIN.html">RIPPERNOPAIN</a></li><li><a href="../decorate/RIPSOUNDNORESTART.html">RIPSOUNDNORESTART</a></li><li><a href="../decorate/USERIPSTATE.html">USERIPSTATE</a></li><li><a href="../decorate/Rip.html">Rip</a></li><li><a href="../decorate/A_SetRipperLevel.html">A_SetRipperLevel</a></li><li><a href="../decorate/A_SetRipMin.html">A_SetRipMin</a></li><li><a href="../decorate/A_SetRipMax.html">A_SetRipMax</a></li><li><a href="../decorate/A_ResetRipCounters.html">A_ResetRipCounters</a></li></ul></div><div class="nav-group"><h2>DECORATE — burrowing</h2><ul><li><a href="../decorate/Burrowing.html">Burrowing</a></li><li><a href="../decorate/BurrowDistance.html">BurrowDistance</a></li><li><a href="../decorate/BurrowEnterTime.html">BurrowEnterTime</a></li><li><a href="../decorate/BurrowExitTime.html">BurrowExitTime</a></li><li><a href="../decorate/BurrowCount.html">BurrowCount</a></li><li><a href="../decorate/CANBURROW.html">CANBURROW</a></li><li><a href="../decorate/BURROWDEADENDS.html">BURROWDEADENDS</a></li><li><a href="../decorate/BURROWGRAVITY.html">BURROWGRAVITY</a></li><li><a href="../decorate/BOUNCEBEFOREBURROW.html">BOUNCEBEFOREBURROW</a></li><li><a href="../decorate/Burrow.html">Burrow</a></li></ul></div><div class="nav-group"><h2>DECORATE — sticking</h2><ul><li><a href="../decorate/Sticking.html">Sticking</a></li><li><a href="../decorate/STICKY.html">STICKY</a></li><li><a href="../decorate/STICKENEMIESONLY.html">STICKENEMIESONLY</a></li><li><a href="../decorate/STICKFOLLOWANGLE.html">STICKFOLLOWANGLE</a></li><li><a href="../decorate/STICKPASTDEATH.html">STICKPASTDEATH</a></li><li><a href="../decorate/STICKFACESURFACE.html">STICKFACESURFACE</a></li><li><a href="../decorate/STICKPROOF.html">STICKPROOF</a></li><li><a href="../decorate/StickHostAlpha.html">StickHostAlpha</a></li><li><a href="../decorate/Stick.html">Stick</a></li><li><a href="../decorate/A_fua_Stick.html">A_fua_Stick</a></li><li><a href="../decorate/A_fua_Unstick.html">A_fua_Unstick</a></li></ul></div><div class="nav-group"><h2>DECORATE — reverse gravity</h2><ul><li><a href="../decorate/REVERSEGRAVITY.html">REVERSEGRAVITY</a></li><li><a href="../decorate/REVERSEGRAVITYKEEPSPRITE.html">REVERSEGRAVITYKEEPSPRITE</a></li></ul></div><div class="nav-group"><h2>DECORATE — effects</h2><ul><li><a href="../decorate/FUA_EFFECT.html">FUA_EFFECT</a></li><li><a href="../decorate/A_ClientsideACSExecute.html">A_ClientsideACSExecute</a></li><li><a href="../decorate/ClientSetup.html">ClientSetup</a></li></ul></div><div class="nav-group"><h2>DECORATE — monster moves</h2><ul><li><a href="../decorate/FUA_RECORDSTATEBITS.html">FUA_RECORDSTATEBITS</a></li><li><a href="../decorate/FUA_SMARTCHASE.html">FUA_SMARTCHASE</a></li><li><a href="../decorate/FUA_SMOOTHSTEPS.html">FUA_SMOOTHSTEPS</a></li><li><a href="../decorate/A_fua_Chase.html">A_fua_Chase</a></li><li><a href="../decorate/fua_TrackingError.html">fua_TrackingError</a></li><li><a href="../decorate/fua_LookAroundTics.html">fua_LookAroundTics</a></li><li><a href="../decorate/FUA_FLANKS.html">FUA_FLANKS</a></li><li><a href="../decorate/fua_DodgeChance.html">fua_DodgeChance</a></li><li><a href="../decorate/fua_CruiseHeight.html">fua_CruiseHeight</a></li><li><a href="../decorate/fua_BankAngle.html">fua_BankAngle</a></li></ul></div><div class="nav-group"><h2>DECORATE — actor properties</h2><ul><li><a href="../decorate/Attack_hitbox.html">Attack hitbox</a></li><li><a href="../decorate/HitRadius.html">HitRadius</a></li><li><a href="../decorate/HitHeight.html">HitHeight</a></li><li><a href="../decorate/fua_HitSides.html">fua_HitSides</a></li><li><a href="../decorate/PainThreshold.html">PainThreshold</a></li><li><a href="../decorate/Property_constants.html">Constants in integer properties</a></li></ul></div><div class="nav-group"><h2>DECORATE — runtime size</h2><ul><li><a href="../decorate/A_SetSize.html">A_SetSize</a></li><li><a href="../decorate/A_SetHitSize.html">A_SetHitSize</a></li></ul></div><div class="nav-group"><h2>DECORATE — missiles</h2><ul><li><a href="../decorate/Unlagged_missiles.html">Unlagged missiles</a></li></ul></div><div class="nav-group"><h2>DECORATE — state jumps</h2><ul><li><a href="../decorate/A_JumpIfInput.html">A_JumpIfInput</a></li></ul></div><div class="nav-group"><h2>DECORATE — actor data</h2><ul><li><a href="../decorate/Actor_data.html">Actor data in DECORATE</a></li></ul></div><div class="nav-group"><h2>DECORATE — UZDoom's features</h2><ul><li><a href="../decorate/UZDoom_features.html">UZDoom's DECORATE features</a></li><li><a href="../decorate/ThruBits.html">ThruBits</a></li><li><a href="../decorate/Render_flags.html">Render flags</a></li><li><a href="../decorate/MBF21_in_DECORATE.html">MBF21 in DECORATE</a></li><li><a href="../decorate/RejumpDelay.html">RejumpDelay</a></li></ul></div><div class="nav-group"><h2>GLDEFS</h2><ul><li><a href="../gldefs/Texture_shaders.html">Texture shaders in GLDEFS</a></li><li><a href="../gldefs/Actor_materials.html">Actor materials</a></li><li><a href="../gldefs/Post-process_shaders.html">Post-process shaders in GLDEFS</a></li></ul></div><div class="nav-group"><h2>Lumps</h2><ul><li><a href="../lumps/FUABROWS.html">FUABROWS</a></li><li><a href="../lumps/Online_menu_samples.html">Sample looks for the online menu</a></li><li><a href="../lumps/FUAHEADR.html">FUAHEADR</a></li><li><a href="../lumps/FUASYNC.html">FUASYNC</a></li><li><a href="../lumps/MAPINFO.html">MAPINFO</a></li><li><a href="../lumps/TRNSLATE.html">TRNSLATE</a></li><li><a href="../lumps/UZDoom_lump_keywords.html">UZDoom's lump keywords</a></li></ul></div><div class="nav-group"><h2>Models</h2><ul><li><a href="../models/Models.html">Models</a></li><li><a href="../models/FUAMODEL.html">FUAMODEL</a></li></ul></div><div class="nav-group"><h2>Mapsets</h2><ul><li><a href="../boom-mapsets.html">Boom and MBF mapsets</a></li><li><a href="../MBF21.html">MBF21</a></li></ul></div><div class="nav-group"><h2>Other</h2><ul><li><a href="../acs/Animation_speed.html">Animation speed in ACS</a></li><li><a href="../acs/Changing_the_level.html" class="active" aria-current="page">Changing the level in ACS</a></li><li><a href="../acs/Level_geometry.html">Level geometry in ACS</a></li><li><a href="../decorate/Frame_timing.html">Frame timing</a></li></ul></div></nav>
+  <div class="scrim"></div>
+  <main class="content">
+<article class="doc">
+<h1 id="changing-the-level-in-acs">Changing the level in ACS</h1>
+<p>A script can move the map's vertices, lines and sectors, split lines, add sectors, and take away what it added. Players, monsters and shots
+meet the walls where they now stand, and a saved game keeps them there.</p>
+<h2 id="availability">Availability</h2>
+<blockquote>
+<p><strong>FUA only.</strong> Elsewhere the functions do nothing and return 0. Single player only for now, bots included: in a netgame each one returns false or -1 and the server says so once in its console.</p>
+</blockquote>
+<h2 id="functions">Functions</h2>
+<p>Numbers 24193 to 24204. <a href="Level_geometry.html">Level geometry</a> finds the vertices, lines and sectors to give them.</p>
+<table>
+<thead>
+<tr>
+<th>Function</th>
+<th>Does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>fua_MoveVertex( vertex, x, y )</code></td>
+<td>puts a vertex somewhere else, with every line that ends there</td>
+</tr>
+<tr>
+<td><code>fua_MoveLine( line, dx, dy )</code></td>
+<td>moves a line's two vertices</td>
+</tr>
+<tr>
+<td><code>fua_MoveSector( sector, dx, dy )</code></td>
+<td>moves all of a sector's vertices</td>
+</tr>
+<tr>
+<td><code>fua_RotateSector( sector, angle [, x, y [, dx, dy]] )</code></td>
+<td>turns a sector counterclockwise round a point, the middle of its bounds by default; 0.25 is a quarter turn. With <code>dx</code> and <code>dy</code> it also moves it, in the one step</td>
+</tr>
+<tr>
+<td><code>fua_ResetVertex( vertex )</code></td>
+<td>puts a vertex back where the map had it, or every vertex with -1</td>
+</tr>
+<tr>
+<td><code>fua_SplitLine( line, fraction )</code></td>
+<td>puts a vertex on a line and returns it, or -1; the line keeps its first part, and the rest is a new line with the same ID, special and textures</td>
+</tr>
+<tr>
+<td><code>fua_AddSector( x, y, radius, corners, tag [, angle] )</code></td>
+<td>makes a new sector with 3 to 64 equal sides, inside another or in the void outside the map, and returns it, or -1</td>
+</tr>
+<tr>
+<td><code>fua_DigSector( x, y, radius, corners, tag, depth [, flags, most, angle] )</code></td>
+<td>digs a pit of that shape, joined with the pits already there, and returns the sector under its middle, or -1; see <a href="#digging">Digging</a></td>
+</tr>
+<tr>
+<td><code>fua_DigRough( x, y, radius, corners, tag, depth, jagged [, uneven, lumps, seed, flags, most, angle] )</code></td>
+<td>the same with a jagged outline and an uneven floor; see <a href="#uneven-holes">Uneven holes</a></td>
+</tr>
+<tr>
+<td><code>fua_RemoveVertex( vertex )</code></td>
+<td>takes away a vertex that <code>fua_SplitLine</code> made: its two lines are one again, the first of them, straight between the ends</td>
+</tr>
+<tr>
+<td><code>fua_RemoveSector( sector )</code></td>
+<td>takes away a sector that <code>fua_AddSector</code> made, with its lines, vertices and tag; what it did ends, and the sector round it is there again</td>
+</tr>
+<tr>
+<td><code>fua_Add3DFloor( sector, control [, kind, flags, alpha] )</code></td>
+<td>shows what the control sector has between its floor and ceiling as a 3D floor in another sector</td>
+</tr>
+<tr>
+<td><code>fua_Remove3DFloor( sector, control )</code></td>
+<td>takes a 3D floor out of a sector, one the map came with too</td>
+</tr>
+<tr>
+<td><code>fua_VertexLine( vertex, i )</code></td>
+<td>the i-th line that ends at a vertex, -1 past the last</td>
+</tr>
+</tbody>
+</table>
+<h2 id="rules">Rules</h2>
+<p><code>fua_SplitLine</code> and <code>fua_AddSector</code> return what they made, and the rest return whether they did it. Nothing changes, and they return false or -1, when a line would cross, touch or jump over another
+one, or get shorter than one unit. A sector can't pass into the next room, only move within the one it is in. Vertices, lines and sectors keep
+their indexes, and new ones come after them. A wall with a line portal and the line it leads to can be moved, but not split.</p>
+<p>Only what a script added can be taken away, never the map's own. <code>fua_RemoveVertex</code> also refuses when the straight line would
+cross something or be shorter than two units, and <code>fua_RemoveSector</code> when another sector is inside. What was removed
+leaves its index free for the next one added; until then <code>fua_LevelCount</code> still counts it.</p>
+<p>A change is checked at once and made at the end of the tic. <code>fua_VertexX</code>, <code>fua_VertexY</code> and <code>fua_VertexLine</code> answer for the change straight
+away; everything else, such as <code>fua_LineInfo</code>, <code>fua_SectorInfo</code> and a special on a new sector's tag, needs a <code>Delay( 1 )</code> first.</p>
+<p><code>fua_MoveSector</code> and <code>fua_RotateSector</code> take along all that is in the sector: the sectors inside it, however deep, what stands on their floors, their
+slopes, and the pictures on their floors, ceilings and 3D floors, with their offsets, scale and angle. So a train car or a ship can be built of many sectors inside
+one, and moves as a whole. To turn and move in the same tic, give <code>fua_RotateSector</code> its <code>dx</code> and <code>dy</code>: only the place it ends in has to fit, and it costs half as much as two calls. A 3D floor that goes on outside the sector, such as the water it stands in, stays where it is.
+A floor or ceiling that only goes on with the one round the sector, at the same height with the same picture, stays as it is: the ground
+under a 3D floor doesn't slide with it. This needs all the ground round the sector to be the same, so keep a moving 3D floor's sector within one sector: while it
+touches two different ones, the ground under it moves along. When <code>fua_ResetVertex</code> has put a sector's last vertex back, its pictures and slopes are back too. A wall
+that moves pushes the monsters, players, corpses and items in its way ahead of it, and each pushes those it meets in turn. One with no room
+left ahead goes to the nearest spot where it fits, and stays in the wall when there is none. Nothing is hurt by it: a script does that.</p>
+<p>A new sector starts as the one round it: the same heights, flats, light and special, but no tag of the parent's. It gets <code>tag</code>, and its lines
+get <code>tag</code> as their ID, so <code>Floor_RaiseByValue( tag, … )</code>, <code>ChangeFloor( tag, … )</code> and <code>SetLineTexture( tag, … )</code> work on it. Its walls take
+the texture of the nearest wall that has one. Inside a sector with 3D floors it has those too, so one added in 3D floor water is under the same water. One added in
+the void starts as the sector of the nearest wall but without its special, and its walls are one-sided. A map has room for 128 new sectors and
+1,024 new lines at a time.</p>
+<h3 id="digging">Digging</h3>
+<p><code>fua_AddSector</code> refuses to put a sector over another one, so a second rocket beside a crater would do nothing. <code>fua_DigSector</code> is
+for that: the new pit and the ones it touches become one. <code>depth</code> is how far the blast lowers the floor below the ground round it, and <code>most</code> is the
+deepest a pit may get however often it is hit, or 0 for no limit.</p>
+<pre><code class="language-bcs">#library &quot;fuadig&quot;
+#import &quot;zcommon.bcs&quot;
+
+// Called where a rocket hit the floor: every blast digs 8 deeper, down to 48.
+script &quot;Crater&quot; ( int x, int y ) {
+   fua_DigSector( x, y, 48.0, 8, 90, 8.0, FUA_DIG_SUM + FUA_DIG_CLIP, 48.0, random( 0, 1.0 ) );
+}
+</code></pre>
+<!-- example: compile -->
+<p><code>flags</code> is one shape, one depth and any of the others, added together. Left out, the pits merge and the deepest blast wins.</p>
+<table>
+<thead>
+<tr>
+<th>Shape</th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>FUA_DIG_MERGE</code></td>
+<td>the blast and every pit it touches become one sector, as deep all over. The default</td>
+</tr>
+<tr>
+<td><code>FUA_DIG_PIECES</code></td>
+<td>where the blast overlaps a pit is a sector of its own, so each part has a depth of its own</td>
+</tr>
+<tr>
+<td><code>FUA_DIG_ONLYNEW</code></td>
+<td>only ground that no blast has reached is dug, and the pits there stay as they are</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th>Depth</th>
+<th>Where several blasts meet, the floor is lowered by</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>FUA_DIG_DEEPEST</code></td>
+<td>the deepest of them. The default</td>
+</tr>
+<tr>
+<td><code>FUA_DIG_SHALLOWEST</code></td>
+<td>the shallowest of them</td>
+</tr>
+<tr>
+<td><code>FUA_DIG_SUM</code></td>
+<td>all of them together</td>
+</tr>
+<tr>
+<td><code>FUA_DIG_AVERAGE</code></td>
+<td>their average</td>
+</tr>
+<tr>
+<td><code>FUA_DIG_VOLUME</code></td>
+<td>what makes the pit hold the earth of all the blasts, so a wider pit is a shallower one</td>
+</tr>
+<tr>
+<td><code>FUA_DIG_NEWEST</code></td>
+<td>the last of them</td>
+</tr>
+<tr>
+<td><code>FUA_DIG_OLDEST</code></td>
+<td>the first of them</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th>Other</th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>FUA_DIG_NEAREST</code></td>
+<td>when the blast touches several pits, only the nearest joins, and the blast leaves the rest alone</td>
+</tr>
+<tr>
+<td><code>FUA_DIG_ALONE</code></td>
+<td>nothing is dug when the blast would join two pits or more</td>
+</tr>
+<tr>
+<td><code>FUA_DIG_CRUMBLE</code></td>
+<td>ground left standing in the middle of a pit falls in when it is no larger than the blast</td>
+</tr>
+<tr>
+<td><code>FUA_DIG_NOISLANDS</code></td>
+<td>ground left standing in the middle of a pit always falls in</td>
+</tr>
+<tr>
+<td><code>FUA_DIG_SAMETAG</code></td>
+<td>only pits with the same <code>tag</code> join; the blast is refused when it meets another</td>
+</tr>
+<tr>
+<td><code>FUA_DIG_CLIP</code></td>
+<td>the pit stops at the walls in its way, instead of the blast being refused</td>
+</tr>
+</tbody>
+</table>
+<p>A pit starts as the ground it is dug in, as a sector of <code>fua_AddSector</code> does, and a merged one keeps the index and the tag of the pit that was there first; the others are gone, and their
+indexes are free again. A blast only joins pits in the same ground, never a sector <code>fua_AddSector</code> made. The depths count from the ground's floor at the time of the blast,
+and a blast ends whatever was moving a pit's floor. <code>fua_RemoveSector</code> fills a pit in. The blast may be turned and shrunk a little so that no wall
+gets shorter than one unit; when that doesn't help, nothing is dug and the result is -1.</p>
+<h3 id="uneven-holes">Uneven holes</h3>
+<p><code>fua_DigRough</code> digs as <code>fua_DigSector</code> does, with the same <code>flags</code>, <code>most</code> and <code>angle</code>, but at random: the outline is jagged and parts of the floor are deeper or less deep than the rest.</p>
+<pre><code class="language-bcs">#library &quot;fuarough&quot;
+#import &quot;zcommon.bcs&quot;
+
+// A different crater for every rocket: up to 40% of the way in at its corners, with five lumps in it.
+script &quot;RoughCrater&quot; ( int x, int y ) {
+   fua_DigRough( x, y, 64.0, 12, 90, 16.0, 0.4, 0.5, 5, 0, FUA_DIG_SUM + FUA_DIG_CLIP, 64.0 );
+}
+</code></pre>
+<!-- example: compile -->
+<table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>jagged</code></td>
+<td>how far a corner of the outline may be drawn in towards the middle, as a part of <code>radius</code>: 0 for an even one, up to 0.9. The hole never reaches beyond <code>radius</code></td>
+</tr>
+<tr>
+<td><code>uneven</code></td>
+<td>how much deeper or less deep than the hole a lump of its floor may be, as a part of the depth: 0 for a flat floor, the default, up to 1</td>
+</tr>
+<tr>
+<td><code>lumps</code></td>
+<td>how many lumps to put in the floor, up to 16. The default is 4. One that finds no room is left out, so there may be fewer</td>
+</tr>
+<tr>
+<td><code>seed</code></td>
+<td>the same seed makes the same hole each time. With 0, the default, each hole is another</td>
+</tr>
+<tr>
+<td><code>+ FUA_DIG_SPIKES</code></td>
+<td>in <code>flags</code>: every other corner reaches out and those between are drawn in, like a burst</td>
+</tr>
+<tr>
+<td><code>+ FUA_DIG_SMOOTH</code></td>
+<td>in <code>flags</code>: corners side by side are drawn in about as far, for a rounder outline</td>
+</tr>
+</tbody>
+</table>
+<p>More <code>corners</code> make a finer outline: 12 to 16 look natural, and 6 give a few big shards. Lumps show best in holes at least 48 wide and 16 deep.</p>
+<p>Each lump is a sector of its own, with the hole's tag and 3D floors, so what is done to the whole hole is done by tag: go through <code>fua_TaggedSector( tag, i )</code>. The function returns the hole's own sector, not a lump's. Lumps are no blasts of their own: one that digs there again joins the ones it touches to the hole and counts the first blast once. <code>most</code> holds for lumps too.</p>
+<p>Lumps take from the 128 sectors a map has room for. A hole that finds room still opens when there is none left for its lumps.</p>
+<h3 id="3d-floors">3D floors</h3>
+<p><code>fua_Add3DFloor</code> does what a line with <code>Sector_Set3DFloor</code> does as a map loads. It takes sectors by their indexes, and either may be the map's
+own or one <code>fua_AddSector</code> made. The control sector's floor and ceiling are the 3D floor's bottom and top, so moving those moves it up and
+down, and <code>fua_MoveSector</code> on the sector it shows in moves it sideways. Both carry what stands on it.</p>
+<table>
+<thead>
+<tr>
+<th><code>kind</code></th>
+<th>The 3D floor is</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>FUA_FLOOR_SOLID</code></td>
+<td>solid, the default</td>
+</tr>
+<tr>
+<td><code>FUA_FLOOR_SWIM</code></td>
+<td>water to swim in</td>
+</tr>
+<tr>
+<td><code>FUA_FLOOR_PASS</code></td>
+<td>seen but not felt</td>
+</tr>
+<tr>
+<td><code>+ FUA_FLOOR_INSIDES</code></td>
+<td>drawn from inside too</td>
+</tr>
+<tr>
+<td><code>+ FUA_FLOOR_SIGHT</code></td>
+<td>seen through by monsters if its kind isn't, and the other way round</td>
+</tr>
+<tr>
+<td><code>+ FUA_FLOOR_SHOTS</code></td>
+<td>shot through if its kind isn't, and the other way round</td>
+</tr>
+</tbody>
+</table>
+<p><code>flags</code> is the special's third argument, 0 when left out. <code>alpha</code> is how opaque it is, from 0 to 255, the default. Its sides look like the
+middle texture of the control sector's first line, which <code>SetLineTexture( tag, SIDE_FRONT, TEXTURE_MIDDLE, … )</code> changes on an added one, and its top and
+bottom like that sector's ceiling and floor.</p>
+<p>Set a new control sector's heights before the 3D floor is added, as in <code>&quot;Conjure&quot;</code> above: until then it is as tall as the sector it is like. The function returns
+false for a sector that isn't there, for one and the same sector and for a 3D floor that is there already. Removing either sector takes the
+3D floor away. In a sector whose floor is level with the ground around it, <code>fua_MoveSector</code> carries only what stands on the 3D floor, and
+what stands under it stays.</p>
+<p>A tic's changes are made together after it, and cost what they touch, not the size of the map: about 0.3 ms on a small
+room, 0.6 ms on a map of 1,000 lines and 2 ms on one of 38,000, where a tic is 28 ms. The first change on a map that
+large takes about 7 ms. A map with polyobjects, portals, mirrors or horizon lines costs more, since its drawing data is
+made again whole.</p>
+<h3 id="don't-move-one-sector-into-another">Don't move one sector into another</h3>
+<p>Every place on the map is in one sector, so two never overlap. A move that would take a sector into another, across a wall or out of its room is refused:
+the function returns false and the sector stays at the other's edge, however often the script tries again. Nothing is drawn wrong and nothing breaks,
+but the console says nothing about it either, so read what the function returns.</p>
+<pre><code class="language-bcs">#library &quot;ferry&quot;
+#import &quot;zcommon.bcs&quot;
+
+// A platform that goes east until something is in its way, then back until something is, and so on.
+script &quot;Ferry&quot; ( int tag ) {
+   int platform = fua_TaggedSector( tag, 0 );
+   fixed step = 3.0;
+   while ( platform &gt;= 0 ) {
+      if ( ! fua_MoveSector( platform, step, 0.0 ) ) {
+         step = -step;
+      }
+      Delay( 1 );
+   }
+}
+</code></pre>
+<!-- example: compile -->
+<ul>
+<li>Give what moves a free lane: one sector, with no other in the way, and room for its corners as it turns. A patch of another flat or light on the lane's floor is a sector too, so leave it out.</li>
+<li>Build what should go along inside the moving sector. It is then part of what moves, and never in its way.</li>
+<li>For a platform over a pit, make the pit one sector from edge to edge, not several side by side.</li>
+<li>A move is made whole or not at all: with a step of 3 units a sector stops up to 3 units short. Make the last step shorter to end right at a wall, but leave a little room, since walls may not touch.</li>
+<li>When two move in the same tic, move the one ahead first, so that the other goes into the room it left.</li>
+</ul>
+<h3 id="following-a-path">Following a path</h3>
+<p><code>fua_path.bcs</code>, beside <code>zcommon.bcs</code> in the compiler's <code>lib</code> folder, moves sectors along a route, such as a train or a boat. Include it after <code>zcommon.bcs</code>:
+its functions become part of your library, and nothing else has to be loaded. The route goes through map spots with TIDs in a row, and rounds its corners.</p>
+<pre><code class="language-bcs">#library &quot;fuatrain&quot;
+#import &quot;zcommon.bcs&quot;
+#include &quot;fua_path.bcs&quot;
+
+// A car that goes round the spots with the TIDs 100, 101, 102, … and stops at those with a first argument, for that many seconds.
+script &quot;Tram&quot; ( int tag ) {
+   int car = fua_TaggedSector( tag, 0 );
+   int path = fua_PathSpots( 100, true, 512.0 );
+   if ( path &lt; 0 || car &lt; 0 ) {
+      terminate;
+   }
+   int stop = 0;
+   fixed at = fua_PathPointAt( path, stop );
+   vec3 place = fua_PathCar( path, at, 96.0 );
+   while ( true ) {
+      Delay( 35 * fua_PathWait( path, stop ) );
+      do {
+         stop = ( stop + 1 ) % fua_PathPoints( path );
+      } while ( stop != 0 &amp;&amp; fua_PathWait( path, stop ) == 0 );
+      fixed speed = 0.0;
+      fixed left = fua_PathLeft( path, at, fua_PathPointAt( path, stop ) );
+      while ( left &gt; 0 ) {
+         // Up to 12 units a tic, an eighth of a unit faster or slower from one tic to the next.
+         speed = fua_PathSpeed( speed, 12.0, 0.125, left );
+         at += speed;
+         left -= speed;
+         vec3 next = fua_PathCar( path, at, 96.0 );
+         if ( fua_PlaceSector( car, place, next ) ) {
+            place = next;
+         }
+         Delay( 1 );
+      }
+      at = fua_PathPointAt( path, stop );
+   }
+}
+</code></pre>
+<!-- example: compile -->
+<p>Build the car in the map where it stands at the first stop, pointing along the route. For several cars, place each with the same <code>at</code> less its distance
+from the first, the first car first, so that each moves into the room the one ahead left.</p>
+<table>
+<thead>
+<tr>
+<th>Function</th>
+<th>Does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>fua_PathSpots( tid, loop, radius )</code></td>
+<td>makes a path through the actors with the TIDs <code>tid</code>, <code>tid + 1</code> and on, as far as there are any, and returns it, or -1. A spot's first argument is a number of seconds for <code>fua_PathWait</code>, and its second, when not 0, is its own radius</td>
+</tr>
+<tr>
+<td><code>fua_PathNew()</code>, <code>fua_PathAdd( path, x, y, radius [, wait] )</code>, <code>fua_PathMake( path, loop )</code></td>
+<td>make a path from points instead: a new one, each point in turn, and then the path, returning its length</td>
+</tr>
+<tr>
+<td><code>fua_PathLength( path )</code>, <code>fua_PathPoints( path )</code></td>
+<td>how long it is, and how many points it has</td>
+</tr>
+<tr>
+<td><code>fua_PathPointAt( path, i )</code>, <code>fua_PathWait( path, i )</code></td>
+<td>how far along the i-th point is, and its seconds</td>
+</tr>
+<tr>
+<td><code>fua_PathPlace( path, at )</code></td>
+<td>the place that far along, a <code>vec2</code></td>
+</tr>
+<tr>
+<td><code>fua_PathCar( path, at, half )</code></td>
+<td>where a car stands whose two ends are on the path, each <code>half</code> from its middle: a <code>vec3</code> of its middle and, in <code>z</code>, its angle</td>
+</tr>
+<tr>
+<td><code>fua_PathLeft( path, from, to )</code></td>
+<td>how far it is from one distance on to another, round a loop when that lies behind</td>
+</tr>
+<tr>
+<td><code>fua_PathSpeed( speed, most, gain, left )</code></td>
+<td>how far to go this tic: faster by <code>gain</code> up to <code>most</code>, then slower by <code>gain</code>, to stop exactly <code>left</code> on</td>
+</tr>
+<tr>
+<td><code>fua_PlaceSector( sector, from, to )</code></td>
+<td>moves and turns a sector from one such place to another, or returns false, moving nothing, when it doesn't fit</td>
+</tr>
+</tbody>
+</table>
+<p>The path runs through a point on a straight and rounds one where it turns, so put stops on straights. A corner's arc takes at most half of the shorter
+stretch beside it. A path can be up to 32,767 units long. Define <code>FUA_MAX_PATHS</code> (4) and
+<code>FUA_MAX_PATH_POINTS</code> (48) before the include for more or longer paths.</p>
+<h2 id="example">Example</h2>
+<pre><code class="language-bcs">#library &quot;fuaedit&quot;
+#import &quot;zcommon.bcs&quot;
+
+// Knocks a dent in the nearest wall.
+script &quot;Dent&quot; ( void ) {
+   int wall = fua_ActorNearestLine( 0, 128.0, FUA_WALL_ONESIDED );
+   if ( wall &lt; 0 || fua_LineInfo( wall, LI_LENGTH ) &lt; 128.0 ) {
+      terminate;
+   }
+   fixed angle = fua_LineInfo( wall, LI_ANGLE );
+   int middle = fua_SplitLine( wall, 0.5 );
+   // A wall's front is on its right, so its left is into the rock.
+   if ( fua_MoveVertex( middle, fua_VertexX( middle ) - Sin( angle ) * 32, fua_VertexY( middle ) + Cos( angle ) * 32 ) ) {
+      Log( s: &quot;dented&quot; );
+   }
+}
+
+// A platform that turns, with whatever stands on it.
+script &quot;Carousel&quot; ( int tag ) {
+   int platform = fua_TaggedSector( tag, 0 );
+   while ( platform &gt;= 0 ) {
+      fua_RotateSector( platform, 1.0 / 350 );
+      Delay( 1 );
+   }
+}
+
+// A pillar of cover that rises beside the player.
+script &quot;Cover&quot; ( void ) {
+   if ( fua_AddSector( GetActorX( 0 ) + 96.0, GetActorY( 0 ), 40.0, 6, 77 ) &gt;= 0 ) {
+      Delay( 1 );
+      Floor_RaiseByValue( 77, 64, 48 );
+      Log( s: &quot;cover of &quot;, d: fua_SectorInfo( fua_TaggedSector( 77, 0 ), SI_LINECOUNT ), s: &quot; sides&quot; );
+      Delay( 35 * 10 );
+      Floor_LowerByValue( 77, 64, 48 );
+      TagWait( 77 );
+      fua_RemoveSector( fua_TaggedSector( 77, 0 ) );
+   }
+}
+
+// The room closes to half its size, pushing everyone in it to the middle, and lets go.
+script &quot;Crush&quot; ( int tag, int x, int y ) {
+   int room = fua_TaggedSector( tag, 0 );
+   for ( int t = 0; t &lt; 140; ++t ) {
+      for ( int i = 0; i &lt; fua_SectorInfo( room, SI_VERTEXCOUNT ); ++i ) {
+         int vertex = fua_SectorVertex( room, i );
+         fua_MoveVertex( vertex, x + FixedMul( fua_VertexX( vertex ) - x, 0.995 ), y + FixedMul( fua_VertexY( vertex ) - y, 0.995 ) );
+      }
+      Delay( 1 );
+   }
+   fua_ResetVertex( -1 );
+}
+
+// A platform made of nothing: a slab that crosses a gap to the east at the height z, with whatever stands on it, and goes again.
+script &quot;Conjure&quot; ( int x, int y, int z, int length ) {
+   // The control sector goes where the map has nothing, and what it has between its floor and ceiling is the slab.
+   int control = fua_AddSector( -20000.0, 0.0, 64.0, 4, 78 );
+   int platform = fua_AddSector( x, y, 64.0, 8, 79 );
+   Delay( 1 );
+   Ceiling_MoveToValue( 78, 32000, z &lt; 0 ? -z : z, z &lt; 0 );
+   Floor_MoveToValue( 78, 32000, z &lt; 16 ? 16 - z : z - 16, z &lt; 16 );
+   Delay( 2 );
+   if ( fua_Add3DFloor( platform, control ) ) {
+      Delay( 35 * 3 );
+      for ( int t = 0; t &lt; length / 2; ++t ) {
+         fua_MoveSector( platform, 2.0, 0.0 );
+         Delay( 1 );
+      }
+      Delay( 35 * 3 );
+   }
+   fua_RemoveSector( platform );
+   fua_RemoveSector( control );
+}
+</code></pre>
+<!-- example
+pukename Dent => /dented/
+pukename Cover => /cover of 6 sides/
+-->
+<p>Source: <a href="https://github.com/rc4l/ForkUnderA/blob/main/src/zandronum/src/features/level-edit/README.md"><code>src/zandronum/src/features/level-edit/</code></a>.</p>
+</article>
+    <nav class="pager" aria-label="Pages"><a class="pn prev" href="../acs/Animation_speed.html"><span>Previous</span>Animation speed in ACS</a><a class="pn next" href="../acs/Level_geometry.html"><span>Next</span>Level geometry in ACS</a></nav>
+    <footer class="foot">Pages built by <code>fuactl docs</code> · <a href="https://github.com/rc4l/ForkUnderA/blob/main/docs/modding/acs/Changing_the_level.html">Page source</a></footer>
+  </main>
+  <aside class="rail"><nav class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="l2"><a href="#availability">Availability</a></li><li class="l2"><a href="#functions">Functions</a></li><li class="l2"><a href="#rules">Rules</a></li><li class="l3"><a href="#digging">Digging</a></li><li class="l3"><a href="#uneven-holes">Uneven holes</a></li><li class="l3"><a href="#3d-floors">3D floors</a></li><li class="l3"><a href="#don't-move-one-sector-into-another">Don't move one sector into another</a></li><li class="l3"><a href="#following-a-path">Following a path</a></li><li class="l2"><a href="#example">Example</a></li></ul></nav></aside>
+</div>
+<script src="../assets/search.js"></script>
+<script src="../assets/app.js"></script>
+</body>
+</html>

@@ -34,6 +34,7 @@
 */
 
 #include "doomstat.h"
+#include "features/level-patch/spareslots.h"   // [Doruk-Aksoy] the slots kept free for lines and sectors added in play
 #include "p_setup.h"
 #include "p_lnspec.h"
 #include "templates.h"
@@ -1995,8 +1996,8 @@ public:
 		}
 		numlines = ParsedLines.Size();
 		numsides = sidecount;
-		lines = new line_t[numlines];
-		sides = new side_t[numsides];
+		lines = new line_t[numlines + zx::leveledit::kSpareLines];	// [Doruk-Aksoy] features/level-edit: room for what play adds
+		sides = new side_t[numsides + zx::leveledit::kSpareSides];
 		int line, side;
 
 		for(line = 0, side = 0; line < numlines; line++)
@@ -2213,9 +2214,9 @@ public:
 
 		// Create the real sectors
 		numsectors = ParsedSectors.Size();
-		sectors = new sector_t[numsectors];
+		sectors = new sector_t[numsectors + zx::leveledit::kSpareSectors];
 		memcpy(sectors, &ParsedSectors[0], numsectors * sizeof(*sectors));
-		sectors[0].e = new extsector_t[numsectors];
+		sectors[0].e = new extsector_t[numsectors + zx::leveledit::kSpareSectors];
 		for(int i = 0; i < numsectors; i++)
 		{
 			sectors[i].e = &sectors[0].e[i];

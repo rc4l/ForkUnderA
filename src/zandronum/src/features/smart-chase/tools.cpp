@@ -242,15 +242,14 @@ static void WalkRoutes(int most, int spots)
 	}
 }
 
-// [Doruk-Aksoy] Moves random floors and compares the links read again piece by piece with a whole reading of the level.
+// [Doruk-Aksoy] Moves random floors, or none, and compares the links read again piece by piece with a whole reading of the level.
 static void CheckRereads(int count)
 {
 	uint32_t seed = 12345;
 	auto roll = [&seed](uint32_t below) { seed = seed * 1664525u + 1013904223u; return (seed >> 8) % below; };
 	int wrong = 0, wrongAreas = 0;
 	int64_t took = 0, most = 0, areas = 0;
-	for (int k = 0; k < count; k++)
-	{
+	const auto moveFloor = [&]() {
 		sector_t &sector = sectors[roll((uint32_t)numsectors)];
 		// [Doruk-Aksoy] A 3D floor's model sector moves its slab, by both planes now and then.
 		sector.floorplane.ChangeHeight(((int)roll(9) * 16 - 64) * FRACUNIT);
@@ -261,7 +260,13 @@ static void CheckRereads(int count)
 		RereadWorld();
 		took += g_stats.rereadNs - reread;
 		most = std::max(most, g_stats.rereadNs - reread);
-		if (k % 50 != 49 && k != count - 1)
+	};
+	RereadWorld();
+	for (int k = 0; k < std::max(1, count); k++)
+	{
+		if (count > 0)
+			moveFloor();
+		if (k % 50 != 49 && k < count - 1)
 			continue;
 		for (int g = 0; g < kGroups; g++)
 		{
@@ -284,7 +289,7 @@ static void CheckRereads(int count)
 			wrongAreas += !whole.Within(group.areas) || !group.areas.Within(whole);
 		}
 	}
-	Printf("rereads: %d floors moved, %d readings differ from a whole one, %d numberings of areas; %.3f ms each, most %.2f; areas %.3f ms in all\n", count, wrong, wrongAreas, took / 1e6 / count, most / 1e6, areas / 1e6);
+	Printf("rereads: %d floors moved, %d readings differ from a whole one, %d numberings of areas; %.3f ms each, most %.2f; areas %.3f ms in all\n", count, wrong, wrongAreas, took / 1e6 / std::max(1, count), most / 1e6, areas / 1e6);
 }
 
 static void PrintStats()
@@ -382,7 +387,7 @@ DIAG_ONLY_CCMD(fua_dev_smartchase_do)
 	if (stricmp(what, "walk") == 0)
 		WalkRoutes(argv.argc() > 2 ? atoi(argv[2]) : 200, argv.argc() > 3 ? atoi(argv[3]) : 0);
 	else if (stricmp(what, "check") == 0)
-		CheckRereads(argv.argc() > 2 ? std::max(1, atoi(argv[2])) : 300);
+		CheckRereads(argv.argc() > 2 ? std::max(0, atoi(argv[2])) : 300);
 	else if (stricmp(what, "lines") == 0)
 	{
 		TThinkerIterator<AActor> it;

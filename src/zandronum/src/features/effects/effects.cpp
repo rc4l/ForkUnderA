@@ -1123,6 +1123,12 @@ void Drop()
 
 } // namespace
 
+void GeometryChanged()
+{
+	for (Effect &e : g_pool)
+		if (!e.dead) Relocate(e);
+}
+
 void Clear()
 {
 	JudgeAllOnce();

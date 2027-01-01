@@ -82,6 +82,8 @@ SurfaceChange ComputeSurfaceChange(const SurfaceKey &was, const SurfaceKey &now)
 	if (!Same(was.scrollU, now.scrollU) || !Same(was.scrollV, now.scrollV)) return kSurfaceRepaint;
 	// [Doruk-Aksoy] A lift entry a surface takes in a bake that left its vertices where they were must still reach its record, or the shader never moves it.
 	if (was.liftSlot != now.liftSlot) return kSurfaceRepaint;
+	// [Doruk-Aksoy] A subsector made again in the same shape under another number is lit and seen by its new one.
+	if (was.linkId != now.linkId) return kSurfaceRepaint;
 
 	return kSurfaceUnchanged;
 }
@@ -97,7 +99,13 @@ unsigned ComputeRepaintCauses(const SurfaceKey &was, const SurfaceKey &now)
 	if (!Same(was.normX, now.normX) || !Same(was.normY, now.normY) || !Same(was.normZ, now.normZ)) causes |= kRepaintNormal;
 	if (!Same(was.scrollU, now.scrollU) || !Same(was.scrollV, now.scrollV)) causes |= kRepaintScroll;
 	if (was.liftSlot != now.liftSlot) causes |= kRepaintLift;
+	if (was.linkId != now.linkId) causes |= kRepaintLink;
 	return causes;
+}
+
+bool ComputeRepaintWaits(unsigned causes)
+{
+	return (causes & (kRepaintLink | kRepaintLift)) == 0;
 }
 
 }} // namespace zx::surfaces

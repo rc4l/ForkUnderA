@@ -3,7 +3,7 @@
 //
 // [rc4l] The one declaration of what the renderer reads of the game, each line a member of a map structure's state (SectorState, SideState, LineState, VertexState in r_defs.h) or of an actor record, from which come the copy's comparison and fill, fua_copy_check, the size check that keeps this list and the structs in step, and the boundary tripwire's patterns for reading a member live.
 
-// [rc4l] ZX_COPY_FIELD(kind, member, group): group is what a change means to the renderer's caches, Shape (walls re-baked), Look (re-checked, re-baked only if the picture changed) or Plane (a plane's placement re-bakes its flats, anything else its walls), and the list has no include guard since each use expands it with the lines it reads defined.
+// [rc4l] ZX_COPY_FIELD(kind, member, group): group is what a change means to the renderer's caches, Shape (walls re-baked), Look (re-checked, re-baked only if the picture changed), Placement (flats re-baked) or Plane (a plane's placement re-bakes its flats, anything else its walls), and the list has no include guard since each use expands it with the lines it reads defined.
 // [rc4l] ZX_ACTOR_FIELD(member) is an actor member each actor record copies, ZX_ACTOR_DERIVED(type, member) a value the fill works out from the game for it, ZX_PLAYER_*, ZX_LEVEL_*, ZX_DECAL_FIELD and ZX_FLATDECAL_FIELD the same for a player record, the level's, a decal's and a floor or ceiling mark's own, and a line kind a use leaves undefined expands to nothing.
 
 #ifndef ZX_COPY_FIELD
@@ -53,6 +53,7 @@ ZX_COPY_FIELD(sector, lightlevel, Look)
 ZX_COPY_FIELD(sector, MoreFlags, Look)
 ZX_COPY_FIELD(sector, Flags, Look)
 ZX_COPY_FIELD(sector, reflect, Look)
+ZX_COPY_FIELD(sector, floorCarries, Placement)
 ZX_COPY_FIELD(side, textures, Shape)
 ZX_COPY_FIELD(side, Light, Shape)
 ZX_COPY_FIELD(side, Flags, Shape)

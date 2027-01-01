@@ -47,6 +47,9 @@ void SerializeGroups(FArchive &arc);
 // [Doruk-Aksoy] Every line's, sector part's and group's health back to what the map started with, as a game mode's round reset does to the rest of the map.
 void ResetHealth();
 
+// [Doruk-Aksoy] features/level-edit: which blockmap cells hold destructible lines, once the blockmap was made again.
+void GeometryChanged();
+
 // [Doruk-Aksoy] A hitscan's or rail's trace ending on geometry (UZDoom's P_GeometryLineAttack).
 void GeometryLineAttack(const FTraceResults &trace, AActor *thing, int damage);
 

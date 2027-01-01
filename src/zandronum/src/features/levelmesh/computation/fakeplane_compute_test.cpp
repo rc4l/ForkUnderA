@@ -316,7 +316,10 @@ TEST(FakePlaneCompute, FloodsCoverTheSameWhileEveryEdgeTheyReadComesOutAsItDid)
 	g.Sub({ Edge(2, 216, 0) });
 	const std::vector<MissingEntry> entries = { { 0, 216, 3421 } };
 	std::vector<FloodCheck> checks = { { 99, 0, kFloodStops } };
-	ComputeFakePlanes(true, entries, g.segs.data(), g.first.data(), g.count.data(), (int)g.first.size(), &checks);
+	std::vector<int> visited;
+	ComputeFakePlanes(true, entries, g.segs.data(), g.first.data(), g.count.data(), (int)g.first.size(), &checks, &visited);
+	ASSERT_EQ(visited.size(), g.first.size());
+	EXPECT_NE(visited[(size_t)entries[0].sub], 0);
 	// [Doruk-Aksoy] Subsector 1's edge, read once, since 0's leads to a subsector already reached.
 	ASSERT_EQ(1u, checks.size());
 	EXPECT_EQ(3, checks[0].seg);

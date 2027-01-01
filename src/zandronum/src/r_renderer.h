@@ -3,6 +3,8 @@
 
 #include <stdio.h>
 
+namespace zx { namespace leveledit { struct LevelPatch; } }
+
 struct FRenderer;
 extern FRenderer *Renderer;
 class FArchive;
@@ -71,6 +73,11 @@ struct FRenderer
 	virtual void SetFogParams(int _fogdensity, PalEntry _outsidefogcolor, int _outsidefogdensity, int _skyfog) {}
 	virtual void PreprocessLevel() {}
 	virtual void CleanLevelData() {}
+	// [Doruk-Aksoy] features/level-edit: before the level's nodes and lines are made again, and after.
+	virtual void ForgetGeometry() {}
+	virtual void PrepareGeometry() {}
+	// [Doruk-Aksoy] Only what a change touched instead, once the arrays hold it; false when that takes the two above.
+	virtual bool PatchGeometry(zx::leveledit::LevelPatch &patch) { return true; }
 	virtual bool RequireGLNodes() { return false; }
 
 

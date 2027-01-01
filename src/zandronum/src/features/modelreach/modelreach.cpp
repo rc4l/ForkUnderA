@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Doruk-Aksoy
 
 #include "features/modelreach/modelreach.h"
+#include "features/level-patch/levelpatch.h"
 #include "features/modelreach/computation/modelreach_compute.h"
 #include "features/gamecopy/actors.h"           // [Doruk-Aksoy] the records whose reach the fill took
 #include "features/telemetry/telemetry.h"       // [Doruk-Aksoy] modelreach/prepare
@@ -164,14 +165,22 @@ bool Reached(const sector_t *sector)
 }
 
 // [Doruk-Aksoy] Each sector's box, made once a level by the first view that asks, which a tic may be running beside.
+static std::vector<Box> g_boxes;
+static int g_boxesFor = 0;
+
 static const std::vector<Box> &SectorBoxes()
 {
-	static std::vector<Box> boxes;
-	static int madeFor = 0;
-	if (madeFor == zx::gamecopy::CopyLevel() && boxes.size() == (size_t)numsectors) return boxes;
-	madeFor = zx::gamecopy::CopyLevel();
-	ComputeSectorBoxes(sectors, numsectors, boxes);
-	return boxes;
+	if (g_boxesFor == zx::gamecopy::CopyLevel() && g_boxes.size() == (size_t)numsectors) return g_boxes;
+	g_boxesFor = zx::gamecopy::CopyLevel();
+	ComputeSectorBoxes(sectors, numsectors, g_boxes);
+	return g_boxes;
+}
+
+void PatchLevel(const leveledit::LevelPatch &patch)
+{
+	if (g_boxesFor != zx::gamecopy::CopyLevel() || g_boxes.empty()) return;
+	g_boxes.resize(numsectors, ComputeEmptyBox());
+	for (int i : patch.sectors) g_boxes[i] = ComputeSectorBox(sectors[i]);
 }
 
 static Box g_bounds = ComputeEmptyBox();   // [Doruk-Aksoy] what the last bounded view reached lies in

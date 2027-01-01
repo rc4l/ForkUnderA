@@ -1,0 +1,183 @@
+// fuactl scenario leveledittrain: a train of three cars, each a sector with all its walls, windows, doors, railings and 3D floors in it, that runs round a loop of map spots and stops at its stations.
+// Build: zt-bcc -target fua -i <zt-bcc>/lib train.bcs train.o
+#library "train"
+#import "zcommon.bcs"
+#include "fua_path.bcs"
+
+enum { CARS = 3, CAR_TAG = 210, DOOR_LINE = 300, DOORWAY_TAG = 220, SPOTS = 100 };
+
+// The cars' middles are SPACE apart along the route; each car's ends, HALF from its middle, run on it.
+const fixed SPACE = 286.0, HALF = 128.0, MOST = 14.0, GAIN = 0.125, DOOR = 29.0;
+
+internal int g_car[ CARS ];
+internal vec3 g_at[ CARS ];
+internal int g_path = -1;
+internal fixed g_along = 0.0, g_speed = 0.0;
+internal int g_stops = 0, g_station = -1, g_refused = 0;
+internal bool g_held = false;
+// The camera, riding in a car (-1 for none) at a place in its own directions, and which way it looks.
+internal int g_view = 0, g_yaw = 0, g_pitch = 0, g_ride = -1;
+internal vec3 g_seat;
+
+vec3 Stand( int car ) {
+   return fua_PathCar( g_path, g_along + SPACE * ( 1 - car ), HALF );
+}
+
+// The two leaves of each car's door, sliding along its side towards each other, or apart.
+void Doors( fixed step ) {
+   for ( int car = 0; car < CARS; ++car ) {
+      vec2 way = ( Cos( g_at[ car ].z ), Sin( g_at[ car ].z ) ) * step;
+      fua_MoveLine( fua_LineWithId( DOOR_LINE + car * 2, 0 ), way.x, way.y );
+      fua_MoveLine( fua_LineWithId( DOOR_LINE + car * 2 + 1, 0 ), -way.x, -way.y );
+   }
+}
+
+// Whether someone stands in a door.
+bool InDoorway( void ) {
+   for ( int p = 0; p < 8; ++p ) {
+      if ( PlayerInGame( p ) && SetActivator( 0, AAPTR_PLAYER1 << p ) ) {
+         int here = fua_ActorSector( 0 );
+         for ( int car = 0; car < CARS; ++car ) {
+            if ( here == fua_TaggedSector( DOORWAY_TAG + car, 0 ) ) {
+               return true;
+            }
+         }
+      }
+   }
+   return false;
+}
+
+// Puts the camera where its car stands now.
+void Film( void ) {
+   SetActorAngle( 900, ( g_yaw << 16 ) / 360 + ( g_ride < 0 ? 0.0 : g_at[ g_ride ].z ) );
+   SetActorPitch( 900, ( g_pitch << 16 ) / 360 );
+   if ( g_ride >= 0 ) {
+      vec2 to = g_at[ g_ride ].xy + g_seat.xy.Rotate( g_at[ g_ride ].z );
+      SetActorPosition( 900, to.x, to.y, g_seat.z, false );
+   }
+}
+
+// One tic of the way to the next stop, which is `left` ahead; how far it still is after that.
+fixed Run( fixed left ) {
+   g_speed = fua_PathSpeed( g_speed, MOST, GAIN, left );
+   g_along += g_speed;
+   // The first car first, so each moves into the room the one ahead left.
+   for ( int car = 0; car < CARS; ++car ) {
+      vec3 to = Stand( car );
+      if ( fua_PlaceSector( g_car[ car ], g_at[ car ], to ) ) {
+         g_at[ car ] = to;
+      }
+      else {
+         ++g_refused;
+      }
+   }
+   // After the cars, or it would trail them by a tic and all in view slide as the speed changes.
+   Film();
+   return left - g_speed;
+}
+
+script "Train" open {
+   Delay( 1 );
+   g_path = fua_PathSpots( SPOTS, true, 640.0 );
+   int stop = 0;
+   while ( fua_PathWait( g_path, stop ) == 0 ) {
+      ++stop;
+   }
+   g_along = fua_PathPointAt( g_path, stop );
+   g_station = stop;
+   for ( int car = 0; car < CARS; ++car ) {
+      g_car[ car ] = fua_TaggedSector( CAR_TAG + car, 0 );
+      g_at[ car ] = Stand( car );
+   }
+   while ( true ) {
+      for ( int t = 0; t < 20; ++t ) {
+         Doors( -DOOR / 20 );
+         Delay( 1 );
+      }
+      ++g_stops;
+      Delay( fua_PathWait( g_path, stop ) * 35 );
+      while ( g_held || InDoorway() ) {
+         Delay( 5 );
+      }
+      for ( int shut = 0; shut < 20; ++shut ) {
+         Doors( DOOR / 20 );
+         Delay( 1 );
+      }
+      Delay( 18 );
+      do {
+         stop = ( stop + 1 ) % fua_PathPoints( g_path );
+      } while ( fua_PathWait( g_path, stop ) == 0 );
+      fixed left = fua_PathLeft( g_path, g_along, fua_PathPointAt( g_path, stop ) );
+      while ( left > 0 ) {
+         left = Run( left );
+         Delay( 1 );
+      }
+      g_speed = 0.0;
+      g_along = fua_PathPointAt( g_path, stop );
+      g_station = stop;
+      Delay( 12 );
+   }
+}
+
+// Keeps the doors open, or lets the train go on.
+script "TrainHold" ( int held ) {
+   g_held = held;
+}
+
+// Where everything is: the stops made, the last station, the speed, how often a car didn't fit, then the middle car, and the player and the passengers as seen from the car they are in.
+script "TrainWhere" ( int car ) {
+   vec3 at = g_at[ car ];
+   Log( s: "TRAIN stops ", d: g_stops, s: " at ", d: g_station, s: " speed ", f: g_speed, s: " refused ", d: g_refused, s: " length ", f: fua_PathLength( g_path ),
+      s: " car ", f: at.x, s: " ", f: at.y, s: " ", f: at.z );
+   for ( int tid = 50; tid < 60; ++tid ) {
+      if ( ThingCount( T_NONE, tid ) > 0 ) {
+         Aboard( tid );
+      }
+   }
+   SetActivator( 0, AAPTR_PLAYER1 );
+   Aboard( 0 );
+}
+
+void Aboard( int tid ) {
+   int nearest = 0;
+   for ( int car = 1; car < CARS; ++car ) {
+      if ( ( g_at[ car ].xy - ( GetActorX( tid ), GetActorY( tid ) ) ).Length() < ( g_at[ nearest ].xy - ( GetActorX( tid ), GetActorY( tid ) ) ).Length() ) {
+         nearest = car;
+      }
+   }
+   vec2 in = ( ( GetActorX( tid ), GetActorY( tid ) ) - g_at[ nearest ].xy ).Rotate( -g_at[ nearest ].z );
+   Log( s: "TRAIN rider ", d: tid, s: " car ", d: nearest, s: " ", f: in.x, s: " ", f: in.y, s: " ", f: GetActorZ( tid ) );
+}
+
+// Puts the player aboard, in a car's own directions.
+script "TrainBoard" ( int car, int x, int y ) {
+   SetActivator( 0, AAPTR_PLAYER1 );
+   vec2 to = g_at[ car ].xy + ( ( fixed ) ( x << 16 ), ( fixed ) ( y << 16 ) ).Rotate( g_at[ car ].z );
+   SetActorPosition( 0, to.x, to.y, 0.0, false );
+}
+
+// Which way the camera looks, in degrees, a riding one's from the way its car points.
+script "TrainLook" ( int yaw, int pitch ) {
+   g_yaw = yaw;
+   g_pitch = pitch;
+}
+
+// Films from a place: in the map with -1 for the car, or riding along at a place in a car's own directions.
+script "TrainCamera" ( int car, int x, int y, int z ) {
+   int view = ++g_view;
+   Thing_Remove( 900 );
+   Spawn( "SecurityCamera", x << 16, y << 16, z << 16, 900 );
+   // Small enough for a bend, or SetActorPosition leaves it behind where it touches a wall.
+   SetActorProperty( 900, APROP_RADIUS, 2.0 );
+   Delay( 1 );
+   SetActivator( 0, AAPTR_PLAYER1 );
+   ChangeCamera( 900, true, false );
+   g_ride = car;
+   g_seat = ( ( fixed ) ( x << 16 ), ( fixed ) ( y << 16 ), ( fixed ) ( z << 16 ) );
+   while ( view == g_view ) {
+      if ( g_speed == 0 ) {
+         Film();
+      }
+      Delay( 1 );
+   }
+}

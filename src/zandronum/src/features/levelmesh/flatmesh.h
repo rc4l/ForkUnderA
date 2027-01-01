@@ -29,6 +29,8 @@ struct GLSectorPlane;
 class FMaterial;
 namespace zx { namespace levelmesh { struct MeshRange; struct PlaneUVTransform; struct MeshPiece; struct MeshVertex; } }
 
+namespace zx { namespace leveledit { struct LevelPatch; } }
+
 namespace zx { namespace levelmesh {
 
 
@@ -201,6 +203,11 @@ int BakeFlatsForSector(int sectorIndex);
 void RefreshFakePlanes(const TArray<int> &movedSectors, const TArray<int> &changedSides);
 // [rc4l] The same with every candidate read again.
 void RefreshAllFakePlanes();
+// [Doruk-Aksoy] features/level-edit: the flats of the subsectors a change touched taken off them, and those baked anew.
+void PatchFlats(const leveledit::LevelPatch &patch);
+// [Doruk-Aksoy] Whether every flat of a sector's planes was baked or moved by the last BakePatchedFlats, so none is drawn as the sector was before.
+bool SectorFlatsFresh(int sector);
+void BakePatchedFlats();
 // [rc4l] The fake planes modelled on sector baked again, since they take its light, colour and texture.
 void RebakeFakesModelledOn(int sector);
 
