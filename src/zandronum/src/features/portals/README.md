@@ -244,7 +244,10 @@ start, a vertex) goes through `P_SeenFrom`, or `P_GroupOffset` for two groups.
 - `computation/portalgroups_compute_test.cpp` and `features/dynlights/computation/farlight_compute_test.cpp`.
 - `tools/fuactl/scenarios/linkedplay.mjs`: movers, missiles and a monster through linked lines and planes tic by tic, and sight,
   shots, blasts and a look past them, against UZDoom; the links, and a save.
-- `tools/fuactl/scenarios/linkedview.mjs`: linked planes and a window, a thing in each, and lights through them, against UZDoom.
+- `tools/fuactl/scenarios/linkedview.mjs`: linked planes and a window, a thing in each, lights through them and a mirror past one, against UZDoom.
+- `tools/fuactl/scenarios/linkedpoly.mjs`: linked lines on polyobjects that slid or were told to turn, tic by tic against UZDoom, and a save.
+- `tools/fuactl/scenarios/linkedautomap.mjs`: the automap from each of three linked rooms, against UZDoom.
+- `tools/fuactl/scenarios/linkedeye.mjs`: the view falling through a linked floor, a chase camera past a portal, and where sounds past one are heard from.
 - `tools/fuactl/scenarios/lineportalcross.mjs`: movers, missiles, a monster and a use through teleport portals, tic by tic
   against UZDoom.
 - `tools/fuactl/scenarios/lineportalshoot.mjs`: bullets, rails, punches, aim, noise, sight and offsets through interactive

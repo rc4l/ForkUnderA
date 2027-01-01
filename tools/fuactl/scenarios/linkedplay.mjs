@@ -113,7 +113,7 @@ export function linkPlanes(lower, upper) {
 }
 
 // [Doruk-Aksoy] One lane's near and far rooms and the link between them, its line ids and sector tags its own.
-function addRooms(m, i, { join, far = {}, block }) {
+export function addRooms(m, i, { join, far = {}, block }) {
   const y = laneY(i), id = 1000 + 2 * i, top = y + ROOM;
   if (join === "line") {
     const near = m.sector(AREA), away = m.sector({ ...AREA, ...far });
@@ -233,23 +233,28 @@ export function result(label, faults) {
   return { line: `${faults.length ? "FAIL" : "PASS"} ${label}: ${faults.join("; ") || `${LANES.length} lanes, ${POSTS.length} posts and a look went through linked portals as UZDoom's do`}`, failed: faults.length ? 1 : 0 };
 }
 
-export function uzdoomRun(data, run = runUzdoom) {
-  const dir = tempDir("linkedplay-uz-"), file = path.join(dir, "linkedplay.wad");
+// [Doruk-Aksoy] What UZDoom logs in so many tics of a wad's MAP01.
+export function uzdoomLog(name, data, tics, run = runUzdoom) {
+  const dir = tempDir(`${name}-uz-`), file = path.join(dir, `${name}.wad`);
   fs.writeFileSync(file, data);
-  return readLog(run({ pk3: file, map: "MAP01", chain: `wait ${START_DELAY + TICS + 20};quit`, dir: path.join(dir, "run"), backend: "gl" }));
+  return run({ pk3: file, map: "MAP01", chain: `wait ${tics};quit`, dir: path.join(dir, "run"), backend: "gl" });
 }
+export const uzdoomRun = (data, run) => readLog(uzdoomLog("linkedplay", data, START_DELAY + TICS + 20, run));
 
 const SAVE = "fuactl_linkedplay.zds";
-export async function judgeLaunch(c, inst, label, files = {}, { theirs = () => uzdoomRun(buildLinkedWad()), read = (f) => fs.readFileSync(f, "latin1"), waitTics = cap.waitTics, exec = cap.exec, waitInLevel = cap.waitInLevel } = {}) {
-  await waitTics(c, START_DELAY + TICS + 20);
-  const ours = readLog(read(inst.log)), links = async () => (await c.rpc("world.portals", {})).links ?? [];
-  const before = await links(), faults = [...judgeOurs(ours), ...judgeAgainst(ours, theirs()), ...judgeLinks(before)];
+export const readLinks = async (c) => (await c.rpc("world.portals", {})).links ?? [];
+// [Doruk-Aksoy] What a save and its load change of the links between groups.
+export async function judgeReload(c, before, { waitTics = cap.waitTics, exec = cap.exec, waitInLevel = cap.waitInLevel } = {}) {
   await exec(c, `save ${SAVE}`, { quietMs: 300 });
   await exec(c, `load ${SAVE}`, { quietMs: 400 });
   await waitInLevel(c, undefined, { pressThrough: true });
   await waitTics(c, 5);
-  if (JSON.stringify(await links()) !== JSON.stringify(before)) faults.push("the loaded save links other groups");
-  return result(label, faults);
+  return JSON.stringify(await readLinks(c)) !== JSON.stringify(before) ? ["the loaded save links other groups"] : [];
+}
+export async function judgeLaunch(c, inst, label, files = {}, { theirs = () => uzdoomRun(buildLinkedWad()), read = (f) => fs.readFileSync(f, "latin1"), waitTics = cap.waitTics, ...deps } = {}) {
+  await waitTics(c, START_DELAY + TICS + 20);
+  const ours = readLog(read(inst.log)), before = await readLinks(c);
+  return result(label, [...judgeOurs(ours), ...judgeAgainst(ours, theirs()), ...judgeLinks(before), ...await judgeReload(c, before, { waitTics, ...deps })]);
 }
 
 // [Doruk-Aksoy] Notarget toggled back off (the launch turns it on), since no sleeper sees such a player.
