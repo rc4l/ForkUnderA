@@ -5,7 +5,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { launchInstance, stopInstance, enginePid } from "../src/launch.mjs";
+import { killInstance, launchInstance, stopInstance, enginePid } from "../src/launch.mjs";
 import { attach } from "../src/session.mjs";
 import { clientLaunch, clientPlaying, gamePortFor, joinGame, readEngineLog, serverArgs, SNAP_SERVER_CVARS } from "../src/netplay.mjs";
 import { RawClient, Relay, buildRequest, readAnswer } from "../src/rawclient.mjs";
@@ -88,7 +88,7 @@ class Net {
 
   async kill(cl) {
     cl.c.close();
-    await stopInstance(cl.inst, 4000, { signal: "SIGKILL" });
+    await killInstance(cl.inst);
     this.engines = this.engines.filter((x) => x !== cl);
   }
 

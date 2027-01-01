@@ -11,7 +11,7 @@ import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
 import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
 import { joinGame, readEngineLog, serverArgs } from "../src/netplay.mjs";
 import { addPlayerStarts, arriveOn, onSnapshots, result } from "../src/netacs.mjs";
-import { enginePid, launchInstance, stopInstance } from "../src/launch.mjs";
+import { enginePid, killInstance, launchInstance } from "../src/launch.mjs";
 import { attach } from "../src/session.mjs";
 import { setSuspended } from "../src/suspend.mjs";
 import { scaled } from "../src/timeouts.mjs";
@@ -285,7 +285,7 @@ export async function judgeLast(set, { config, wadPath, iwad, map }) {
   if (leave?.kind !== "leave" || leave.shells !== WHOLE.shells) return [`the last player's leave logged ${JSON.stringify(leave)}`];
   await cap.sleep(500);
   set.server.c.close();
-  await stopInstance(set.server.inst, 4000, { signal: "SIGKILL" });
+  await killInstance(set.server.inst);
   const saved = savedIn(config.serverCvars.databasefile, leave.account);
   const faults = saved === WHOLE.shells ? [] : [`the killed server's file holds ${saved} for the last player, not ${WHOLE.shells}`];
   // [Doruk-Aksoy] In the first one's user folder, since a player's account goes with the server's key.
