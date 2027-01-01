@@ -379,9 +379,9 @@ ACTOR Actor native //: Thinker
 	action native A_JumpIf(bool expression, state label);
 	action native A_RemoveTarget(int flags = 0, class<Actor> filter = "None", name species = "None");
 	action native A_RemoveTracer(int flags = 0, class<Actor> filter = "None", name species = "None");
-	action native A_RemoveMaster(int flags = 0, class<Actor> filter = "None", name species = "None");
-	action native A_RemoveChildren(bool removeall = false, int flags = 0, class<Actor> filter = "None", name species = "None");
-	action native A_RemoveSiblings(bool removeall = false, int flags = 0, class<Actor> filter = "None", name species = "None");
+	action native A_RemoveMaster(int flags = RMVF_EVERYTHING, class<Actor> filter = "None", name species = "None");
+	action native A_RemoveChildren(bool removeall = false, int flags = RMVF_EVERYTHING, class<Actor> filter = "None", name species = "None");
+	action native A_RemoveSiblings(bool removeall = false, int flags = RMVF_EVERYTHING, class<Actor> filter = "None", name species = "None");
 	action native A_Remove(int removee, int flags = 0, class<Actor> filter = "None", name species = "None");
 	action native A_SetTeleFog(class<Actor> oldpos, class<Actor> newpos);
 	action native A_SwapTeleFog();

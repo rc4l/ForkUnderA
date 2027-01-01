@@ -164,8 +164,8 @@ export function clientFaults(lane, reads, server, judged) {
   return faults;
 }
 
-// [Doruk-Aksoy] Whether a config's client reads are judged: at level 3, not a lower level --matrix sets.
-export const isJudged = (config) => Number(config?.serverCvars?.fua_snap_nolegacy ?? 0) >= 3;
+// [Doruk-Aksoy] Whether a config's client reads are judged: from level 2, not a lower level --matrix sets.
+export const isJudged = (config) => Number(config?.serverCvars?.fua_snap_nolegacy ?? 0) >= 2;
 
 // [Kaori-Chani] One machine's reads, lane by lane, for the PASS and FAIL lines.
 const lanesText = (reads, side) => LANES.map((l) => `${l.name} ${readsText(reads[l.name][side])}`)
@@ -211,7 +211,7 @@ export async function judgeNetplay(set, label, ctx) {
   }));
   const server = reads.get(set.server);
   const listed = new Set((await actorRows(sc, { all: true })).map((a) => a.c));
-  // [Doruk-Aksoy] Below level 3, which only --matrix sets, the reads are recorded only.
+  // [Doruk-Aksoy] Below level 2, which only --matrix sets, the reads are recorded only.
   const judged = isJudged(ctx?.config);
   const faults = [];
   for (const l of LANES)

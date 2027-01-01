@@ -3,6 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { PCD } from "../src/acs.mjs";
+import { playsPlayers } from "../src/netplay.mjs";
 import { CONFIGS, HEIGHT, VIEW_HEIGHT, RUN_READS, STOP_READS, REST_READS, TAG, JITTER_MS,
   MILD_JITTER_MS, buildPawnFollowPk3, viewOf, pawnsOf, median, stepOf, stepFigures, runFaults,
   stopFaults,
@@ -276,7 +277,7 @@ test("a run drawn on its record fails at level 3, and is only told on legacy", a
 });
 
 test("a pawn's steps are judged on every link, watched or not", async () => {
-  for (const config of CONFIGS.filter((c) => c.serverCvars.fua_snap_nolegacy === 3)) {
+  for (const config of CONFIGS.filter(playsPlayers)) {
     const { line, failed } = await scripted({ rough: true, config });
     assert.equal(failed, 1);
     const all = (config.runReads ?? RUN_READS) - 1;
@@ -301,14 +302,14 @@ test("an observer that never watches makes the fixture invalid", async () => {
   assert.match(line, /watched: the observer isn't watching the player, so the fixture is invalid/);
 });
 
-test("legacy, level 3, and level 3 with the observer's link jittered", () => {
+test("legacy, level 2 and level 3, each with the observer's link jittered too", () => {
   assert.deepEqual(CONFIGS.map((c) => c.name), ["legacy", "legacyjitter", "legacymild",
-    "snap3", "snap3jitter", "snap3mild"]);
-  assert.deepEqual(CONFIGS.map((c) => c.serverCvars.fua_snap_nolegacy), [0, 0, 0, 3, 3, 3]);
+    "level2", "level2jitter", "level2mild", "snap3", "snap3jitter", "snap3mild"]);
+  assert.deepEqual(CONFIGS.map((c) => c.serverCvars.fua_snap_nolegacy), [0, 0, 0, 2, 2, 2, 3, 3, 3]);
   assert.deepEqual(CONFIGS.filter((c) => c.mostUneven).map((c) => c.name),
-    ["legacyjitter", "snap3jitter"]);
+    ["legacyjitter", "level2jitter", "snap3jitter"]);
   assert.ok(CONFIGS.every((c) => (c.mostUneven !== undefined) === (c.mostStill === MAX_STILL)
     && (c.mostStill !== undefined) === (c.runReads === GAP_READS)));
-  assert.deepEqual(CONFIGS.map((c) => c.jitter), [undefined, `0,${JITTER_MS}`,
-    `0,${MILD_JITTER_MS}`, undefined, `0,${JITTER_MS}`, `0,${MILD_JITTER_MS}`]);
+  const links = [undefined, `0,${JITTER_MS}`, `0,${MILD_JITTER_MS}`];
+  assert.deepEqual(CONFIGS.map((c) => c.jitter), [...links, ...links, ...links]);
 });

@@ -202,8 +202,13 @@ void MarkSeenCameraTextures(const zx::levelmesh::WalkedThisFrame &walked)
 	for (int i = 0; i < walked.sectorCount; i++)
 	{
 		zx::actorlayout::PrefetchAhead(i, walked.sectorCount, sizeof(sectors[0].rc.planes), [&walked](int k) { return &sectors[walked.sectors[k]].rc.planes; });
-		seen.Note(sectors[walked.sectors[i]].rc.GetTexture(sector_t::floor).GetIndex());
-		seen.Note(sectors[walked.sectors[i]].rc.GetTexture(sector_t::ceiling).GetIndex());
+		const sector_t &s = sectors[walked.sectors[i]];
+		seen.Note(s.rc.GetTexture(sector_t::floor).GetIndex());
+		seen.Note(s.rc.GetTexture(sector_t::ceiling).GetIndex());
+		// [MGOOOOOO] And the control lines' sides its 3D floors show, which no walk reaches.
+		if (s.e == NULL) continue;
+		for (unsigned k = 0; k < s.e->rcXFloor.ffloors.Size(); k++)
+			if (const side_t *side = zx::levelmesh::FFControlSide(s.e->rcXFloor.ffloors[k])) seen.Note(side->rc.GetTexture(side_t::mid).GetIndex());
 	}
 	for (size_t i = 0; i < canvases.size(); i++)
 		if (seen.Seen(cameras[i])) canvases[i]->NeedUpdate();

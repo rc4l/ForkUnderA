@@ -20,6 +20,7 @@ test("a class missing, doubled or present passes only at the count wanted", () =
 
 test("the log passes once lights.pk3 loaded and lit no missing class", () => {
   assert.deepEqual(judgeLog(" adding C:/x/lights.pk3, 8 lumps\n"), []);
+  assert.deepEqual(judgeLog(" adding C:/Program Files/x/lights.pk3, 8 lumps\n"), []);
   assert.deepEqual(judgeLog(""), ["lights.pk3 was not loaded, so its lights went unchecked"]);
   assert.deepEqual(judgeLog(" adding C:/x/lights.pk3, 8 lumps\nWarning: dynamic lights attached to non-existent actor ID24IncineratorFlame\n"),
     ["lights.pk3 lights ID24IncineratorFlame, which does not exist"]);

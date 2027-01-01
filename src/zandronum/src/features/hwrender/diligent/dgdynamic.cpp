@@ -768,6 +768,8 @@ void BuildDynamic(Diligent::IDeviceContext *ctx)
 				ScenePieceData &pd = filled[k];
 				FillPieceDataWith(p, slots[k], pd, false);
 				if (bindless) missed += MaterialSlotsUnfilled((int)pd.matSlot, (int)pd.brightSlot);
+				// [MGOOOOOO] A damage tint's span goes to the page with the corners, or the feet lie outside it and stay plain.
+				if (atlased[k] != NULL && pd.tint[3] > 0.f) zx::hwrender::ComputeAtlasSpan(atlased[k]->y, atlased[k]->h, AtlasPageSize(), pd.tintRange[0], pd.tintRange[1]);
 				// [Doruk-Aksoy] A model surface on the atlas tells the vertex shader its rectangle, which moves its UVs there (fuaAtlasUV); every other piece is told none, since the records are kept from frame to frame.
 				{
 					const AtlasEntry *ae = gpuModel[k] ? atlased[k] : NULL;

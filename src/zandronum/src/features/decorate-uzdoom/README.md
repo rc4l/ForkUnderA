@@ -301,6 +301,7 @@ on ZScript's `CanCrossLine`, which DECORATE cannot override.
 
 `MASTERNOSEE` hides an actor from its master's own view: the render copy keeps each actor's `viewHider`
 (`ComputeViewHider`, the master when flagged, else the actor) and the sprite builder skips one whose hider is the view.
+A client is told that master by the snapshot's property set (`MirrorHiddenFrom`, `netspawnlooks`).
 
 ## Shadow aim
 

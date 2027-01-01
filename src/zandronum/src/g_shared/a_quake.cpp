@@ -12,6 +12,7 @@
 // [BB] New #includes.
 #include "network.h"
 #include "sv_commands.h"
+#include "features/net-session/netrole.h"	// [MGOOOOOO] zx::net::IsServer
 
 #include <math.h>
 #include <cstring>   // [Doruk-Aksoy] memset
@@ -175,7 +176,8 @@ void DEarthquake::Tick ()
 		return;
 	}
 
-	if (!S_IsActorPlayingSomething (m_Spot, CHAN_BODY, m_QuakeSFX))
+	// [MGOOOOOO] Each client's own quake rumbles and stops with it, so a server's makes no sound for the snapshot netcode to send as well.
+	if (!zx::net::IsServer() && !S_IsActorPlayingSomething (m_Spot, CHAN_BODY, m_QuakeSFX))
 	{
 		S_Sound (m_Spot, CHAN_BODY | CHAN_LOOP, m_QuakeSFX, 1, ATTN_NORM);
 	}

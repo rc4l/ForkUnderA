@@ -79,6 +79,7 @@
 #include "features/crosshair/computation/targetinfo_compute.h"
 #include "features/hud-hidden/hudhidden.h"	// [Doruk-Aksoy] HUD parts a script hides
 #include "features/coop-info/computation/coopinfo_compute.h"	// [Doruk-Aksoy] who the co-op info lists under a scripted camera
+#include "features/net-snapshot/ghostactor.h"	// [MGOOOOOO] PlayerSeenFrom
 
 //*****************************************************************************
 //	VARIABLES
@@ -1391,12 +1392,9 @@ bool HUD_IsTied( void )
 //
 ULONG HUD_GetViewPlayer( void )
 {
-	if (( players[consoleplayer].camera ) && ( players[consoleplayer].camera->player ))
-	{
-		return ( players[consoleplayer].camera->player - players );
-	}
-
-	return ( consoleplayer );
+	// [MGOOOOOO] features/net-snapshot: or whose head we look from.
+	const int seen = zx::netsnapshot::PlayerSeenFrom( players[consoleplayer].camera );
+	return ( seen >= 0 ) ? seen : consoleplayer;
 }
 
 //*****************************************************************************

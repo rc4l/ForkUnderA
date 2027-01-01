@@ -40,6 +40,7 @@
 #include "features/gamecopy/tintsubject.h"
 #include "features/frame/computation/oracle_compute.h"
 #include "features/net-snapshot/ghostactor.h"   // [Kaori-Chani] GhostFrame, MirrorPlayerNum, GhostsOn
+#include "features/net-snapshot/computation/flags_compute.h"   // [MGOOOOOO] SNAPFW_FLAGS
 #include "features/actormaterials/actormaterials.h"   // [Doruk-Aksoy] StartMaterial, ComputeMirrorMaterial
 #include "features/handoff/seam.h"
 #include "features/portals/portals.h"   // [Doruk-Aksoy] P_GetDefaultSkybox
@@ -1319,7 +1320,14 @@ void TakeActor(AActor &live, ActorRecord &out)
 		out.renderflags |= RF_ROLLSPRITE | RF_ROLLCENTER;
 		out.renderflags2 |= RF2_ANGLEDROLL;
 	}
-	out.viewHider = zx::sprites::ComputeViewHider(&live, live.master, (live.flags8 & MF8_MASTERNOSEE) != 0);
+	// [MGOOOOOO] features/net-snapshot: the hidden actor a mirror stands for, which a view, a script and the flag commands reach.
+	const bool mirror = (live.NetworkFlags & NETFL_MIRROR) != 0;
+	const AActor *const behind = mirror ? zx::netsnapshot::ActorBehindMirror(&live) : NULL;
+	const bool masterNoSee = (live.flags8 & MF8_MASTERNOSEE) != 0;
+	const AActor *const master = masterNoSee && mirror ? zx::netsnapshot::MirrorHiddenFrom(&live) : static_cast<AActor *>(live.master);
+	out.viewHider = zx::sprites::ComputeViewHider(behind != NULL ? behind : &live, master, masterNoSee);
+	// [MGOOOOOO] Every mirror is parked without gravity, which a sprite's clip against the floor asks about.
+	if (mirror && (zx::netsnapshot::ShownFlagWord(&live, zx::netsnapshot::SNAPFW_FLAGS) & MF_NOGRAVITY) == 0) out.flags &= ~MF_NOGRAVITY;
 	if (live.rcSerial == kNoId) live.rcSerial = g_lastSerial = ComputeNextSerial(g_lastSerial);
 	out.id = live.rcSerial;
 	out.type = live.GetClass();
@@ -1327,25 +1335,29 @@ void TakeActor(AActor &live, ActorRecord &out)
 	out.nextInSector = -1;
 	int sprite = live.sprite;
 	fixed_t scaleX = live.scaleX, scaleY = live.scaleY;
+	// [MGOOOOOO] The player whose body it is, a leftover one's included, and whose own body, which a snapshot mirror's flags and floor tint go by too.
+	player_t *player = live.player;
 	if (live.player != NULL) P_CheckPlayerSprite(&live, sprite, scaleX, scaleY);
 	// [Kaori-Chani] features/net-snapshot: a mirror carries no player_t, so its skin comes
 	// from the player the wire named.
-	else if (live.IsKindOf(RUNTIME_CLASS(APlayerPawn)))
+	else if (mirror && live.IsKindOf(RUNTIME_CLASS(APlayerPawn)))
 	{
 		const int mirrorPlayer = zx::netsnapshot::MirrorPlayerNum(&live);
 		if ((mirrorPlayer >= 0) && (mirrorPlayer < MAXPLAYERS))
 		{
-			P_CheckPlayerSpriteFor(&live, &players[mirrorPlayer], sprite, scaleX, scaleY);
-			// [Doruk-Aksoy] Its material from the hidden pawn a tid reaches, where a CLIENTSIDE script set one there.
-			const AActor *pawn = players[mirrorPlayer].mo;
-			if ((pawn != NULL) && (pawn != &live))
-			{
-				const zx::actormaterials::MaterialPick pick = zx::actormaterials::ComputeMirrorMaterial({ out.fua_material, out.fua_materialSlot },
-					{ pawn->fua_material, pawn->fua_materialSlot }, zx::actormaterials::StartMaterial(pawn));
-				out.fua_material = pick.material;
-				out.fua_materialSlot = pick.slot;
-			}
+			player = &players[mirrorPlayer];
+			P_CheckPlayerSpriteFor(&live, player, sprite, scaleX, scaleY);
 		}
+	}
+	player_t *const bodyOf = player != NULL && player->mo != NULL && (mirror || player->mo == &live) ? player : NULL;
+	// [Doruk-Aksoy] Its material from the hidden pawn a tid reaches, where a CLIENTSIDE script set one there.
+	// [MGOOOOOO] Or from any hidden copy, looked up only where the two differ.
+	if (behind != NULL && (behind->fua_material != live.fua_material || behind->fua_materialSlot != live.fua_materialSlot))
+	{
+		const zx::actormaterials::MaterialPick pick = zx::actormaterials::ComputeMirrorMaterial({ out.fua_material, out.fua_materialSlot },
+			{ behind->fua_material, behind->fua_materialSlot }, zx::actormaterials::StartMaterial(behind));
+		out.fua_material = pick.material;
+		out.fua_materialSlot = pick.slot;
 	}
 	out.shownSprite = sprite;
 	out.shownScaleX = scaleX;
@@ -1353,15 +1365,12 @@ void TakeActor(AActor &live, ActorRecord &out)
 	// [Doruk-Aksoy] A negative RenderRadius is never drawn, as in UZDoom, nor a snapshot client's hidden legacy copy, whose mirror is drawn instead.
 	out.visible = live.IsVisibleToPlayer() && live.renderradius >= 0 && (live.STFlags & STFL_SNAPGHOSTHIDDEN) == 0;
 	// [Doruk-Aksoy] A snapshot mirror shows the models its legacy copy was given, as its attached lights.
-	const AActor *models = &live;
-	if (live.NetworkFlags & NETFL_MIRROR)
-		if (const AActor *behind = zx::netsnapshot::ActorBehindMirror(&live)) models = behind;
-	out.changedModels = models->Ext().ChangedModels;
+	out.changedModels = (behind != NULL ? behind : &live)->Ext().ChangedModels;
 	// [Doruk-Aksoy] How far its models reach round it at its shown scale, at least its RenderRadius.
 	zx::modelreach::ModelReach reach = ActorModelReach(zx::changemodel::FrameClassOf(out.changedModels, out.type), sprite);
 	zx::modelreach::ComputeApplyRenderRadius(live.renderradius, reach);
 	zx::modelreach::ComputeActorReach(reach, FIXED2FLOAT(scaleX), FIXED2FLOAT(scaleY), out.modelFootprint, out.modelReach);
-	out.isPlayer = live.player != NULL;
+	out.isPlayer = player != NULL;
 	out.playerIndex = live.player != NULL ? int(live.player - players) : -1;
 	out.inventory = live.IsKindOf(RUNTIME_CLASS(AInventory));
 	player_t &me = players[consoleplayer];
@@ -1377,7 +1386,7 @@ void TakeActor(AActor &live, ActorRecord &out)
 	out.attackHeight = live.GetAttackHeight();
 	out.attackRise = zx::reversegravity::HitZ(&live, out.attackHeight) - live.z;
 	out.attackSides = live.GetAttackSides();
-	const zx::gamecopy::TintSubject tint = zx::gamecopy::TintSubjectOf(&live);
+	const zx::gamecopy::TintSubject tint = zx::gamecopy::TintSubjectOf(&live, bodyOf);
 	out.playerBody = tint.playerBody;
 	out.tintActive = tint.active;
 	out.tintTexture = tint.texture;
@@ -1888,7 +1897,7 @@ void ScanAtTicEnd()
 
 bool DrainTakenSectors(std::vector<int> &out) { return ComputeLogDrain(g_sectorsTaken, numsectors, out); }
 
-// [Kaori-Chani] The record each player is drawn from, a mirror's at snapshot level 3.
+// [Kaori-Chani] The record each player is drawn from, a mirror's where they have one.
 static int g_shownRecord[MAXPLAYERS];
 
 void NoteShownPlayers(fixed_t frac)

@@ -29,6 +29,10 @@ ContinueDepartVerdict DecideContinueDepart(const ContinueDepartInputs &in)
 	if (in.returnInFlight)
 		return ContinueDepartVerdict::Ignore;
 
+	// [MGOOOOOO] The server the player has just stopped would be started again and joined.
+	if (in.hostEndedByUs && in.returnStartsHost)
+		return ContinueDepartVerdict::Ignore;
+
 	// Not connected in the first place, so this teardown is tidying up something else.
 	if (in.wasInSession == false)
 		return ContinueDepartVerdict::Ignore;

@@ -67,6 +67,11 @@ static void smooth_OffCourse(SnapSmoothSplit & cell, const SnapSmoothIn & pose,
 	}
 }
 
+static double smooth_Length(double x, double y, double z)
+{
+	return sqrt(x * x + y * y + z * z);
+}
+
 // [MGOOOOOO] ComputeSmooth on a target whose z is what eases, a hanging body's already its top.
 static void smooth_Frame(SnapSmooth & s, const SnapSmoothIn & pose,
 	const SnapSmoothCfg & cfg, unsigned int nowMS, SnapSmoothStats & st,
@@ -236,7 +241,12 @@ static void smooth_Frame(SnapSmooth & s, const SnapSmoothIn & pose,
 				tx -= kx; ty -= ky; tz -= kz;
 			}
 			const double excess = sqrt(tx * tx + ty * ty + tz * tz) / U;
-			if (bCountOnly || bTele || (((pop == 1) ? excess : mag) > limit))
+			// [MGOOOOOO] A stepped body's step past the threshold still folds where its own speed, now or at the last record, joins the two, as only a jump lands at once.
+			const double perTic = U * (double)cfg.ticRate / 1000.0;
+			const bool bFlown = (pop == 0) && zx::netsnapshot::ComputeFlightJoins(mag,
+				smooth_Length((double)pose.vx, (double)pose.vy, (double)pose.vz) / U,
+				smooth_Length(s.vx, s.vy, s.vz) / perTic, (double)gap);
+			if (bCountOnly || bTele || ((((pop == 1) ? excess : mag) > limit) && (bFlown == false)))
 			{
 				s.ox = s.oy = s.oz = 0.0f;
 				s.kx = s.ky = s.kz = 0.0f;
@@ -342,6 +352,14 @@ static void smooth_Frame(SnapSmooth & s, const SnapSmoothIn & pose,
 	s.extrap = pose.extrapolated;
 	s.extrapFam = bExtrapFam;
 	outX = (fixed_t)nx; outY = (fixed_t)ny; outZ = (fixed_t)nz;
+}
+
+bool zx::netsnapshot::ComputeSmoothLands(const SnapSmooth & s, unsigned int & landsMS)
+{
+	if ((s.valid == false) || (s.speed <= 0.0f))
+		return false;
+	landsMS = s.ms + (unsigned int)(smooth_Length(s.ox, s.oy, s.oz) / s.speed + 0.5);
+	return true;
 }
 
 void zx::netsnapshot::ComputeSmooth(SnapSmooth & s, const SnapSmoothIn & pose,

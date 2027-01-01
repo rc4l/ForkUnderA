@@ -27,6 +27,7 @@
 #include "features/net-snapshot/entities.h"
 #include "features/net-snapshot/movers.h"
 #include "features/net-snapshot/polyobj.h"
+#include "features/net-session/netrole.h"	// [MGOOOOOO] IsServer
 
 using namespace zx::netsnapshot;
 
@@ -41,12 +42,15 @@ BYTE zx::netsnapshot::PolyNewGen()
 	return NewMoverGen( );
 }
 
-void zx::netsnapshot::PolySendStartSound( int polyNum )
+void zx::netsnapshot::PolySendStartSound( int polyNum, int client )
 {
 	// Gate off, the client's own handler starts it, so stock's bytes stand.
 	if ( MoverGate( ) == false )
 		return;
-	SERVERCOMMANDS_PlayPolyobjSound( polyNum, 0 );
+	if ( client < 0 )
+		SERVERCOMMANDS_PlayPolyobjSound( polyNum, 0 );
+	else
+		SERVERCOMMANDS_PlayPolyobjSound( polyNum, 0, client, SVCF_ONLYTHISCLIENT );
 }
 
 void zx::netsnapshot::PolySendStopSound( int polyNum )
@@ -55,6 +59,59 @@ void zx::netsnapshot::PolySendStopSound( int polyNum )
 	if ( MoverGate( ) == false )
 		return;
 	SERVERCOMMANDS_StopPolyobjSound( polyNum );
+}
+
+void zx::netsnapshot::PolySendSlide( int polyNum, int xSpeed, int ySpeed, int speed, int client )
+{
+	if ( client < 0 )
+		SERVERCOMMANDS_DoPolyDoor( PODOOR_SLIDE, xSpeed, ySpeed, speed, polyNum );
+	else
+		SERVERCOMMANDS_DoPolyDoor( PODOOR_SLIDE, xSpeed, ySpeed, speed, polyNum, client, SVCF_ONLYTHISCLIENT );
+}
+
+void zx::netsnapshot::PolySendSlideSpot( int polyNum )
+{
+	if ( MoverServerStops( SNAPMV_POLY, true ) == false )
+		SERVERCOMMANDS_SetPolyobjPosition( polyNum );
+}
+
+void zx::netsnapshot::PolySendSlideEnd( DPolyAction *pAction )
+{
+	if (( zx::net::IsServer( ) == false ) || ( pAction->SnapType( ) != SNAPPO_MOVETO ))
+		return;
+	PolySendSlideSpot( pAction->GetPolyObj( ));
+	PolyResendSlides( PO_GetPolyobj( pAction->GetPolyObj( )), pAction );
+}
+
+void zx::netsnapshot::PolyResendSlides( FPolyObj *poly, const DPolyAction *pEnding )
+{
+	for ( DPolyAction *a = poly->snapActions; a != NULL; a = a->m_SnapNext )
+	{
+		if ( a->SnapType( ) == SNAPPO_MOVETO )
+			SERVERCOMMANDS_DestroyPolyDoor( poly->tag );
+	}
+	for ( DPolyAction *a = poly->snapActions; a != NULL; a = a->m_SnapNext )
+	{
+		if (( a != pEnding ) && ( a->SnapType( ) == SNAPPO_MOVETO ))
+			a->UpdateToClient( MAXPLAYERS );
+	}
+}
+
+unsigned int zx::netsnapshot::PolyTellClient( unsigned int client )
+{
+	unsigned int told = 0;
+	for ( int pass = 0; pass < 2; ++pass )
+	{
+		TThinkerIterator<DPolyAction> it;
+		while ( DPolyAction *a = it.Next( ))
+		{
+			if (( a->SnapType( ) == SNAPPO_MOVETO ) != ( pass == 1 ))
+				continue;
+			a->UpdateToClient( client );
+			++told;
+		}
+	}
+	return told;
 }
 
 void zx::netsnapshot::PolyLink( FPolyObj *poly, DPolyAction *pAction )

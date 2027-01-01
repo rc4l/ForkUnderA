@@ -28,6 +28,7 @@
 
 #include <math.h>
 #include "features/net-session/netrole.h"
+#include "network/servercommands.h"   // [MGOOOOOO] FuaMissileMark
 
 EXTERN_CVAR (Int, cl_maxdecals)
 EXTERN_CVAR (Bool, cl_missiledecals)
@@ -314,9 +315,76 @@ void MarkRailEnd (AActor *shooter, const FVector3 &start, const FVector3 &end,
 		decalClass != NULL ? GetDefaultByType (decalClass) : NULL);
 }
 
-void MarkMissile (AActor *mo, line_t *line, AActor *target, fixed_t velx, fixed_t vely, fixed_t velz)
+namespace {
+
+// [rc4l] The 3D floor whose side stands behind this wall at the hit's height, which its mark sticks to.
+F3DFloor *SideFloorBehind (const Hit &h)
+{
+#ifdef _3DFLOORS
+	const line_t *line = h.wall->linedef;
+	const side_t *back = line->sidedef[line->sidedef[0] == h.wall ? 1 : 0];
+	if (back == NULL) return NULL;
+	extsector_t::xfloor &xf = back->sector->e->XFloor;
+	for (unsigned int i = 0; i < xf.ffloors.Size(); i++)
+	{
+		F3DFloor *rover = xf.ffloors[i];
+		if ((rover->flags&(FF_EXISTS|FF_SOLID|FF_RENDERSIDES)) == (FF_EXISTS|FF_SOLID|FF_RENDERSIDES) &&
+			h.z <= rover->top.plane->ZatPoint (h.x, h.y) && h.z >= rover->bottom.plane->ZatPoint (h.x, h.y))
+			return rover;
+	}
+#endif
+	return NULL;
+}
+
+// [MGOOOOOO] A missile's mark made here, or told to the clients by a server none of whose clients makes it.
+void MarkOrTell (const Hit &h, const AActor *mo, bool tell)
 {
 	const MarkRequest request = { kSourceMissile, false };
+	const FDecalBase *base = mo->Ext().DecalGenerator;
+	Maker::Mark (h, base, request, 0);
+	if (!tell || base == NULL) return;
+	const bool flat = h.kind != kSurfaceWall;
+	short travel[3];
+	ComputeTravelShorts (h.travel, travel);
+	ServerCommands::FuaMissileMark command;
+	command.SetMissileType (mo->GetClass ());
+	command.SetIndex (flat ? h.anchorSector : int(h.wall - sides));
+	command.SetX (h.x);
+	command.SetY (h.y);
+	command.SetZ (flat ? h.anchorOffset : h.z);
+	command.SetFlat (flat);
+	command.SetCeiling (h.kind == kSurfaceCeiling);
+	command.SetAnchorCeiling (h.anchorPlane != 0);
+	command.SetTravelX (travel[0]);
+	command.SetTravelY (travel[1]);
+	command.SetTravelZ (travel[2]);
+	command.sendCommandToClients ();
+}
+
+} // namespace
+
+void MarkTold (const PClass *missileClass, int index, fixed_t x, fixed_t y, fixed_t z, bool flat, bool ceiling, bool anchorCeiling, const short travel[3])
+{
+	const MarkRequest request = { kSourceMissile, false };
+	if (index < 0 || index >= (flat ? numsectors : numsides) || (!flat && sides[index].linedef == NULL)) return;
+	Hit h = NewHit (!flat ? kSurfaceWall : ceiling ? kSurfaceCeiling : kSurfaceFloor, x, y, z, travel[0], travel[1], travel[2]);
+	if (flat)
+	{
+		const sector_t &anchor = sectors[index];
+		h.z += (anchorCeiling ? anchor.ceilingplane : anchor.floorplane).ZatPoint (x, y);
+		FindPlane (h, P_PointInSector (x, y), FNullTextureID ());
+	}
+	else
+	{
+		h.wall = &sides[index];
+		h.ffloor = SideFloorBehind (h);
+	}
+	Maker::Mark (h, GetDefaultByType (missileClass)->Ext().DecalGenerator, request, 0);
+}
+
+void MarkMissile (AActor *mo, line_t *line, AActor *target, fixed_t velx, fixed_t vely, fixed_t velz, bool tell)
+{
+	if (mo->STFlags & STFL_SNAPGHOSTHIDDEN) return;
 	if (line == NULL)
 	{
 		// [rc4l] With no line it stopped against a plane or an actor; only a plane takes a mark, found by where the missile came to rest.
@@ -326,7 +394,7 @@ void MarkMissile (AActor *mo, line_t *line, AActor *target, fixed_t velx, fixed_
 		const bool ceiling = kind == kSurfaceCeiling;
 		Hit h = NewHit (kind, mo->x, mo->y, ceiling ? mo->ceilingz : mo->floorz, FIXED2FLOAT (velx), FIXED2FLOAT (vely), FIXED2FLOAT (velz));
 		FindPlane (h, mo->Sector, ceiling ? mo->ceilingpic : mo->floorpic);
-		Maker::Mark (h, mo->Ext().DecalGenerator, request, 0);
+		MarkOrTell (h, mo, tell);
 		return;
 	}
 
@@ -346,24 +414,8 @@ void MarkMissile (AActor *mo, line_t *line, AActor *target, fixed_t velx, fixed_
 	Hit h = NewHit (kSurfaceWall, line->v1->x + MulScale30 (line->dx, frac), line->v1->y + MulScale30 (line->dy, frac), mo->z,
 		FIXED2FLOAT (velx), FIXED2FLOAT (vely), FIXED2FLOAT (velz));
 	h.wall = line->sidedef[side];
-#ifdef _3DFLOORS
-	// find a 3D-floor to stick to
-	if (line->sidedef[side^1] != NULL)
-	{
-		extsector_t::xfloor &xf = line->sidedef[side^1]->sector->e->XFloor;
-		for (unsigned int i = 0; i < xf.ffloors.Size(); i++)
-		{
-			F3DFloor *rover = xf.ffloors[i];
-			if ((rover->flags&(FF_EXISTS|FF_SOLID|FF_RENDERSIDES)) == (FF_EXISTS|FF_SOLID|FF_RENDERSIDES) &&
-				h.z <= rover->top.plane->ZatPoint (h.x, h.y) && h.z >= rover->bottom.plane->ZatPoint (h.x, h.y))
-			{
-				h.ffloor = rover;
-				break;
-			}
-		}
-	}
-#endif
-	Maker::Mark (h, mo->Ext().DecalGenerator, request, 0);
+	h.ffloor = SideFloorBehind (h);
+	MarkOrTell (h, mo, tell);
 }
 
 void MarkBlood (const char *bloodType, const FTraceResults &trace, fixed_t vx, fixed_t vy, fixed_t vz, PalEntry color)

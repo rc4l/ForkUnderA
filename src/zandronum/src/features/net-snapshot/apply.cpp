@@ -32,6 +32,7 @@
 #include "features/net-snapshot/computation/clock_compute.h"	// [Kaori-Chani] SnapDatagramMark
 #include "features/net-snapshot/computation/sound_compute.h"
 #include "features/net-snapshot/computation/legacy_compute.h"	// [rc4l] ComputeLaunchSound
+#include "features/net-snapshot/computation/viewtold_compute.h"	// [MGOOOOOO] when a view is told
 #include "network/servercommands.h"	// ServerCommands::SoundActor and SoundPoint, below
 #include "features/net-snapshot/apply.h"
 #include "features/net-client/netclient.h"   // [Doruk-Aksoy] ParseClockMS, the datagram's arrival
@@ -47,6 +48,12 @@ CVAR( Bool, fua_csnap_debug_applylate, false, CVAR_NOSETBYACS | CVAR_FUA_DEV_MOD
 // Seconds between this client's presence dumps to snappresence-cl<N>.txt, for
 // tools/snapshot/presence_diff.py (0 off).
 CVAR( Int, fua_csnap_debug_presencelog, 0, CVAR_NOSETBYACS | CVAR_FUA_DEV_MODE )
+
+// [MGOOOOOO] A place "x y z" this client says it looks from whatever it does, as a cheat would, to prove a server takes it from nobody who may not (netspectatorhears).
+CVAR( String, fua_csnap_debug_viewpoint, "", CVAR_NOSETBYACS | CVAR_FUA_DEV_MODE )
+
+// [MGOOOOOO] The tic of the newest snapshot, by which TellView knows one still comes.
+static int g_lastSnapshotTic = INT_MIN / 2;
 
 static unsigned int g_tooLate = 0;
 static unsigned int g_pastHistory = 0;
@@ -238,6 +245,7 @@ void zx::netsnapshot::OnSnapshot( BYTESTREAM_s * pByteStream )
 			return;
 	}
 	s_pastRun = 0;
+	g_lastSnapshotTic = gametic;
 
 	SetStreamVersion( ZSNAP_VERSION );
 
@@ -286,6 +294,49 @@ void zx::netsnapshot::OnSnapshot( BYTESTREAM_s * pByteStream )
 	ComputeAckFold( static_cast<unsigned int>( seq ), s_lastAckSeq, s_ackHistory );
 	CLIENTCOMMANDS_SnapshotAck( static_cast<int>( s_lastAckSeq ), s_ackHistory,
 		SoundIdsAnswer( ));
+}
+
+//*****************************************************************************
+//
+void zx::netsnapshot::TellView( )
+{
+	static bool s_bTold = false;
+	static int s_toldTic = 0;
+	static fixed_t s_toldAt[3];
+	static angle_t s_toldAngle = 0;
+
+	int lie[3];
+	if ( sscanf( *fua_csnap_debug_viewpoint, "%d %d %d", &lie[0], &lie[1], &lie[2] ) == 3 )
+	{
+		CLIENTCOMMANDS_Viewpoint( true, lie[0], lie[1], lie[2], 0 );
+		return;
+	}
+
+	player_t &self = players[consoleplayer];
+	const AActor *const pEyes = self.camera;
+	const bool bAway = ( pEyes != NULL ) && ( self.bSpectating || ( pEyes != self.mo ));
+	// [MGOOOOOO] No snapshot for two seconds is a server that culls nothing by it.
+	if (( bAway == false ) || ( gametic - g_lastSnapshotTic > 2 * TICRATE ))
+	{
+		if ( s_bTold )
+			CLIENTCOMMANDS_Viewpoint( false );
+		s_bTold = false;
+		return;
+	}
+	const double dx = FIXED2DBL( pEyes->x - s_toldAt[0] );
+	const double dy = FIXED2DBL( pEyes->y - s_toldAt[1] );
+	const double dz = FIXED2DBL( pEyes->z - s_toldAt[2] );
+	if ( ComputeViewTold( s_bTold, gametic - s_toldTic, dx * dx + dy * dy + dz * dz,
+		pEyes->angle, s_toldAngle ) == false )
+		return;
+	CLIENTCOMMANDS_Viewpoint( true, static_cast<int>( pEyes->x >> FRACBITS ), static_cast<int>( pEyes->y >> FRACBITS ),
+		static_cast<int>( pEyes->z >> FRACBITS ), pEyes->angle );
+	s_bTold = true;
+	s_toldTic = gametic;
+	s_toldAt[0] = pEyes->x;
+	s_toldAt[1] = pEyes->y;
+	s_toldAt[2] = pEyes->z;
+	s_toldAngle = pEyes->angle;
 }
 
 //*****************************************************************************
@@ -400,7 +451,7 @@ void zx::netsnapshot::PlayLaunchSound( AActor *pMissile )
 	case LaunchSound::Leave:
 		break;
 	case LaunchSound::OnShooter:
-		S_Sound( pShooter, CHAN_WEAPON, sound, 1, ATTN_NORM );
+		S_Sound( pShooter, CHAN_WEAPON | CHAN_TOLD, sound, 1, ATTN_NORM );
 		break;
 	case LaunchSound::OnMissile:
 		S_Sound( pMissile, CHAN_VOICE, sound, 1, ATTN_NORM );

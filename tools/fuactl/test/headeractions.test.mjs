@@ -40,7 +40,7 @@ test("the shown bar, missing or misplaced items, wrong states and no browser eac
 });
 
 test("the FUAHEADR page's sample is the scenario's own lumps", () => {
-  const page = fs.readFileSync(new URL("../../../docs/modding/lumps/FUAHEADR.html", import.meta.url), "utf8");
+  const page = fs.readFileSync(new URL("../../../docs/modding/lumps/FUAHEADR.html", import.meta.url), "utf8").replace(/\r\n/g, "\n");
   const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   const sample = page.slice(page.indexOf('<h3 id="sample">'), page.indexOf('<h3 id="errors">'));
   assert.ok(sample.includes(`<pre><code>${esc(STYLE.trimEnd())}\n</code></pre>`), "FUAHEADR");

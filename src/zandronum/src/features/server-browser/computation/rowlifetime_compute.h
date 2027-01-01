@@ -52,6 +52,9 @@ bool RowIsAwaitingReply(bool refreshing, bool waitingForReply);
 // row's deadline belongs to the row, exactly as its address and LAN badge do.
 bool RefreshingAfterMirror(bool targetWasRefreshing, bool donorWasRefreshing);
 
+// [MGOOOOOO] Whether a row of our own server takes the answer its other row just got: always, but where it holds one of its own.
+bool ComputeTakesMirror(bool active, bool mirrored);
+
 } // namespace zx
 
 #endif // ZX_ROWLIFETIME_COMPUTE_H

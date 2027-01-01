@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { overTimeSteps, stepPausedTics, captureSteps, BUILD_TARGETS, PK3_TARGETS, repeatedCaptures, repeatNote, compile, TOOL_OUTPUT_LIMIT, buildThreads, msbuildWidth } from "../src/shot.mjs";
+import { shotCommand } from "../src/capture.mjs";
 import { tempDir } from "../src/tempdir.mjs";
 
 // [Doruk-Aksoy] A build from an empty tree prints tens of megabytes, which spawnSync's 1 MB default cut off as a bare "build failed" while its compilers ran on.
@@ -106,13 +107,20 @@ test("a build compiles the engine, its data pk3s and the server registry", () =>
   for (const t of ["brightmaps_pk3", "lights_pk3"]) assert.ok(PK3_TARGETS.includes(t), `${t}: the stock extras the engine autoloads from beside it`);
 });
 
+// [MGOOOOOO] In quotes the console reads \c as a colour code, so a client.png named with backslashes was never written.
+test("a picture's path reaches the console with slashes alone", () => {
+  assert.equal(shotCommand(["a dir", "client.png"].join(path.sep)), 'fua_diligent_shot "a dir/client.png"');
+});
+
 test("a frozen shot resumes the sim after its picture unless told to leave it paused", async () => {
   const { shotFrozen } = await import("../src/shot.mjs");
   const { encodePNG } = await import("../src/pngcore.mjs");
-  const dir = tempDir("fua-frozen-");
+  const dir = tempDir("fua frozen-");
   const fake = (calls) => ({ onEvent: () => () => {}, rpc: async (m, a) => {
     calls.push(m);
-    if (m === "console.exec" && a.text.startsWith("fua_diligent_shot ")) fs.writeFileSync(a.text.slice(18), encodePNG(4, 4, Buffer.alloc(48, 90)));
+    // [MGOOOOOO] The folder's name holds a space, which the console ends an argument at outside quotes.
+    const shot = /^fua_diligent_shot "([^"]+)"$/.exec(m === "console.exec" ? a.text : "");
+    if (shot) fs.writeFileSync(shot[1], encodePNG(4, 4, Buffer.alloc(48, 90)));
     return {};
   } });
   const resumed = [], held = [];

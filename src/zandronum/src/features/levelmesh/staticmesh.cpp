@@ -13,6 +13,8 @@
 #include "i_system.h"
 
 #include <string.h>
+#include <algorithm>
+#include <iterator>
 #include <vector>
 
 namespace zx { namespace levelmesh {
@@ -564,6 +566,12 @@ static zx::surfaces::SurfaceKey KeyOf(const MeshPiece &p)
 	k.litContrast = p.sectorLight.contrast;
 	k.litFlags = (p.sectorLight.sideAbsolute ? 1u : 0u) | (p.sectorLight.sideLightFog ? 2u : 0u) | (p.sectorLitNoFog ? 4u : 0u);
 	k.liftSlot = p.liftSlot;
+	const float terms[] = { p.tint.r, p.tint.g, p.tint.b, p.tint.strength, p.tint.top, p.tint.bottom, p.tint.glow ? 1.f : 0.f, p.floodZ, p.flood ? 1.f : 0.f, (float)p.desaturation };
+	static_assert(4 * 4 + sizeof(p.floodUV) / sizeof(float) + sizeof(terms) / sizeof(float) == zx::surfaces::SurfaceKey::kPaintFloats, "the key holds every one of these");
+	float *to = k.paint;
+	for (const float *glow : { p.glowTop, p.glowBottom, p.glowTopPlane, p.glowBottomPlane }) to = std::copy(glow, glow + 4, to);
+	to = std::copy(std::begin(p.floodUV), std::end(p.floodUV), to);
+	std::copy(std::begin(terms), std::end(terms), to);
 	return k;
 }
 

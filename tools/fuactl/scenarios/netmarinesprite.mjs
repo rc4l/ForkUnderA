@@ -68,9 +68,9 @@ export function clientFaults(after, judged) {
   return after === WANT ? [] : [`it drew the mirror as ${after}, not ${WANT} as the server did`];
 }
 
-// [Doruk-Aksoy] Whether a config's clients are judged: at level 3, read as a number, as --matrix
+// [Doruk-Aksoy] Whether a config's clients are judged: from level 2, read as a number, as --matrix
 // gives the level as a string.
-export const isJudged = (config) => Number(config?.serverCvars?.fua_snap_nolegacy ?? 0) >= 3;
+export const isJudged = (config) => Number(config?.serverCvars?.fua_snap_nolegacy ?? 0) >= 2;
 
 export async function judgeNetplay(set, label, ctx) {
   const sc = set.server.c;
@@ -78,7 +78,7 @@ export async function judgeNetplay(set, label, ctx) {
   await cap.exec(sc, "puke 1", { quietMs: 100 });
   await cap.waitTics(sc, JUDGE_TICS);
   const after = spriteOf(await actorRows(sc, { all: true }));
-  // [Doruk-Aksoy] Below level 3, as --matrix may set, the clients are recorded rather than judged.
+  // [Doruk-Aksoy] Below level 2, as --matrix may set, the clients are recorded rather than judged.
   const judged = isJudged(ctx?.config);
   const faults = serverFaults(before, after).map((f) => `${who(set.server)}: ${f}`);
   const named = [];

@@ -24,6 +24,8 @@
 #include "features/crosshair/computation/targetinfo_compute.h"
 #include "features/crosshair/computation/telemeter_compute.h"
 #include "features/fov-interp/fovinterp.h"
+#include "features/net-snapshot/computation/flags_compute.h"   // [MGOOOOOO] SNAPFW_FLAGS
+#include "features/net-snapshot/ghostactor.h"   // [MGOOOOOO] ShownFlagWord, MirrorPlayerNum
 #include "features/reverse-gravity/reversegravity.h"   // [MGOOOOOO] HitZ
 
 #include <cmath>
@@ -226,11 +228,13 @@ namespace
 
 	zx::crosshair::SweepActor DescribeForSweep(AActor *actor, AActor *viewer)
 	{
-		const bool isMissile = (actor->flags & MF_MISSILE) != 0;
+		// [MGOOOOOO] An online actor is drawn by a mirror parked out of the blockmap, so its server's flags are read.
+		const DWORD flags = zx::netsnapshot::ShownFlagWord(actor, zx::netsnapshot::SNAPFW_FLAGS);
+		const bool isMissile = (flags & MF_MISSILE) != 0;
 		return zx::crosshair::SweepActor{
 			actor == viewer,
 			IsInvisible(actor),
-			(actor->flags & MF_NOBLOCKMAP) == 0,
+			(flags & MF_NOBLOCKMAP) == 0,
 			isMissile,
 			isMissile && (actor->target == viewer),
 			actor->IsKindOf(RUNTIME_CLASS(APlayerPawn)),
@@ -268,7 +272,9 @@ namespace
 			return;
 
 		// [MobiusU9B] A living monster or player belongs to the identify rows, so drop the line at once rather than let an older name sit beside theirs.
-		if (!zx::crosshair::ComputeActorNameCoversTarget(actor->player != NULL, (actor->flags3 & MF3_ISMONSTER) != 0, (actor->flags & MF_SHOOTABLE) != 0))
+		const bool isPlayer = (actor->player != NULL) || (zx::netsnapshot::MirrorPlayerNum(actor) >= 0);
+		const bool isShootable = (zx::netsnapshot::ShownFlagWord(actor, zx::netsnapshot::SNAPFW_FLAGS) & MF_SHOOTABLE) != 0;
+		if (!zx::crosshair::ComputeActorNameCoversTarget(isPlayer, (actor->flags3 & MF3_ISMONSTER) != 0, isShootable))
 		{
 			g_ActorName.valid = false;
 			return;

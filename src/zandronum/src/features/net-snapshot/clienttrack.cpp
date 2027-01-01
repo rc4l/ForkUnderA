@@ -24,6 +24,7 @@
 #include "features/net-snapshot/computation/ended_compute.h"	// [Kaori-Chani] SNAP_WAY_LEAST
 #include "features/net-snapshot/computation/inflight_compute.h"	// [Doruk-Aksoy] EnterInFlight
 #include "features/net-snapshot/computation/flags_compute.h"	// [Kaori-Chani] SNAPFW_FLAGS5
+#include "features/net-snapshot/computation/groupmarks_compute.h"	// [MGOOOOOO] SnapGroupMarks
 #include "features/net-snapshot/computation/budget_compute.h"
 #include "features/net-snapshot/computation/freeze_compute.h"	// [Kaori-Chani] frozen tics
 #include "features/net-snapshot/computation/detour_compute.h"	// [Doruk-Aksoy] ComputeDetourSends
@@ -178,7 +179,9 @@ struct SnapClientState
 
 	// Groups emitted since the newest ack, re-sent even when the value matches
 	// once the pending depth plus a frame has passed.
-	DWORD* unackedMask;
+	SnapGroupMarks* unacked;
+	// [MGOOOOOO] Groups a datagram lost without proof carried, whose value there the client may hold, re-sent as those are until one delivered after it carries them.
+	SnapGroupMarks* doubted;
 
 	// [Kaori-Chani] A last record to send again, all of it the client isn't known to have: on a
 	// copy's capture, or once one was lost, whatever of it is still in flight.
@@ -188,6 +191,7 @@ struct SnapClientState
 	// entities, never suppressed.
 	SnapPSpriteState* psprSent;
 	SnapPSpriteState* psprBelieved;
+	BYTE					psprDoubted[MAXPLAYERS];	// [MGOOOOOO] as `doubted`, a player's whole row
 
 	// [Kaori-Chani] The newest freeze record acknowledged, bTold false for a client whose guess
 	// isn't known, which is then sent one whatever the level's state.
@@ -289,7 +293,6 @@ static void snapcl_EachZeroedTable(SnapClientState& cl, Visit visit)
 	visit(cl.present, SNAP_MAXID);
 	visit(cl.leaving, SNAP_MAXID);
 	visit(cl.leaveFrame, SNAP_MAXID);
-	visit(cl.unackedMask, SNAP_MAXID);
 	visit(cl.endAgain, SNAP_MAXID);
 	visit(cl.listed, SNAP_MAXID);
 	visit(cl.maybe, SNAP_MAXID);
@@ -320,6 +323,8 @@ static void snapcl_EnsureAllocated(SnapClientState& cl)
 	{
 		cl.believed = new SnapEntityState[SNAP_MAXID];
 		cl.sent = new SnapEntityState[SNAP_MAXID];
+		cl.unacked = new SnapGroupMarks(SNAP_MAXID);
+		cl.doubted = new SnapGroupMarks(SNAP_MAXID);
 		snapcl_EachZeroedTable(cl, [](auto*& table, unsigned int count)
 			{ table = new std::remove_reference_t<decltype(*table)>[count]; });
 		snapcl_ZeroTables(cl);
@@ -338,7 +343,11 @@ static void snapcl_ForgetWorld(SnapClientState& cl)
 	// stamps have a map's lifetime (9.2), and a zero psprite is no weapon, so the
 	// first capture after a forget re-sends one without a special case.
 	if (cl.believed != NULL)
+	{
 		snapcl_ZeroTables(cl);
+		cl.unacked->Clear();
+		cl.doubted->Clear();
+	}
 	cl.maybeIds.Clear();
 
 	// Queued events name ids that IDList::clear hands to other actors (9.2).
@@ -354,6 +363,8 @@ static void snapcl_ForgetWorld(SnapClientState& cl)
 	cl.propTellCursor = 0;
 	memset(cl.moverBelievedSeq, 0, sizeof(cl.moverBelievedSeq));
 	cl.moverCursor = 0;
+
+	memset(cl.psprDoubted, 0, sizeof(cl.psprDoubted));
 
 	cl.believedCount = 0;
 	cl.believedIds.Clear();
@@ -415,6 +426,11 @@ void zx::netsnapshot::ReleaseClient(unsigned int client)
 	freeTable(cl.believed, SNAP_MAXID);
 	freeTable(cl.sent, SNAP_MAXID);
 	snapcl_EachZeroedTable(cl, freeTable);
+	for (SnapGroupMarks** const pMarks : { &cl.unacked, &cl.doubted })
+	{
+		delete *pMarks;
+		*pMarks = NULL;
+	}
 	snapcl_FreeArray(cl.pending);
 	snapcl_FreeArray(cl.events);
 	snapcl_FreeArray(cl.believedIds);
@@ -518,7 +534,7 @@ static void snapcl_ApplyFrame(SnapClientState& cl, const SnapPendingFrame& pf)
 				--cl.believedCount;
 				++cl.staleIds;		// entry stays in believedIds until compaction
 			}
-			cl.unackedMask[rec.id] = 0;
+			cl.unacked->Unmark(rec.id, SNAPGRP_GROUPMASK);
 			cl.maybe[rec.id] = 0;
 			cl.propsTold[rec.id] = 0;
 			// The newest leave folds, so the marker is done (an older one's
@@ -707,6 +723,13 @@ void zx::netsnapshot::RepairStats(unsigned int& frames, unsigned int& entities,
 		g_repairedFrames = g_repairedEntities = g_repairedMovers = 0;
 		g_repairedProps = 0;
 	}
+}
+
+void zx::netsnapshot::PropsTellAgain(WORD netID)
+{
+	for (unsigned int i = 0; i < MAXPLAYERS; ++i)
+		if (g_clients[i].propsTold != NULL)
+			g_clients[i].propsTold[netID] = 0;
 }
 
 void zx::netsnapshot::PropWalkStats(unsigned int & sent, unsigned int & cutByBudget,
@@ -1018,6 +1041,19 @@ static void snapcl_CheckReferences(const SnapClientState& cl)
 	}
 }
 
+// [MGOOOOOO] What a datagram the client got leaves of the doubts older ones made: none of a group it carried, nor of any of an entity it entered or left.
+static void snapcl_SettleDoubts(SnapClientState& cl, const SnapPendingFrame& pf)
+{
+	for (unsigned int r = 0; (r < pf.records.Size()) && cl.doubted->Any(); ++r)
+	{
+		const SnapSentEntity& rec = pf.records[r];
+		cl.doubted->Unmark(rec.id, (rec.entered || rec.left) ? (DWORD)SNAPGRP_GROUPMASK : rec.sentMask);
+	}
+	for (unsigned int r = 0; r < pf.psprRecords.Size(); ++r)
+		if (pf.psprRecords[r].player < MAXPLAYERS)
+			cl.psprDoubted[pf.psprRecords[r].player] = 0;
+}
+
 void zx::netsnapshot::OnAck(unsigned int client, unsigned int seq, unsigned int history)
 {
 	if (client >= MAXPLAYERS)
@@ -1093,10 +1129,15 @@ void zx::netsnapshot::OnAck(unsigned int client, unsigned int seq, unsigned int 
 	{
 		const SnapPendingFrame& pf = cl.pending[i];
 		if (pf.lost == false)
+		{
+			snapcl_SettleDoubts(cl, pf);
 			continue;
+		}
 		for (unsigned int r = 0; r < pf.records.Size(); ++r)
 		{
 			const WORD id = pf.records[r].id;
+			if (pf.lostUnproven && cl.present[id] && (pf.records[r].left == false))
+				cl.doubted->Mark(id, pf.records[r].entered ? (DWORD)SNAPGRP_GROUPMASK : pf.records[r].sentMask);
 			cl.sent[id] = cl.believed[id];
 			cl.lastPosFrame[id] = cl.ackedPosFrame[id];
 			cl.lastAppearFrame[id] = cl.ackedAppearFrame[id];
@@ -1129,6 +1170,7 @@ void zx::netsnapshot::OnAck(unsigned int client, unsigned int seq, unsigned int 
 			if (pl < MAXPLAYERS)
 			{
 				cl.psprSent[pl] = cl.psprBelieved[pl];
+				cl.psprDoubted[pl] |= pf.lostUnproven ? 1 : 0;
 				g_repairPlayer[pl] = true;
 				bRepaired = true;
 			}
@@ -1165,7 +1207,7 @@ void zx::netsnapshot::OnAck(unsigned int client, unsigned int seq, unsigned int 
 		snapcl_RebuildRepaired(cl, resolved);
 
 	// Cleared, not rebuilt, since `sent` describes what is in flight.
-	memset(cl.unackedMask, 0, SNAP_MAXID * sizeof(DWORD));
+	cl.unacked->Clear();
 
 	if (resolved > 0)
 	{
@@ -2236,6 +2278,12 @@ static int snapcl_ViewDist(const SnapViewSet& views, const SnapEntityState& cur)
 	return (int)sqrt((double)distSq);
 }
 
+// [MGOOOOOO] Whether the server keeps an entity from a client: a fighter's body from the dead of last man standing while lms_spectatorview is off, as SERVERCOMMANDS_MovePlayer hides it.
+static bool snapcl_KeptFrom(unsigned int client, unsigned int id)
+{
+	return (id >= 1) && (id <= MAXPLAYERS) && (id - 1 != client) && (SERVER_IsPlayerVisible(client, id - 1) == false);
+}
+
 // Copies, spacing and deadline from interest_compute.
 static void snapcl_EventDelivery(const SnapPendingEvent& ev, unsigned int& copies,
 	unsigned int& spacing, unsigned int& deadline)
@@ -2592,7 +2640,7 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 	BYTE record[SNAP_MAX_RECORD_BYTES];
 
 	for (unsigned int i = 0; i < worldCount; ++i)
-		pInWorld[world[i].id] = 1;
+		pInWorld[world[i].id] = snapcl_KeptFrom(client, world[i].id) ? 0 : 1;
 	// [Kaori-Chani] A kept record is out of the world of a client it isn't for (ended.md).
 	const unsigned int ends = EndCount();
 	for (unsigned int k = 0; k < ends; ++k)
@@ -2896,7 +2944,7 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 			if (g_prefixBytes + (SNAP_EVENT_HEADER_MAX + SNAP_EVBYTES_PSPRITEHELD) > budgetBytes)
 				break;
 			// Which state, not how far in, qtics riding as in APPEAR.
-			if (PSpriteMoved(pspr[pl], cl.psprSent[pl]) == false)
+			if ((PSpriteMoved(pspr[pl], cl.psprSent[pl]) == false) && (cl.psprDoubted[pl] == 0))
 				continue;
 
 			// Only for a client already told of the player's reserved id.
@@ -2968,7 +3016,7 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 	static TArray<unsigned int> s_tier[SNAPCL_TIERS];
 	static TArray<DWORD> s_mask;
 	static TArray<BYTE> s_forced;
-	// The change mask before unackedMask widens it, for the fresh metric.
+	// The change mask before `unacked` widens it, for the fresh metric.
 	static TArray<DWORD> s_changed;
 	unsigned int cosmeticCount = 0;
 	unsigned int cosmeticPosCount = 0;
@@ -3000,8 +3048,12 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 		// always sit at the front.
 		const unsigned int i = (cl.scanStart + step) % worldCount;
 		const SnapEntityState& cur = world[i];
-		if ((ends > 0) && (pInWorld[cur.id] == 0))
+		// [MGOOOOOO] What this client's own player's body made, which its own copy of that body made there, and what the server keeps from it.
+		if (OwnMade(client, cur.id) || (pInWorld[cur.id] == 0))
+		{
+			s_mask[i] = 0;
 			continue;
+		}
 
 		// Branches first, ahead of the `mask == 0` exit, which would drop one
 		// on an entity with nothing else to send.
@@ -3104,6 +3156,8 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 				}
 			}
 
+			mask |= LaunchOwes(was, cur);
+
 			// The gravity class by the law from `was`, velocity within a
 			// quantum, elapsed time in frames, which catch-up fails safe on.
 			const BYTE lawGroups = SNAPGRP_POS | SNAPGRP_POSZ | SNAPGRP_VELMISC;
@@ -3144,7 +3198,7 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 						++g_lawSentVel;
 					else
 					{
-						mask &= (WORD)~lawGroups;
+						mask &= ~(DWORD)lawGroups;
 						++g_lawHeld;
 						if ((unsigned int)err > g_lawWorst)
 							g_lawWorst = (unsigned int)err;
@@ -3198,16 +3252,16 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 			{
 				if ((priority != NULL) && (priority[i] & SNAPPRI_ENDCOPY))
 					cl.endAgain[cur.id] = 1;
-				const DWORD owed = cl.endAgain[cur.id] ? DiffMask(cl.believed[cur.id], cur) : 0;
+				const DWORD owed = cl.endAgain[cur.id] ? EndOwes(cl.believed[cur.id], cur) : 0;
 				cl.endAgain[cur.id] = (owed != 0) ? 1 : 0;
-				mask |= owed;
+				mask |= owed | EndOwes(was, cur);
 			}
 
 			changed = mask;
 
 			// Re-send any group left in doubt by an unacknowledged frame, even
 			// if it currently matches what the client acknowledged.
-			mask |= cl.unackedMask[cur.id];
+			mask |= cl.unacked->Of(cur.id) | cl.doubted->Of(cur.id);
 
 			// The gravity class's position and velocity travel together, so
 			// lastPosFrame is both groups' reference tic.
@@ -3590,7 +3644,7 @@ unsigned int zx::netsnapshot::BuildDelta(unsigned int client, const SnapEntitySt
 				emitBytes += n + SNAP_REC_IDBYTES_RAW;	// see g_prefixBytes
 				NoteCosmeticRecord(cur.id, n + SNAP_REC_IDBYTES_RAW);
 				s_mask[i] = 0;			// served; do not revisit in the mop-up pass
-				cl.unackedMask[cur.id] |= sentMask;
+				cl.unacked->Mark(cur.id, sentMask);
 				cl.endAgain[cur.id] = 0;
 
 				// The same merge the checksum was stamped from, assigned.

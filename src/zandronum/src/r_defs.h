@@ -1024,13 +1024,17 @@ struct sector_t : SectorReads<sector_t>
 	fixed_t				SavedBaseCeilingYOffset;
 	fixed_t				SavedFriction;
 	fixed_t				SavedMoveFactor;
-	short				SavedSpecial;
+	int					SavedSpecial;	// [MGOOOOOO] An int, as special is, so MBF21's kill-monsters bit (0x10000) comes back.
 	// [Kaori-Chani] features/net-snapshot: the timed door P_SpawnSpecials cleared, which
 	// SavedSpecial cannot hold because the spawner zeroes special as it builds the door.
 	short				SavedTimedDoor;
 	sectordamage_t		SavedDamage;	// [Doruk-Aksoy] features/sector-damage: the map reset's
 	float				SavedCeilingReflect;
 	float				SavedFloorReflect;
+	// [MGOOOOOO] The map reset's fog density (features/fog-density) and each plane's glow (features/sector-glow).
+	int					SavedFogDensity;
+	DWORD				SavedGlowColor[2];
+	float				SavedGlowHeight[2];
 
 	// [rc4l] features/gamecopy: as the renderer draws it, filled between tics and blended between them each frame.
 	SectorState			rc;

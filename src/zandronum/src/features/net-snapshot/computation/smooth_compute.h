@@ -148,6 +148,9 @@ void ComputeSmooth(SnapSmooth & s, const SnapSmoothIn & pose,
 	const SnapSmoothCfg & cfg, unsigned int nowMS, SnapSmoothStats & st,
 	fixed_t & outX, fixed_t & outY, fixed_t & outZ);
 
+// [MGOOOOOO] When the fold under way lands on its target, the last visit's time where it has by then; false for one no fold moves, which is drawn on its records as they come.
+bool ComputeSmoothLands(const SnapSmooth & s, unsigned int & landsMS);
+
 // One cell of the split census as a report's text (false when empty), `unit`
 // naming what a moving count counts.
 bool ComputeSmoothCellText(const SnapSmoothStats & st, unsigned int kind,

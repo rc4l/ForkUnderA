@@ -30,6 +30,9 @@
 #include "features/decorate-uzdoom/computation/weaponparams_compute.h"	// [Doruk-Aksoy] A_Tracer2's turn
 #include "features/decorate-uzdoom/computation/actionparams_compute.h"	// [Doruk-Aksoy] ComputeCoinToss, for a_coin.cpp
 #include "features/effects/effects.h"	// [Doruk-Aksoy] FUA_EFFECT records' countdowns
+#include "features/net-replication/mapstate.h"	// [MGOOOOOO] TouchLine, SendDarkenedFloor, for the files below
+#include "features/net-replication/playerstate.h"	// [MGOOOOOO] SendInventoryAmount, for A_GiveQuestItem
+#include "features/net-replication/stateprints.h"	// [MGOOOOOO] TellStatePrint, for A_GiveQuestItem
 
 // Include all the other Strife stuff here to reduce compile time
 #include "a_acolyte.cpp"

@@ -54,8 +54,8 @@ void MakeFootsteps(player_t *player)
 
 	// [MGOOOOOO] features/reverse-gravity: a reversed pawn steps on its ceiling's flat.
 	const FTerrainDef &ground = Terrains[zx::reversegravity::GroundTerrain(mo)];
-	// [Kaori-Chani] Speed and floor contact from the actor this client draws for the player, at
-	// level 3 its mirror, or the pawn of the player it watches.
+	// [Kaori-Chani] Speed and floor contact from the actor this client draws for the player, its
+	// mirror, or the pawn of the player it watches.
 	const AActor *const drawn = zx::netsnapshot::DrawnPlayerActor((int)(player - players));
 	const AActor *const body = (drawn != NULL) ? drawn : mo;
 	const double speed = std::sqrt(FIXED2DBL(body->velx) * FIXED2DBL(body->velx)

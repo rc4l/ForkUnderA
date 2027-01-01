@@ -16,12 +16,14 @@
 
 #include <functional>
 #include <vector>
+#include "tarray.h"
 
 class AActor;	// declared here so an includer needs no particular header order
 struct PClass;
 struct sector_t;
 class player_t;
 struct SnapProps;
+namespace ServerCommands { struct EndedState; }
 
 // Each present ghost is drawn by a client-side actor of its class that never
 // ticks, written from the sampler each frame (ghostactor.md).
@@ -139,6 +141,12 @@ bool RespawnBehindMirror(AActor *pActor, bool bFog);
 
 // [Doruk-Aksoy] The client's own actor a snapshot mirror draws, which scripts read, or NULL when it holds none or pMirror is no mirror.
 AActor* ActorBehindMirror(const AActor *pMirror);
+// [MGOOOOOO] The actor whose own view leaves this mirror out (MASTERNOSEE), its hidden copy where one stands, or NULL.
+AActor* MirrorHiddenFrom(const AActor *pMirror);
+// [MGOOOOOO] A legacy copy just spawned at a command, or NULL where its actor's mirror has come and left already, the command sent again after a loss.
+AActor* TakeLateCopy(AActor *pCopy);
+// [MGOOOOOO] That actor as the activator of a script its mirror starts, with the user variables the mirror holds, or pMirror itself with none behind it.
+AActor* ScriptActivator(AActor *pMirror);
 // [Kaori-Chani] Whether pMissile, fired by a mirror, passes pThing as its shooter's hidden legacy
 // copy, which below level 3 stands where the mirror does (ComputeMissilePassesCopy).
 bool MissilePassesOwnCopy(AActor *pMissile, const AActor *pThing);
@@ -150,11 +158,16 @@ bool MirrorStandsIn(const AActor *pActor);
 // [Kaori-Chani] The actor a script's net id names, the legacy actor holding it, else a mirror that
 // stands in, each counted on the [snap] netid line.
 AActor* ActorForNetID(unsigned int netID);
-// [Kaori-Chani] The actor this client draws for `player`: at level 3 its mirror, where it has one,
-// else its pawn (player->mo), as levels 1 and 2 keep; NULL for none.
+// [Kaori-Chani] The actor this client draws for `player`: from level 2 its mirror, where it has one,
+// else its pawn (player->mo), as level 1 keeps; NULL for none.
 AActor* DrawnPlayerActor(int player);
+// [MGOOOOOO] SendHead's word at a client, 0 for the body itself, as each new one is; what whoever watches a player looks from; and whom a camera stands for, their head's mirror too, or -1.
+void TakeHead(unsigned int player, unsigned int netID);
+AActor* SeenFrom(int player);
+int PlayerSeenFrom(const AActor* pCamera);
 // [Kaori-Chani] What a move command tells the server of the tics the last frame shown before it
-// drew the players on, back from the command's own `echoTic`; nothing below level 3 or before one.
+// drew the players on, back from the command's own `echoTic`; nothing without PlaysPlayers or
+// before one.
 // [Kaori-Chani] And how far before the command that frame was, within the `ownReach` steps the
 // shooter's own places go back.
 SnapDrawnTold DrawnTics(int echoTic, int ownReach);
@@ -232,10 +245,28 @@ void CosmeticForget(AActor *pActor);
 // SetState runs a mirror's spawner actions, as this lets them.
 struct FState;
 extern bool g_bSnapMirrorSpawns;
+// [MGOOOOOO] Up on a client, whose legacy copies, the other players' bodies at any level, ask CopyLeavesToMirror in SetState and Tick.
+extern bool g_bSnapCopyWatch;
 
 namespace zx { namespace netsnapshot {
 
 bool MirrorSpawnAction(const FState *pState);
+// [MGOOOOOO] Whether a legacy copy leaves pState's action to its mirror, so a client shows it once; one it runs itself, with no mirror yet, is noted for the mirror to come.
+bool CopyLeavesToMirror(const AActor *pCopy, const FState *pState);
+// [MGOOOOOO] Open on a client while a server's command has an actor's legacy copy act by itself, as an activation, a stick or a burrow does: from level 2 the sounds of that come as events, so the copy makes none (GhostSoundHandled).
+class CopyActsScope
+{
+public:
+	explicit CopyActsScope(const AActor *pCopy);
+	~CopyActsScope();
+	CopyActsScope(const CopyActsScope &) = delete;
+	CopyActsScope &operator=(const CopyActsScope &) = delete;
+private:
+	const AActor *const m_pOuter;
+};
+// [MGOOOOOO] FuaThingEnded's body: runs what an actor of pType spawned in the tic it went, at the place and angles it did, on the id's legacy copy, else its mirror, else a stand-in gone at once.
+void TakeEnded(unsigned int netID, const PClass *pType, WORD stamp, const fixed_t *at, bool bStill,
+	const TArray<ServerCommands::EndedState> &states);
 // [Doruk-Aksoy] Whether DoJump takes pActor's jump to pJump: a mirror's not to a chain that ends.
 bool MirrorTakesJump(AActor *pActor, FState *pJump);
 // [Doruk-Aksoy] Whether pActor is a mirror running one frame's action alone, whose jump DoJump then leaves out, its state and tics as they were.
@@ -275,9 +306,15 @@ AActor* MirrorTrailAim(AActor *pSelf, int aimMode, int ptr);
 // draws it when pSelf is a mirror, and MirrorTrailAim's point when pRef is NULL.
 AActor* MirrorAimRef(AActor *pSelf, AActor *pRef, int aimMode, int ptr);
 
+// [MGOOOOOO] One flag word (SNAPFW_*) of the actor pActor shows: its own, but for a mirror, which is parked with bits of its own, its legacy copy's, else its class's with the wire's changes.
+DWORD ShownFlagWord(const AActor* pActor, int word);
+
 // The player number a mirror stands in for, or -1, by the reserved id rule
 // (3.1), since a mirror's NetID is 0.
 int MirrorPlayerNum(const AActor* pActor);
+
+// [MGOOOOOO] On a client, as a player gives up their old body: its mirror, a new id's and no player's, shows the skin it wears by this client's own files.
+void NoteBodyLeft(const AActor* pBody);
 
 // [Doruk-Aksoy] How many mirrors this client holds, and the k-th with its snapshot id, for the bridge's world.actors; NULL past the count or for a slot already dropped.
 unsigned int MirrorCount();
@@ -356,9 +393,11 @@ bool RaiseWaits(const player_t *player);
 // [Kaori-Chani] A client tic's start: the tic every remote player's records are played at goes on,
 // where the client buffers move commands (cl_buffercommands).
 void PlayTic(bool bBuffers);
-// [Kaori-Chani] After it and before the thinkers: at level 3 every played player's own actor is put
-// where this tic shows them, so its scripts read them as legacy's do, whose pawns move first.
+// [Kaori-Chani] After it and before the thinkers: every played player's own actor is put where this
+// tic shows them, so its scripts read them as legacy's do, whose pawns move first.
 void PlacePlayed();
+// [MGOOOOOO] After it: every hidden copy that moved since the last frame's run, or moves on between records, is put where its mirror will be drawn as the tic ends, for this tic's scripts, warps and icons, as legacy's copies stood by then.
+void PlaceCopies();
 // [Kaori-Chani] Keeps a view UpdatePlayerExtraData tells for the watched player's next record;
 // false for a player whose records aren't held, whose view is set as the command has it.
 bool TakeWatchedView(const player_t *player, const SnapWatchView &view);
@@ -382,7 +421,10 @@ void NoteWeaponState(const player_t *player, const FState *state);
 
 // [Kaori-Chani] A script wrote a look (SNAP_OWN_*) on an actor, which a client shows on another
 // player's mirror, their pawn being hidden, till the server's own moves.
+// [MGOOOOOO] And below level 3 on any mirror, as a script finds the hidden legacy copy there.
 void NoteScriptLook(const AActor *pActor, unsigned int look);
+// [MGOOOOOO] This client itself placed or turned an actor (SNAP_OWN_X on), by a script or A_FaceConsolePlayer, which its mirror and the copy behind it keep as long.
+void NoteOwnPose(const AActor *pActor, unsigned int own);
 // [Kaori-Chani] A player's new pawn, on which none was written.
 void ForgetScriptLooks(unsigned int player);
 

@@ -27,6 +27,13 @@ IMPLEMENT_CLASS(AFastProjectile)
 
 void AFastProjectile::Tick ()
 {
+	// [MGOOOOOO] features/net-snapshot: a hidden copy stands still through AActor::Tick, as its mirror flies and leaves the trail.
+	if ( STFlags & STFL_SNAPGHOSTHIDDEN )
+	{
+		Super::Tick( );
+		return;
+	}
+
 	int i;
 	fixed_t xfrac;
 	fixed_t yfrac;

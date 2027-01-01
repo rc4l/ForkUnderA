@@ -128,6 +128,7 @@ struct QuerySpec
 	ExpValType result;
 	int defaults[kMaxQueryArgs];
 	QueryEval eval;
+	bool byClass = false;	// [MGOOOOOO] The class alone gives the answer, so a client's copy has the server's.
 };
 
 ExpVal CountInv(AActor *self, const QueryArgs &a)
@@ -419,8 +420,8 @@ const QuerySpec kQueries[] = {
 	{ "GetDistance", 1, 2, false, VAL_Float, { 0, AAPTR_TARGET }, GetDistance },
 	{ "GetAngle", 1, 2, false, VAL_Float, { 0, AAPTR_TARGET }, GetAngle },
 	{ "GetZAt", 0, 5, false, VAL_Float, { 0, 0, 0, 0, AAPTR_DEFAULT }, GetZAt },
-	{ "GetSpawnHealth", 0, 0, false, VAL_Int, { 0 }, GetSpawnHealth },
-	{ "GetGibHealth", 0, 0, false, VAL_Int, { 0 }, GetGibHealth },
+	{ "GetSpawnHealth", 0, 0, false, VAL_Int, { 0 }, GetSpawnHealth, true },
+	{ "GetGibHealth", 0, 0, false, VAL_Int, { 0 }, GetGibHealth, true },
 	{ "GetMissileDamage", 2, 3, false, VAL_Int, { 0, 0, AAPTR_DEFAULT }, GetMissileDamage },
 	{ "GetCrouchFactor", 0, 1, false, VAL_Float, { AAPTR_PLAYER1 }, GetCrouchFactor },
 	{ "CountProximity", 2, 4, true, VAL_Int, { 0, 0, 0, AAPTR_DEFAULT }, CountProximity },
@@ -452,7 +453,7 @@ const QuerySpec kQueries[] = {
 	{ "CountsAsKill", 0, 0, false, VAL_Int, { 0 }, CountsAsKillQuery },
 	{ "isFrozen", 0, 0, false, VAL_Int, { 0 }, IsFrozenQuery },
 	{ "GetGravity", 0, 0, false, VAL_Float, { 0 }, GetGravityQuery },
-	{ "GetDefaultSpeed", 1, 1, true, VAL_Float, { 0 }, GetDefaultSpeedQuery },
+	{ "GetDefaultSpeed", 1, 1, true, VAL_Float, { 0 }, GetDefaultSpeedQuery, true },
 	{ "AccuracyFactor", 0, 0, false, VAL_Float, { 0 }, AccuracyFactorQuery },
 };
 
@@ -494,6 +495,9 @@ public:
 				return NULL;
 			}
 		}
+		// [MGOOOOOO] The rest go by what a client's copy lacks, an item count say, for StateParams' method mark.
+		if (!Spec->byClass)
+			FxNoteMethodCallResolve();
 		ValueType = Spec->result;
 		return this;
 	}

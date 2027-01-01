@@ -46,6 +46,9 @@ void SendFadedAlpha(AActor *actor);
 // [Doruk-Aksoy] A player pawn's field a script wrote (features/acs-player-fields), on a server: to every client, or to `client` alone when it is not negative.
 void SendPlayerField(AActor *actor, int field, int element, int value, const char *text, int client);
 
+// [MGOOOOOO] The master a MASTERNOSEE actor's view is hidden from, on a server: to every client, or to `client` alone when it is not negative, where no snapshot's set names it.
+void SendHiddenFrom(AActor *actor, int client = -1);
+
 // [Doruk-Aksoy] An actor whose translation a state changed (A_SetTranslation), on a server: the new one to every client (SVC_SETTHINGTRANSLATION).
 void SendThingTranslation(AActor *actor);
 

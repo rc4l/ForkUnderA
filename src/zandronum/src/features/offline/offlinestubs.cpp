@@ -91,6 +91,7 @@ void Tick( ) {}
 void RegisterDownloadDirEarly( ) {}
 void MergeShippedDownloadSites( ) {}
 FString FindLocalCopy( const char *, const char * ) { return FString( ); }
+FString FindVerifiedCopy( const char *, const char * ) { return FString( ); }
 } // namespace waddownload
 
 // [rc4l] Browser players: none to reach, and nothing to answer.

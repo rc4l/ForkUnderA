@@ -72,6 +72,9 @@ double ComputeRailRetraceDistance(double length);
 // [Doruk-Aksoy] A_SprayDecal's unit direction from a yaw and a pitch in radians, a positive pitch looking down (uzdoom@ba43244764).
 void ComputeSprayDirection(double yaw, double pitch, double out[3]);
 
+// [MGOOOOOO] The way a hit went as three shorts for the wire, its largest part full scale so a slow one keeps its direction, all zero for none.
+void ComputeTravelShorts(const float travel[3], short packed[3]);
+
 }} // namespace zx::decals
 
 #endif // ZX_MARKRULES_COMPUTE_H

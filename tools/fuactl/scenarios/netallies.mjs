@@ -8,7 +8,7 @@ import { acsScripts, callSpecial, PCD, SCRIPT, AcsScript } from "../src/acs.mjs"
 import { SPECIAL } from "../src/doomnums.mjs";
 import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
 import * as cap from "../src/capture.mjs";
-import { who, result } from "../src/netacs.mjs";
+import { drawnRows, who, result } from "../src/netacs.mjs";
 import { SNAP_SERVER_CVARS } from "../src/netplay.mjs";
 
 export const ROCKET = "ZxPlayerRocket", ALLY = "ZxAlly", ALLY_ED = 20466;
@@ -243,12 +243,12 @@ async function readEachTic(c, tics) {
   const reads = [];
   let first = null, last = null;
   for (;;) {
-    const reply = await c.rpc("world.actors", { limit: 100000, all: true });
+    const reply = await c.rpc("world.actors", { limit: 100000, all: true, mirrors: true });
     const t = reply?.tic;
     if (typeof t === "number" && t !== last) {
       if (first === null) first = t;
       last = t;
-      reads.push(reply.actors || []);
+      reads.push(drawnRows(reply.actors || []));
       if (t - first >= tics) return reads;
     }
     await cap.sleep(5);

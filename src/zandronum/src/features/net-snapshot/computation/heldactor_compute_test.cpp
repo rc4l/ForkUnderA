@@ -84,7 +84,28 @@ TEST(HeldActor, AReleasedMirrorRunsUntilItLeavesTheRecordsStateWithTheServer)
 	EXPECT_EQ(ComputeReleasedRun(105, -1), -1);
 }
 
+// [MGOOOOOO] A held actor's record tells no age, so its new mirror goes by what it ran and by its actor's.
+TEST(HeldActor, ANewMirrorRunsAHeldStateOnceAndOnlyForAYoungActor)
+{
+	EXPECT_FALSE(ComputeHeldStateRan(true, false, 3, 8)) << "entered after the first tic";
+	EXPECT_TRUE(ComputeHeldStateRan(true, true, 3, 8)) << "run as its first tic's";
+	EXPECT_TRUE(ComputeHeldStateRan(true, false, 9, 8)) << "a joiner's";
+	EXPECT_TRUE(ComputeHeldStateRan(true, false, 0, 8)) << "older than told";
+	EXPECT_FALSE(ComputeHeldStateRan(true, false, 8, 8));
+	EXPECT_FALSE(ComputeHeldStateRan(false, true, 0, 8)) << "one here before";
+}
+
 // [Doruk-Aksoy] Told 16 tics late of a loop of 20, the mirror has 2 tics left in the state the server entered again and leaves in 6.
+TEST(HeldActor, AMirrorHeldToTheEndRunsItsLastFramesOnlyWhereARemovalWouldBeTold)
+{
+	EXPECT_TRUE(ComputeHeldRunsLast(1, 35, true, 1)) << "its hold ended with its last tic";
+	EXPECT_TRUE(ComputeHeldRunsLast(35, 35, true, 1)) << "let go in tics no record told of";
+	EXPECT_FALSE(ComputeHeldRunsLast(36, 35, true, 40)) << "removed";
+	EXPECT_TRUE(ComputeHeldRunsLast(1, 35, false, 1)) << "an item that ran out";
+	EXPECT_FALSE(ComputeHeldRunsLast(2, 35, false, 1)) << "one picked up";
+	EXPECT_TRUE(ComputeHeldRunsLast(4, 35, false, 4)) << "or let go in a gap";
+}
+
 TEST(HeldActor, AMirrorTheServerLappedStaysAsLongAsItDoes)
 {
 	EXPECT_EQ(ComputeLappedStay(102, 106, 100), 6);

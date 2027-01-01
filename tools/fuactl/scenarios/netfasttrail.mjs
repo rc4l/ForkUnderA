@@ -1,6 +1,7 @@
 // [Kaori-Chani] Two fast projectiles flown into a wall: exit 0 when each client shows as long a
 // trail along the line of flight as the server spawned, and no trail event reached it, where at
 // level 3 the server sent an event for each trail actor and a mirror, never ticking, made none.
+// [MGOOOOOO] The trail is whole as well, from the muzzle to the wall with no gap and nothing past it, at level 2 with a ping too, where a hidden copy made it from wherever its mirror stood.
 //
 // usage:  node scenarios/netfasttrail.mjs
 import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
@@ -9,7 +10,7 @@ import { SPECIAL } from "../src/doomnums.mjs";
 import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
 import * as cap from "../src/capture.mjs";
 import { addPlayerStarts, actorRows, who, result } from "../src/netacs.mjs";
-import { readEngineLog, SNAP_SERVER_CVARS } from "../src/netplay.mjs";
+import { readEngineLog, LEVEL2_SNAP_CVARS, SNAP_SERVER_CVARS } from "../src/netplay.mjs";
 import { eventsReceived } from "./netmirrorworld.mjs";
 
 export const GUNNER = "ZxGunner", GUNNER_ED = 20441, GUNNER_TID = 22;
@@ -23,6 +24,8 @@ export const PATH_SLACK = 16;
 // [Kaori-Chani] How far a client's count may sit from the server's, and the events a client may get
 // against the server's trail.
 export const COUNT_BAND = 0.15, EVENT_SHARE = 0.1;
+// [MGOOOOOO] The most two neighbours of the fast shot's trail may stand apart, or its first from the server's: the shot leaves one every 5 units.
+export const MOST_APART = 12;
 // [Kaori-Chani] Tics from the wake to the read: the shots go within a few, and fly about 42.
 export const READ_TICS = 105;
 const MORE = 350;
@@ -137,10 +140,16 @@ export function buildTrailPk3() {
 export const onPath = (r) => (Math.abs(r.y - LINE_Y) <= PATH_SLACK)
   && (r.x >= GUNNER_SPOT[0] - PATH_SLACK) && (r.x <= WALL_X + PATH_SLACK);
 
+// [MGOOOOOO] Where the fast shot's trail starts and each stretch without one, by the places along the path in order.
+export function trailStretches(places) {
+  const xs = [...places].sort((a, b) => a - b);
+  return { first: xs[0], gaps: xs.slice(1).map((x, i) => [xs[i], x]).filter(([a, b]) => b - a > MOST_APART) };
+}
+
 // [Kaori-Chani] One machine's trail: each class's rows on the path, how many stand off it, and how
 // many are mirrors, a record spent on a trail.
 export function trailCounts(rows) {
-  const counts = { off: 0, mirrors: 0 };
+  const counts = { off: 0, mirrors: 0, ...trailStretches((rows || []).filter((r) => r.c === FAST_TRAIL && onPath(r)).map((r) => r.x)) };
   for (const cls of TRAILS) counts[cls] = 0;
   for (const r of rows || []) {
     if (!TRAILS.includes(r.c)) continue;
@@ -171,6 +180,8 @@ export function clientTrailFaults(counts, server, received) {
         + `server's ${want}`);
   }
   if (counts.off) faults.push(`${counts.off} trail actor(s) stand off the path`);
+  if (counts.gaps?.length) faults.push(`its trail has ${counts.gaps.length} gap(s): ${counts.gaps.map((g) => g.map(Math.round).join(" to ")).join(", ")}`);
+  if (counts.first - server.first > MOST_APART) faults.push(`its trail starts at ${Math.round(counts.first)}, the server's at ${Math.round(server.first)}`);
   if (counts.mirrors) faults.push(`${counts.mirrors} trail actor(s) are mirrors, the server's `
     + "records spent on a trail it makes itself");
   const spawned = TRAILS.reduce((n, cls) => n + (server[cls] || 0), 0);
@@ -214,6 +225,8 @@ export async function judgeNetplay(set, label) {
 
 // [Doruk-Aksoy] Level 3.
 export const CONFIGS = [
+  { name: "level2", players: 1, observers: 1, serverCvars: { ...LEVEL2_SNAP_CVARS } },
+  { name: "level2ping100", players: 1, observers: 1, lag: "100,100", serverCvars: { ...LEVEL2_SNAP_CVARS } },
   { name: "snap3", players: 1, observers: 1,
     serverCvars: { ...SNAP_SERVER_CVARS, fua_snap_nolegacy: 3 } },
 ];

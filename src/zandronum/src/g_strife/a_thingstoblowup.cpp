@@ -43,6 +43,9 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_GiveQuestItem)
 			{
 				item->Destroy ();
 			}
+			// [MGOOOOOO] No client runs this for its own copy under snapshots.
+			if (players[i].mo != NULL)
+				zx::netreplication::SendInventoryAmount(i, players[i].mo->FindInventory(QuestItemClasses[questitem-1]));
 		}
 	}
 
@@ -54,6 +57,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_GiveQuestItem)
 	if (name != NULL)
 	{
 		C_MidPrint (SmallFont, name);
+		zx::netreplication::TellStatePrint(self, name);	// [MGOOOOOO]
 	}
 }
 
@@ -94,6 +98,9 @@ DEFINE_ACTION_FUNCTION(AActor, A_LightGoesOut)
 	sec->floorplane.d = sec->floorplane.PointToDist (spot, newheight);
 	fixed_t newtheight = sec->floorplane.Zat0();
 	sec->ChangePlaneTexZ(sector_t::floor, newtheight - oldtheight);
+	// [MGOOOOOO] Marked for a joiner and a map reset, and told, as no client runs this for its own copy under snapshots.
+	sec->bLightChange = sec->bFloorHeightChange = true;
+	zx::netreplication::SendDarkenedFloor(int(sec - sectors));
 
 	for (int i = 0; i < 8; ++i)
 	{
