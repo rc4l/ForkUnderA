@@ -37,9 +37,8 @@ struct PictureRect
 // [Doruk-Aksoy] The most copies one direction is tiled into; a smaller tile is enlarged until it fits.
 const int kMaxTiles = 32;
 
-// [Doruk-Aksoy] The draws that cover `dest` with a picture of `texW` by `texH`, its edges at `scale` screen pixels each, cut to the rows from `clipTop` to `clipBottom` when clipTop is not negative.
-std::vector<PictureDraw> ComputePictureDraws(const StylePicture &picture, int texW, int texH, const PictureRect &dest, double scale,
-	int clipTop, int clipBottom);
+// [Doruk-Aksoy] The draws that cover `dest` with a picture of `texW` by `texH`, its edges at `scale` screen pixels each.
+std::vector<PictureDraw> ComputePictureDraws(const StylePicture &picture, int texW, int texH, const PictureRect &dest, double scale);
 
 // [Doruk-Aksoy] How a backdrop covers the screen: cropped to keep its shape, squeezed onto it, or repeated at the menu's scale.
 enum class BackdropFit { Fill, Stretch, Tile };

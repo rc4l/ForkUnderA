@@ -6,6 +6,9 @@
 #ifndef ZX_VIEWTRACE_COMPUTE_H
 #define ZX_VIEWTRACE_COMPUTE_H
 
+#include <string>
+#include <vector>
+
 #include "features/framephase/computation/framephase_compute.h"   // [rc4l] kPhaseCount
 
 namespace zx { namespace frame {
@@ -88,6 +91,28 @@ int ComputeViewTraceCsvHeader(char *out, int size);
 
 // [rc4l] Frame `i`'s CSV row, `i` from 1 of `n` samples: sample i+1 carries frame i's length, phases and present start, recorded at the boundary that closed it; the row's length, cut to fit `size`.
 int ComputeViewTraceCsvRow(char *out, int size, const ViewTraceSample *s, int n, int i);
+
+// [Doruk-Aksoy] Where an actor the trace follows was drawn in a frame, in map units; not `here` for one that was not in the copy.
+struct WatchedPlace
+{
+	double x = 0, y = 0, z = 0;
+	bool here = false;
+};
+
+// [Doruk-Aksoy] The place drawn a fraction `frac` of the way between a record's two ends.
+WatchedPlace ComputeWatchedPlace(const double (&from)[3], const double (&to)[3], double frac);
+
+// [Doruk-Aksoy] A followed name read: an actor's class, and with ".light" after it the light such an actor carries.
+struct WatchedName
+{
+	std::string type;
+	bool light = false;
+};
+WatchedName ComputeWatchedName(const std::string &name);
+
+// [Doruk-Aksoy] The columns the followed actors add to the header and to one frame's row, the view's facing in degrees before them; nothing when none are followed.
+std::string ComputeWatchedHeader(int actors);
+std::string ComputeWatchedCells(unsigned angle, const std::vector<WatchedPlace> &places);
 
 }} // namespace zx::frame
 

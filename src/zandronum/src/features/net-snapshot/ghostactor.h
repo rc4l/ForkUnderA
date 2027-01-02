@@ -193,7 +193,7 @@ unsigned int TakeShownFrames(int player, std::vector<SnapShownFrame>& out);
 // tics before the command's own it was drawn; false for one it didn't show.
 bool ShownAtCommand(int player, fixed_t at[3], fixed_t& back);
 // [MGOOOOOO] Poses the mirror of copy (its legacy copy) when a higher feature holds that copy in place, features/sticky installing it; false leaves the pose as it is.
-typedef bool (*MirrorPoseFn)(const AActor *copy, fixed_t pos[3], fixed_t prev[3]);
+typedef bool (*MirrorPoseFn)(AActor *copy, fixed_t pos[3], fixed_t prev[3]);
 void SetMirrorPose(MirrorPoseFn pose);
 // [Kaori-Chani] Whether the model a mirror's frame draws blends by its tics into the next frame's;
 // features/change-model installs it.

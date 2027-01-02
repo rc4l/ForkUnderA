@@ -28,6 +28,7 @@ reference: [`docs/modding/acs/UZDoom_functions.html`](../../../../../docs/moddin
 | APROP 49 | `WaterDepth` | UZDoom's `UpdateWaterDepth` |
 | 19621 | `SetTeamScore` (ZDaemon) | ours, on `ChangeTeamScore` |
 | p-code 383, 384 | `TRANSLATIONRANGE4`, `TRANSLATIONRANGE5` (`features/trnslate`) | UZDoom's `AddColourisation`, `AddTint` |
+| p-code 381 | UZDoom's `LSPEC5EX`, told apart from Zandronum's `GetTeamPlayerCount` (`ComputeIsWideSpecial`) | uzdoom@62afe5f0a9 |
 | PLAYERINFO 10 | `FVIEWBOB`, the `fviewbob` userinfo | UZDoom's `fviewbob` |
 
 - None of the numbers clash: Zandronum's own functions run 100 to 191, and 204 is already UZDoom's

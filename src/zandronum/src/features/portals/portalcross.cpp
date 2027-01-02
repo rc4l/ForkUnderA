@@ -12,7 +12,6 @@
 #include "p_local.h"
 #include "r_defs.h"
 #include "r_utility.h"
-#include "features/handoff/effects.h"
 #include "features/portals/portals.h"
 #include "features/portals/computation/portalcross_compute.h"
 #include "features/portals/computation/portalshot_compute.h"
@@ -109,8 +108,7 @@ static void portals_NoteCameraCrossing(const AActor *thing, const PortalMove &mo
 	if (players[consoleplayer].camera != thing) return;
 	const PortalPose out = ComputePortalEye(move, { inX, inY, 0, 0 });
 	const PortalViewCrossing crossing = { inX, inY, out.x, out.y, move.dz, move.angleDiff };
-	const unsigned int id = thing->rcSerial;
-	zx::handoff::RunOrQueueFor([id, crossing]() { R_AddViewCrossing(id, crossing); });
+	R_AddViewCrossing(thing->rcSerial, crossing);
 }
 
 PortalCrossing P_CrossLinePortal(AActor *thing, fixed_t x, fixed_t y, FCheckPosition &tm)

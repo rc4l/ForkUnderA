@@ -2,6 +2,7 @@
 // Copyright (C) 2026 rc4l
 
 #include "features/levelmesh/staticmesh.h"
+#include "features/levelmesh/computation/meshceiling_compute.h"
 #include "features/surfaces/computation/surfacechange_compute.h"
 #include "features/telemetry/telemetry.h"
 #include "features/hwrender/computation/dynlayout_compute.h"   // [Doruk-Aksoy] ComputeDynVertexCeiling, the stream's ceiling from the device
@@ -17,12 +18,6 @@
 #include <vector>
 
 namespace zx { namespace levelmesh {
-
-// [rc4l] Hard cap. An earlier attempt at this feature grew without bound and reached 47 GB before
-// the process died, so this one refuses to grow instead of trusting the invalidation logic. Two
-// million vertices is 40 MB and comfortably past what any measured map needs (Sunder MAP20's whole
-// worst-case wall budget is 4.5 M vertices, and only the visible subset is ever baked).
-static const unsigned int kMaxVertices = 2000000;
 
 static TArray<MeshVertex> g_verts;        // [rc4l] the arena; a backend copies it from here
 static unsigned int        g_used = 0;
@@ -43,6 +38,8 @@ enum { kMaxDirtyRanges = 32768 };   // a heavy frame on Sunder MAP16 re-bakes th
 static void NoteBackendDirty(unsigned int offset, unsigned int count)
 {
 	if (count == 0) return;
+	if (offset < g_bkDirtyLo) g_bkDirtyLo = offset;
+	if (offset + count > g_bkDirtyHi) g_bkDirtyHi = offset + count;
 	if (g_bkDirtyList.Size() >= (unsigned)kMaxDirtyRanges) { g_bkDirtyOverflow = true; return; }
 	MeshRange r; r.offset = offset; r.count = count;
 	g_bkDirtyList.Push(r);
@@ -110,6 +107,8 @@ static void FreeListClear()
 	g_freeReuses = g_freeStale = 0;
 }
 
+// [Doruk-Aksoy] The most vertices the arena holds, the hard limit until the level's bake is done, and whether this level ran into it.
+static unsigned int        g_ceiling = kMeshVertexLimit;
 static bool                g_full = false;
 static int                 g_pieces = 0, g_reallocs = 0;
 static TArray<MeshPiece>   g_pieceList; // declared here; the piece registry below fills it
@@ -328,11 +327,6 @@ unsigned char *DynTicHidden(int &count)
 void MeshInitForLevel()
 {
 	MeshFreeLevel();
-	FreeListClear();   // offsets from the previous level mean nothing in this one
-	g_verts.Clear();
-	g_used = 0;
-	g_full = false;
-	g_pieces = g_reallocs = 0;
 	g_pieceList.Clear();
 	g_pieceByOffset.Clear();
 	MeshClearRebatches();
@@ -343,8 +337,14 @@ void MeshFreeLevel()
 	g_verts.Clear();
 	g_used = 0;
 	g_full = false;
+	g_ceiling = kMeshVertexLimit;
 	g_pieces = g_reallocs = 0;
-	FreeListClear();
+	FreeListClear();   // offsets from the previous level mean nothing in this one
+}
+
+void MeshLevelBaked()
+{
+	g_ceiling = ComputeMeshVertexCeiling(g_used);
 }
 
 // [rc4l] Retire a range the arena is about to abandon.
@@ -366,8 +366,6 @@ static void RetireRange(const MeshRange &old)
 
 	memset(&g_verts[old.offset], 0, old.count * sizeof(MeshVertex));
 	NoteBackendDirty(old.offset, old.count);
-	if (old.offset < g_bkDirtyLo || g_bkDirtyHi == 0) g_bkDirtyLo = old.offset;
-	if (old.offset + old.count > g_bkDirtyHi) g_bkDirtyHi = old.offset + old.count;
 
 	unsigned *found = g_pieceByOffset.CheckKey(old.offset);
 	if (found != NULL && *found < g_pieceList.Size())
@@ -395,8 +393,6 @@ void MeshSquash(const MeshRange &range)
 
 	memset(&g_verts[range.offset], 0, range.count * sizeof(MeshVertex));
 	NoteBackendDirty(range.offset, range.count);
-	if (range.offset < g_bkDirtyLo || g_bkDirtyHi == 0) g_bkDirtyLo = range.offset;
-	if (range.offset + range.count > g_bkDirtyHi) g_bkDirtyHi = range.offset + range.count;
 
 	unsigned *found = g_pieceByOffset.CheckKey(range.offset);
 	if (found != NULL && *found < g_pieceList.Size())
@@ -406,8 +402,6 @@ void MeshSquash(const MeshRange &range)
 bool MeshStore(MeshRange &range, const MeshVertex *verts, int count)
 {
 	if (verts == NULL || count <= 0) return false;
-	if (g_full) return false;
-
 	// Reuse in place when the size is unchanged -- the normal case, since a wall's vertex count only
 	// moves when its split topology does.
 	//
@@ -425,8 +419,6 @@ bool MeshStore(MeshRange &range, const MeshVertex *verts, int count)
 		{
 			memcpy(&g_verts[range.offset], verts, bytes);
 			NoteBackendDirty(range.offset, count);
-			if (range.offset < g_bkDirtyLo) g_bkDirtyLo = range.offset;
-			if (range.offset + count > g_bkDirtyHi) g_bkDirtyHi = range.offset + count;
 		}
 		return true;
 	}
@@ -445,16 +437,15 @@ bool MeshStore(MeshRange &range, const MeshVertex *verts, int count)
 			range.count = (unsigned int)count;
 			memcpy(&g_verts[range.offset], verts, count * sizeof(MeshVertex));
 			NoteBackendDirty(range.offset, range.count);
-			if (range.offset < g_bkDirtyLo) g_bkDirtyLo = range.offset;
-			if (range.offset + range.count > g_bkDirtyHi) g_bkDirtyHi = range.offset + range.count;
 			g_pieces++;
 			g_freeReuses++;
 			return true;
 		}
 	}
 
-	if (g_used + (unsigned int)count > kMaxVertices)
+	if (!ComputeMeshHasRoom(g_used, (unsigned int)count, g_ceiling))
 	{
+		if (!g_full) Printf("The level mesh is full at %u vertices, so some walls or floors will not be drawn.\n", g_used);
 		g_full = true;
 		return false;
 	}
@@ -466,8 +457,6 @@ bool MeshStore(MeshRange &range, const MeshVertex *verts, int count)
 	memcpy(&g_verts[range.offset], verts, count * sizeof(MeshVertex));
 
 	NoteBackendDirty(range.offset, range.count);
-	if (range.offset < g_bkDirtyLo) g_bkDirtyLo = range.offset;
-	if (g_used > g_bkDirtyHi) g_bkDirtyHi = g_used;
 	g_pieces++;
 	return true;
 }

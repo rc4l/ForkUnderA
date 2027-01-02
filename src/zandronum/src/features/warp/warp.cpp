@@ -7,9 +7,13 @@
 
 #include "actor.h"
 #include "p_local.h"
+#include "d_player.h"
+#include "doomstat.h"
+#include "g_level.h"
 #include "features/portals/portalcross.h"	// [Doruk-Aksoy] things made and put beside an actor through an interactive portal
 #include "sv_commands.h"
 #include "features/net-replication/actorstate.h"
+#include "features/own-eye/computation/owneye_compute.h"
 #include "features/smooth-steps/smoothsteps.h"
 #include "features/warp/computation/warp_compute.h"
 
@@ -111,6 +115,9 @@ bool ThingWarp(AActor *caller, AActor *reference, fixed_t xofs, fixed_t yofs, fi
 	P_TryMove(caller, caller->x, caller->y, false);
 
 	smoothsteps::Follow(caller, reference);
+	// [Doruk-Aksoy] features/own-eye: what is warped onto the local player, or onto something that goes with them, is drawn with their view.
+	caller->FuaCarried = owneye::ComputeCarriedNote(level.maptime, owneye::ComputeWarpCarried(flags, reference == players[consoleplayer].mo,
+		owneye::ComputeCarriedAt(reference->FuaCarried, level.maptime, owneye::kCarriedTics)));
 	netreplication::SendMovedThing(caller, before);
 	return true;
 }

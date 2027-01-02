@@ -4,6 +4,8 @@
 #include "features/sticky/sticky.h"
 
 #include "d_player.h"
+#include "doomstat.h"
+#include "g_level.h"
 #include "deathmatch.h"
 #include "network.h"
 #include "p_3dfloors.h"
@@ -13,11 +15,13 @@
 #include "features/net-replication/actorstate.h"
 #include "features/net-session/netrole.h"
 #include "features/net-snapshot/ghostactor.h"
+#include "features/own-eye/computation/owneye_compute.h"
 #include "features/reverse-gravity/reversegravity.h"
 
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <vector>
 
 namespace zx { namespace sticky {
@@ -272,6 +276,16 @@ bool HostPose(const AActor *mo, Vec &host, angle_t &angle, Vec &prev, bool drawn
 	}
 }
 
+// [Doruk-Aksoy] features/own-eye: what is stuck to the local player, or to something that goes with them, is drawn with their view; the note one stuck to host gets for map tic `tic`.
+uint32_t CarriedNote(const AActor *host, bool turns, int tic)
+{
+	if (host == NULL)
+		return 0;
+	if (host == players[consoleplayer].mo)
+		return owneye::ComputeCarriedNote(tic, turns ? owneye::kCarriedTurning : owneye::kCarried);
+	return owneye::ComputeCarriedNote(tic, owneye::ComputeCarriedAt(host->FuaCarried, tic, owneye::kCarriedTics));
+}
+
 // [MGOOOOOO] Puts a stuck actor where its anchor holds it; in the end-of-tic pass a stuck host goes first, and an actor host's move a tic ago becomes its own.
 void Place(AActor *mo, bool endPass)
 {
@@ -303,6 +317,7 @@ void Place(AActor *mo, bool endPass)
 		mo->PrevX = Fix(p.x);
 		mo->PrevY = Fix(p.y);
 		mo->PrevZ = Fix(p.z);
+		mo->FuaCarried = CarriedNote(e.StickHost, turns, level.maptime);
 	}
 }
 
@@ -852,7 +867,7 @@ void ApplyFromServer(AActor *mo, const WireStick &w)
 		EnterState(mo, w.stuckTo);
 }
 
-bool MirrorPose(const AActor *copy, fixed_t pos[3], fixed_t prev[3])
+bool MirrorPose(AActor *copy, fixed_t pos[3], fixed_t prev[3])
 {
 	if (copy == NULL || copy->Ext().StickAnchor != ANCHOR_Actor || consoleplayer < 0 || consoleplayer >= MAXPLAYERS)
 		return false;
@@ -869,6 +884,8 @@ bool MirrorPose(const AActor *copy, fixed_t pos[3], fixed_t prev[3])
 	prev[0] = Fix(before.x);
 	prev[1] = Fix(before.y);
 	prev[2] = Fix(before.z);
+	// [Doruk-Aksoy] Posed by the fill, once the tic it shows has moved the map's time on.
+	copy->FuaCarried = CarriedNote(host, (e.StickFlags & STICK_Turns) != 0, level.maptime - 1);
 	return true;
 }
 
@@ -905,6 +922,7 @@ bool PlaceOnDrawnHost(AActor *mo)
 	mo->PrevX = Fix(before.x);
 	mo->PrevY = Fix(before.y);
 	mo->PrevZ = Fix(before.z);
+	mo->FuaCarried = CarriedNote(pose, turns, level.maptime - 1);
 	e.StickPass = g_pass;
 	return true;
 }

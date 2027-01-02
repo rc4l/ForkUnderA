@@ -5,6 +5,9 @@
 
 #include <gtest/gtest.h>
 
+#include <set>
+#include <string>
+
 using namespace zx::decorateuzdoom;
 
 TEST(EqualityKind, NumbersCompareAsFloatsOnceEitherSideIsOne)
@@ -148,4 +151,16 @@ TEST(ColorText, DigitsReadAsAColourOnlyInTheFormsTheParserTakes)
 	EXPECT_FALSE(ComputeColorDigitsReadable("  "));
 	EXPECT_FALSE(ComputeColorDigitsReadable(""));
 	EXPECT_FALSE(ComputeColorDigitsReadable(nullptr));
+}
+
+TEST(MissingJump, IsToldOncePerClassAndLabelAndAgainAfterAReload)
+{
+	std::set<std::string> told;
+	EXPECT_EQ("Jump target 'MRocket2' not found in TangoCyberBaron\n", ComputeMissingJumpText(told, "MRocket2", "TangoCyberBaron"));
+	EXPECT_EQ("", ComputeMissingJumpText(told, "MRocket2", "TangoCyberBaron"));
+	EXPECT_EQ("Jump target 'Death.Fire' not found in TangoCyberBaron\n", ComputeMissingJumpText(told, "Death.Fire", "TangoCyberBaron"));
+	EXPECT_EQ("Jump target 'MRocket2' not found in BaronOfHell\n", ComputeMissingJumpText(told, "MRocket2", "BaronOfHell"));
+	EXPECT_EQ("", ComputeMissingJumpText(told, "MRocket2", "TangoCyberBaron"));
+	told.clear();
+	EXPECT_EQ("Jump target 'MRocket2' not found in TangoCyberBaron\n", ComputeMissingJumpText(told, "MRocket2", "TangoCyberBaron"));
 }

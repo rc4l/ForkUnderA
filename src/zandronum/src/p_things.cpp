@@ -63,6 +63,7 @@
 #include "features/net-replication/actorstate.h"	// [Doruk-Aksoy] SendThingFlags
 #include "features/actor-refs/actorrefs.h"	// [Doruk-Aksoy] GivenTid
 #include "features/smooth-steps/smoothsteps.h"
+#include "features/own-eye/owneye.h"	// [Doruk-Aksoy] Placed
 
 // Set of spawnable things for the Thing_Spawn and Thing_Projectile specials.
 TMap<int, const PClass *> SpawnableThings;
@@ -315,6 +316,7 @@ bool P_MoveThing(AActor *source, fixed_t x, fixed_t y, fixed_t z, bool fog)
 				&& ( zx::netsnapshot::ClientEffect( pFog, true ) == false ))
 				SERVERCOMMANDS_SpawnThing( pFog );
 		}
+		zx::owneye::Placed(source);	// [Doruk-Aksoy] features/own-eye
 		source->PrevX = x;
 		source->PrevY = y;
 		source->PrevZ = z;

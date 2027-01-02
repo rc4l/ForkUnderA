@@ -59,24 +59,6 @@ TEST(UploadGuard, KeptFloatsSayWhenTheyChanged)
 	EXPECT_FALSE(ComputeKeptDiffers(last, now, 3));
 }
 
-// [rc4l] The sector light table sends only the sectors whose light changed, neighbours a few apart in one write.
-TEST(ComputeChangedRuns, OnlyTheChangedEntriesNearbyOnesJoined)
-{
-	unsigned was[20] = {}, now[20] = {};
-	EXPECT_TRUE(ComputeChangedRuns(was, now, 10, 2, 2).empty());
-	now[2] = 1;          // [rc4l] entry 1
-	now[7] = 1;          // [rc4l] entry 3, one unchanged entry after the first run, so joined
-	now[18] = 5;         // [rc4l] entry 9, far off
-	const std::vector<UploadRun> runs = ComputeChangedRuns(was, now, 10, 2, 2);
-	ASSERT_EQ(2u, runs.size());
-	EXPECT_EQ(1u, runs[0].first);
-	EXPECT_EQ(3u, runs[0].count);
-	EXPECT_EQ(9u, runs[1].first);
-	EXPECT_EQ(1u, runs[1].count);
-	// [rc4l] With no bridge each changed entry is its own run.
-	EXPECT_EQ(3u, ComputeChangedRuns(was, now, 10, 2, 0).size());
-}
-
 // [Doruk-Aksoy] ZDCMP2's lowering arena patched each moved piece in two writes of its own, two thousand a frame.
 TEST(ComputeSpanRuns, SpansInAnyOrderFoldIntoFewRuns)
 {
@@ -109,4 +91,38 @@ TEST(ComputeCopyTableWhole, EverySectorOnlyWhenTheTakenOnesAreNotEnough)
 	now = was; now.count = 11;
 	EXPECT_TRUE(ComputeCopyTableWhole(was, now, true, true));
 	EXPECT_TRUE(ComputeCopyTableWhole(CopyTableKey(), was, true, true)) << "a table never made from the copy is read whole";
+}
+
+// [Doruk-Aksoy] The walk bits of a large level barely change between two frames, so only the blocks that did are sent.
+TEST(TakeChangedBlocks, OnlyTheBlocksThatChanged)
+{
+	std::vector<unsigned> was, now(10, 0u);
+	const std::vector<unsigned> all = { 0, 1, 2, 3 };
+	std::vector<UploadRun> runs = ComputeTakeChangedBlocks(was, now.data(), 10, 4, all);
+	ASSERT_EQ(1u, runs.size());
+	EXPECT_EQ(0u, runs[0].first);
+	EXPECT_EQ(10u, runs[0].count);
+	EXPECT_TRUE(ComputeTakeChangedBlocks(was, now.data(), 10, 4, all).empty());
+	// [Doruk-Aksoy] The first block and the short last one, then two side by side.
+	now[1] = 7; now[9] = 3;
+	runs = ComputeTakeChangedBlocks(was, now.data(), 10, 4, all);
+	ASSERT_EQ(2u, runs.size());
+	EXPECT_EQ(0u, runs[0].first);
+	EXPECT_EQ(4u, runs[0].count);
+	EXPECT_EQ(8u, runs[1].first);
+	EXPECT_EQ(2u, runs[1].count);
+	EXPECT_EQ(now, was);
+	now[5] = 1; now[8] = 1;
+	runs = ComputeTakeChangedBlocks(was, now.data(), 10, 4, all);
+	ASSERT_EQ(1u, runs.size());
+	EXPECT_EQ(4u, runs[0].first);
+	EXPECT_EQ(6u, runs[0].count);
+	// [Doruk-Aksoy] A block nobody says was written is not looked at.
+	now[0] = 9; now[6] = 9;
+	runs = ComputeTakeChangedBlocks(was, now.data(), 10, 4, { 1 });
+	ASSERT_EQ(1u, runs.size());
+	EXPECT_EQ(4u, runs[0].first);
+	EXPECT_EQ(4u, runs[0].count);
+	EXPECT_TRUE(ComputeTakeChangedBlocks(was, now.data(), 0, 4, all).empty());
+	EXPECT_TRUE(was.empty());
 }

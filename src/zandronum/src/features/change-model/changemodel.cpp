@@ -266,6 +266,11 @@ static bool ModelBlends(const AActor *actor)
 }
 static const bool s_modelBlends = (netsnapshot::SetMirrorModelBlends(&ModelBlends), true);
 
+const PClass *FrameClassOf(const ModelOverride *ov, const PClass *ti)
+{
+	return ov != nullptr ? ov->frameClass : ti;
+}
+
 const char *SpecText(const AActor *actor)
 {
 	const ModelOverride *ov = OverrideOf(actor);

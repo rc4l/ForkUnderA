@@ -34,6 +34,9 @@ int ComputePlaneMirrorSlot(MirrorPlane *slots, int &used, int maxSlots, MirrorPl
 // [rc4l] Whether any part of a box can be on screen through a column-major view-projection with Vulkan depth (0..w): false only when all eight corners are outside one clip plane.
 bool ComputeBoxMayBeVisible(const float *mvp, const float mn[3], const float mx[3]);
 
+// [Doruk-Aksoy] The same of a box (three lows, then three highs) from the eye mvp looks from moved by (dx, dy) on the map, as a stacked view's is.
+bool ComputeBoxShowsFrom(const float mvp[16], const float box[6], float dx, float dy);
+
 // [Doruk-Aksoy] The texels of a reflection's picture of width by height that reflective pieces inside a box read, turned upside down as they read it, joined with those `already` read; the pass that draws it covers the picture's top left sceneW by sceneH, and only `within` of the pass showing the pieces is ever seen.
 MirrorPictureRect ComputePlaneMirrorRect(const float mvp[16], const float mn[3], const float mx[3], int sceneW, int sceneH, int width, int height, const MirrorPictureRect &within, const MirrorPictureRect &already);
 

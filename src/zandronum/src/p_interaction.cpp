@@ -102,6 +102,7 @@
 #include "features/actor-hold/actorhold.h"	// [Doruk-Aksoy] Held, Forget, WakesLater
 #include "features/actor-refs/actorrefs.h"	// [Doruk-Aksoy] Hates
 #include "features/player-leaving/playerleaving.h"
+#include "features/playerclass-fallback/computation/playerclasspick_compute.h"	// [Doruk-Aksoy] ComputeNewClassRespawns
 #include "features/tic-pain/ticpain.h"	// [Doruk-Aksoy] Waits, NoteHit
 
 // [BC] Ugh.
@@ -2642,6 +2643,10 @@ void PLAYER_SetTeam( player_t *pPlayer, ULONG ulTeam, bool bNoBroadcast )
 
 	// [BB] Make sure that the player only uses a class available to his team.
 	TEAM_EnsurePlayerHasValidClass ( pPlayer );
+
+	// [Doruk-Aksoy] Loading a save gets here before its level exists, with a class another mod or sv_forcerandomclass made invalid.
+	if ( zx::playerclass::ComputeNewClassRespawns( playeringame[pPlayer - players], savegamerestore, numsectors > 0 ) == false )
+		pPlayer->playerstate = static_cast<BYTE>( origPlayerstate );
 
 	// [BB] The class was changed, so we remove the old player body and respawn the player immediately.
 	if ( ( pPlayer->playerstate != origPlayerstate ) && ( pPlayer->playerstate == PST_REBORNNOINVENTORY ) )

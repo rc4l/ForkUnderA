@@ -13163,7 +13163,7 @@ void zx::netsnapshot::GhostFrame()
 		// [Kaori-Chani] At level 3 there is no legacy copy, and the mirror holds the stick itself.
 		if (g_mirrorPose != NULL)
 		{
-			const AActor *pHeld = g_ActorNetIDList.findPointerByID((unsigned short)id);
+			AActor *pHeld = g_ActorNetIDList.findPointerByID((unsigned short)id);
 			bStuck = g_mirrorPose((pHeld != NULL) ? pHeld : pActor, pos, prev);
 		}
 		// [MGOOOOOO] Nor is one this client's own script placed.

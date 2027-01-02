@@ -137,6 +137,18 @@ const LightRecord *Lights(int &count)
 	return g_lights.empty() ? NULL : &g_lights[0];
 }
 
+static unsigned g_lightsMoved = 0;
+
+void MoveLight(int n, fixed_t x, fixed_t y, fixed_t z)
+{
+	LightRecord &r = g_lights[n];
+	if (r.x == x && r.y == y && r.z == z) return;
+	r.x = x; r.y = y; r.z = z;
+	g_lightsMoved++;
+}
+
+unsigned LightsMoved() { return g_lightsMoved; }
+
 const int *SubsectorLights(int subsector, int &count)
 {
 	count = subsector >= 0 && subsector < (int)g_subLights.size() ? (int)g_subLights[subsector].size() : 0;

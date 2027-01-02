@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstring>
 #include <functional>
+#include <utility>
 #include <vector>
 
 #include "features/hwrender/computation/spritepack_compute.h"
@@ -307,14 +308,12 @@ TEST(TicAtlasChanged, ResetOrSwitched)
 	EXPECT_TRUE(ComputeTicAtlasChanged(3, false, 3, true));
 }
 
-TEST(SpritePack, ClosedPlacesSkipThoseThatDidNotPack)
+TEST(TicBuffersReplaced, EitherBufferIsAnotherOne)
 {
-	const char packed[] = { 1, 0, 1, 1, 0 };
-	int place[5];
-	EXPECT_EQ(3, ComputeClosedPlaces(packed, 5, place));
-	const int want[] = { 0, -1, 1, 2, -1 };
-	for (int k = 0; k < 5; k++) EXPECT_EQ(want[k], place[k]);
-	EXPECT_EQ(0, ComputeClosedPlaces(packed, 0, place));
+	EXPECT_FALSE(ComputeTicBuffersReplaced({ 7, 9 }, { 7, 9 }));
+	EXPECT_TRUE(ComputeTicBuffersReplaced({ 7, 9 }, { 8, 9 }));
+	EXPECT_TRUE(ComputeTicBuffersReplaced({ 7, 9 }, { 7, 10 }));
+	EXPECT_TRUE(ComputeTicBuffersReplaced({}, { 7, 9 }));
 }
 
 // [Doruk-Aksoy] An upright quad's line runs from its left edge to its right, and one that leans to either side or back has none.
@@ -342,8 +341,8 @@ TEST(SpritePart, TwoPartsMakeTheWhole)
 {
 	SpriteCorner c[4], left[4], right[4];
 	Quad(c);
-	ComputeSpritePart(c, 0.f, 0.3f, left);
-	ComputeSpritePart(c, 0.3f, 1.f, right);
+	ComputeSpritePart(c, { 0.f, 0.3f }, left);
+	ComputeSpritePart(c, { 0.3f, 1.f }, right);
 	EXPECT_EQ(0, std::memcmp(&c[0], &left[0], sizeof(c[0])));
 	EXPECT_EQ(0, std::memcmp(&c[2], &left[2], sizeof(c[0])));
 	EXPECT_EQ(0, std::memcmp(&c[1], &right[1], sizeof(c[0])));
@@ -352,6 +351,29 @@ TEST(SpritePart, TwoPartsMakeTheWhole)
 	EXPECT_EQ(0, std::memcmp(&left[3], &right[2], sizeof(c[0])));
 	EXPECT_NEAR(0.7f * c[0].x + 0.3f * c[1].x, left[1].x, 1e-3f);
 	EXPECT_NEAR(0.7f, left[1].u, 1e-6f);
+}
+
+// [Doruk-Aksoy] Cut at a height, the parts meet there and keep the picture where it was, whichever way up the quad lists its corners.
+TEST(SpritePiece, PartsUpAQuadMeetAndKeepItsEdges)
+{
+	SpriteCorner c[4];
+	Quad(c);
+	for (const bool flipped : { false, true })
+	{
+		if (flipped) { std::swap(c[0], c[2]); std::swap(c[1], c[3]); }
+		const int foot = c[0].y < c[2].y ? 0 : 2, top = 2 - foot;
+		SpriteCorner below[4], above[4];
+		ComputeSpritePart(c, { 0.f, 1.f, 0.f, 0.25f }, below);
+		ComputeSpritePart(c, { 0.f, 1.f, 0.25f, 1.f }, above);
+		for (int k = 0; k < 2; k++)
+		{
+			EXPECT_EQ(0, std::memcmp(&c[foot + k], &below[foot + k], sizeof(c[0])));
+			EXPECT_EQ(0, std::memcmp(&c[top + k], &above[top + k], sizeof(c[0])));
+			EXPECT_EQ(0, std::memcmp(&below[top + k], &above[foot + k], sizeof(c[0])));
+			EXPECT_NEAR(0.75f * c[foot + k].y + 0.25f * c[top + k].y, below[top + k].y, 1e-3f);
+			EXPECT_NEAR(0.75f * c[foot + k].v + 0.25f * c[top + k].v, below[top + k].v, 1e-5f);
+		}
+	}
 }
 
 // [Doruk-Aksoy] A packed sprite's piece is a packed sprite holding the same record, drawn where the whole one is.
@@ -363,8 +385,8 @@ TEST(SpritePiece, APackedSpritesPieceHoldsItsRecord)
 	ASSERT_TRUE(ComputeSpritePack(Monster(), c, &words[kSpriteWords]));
 	unsigned out[kSpriteWords], refs[6];
 	const SpriteFrameView view = ComputeSpriteFrameView(0.5f, 1.f, 0.f, 0.f, 1.f, 0.f, 0.f);
-	ComputeSpritePiece(words.data(), ComputeSpriteRef(kSpriteWords, 0), view, 0.25f, 0.75f, 720u, out, refs);
-	ComputeSpritePart(c, 0.25f, 0.75f, part);
+	ComputeSpritePiece(words.data(), ComputeSpriteRef(kSpriteWords, 0), view, { 0.25f, 0.75f }, 720u, out, refs);
+	ComputeSpritePart(c, { 0.25f, 0.75f }, part);
 	for (int k = 0; k < 4; k++)
 	{
 		ScenePieceData back;
@@ -389,10 +411,10 @@ TEST(SpritePiece, AMovingSpritesPieceIsCutWhereItIsDrawn)
 			unsigned words[kSpriteWords], out[kSpriteWords], refs[6];
 			ASSERT_TRUE(ComputeSpritePack(Monster(), c, words, &m));
 			const SpriteFrameView view = ComputeSpriteFrameView(0.5f, 0.6f, 0.8f, 20.f, 1.2f, -100.f, 400.f);
-			ComputeSpritePiece(words, ComputeSpriteRef(0u, 0), view, 0.f, 0.4f, 0u, out, refs);
+			ComputeSpritePiece(words, ComputeSpriteRef(0u, 0), view, { 0.f, 0.4f }, 0u, out, refs);
 			EXPECT_EQ(0u, out[27]);
 			ComputeSpriteMotionCorners(c, m, view, drawn);
-			ComputeSpritePart(drawn, 0.f, 0.4f, part);
+			ComputeSpritePart(drawn, { 0.f, 0.4f }, part);
 			for (int k = 0; k < 4; k++)
 			{
 				ScenePieceData back;
@@ -419,8 +441,8 @@ TEST(SpritePiece, AGeneralQuadsPieceIsSixVertices)
 	std::memcpy(words.data(), verts.data(), verts.size() * sizeof(float));
 	unsigned out[kSpriteWords], refs[6];
 	const SpriteFrameView view = ComputeSpriteFrameView(1.f, 1.f, 0.f, 0.f, 1.f, 0.f, 0.f);
-	ComputeSpritePiece(words.data(), ComputeGeneralRef(6u), view, 0.5f, 1.f, 720u, out, refs);
-	ComputeSpritePart(c, 0.5f, 1.f, part);
+	ComputeSpritePiece(words.data(), ComputeGeneralRef(6u), view, { 0.5f, 1.f }, 720u, out, refs);
+	ComputeSpritePart(c, { 0.5f, 1.f }, part);
 	float made[kSpriteWords];
 	std::memcpy(made, out, sizeof(made));
 	for (int v = 0; v < 6; v++)

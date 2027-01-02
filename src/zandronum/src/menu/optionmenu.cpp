@@ -51,6 +51,7 @@
 #include "gameconfigfile.h"
 #include "menu/menu.h"
 #include "menu/optionindent_compute.h"   // [rc4l] where the values start
+#include "features/menu-widgets/textbox.h"   // [rc4l] PointerEventOf
 #include "features/global-header/computation/globalheader_compute.h" // [rc4l] where the top row is
 #include "features/global-header/zx_globalheader.h"                  // [rc4l] how far the bar pushes menus down
 // [TP] New #includes
@@ -84,9 +85,6 @@ IMPLEMENT_CLASS(DOptionMenu)
 DOptionMenu::DOptionMenu(DMenu *parent, FOptionMenuDescriptor *desc)
 : DMenu(parent)
 {
-	CanScrollUp = false;
-	CanScrollDown = false;
-	VisBottom = 0;
 	mFocusControl = NULL;
 	Init(parent, desc);
 }
@@ -173,33 +171,143 @@ FOptionMenuItem *DOptionMenu::GetItem(FName name)
 //
 //=============================================================================
 
+int DOptionMenu::FixedRows() const
+{
+	return clamp<int>(mDesc->mScrollTop, 0, mDesc->mItems.Size());
+}
+
+int DOptionMenu::FixedRowTop(int row)
+{
+	const int fixed = FixedRows();
+	int y = mDesc->mDrawTop + row * zx::OptionRowHeight();
+	for (int i = 0; i <= row && i < fixed; ++i)
+		y += RowGap(i);
+	if (row == fixed) y += HeadGap();
+	return y * CleanYfac_1;
+}
+
+//=============================================================================
+//
+// [rc4l] Where every row goes, worked out from what the menu holds now.
+//
+//=============================================================================
+
+void DOptionMenu::LayoutRows()
+{
+	int top = mDesc->mPosition;
+	if (top <= 0)
+	{
+		top = -top;
+		if (BigFont && mDesc->mTitle.IsNotEmpty()) top += BigFont->GetHeight();
+	}
+	mDesc->mDrawTop = top;
+
+	const int rowheight = zx::OptionRowHeight() * CleanYfac_1;
+	const int fixed = FixedRows();
+	const int listtop = FixedRowTop(fixed);
+	const int lastrow = screen->GetHeight() - SmallFont->GetHeight() * CleanYfac_1;
+	const int shown = MAX(1, (lastrow - listtop) / rowheight + 1);
+
+	std::vector<int> gaps;
+	for (unsigned i = fixed; i < mDesc->mItems.Size(); ++i)
+		gaps.push_back(RowGap(i) * CleanYfac_1);
+
+	mScroll.Place(zx::ComputeRowList(gaps, rowheight, shown * rowheight), listtop, screen->GetWidth(), CleanXfac_1);
+	mDesc->mScrollPos = clamp(mDesc->mScrollPos, 0, zx::ComputeListMaxFirst(mScroll.rows));
+}
+
+//=============================================================================
+//
+// [rc4l] The item at a pixel down the screen, or -1.
+//
+//=============================================================================
+
+int DOptionMenu::RowAtPixel(int y)
+{
+	const int row = mScroll.RowAt(y), fixed = FixedRows();
+	if (row >= 0) return row + fixed;
+
+	for (int i = 0; i < fixed; ++i)
+	{
+		const int top = FixedRowTop(i);
+		if (y >= top && y < top + zx::OptionRowHeight() * CleanYfac_1) return i;
+	}
+	return -1;
+}
+
+//=============================================================================
+//
+// [rc4l] The first selectable item from this one on, a step at a time, or -1.
+//
+//=============================================================================
+
+int DOptionMenu::SelectableFrom(int row, int step) const
+{
+	while (row >= 0 && row < (int)mDesc->mItems.Size())
+	{
+		if (mDesc->mItems[row]->Selectable()) return row;
+		row += step;
+	}
+	return -1;
+}
+
+//=============================================================================
+//
+// [rc4l] Scrolls as little as shows the chosen item, its headings and a row either side.
+//
+//=============================================================================
+
+void DOptionMenu::RevealSelected()
+{
+	const int fixed = FixedRows(), chosen = mDesc->mSelectedItem;
+	if (chosen < 0) return;
+	if (chosen < fixed)
+	{
+		mDesc->mScrollPos = 0;
+		return;
+	}
+
+	int above = MAX(chosen - 1, 0);
+	while (above > fixed && !mDesc->mItems[above]->Selectable() && !mDesc->mItems[above - 1]->Selectable()) --above;
+	if (SelectableFrom(fixed, 1) == chosen) above = fixed;
+	const int below = (SelectableFrom(chosen + 1, 1) < 0) ? mDesc->mItems.Size() - 1 : chosen + 1;
+
+	int first = zx::ComputeListReveal(mScroll.rows, mDesc->mScrollPos, below - fixed, below - fixed);
+	mDesc->mScrollPos = zx::ComputeListReveal(mScroll.rows, first, above - fixed, chosen - fixed);
+}
+
+//=============================================================================
+//
+// [rc4l] A page down (1) or up (-1), then to the last item or the first once there is nothing more to scroll.
+//
+//=============================================================================
+
+void DOptionMenu::Page(int direction)
+{
+	const int first = zx::ComputeListPage(mScroll.rows, mDesc->mScrollPos, direction);
+	const bool scrolled = (first != mDesc->mScrollPos);
+	mDesc->mScrollPos = first;
+	if (mDesc->mSelectedItem == -1) return;
+
+	int chosen = -1;
+	if (scrolled) chosen = SelectableFrom(FixedRows() + first, 1);
+	if (chosen < 0) chosen = (direction > 0) ? SelectableFrom(mDesc->mItems.Size() - 1, -1) : FirstSelectable();
+	if (chosen >= 0) mDesc->mSelectedItem = chosen;
+}
+
+//=============================================================================
+//
+//
+//
+//=============================================================================
+
 bool DOptionMenu::Responder (event_t *ev)
 {
-	if (ev->type == EV_GUI_Event)
+	if (ev->type == EV_GUI_Event && (ev->subtype == EV_GUI_WheelUp || ev->subtype == EV_GUI_WheelDown))
 	{
-		if (ev->subtype == EV_GUI_WheelUp)
-		{
-			int scrollamt = MIN(2, mDesc->mScrollPos);
-			mDesc->mScrollPos -= scrollamt;
-			return true;
-		}
-		else if (ev->subtype == EV_GUI_WheelDown)
-		{
-			if (CanScrollDown)
-			{
-				if (VisBottom < (int)(mDesc->mItems.Size()-2))
-				{
-					mDesc->mScrollPos += 2;
-					VisBottom += 2;
-				}
-				else
-				{
-					mDesc->mScrollPos++;
-					VisBottom++;
-				}
-			}
-			return true;
-		}
+		LayoutRows();
+		mDesc->mScrollPos = clamp(mDesc->mScrollPos + (ev->subtype == EV_GUI_WheelUp ? -2 : 2), 0, zx::ComputeListMaxFirst(mScroll.rows));
+		return true;
 	}
 	return Super::Responder(ev);
 }
@@ -213,138 +321,35 @@ bool DOptionMenu::Responder (event_t *ev)
 bool DOptionMenu::MenuEvent (int mkey, bool fromcontroller)
 {
 	int startedAt = mDesc->mSelectedItem;
+	LayoutRows();
 
 	switch (mkey)
 	{
 	case MKEY_Up:
-		if (mDesc->mSelectedItem == -1)
-		{
-			mDesc->mSelectedItem = FirstSelectable();
-			break;
-		}
-		do
-		{
-			--mDesc->mSelectedItem;
-
-			// [rc4l] uzdoom@dc6b45804 -- jumping several items at once (a disabled run of entries)
-			// overshot the equality test, so the cursor scrolled off the visible window entirely.
-			if (mDesc->mScrollPos > 0 &&
-				mDesc->mSelectedItem <= mDesc->mScrollTop + mDesc->mScrollPos)
-			{
-				mDesc->mScrollPos = MAX(mDesc->mSelectedItem - mDesc->mScrollTop - 1, 0);
-			}
-
-			if (mDesc->mSelectedItem < 0) 
-			{
-				// Figure out how many lines of text fit on the menu
-				int y = mDesc->mPosition;
-
-				if (y <= 0)
-				{
-					if (BigFont && mDesc->mTitle.IsNotEmpty())
-					{
-						y = -y + BigFont->GetHeight();
-					}
-					else
-					{
-						y = -y;
-					}
-				}
-				y *= CleanYfac_1;
-				int	rowheight = OptionSettings.mLinespacing * CleanYfac_1;
-				int maxitems = (screen->GetHeight() - rowheight - y) / rowheight + 1;
-
-				mDesc->mScrollPos = MAX (0, (int)mDesc->mItems.Size() - maxitems + mDesc->mScrollTop);
-				mDesc->mSelectedItem = mDesc->mItems.Size()-1;
-			}
-		}
-		while (!mDesc->mItems[mDesc->mSelectedItem]->Selectable() && mDesc->mSelectedItem != startedAt);
-		break;
-
 	case MKEY_Down:
-		if (mDesc->mSelectedItem == -1)
+		if (startedAt == -1)
 		{
-			mDesc->mSelectedItem = FirstSelectable();
-			break;
+			// [rc4l] The first one in view, so a scrolled list stays where it is.
+			mDesc->mSelectedItem = (mDesc->mScrollPos > 0) ? SelectableFrom(FixedRows() + mDesc->mScrollPos, 1) : FirstSelectable();
 		}
-		do
+		else
 		{
-			++mDesc->mSelectedItem;
-			
-			if (CanScrollDown && mDesc->mSelectedItem == VisBottom)
+			const int rows = mDesc->mItems.Size();
+			do
 			{
-				mDesc->mScrollPos++;
-				VisBottom++;
+				mDesc->mSelectedItem = (mDesc->mSelectedItem + (mkey == MKEY_Up ? rows - 1 : 1)) % rows;
 			}
-			if (mDesc->mSelectedItem >= (int)mDesc->mItems.Size()) 
-			{
-				if (startedAt == -1)
-				{
-					mDesc->mSelectedItem = -1;
-					mDesc->mScrollPos = -1;
-					break;
-				}
-				else
-				{
-					mDesc->mSelectedItem = 0;
-					mDesc->mScrollPos = 0;
-				}
-			}
+			while (!mDesc->mItems[mDesc->mSelectedItem]->Selectable() && mDesc->mSelectedItem != startedAt);
 		}
-		while (!mDesc->mItems[mDesc->mSelectedItem]->Selectable() && mDesc->mSelectedItem != startedAt);
+		RevealSelected();
 		break;
 
 	case MKEY_PageUp:
-		if (mDesc->mScrollPos > 0)
-		{
-			mDesc->mScrollPos -= VisBottom - mDesc->mScrollPos - mDesc->mScrollTop;
-			if (mDesc->mScrollPos < 0)
-			{
-				mDesc->mScrollPos = 0;
-			}
-			if (mDesc->mSelectedItem != -1)
-			{
-				mDesc->mSelectedItem = mDesc->mScrollTop + mDesc->mScrollPos + 1;
-				while (!mDesc->mItems[mDesc->mSelectedItem]->Selectable())
-				{
-					if (++mDesc->mSelectedItem >= (int)mDesc->mItems.Size())
-					{
-						mDesc->mSelectedItem = 0;
-					}
-				}
-				if (mDesc->mScrollPos > mDesc->mSelectedItem)
-				{
-					mDesc->mScrollPos = mDesc->mSelectedItem;
-				}
-			}
-		}
+		Page(-1);
 		break;
 
 	case MKEY_PageDown:
-		if (CanScrollDown)
-		{
-			int pagesize = VisBottom - mDesc->mScrollPos - mDesc->mScrollTop;
-			mDesc->mScrollPos += pagesize;
-			if (mDesc->mScrollPos + mDesc->mScrollTop + pagesize > (int)mDesc->mItems.Size())
-			{
-				mDesc->mScrollPos = mDesc->mItems.Size() - mDesc->mScrollTop - pagesize;
-			}
-			if (mDesc->mSelectedItem != -1)
-			{
-				mDesc->mSelectedItem = mDesc->mScrollTop + mDesc->mScrollPos;
-				while (!mDesc->mItems[mDesc->mSelectedItem]->Selectable())
-				{
-					if (++mDesc->mSelectedItem >= (int)mDesc->mItems.Size())
-					{
-						mDesc->mSelectedItem = 0;
-					}
-				}
-				if (mDesc->mScrollPos > mDesc->mSelectedItem)
-				{
-					mDesc->mScrollPos = mDesc->mSelectedItem;
-				}
-			}
-		}
+		Page(1);
 		break;
 
 	case MKEY_Enter:
@@ -374,31 +379,24 @@ bool DOptionMenu::MenuEvent (int mkey, bool fromcontroller)
 
 bool DOptionMenu::MouseEvent(int type, int x, int y)
 {
-	y = (y / CleanYfac_1) - mDesc->mDrawTop;
+	LayoutRows();
+	const int line = (y / CleanYfac_1) - mDesc->mDrawTop;
 
 	if (mFocusControl)
 	{
-		mFocusControl->MouseEvent(type, x, y);
+		mFocusControl->MouseEvent(type, x, line);
 		return true;
 	}
-	else
+	if (mScroll.Mouse(zx::PointerEventOf(type), x, y, mDesc->mScrollPos)) return true;
+
+	const int row = RowAtPixel(y);
+	if (row >= 0 && mDesc->mItems[row]->Selectable())
 	{
-		int yline = (y / OptionSettings.mLinespacing);
-		if (yline >= mDesc->mScrollTop)
-		{
-			yline += mDesc->mScrollPos;
-		}
-		if ((unsigned)yline < mDesc->mItems.Size() && mDesc->mItems[yline]->Selectable())
-		{
-			if (yline != mDesc->mSelectedItem)
-			{
-				mDesc->mSelectedItem = yline;
-				//S_Sound (CHAN_VOICE | CHAN_UI, "menu/cursor", snd_menuvolume, ATTN_NONE);
-			}
-			mDesc->mItems[yline]->MouseEvent(type, x, y);
-			return true;
-		}
+		mDesc->mSelectedItem = row;
+		mDesc->mItems[row]->MouseEvent(type, x, line);
+		return true;
 	}
+	y = line;
 	mDesc->mSelectedItem = -1;
 	return Super::MouseEvent(type, x, y);
 }
@@ -424,76 +422,64 @@ void DOptionMenu::Ticker ()
 //
 //=============================================================================
 
-void DOptionMenu::Drawer ()
+void DOptionMenu::DrawRow(int row, int y, int indent)
 {
-	int y = mDesc->mPosition;
-
-	if (y <= 0)
+	FOptionMenuItem *item = mDesc->mItems[row];
+	const bool isSelected = mDesc->mSelectedItem == row;
+	const int cur_indent = item->Draw(mDesc, y, RowIndent(item, indent), isSelected);
+	// [rc4l] No blinking cursor while the global tab bar holds the arrows: two cursors, one of
+	// which is not where the next keypress goes. The selection is kept and drawn again on the
+	// way back down.
+	if (cur_indent >= 0 && isSelected && item->Selectable() && !zx::GlobalHeader_HasFocus())
 	{
-		if (BigFont && mDesc->mTitle.IsNotEmpty())
+		if (((DMenu::MenuTime%8) < 6) || DMenu::CurrentMenu != this)
 		{
-			const char *tt = mDesc->mTitle;
-			if (*tt == '$') tt = GStrings(tt+1);
-			// [rc4l] The title is the one part of an option menu that is NOT positioned from the
-			// descriptor, so shifting mPosition for the global tab bar moved every row and left the
-			// heading behind, under the bar. Shifted here by the same one number.
-			screen->DrawText (BigFont, OptionSettings.mTitleColor,
-				(screen->GetWidth() - BigFont->StringWidth(tt) * CleanXfac_1) / 2,
-				(10 + zx::GlobalHeader_MenuOffsetY()) * CleanYfac_1,
-				tt, DTA_CleanNoMove_1, true, TAG_DONE);
-			y = -y + BigFont->GetHeight();
-		}
-		else
-		{
-			y = -y;
+			M_DrawConText(OptionSettings.mFontColorSelection, cur_indent + 3 * CleanXfac_1, y + OptionSettings.mLinespacing * CleanYfac_1 - 9 * CleanYfac_1, "\xd");
 		}
 	}
-	mDesc->mDrawTop = y;
-	int fontheight = OptionSettings.mLinespacing * CleanYfac_1;
-	y *= CleanYfac_1;
+}
+
+//=============================================================================
+//
+//
+//
+//=============================================================================
+
+void DOptionMenu::Drawer ()
+{
+	LayoutRows();
+	mScroll.Step(mDesc->mScrollPos);
+
+	if (mDesc->mPosition <= 0 && BigFont && mDesc->mTitle.IsNotEmpty())
+	{
+		const char *tt = mDesc->mTitle;
+		if (*tt == '$') tt = GStrings(tt+1);
+		// [rc4l] The title is the one part of an option menu that is NOT positioned from the
+		// descriptor, so shifting mPosition for the global tab bar moved every row and left the
+		// heading behind, under the bar. Shifted here by the same one number.
+		screen->DrawText (BigFont, OptionSettings.mTitleColor,
+			(screen->GetWidth() - BigFont->StringWidth(tt) * CleanXfac_1) / 2,
+			(10 + zx::GlobalHeader_MenuOffsetY()) * CleanYfac_1,
+			tt, DTA_CleanNoMove_1, true, TAG_DONE);
+	}
 
 	// [rc4l] UZDoom's rule: values start at the middle, moved right only as far as the labels need, so a mod's wider SMALLFNT no longer pushes them off the screen.
 	const int indent = zx::ComputeOptionMenuIndent(mDesc->mIndent, screen->GetWidth(), CleanWidth_1, CleanXfac_1);
 
-	int ytop = y + mDesc->mScrollTop * 8 * CleanYfac_1;
-	int lastrow = screen->GetHeight() - SmallFont->GetHeight() * CleanYfac_1;
+	const int fixed = FixedRows();
+	for (int i = 0; i < fixed; ++i)
+		DrawRow(i, FixedRowTop(i), indent);
 
-	unsigned i;
-	for (i = 0; i < mDesc->mItems.Size() && y <= lastrow; i++, y += fontheight)
 	{
-		// Don't scroll the uppermost items
-		if ((int)i == mDesc->mScrollTop)
+		// [rc4l] Two menu pixels more at the top, which the cursor and a heading's strokes use.
+		const int top = mScroll.Top() - 2 * CleanYfac_1;
+		ScreenClip clip(0, top, screen->GetWidth(), mScroll.Top() + mScroll.rows.view - top);
+		for (int i = 0; i < mScroll.rows.Rows(); ++i)
 		{
-			i += mDesc->mScrollPos;
-			if (i >= mDesc->mItems.Size()) break;	// skipped beyond end of menu 
-		}
-		bool isSelected = mDesc->mSelectedItem == (int)i;
-		int cur_indent = mDesc->mItems[i]->Draw(mDesc, y, RowIndent(mDesc->mItems[i], indent), isSelected);
-		// [rc4l] No blinking cursor while the global tab bar holds the arrows: two cursors, one of
-		// which is not where the next keypress goes. The selection is kept and drawn again on the
-		// way back down.
-		if (cur_indent >= 0 && isSelected && mDesc->mItems[i]->Selectable()
-			&& !zx::GlobalHeader_HasFocus())
-		{
-			if (((DMenu::MenuTime%8) < 6) || DMenu::CurrentMenu != this)
-			{
-				M_DrawConText(OptionSettings.mFontColorSelection, cur_indent + 3 * CleanXfac_1, y+fontheight-9*CleanYfac_1, "\xd");
-			}
+			if (mScroll.RowShown(i)) DrawRow(fixed + i, mScroll.RowY(i), indent);
 		}
 	}
-
-	CanScrollUp = (mDesc->mScrollPos > 0);
-	CanScrollDown = (i < mDesc->mItems.Size());
-	VisBottom = i - 1;
-
-	if (CanScrollUp)
-	{
-		M_DrawConText(CR_ORANGE, 3 * CleanXfac_1, ytop, "\x1a");
-	}
-	if (CanScrollDown)
-	{
-		M_DrawConText(CR_ORANGE, 3 * CleanXfac_1, y - 8*CleanYfac_1, "\x1b");
-	}
+	mScroll.DrawBar();
 	Super::Drawer();
 }
 

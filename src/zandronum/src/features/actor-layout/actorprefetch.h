@@ -27,6 +27,15 @@ inline void PrefetchLines(const void *p, size_t bytes)
 	}
 }
 
+// [Doruk-Aksoy] How many items ahead a loop over a list of indices starts loading.
+const int kListAhead = 12;
+
+// [Doruk-Aksoy] At item i of such a loop, starts loading what addressOf names for the item kListAhead on, if the list goes that far.
+template <class AddressOf> inline void PrefetchAhead(int i, int count, size_t bytes, AddressOf addressOf)
+{
+	if (i + kListAhead < count) PrefetchLines(addressOf(i + kListAhead), bytes);
+}
+
 // [Doruk-Aksoy] The bytes of an actor its tick reads: the hot groups.
 size_t TickBytes();
 

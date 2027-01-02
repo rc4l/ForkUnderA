@@ -7,7 +7,7 @@ import { readWad, readPk3 } from "../src/udmf.mjs";
 import { engineArgs } from "../src/launch.mjs";
 
 const [named, , mod, saved, choose] = LAUNCHES;
-const opened = (...files) => files.map((f) => `C:\\T\\wads/${f}: Script error, "IWADINFO" line 1:\nUnknown keyword 'Decoy'\n\nIgnoring its IWADINFO.`).join("\n");
+const opened = (...files) => files.map((f) => `C:\\T\\wads/${f}: Script error, "IWADINFO" line 1:\nBad syntax.\n\nIgnoring its IWADINFO.`).join("\n");
 const added = (file) => ` adding C:/T/wads/${file}, 3000 lumps\n`;
 
 test("a decoy holds only an IWADINFO, and the mod names its IWAD", () => {

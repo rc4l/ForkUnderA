@@ -101,14 +101,10 @@ void DrawPictureDraws( FTexture *tex, const std::vector<PictureDraw> &draws, flo
 	}
 }
 
-void DrawRoundedGradient( int x, int y, int w, int h, int radius, const PanelColor &top, const PanelColor &bottom,
-	int clipTop, int clipBottom )
+void DrawRoundedGradient( int x, int y, int w, int h, int radius, const PanelColor &top, const PanelColor &bottom )
 {
 	for ( int row = 0; row < h; ++row )
 	{
-		if (( clipTop >= 0 ) && (( y + row < clipTop ) || ( y + row >= clipBottom )))
-			continue;
-
 		const int inset = ComputeRoundedInset( row, h, radius );
 		const int rowW = w - 2 * inset;
 		if ( rowW <= 0 )

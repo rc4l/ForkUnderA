@@ -295,7 +295,8 @@ void CollectDynamicLights(Diligent::IDeviceContext *ctx)
 {
 	std::vector<const std::vector<unsigned> *> &touched = g_collected.touched;
 	// [rc4l] Once per fill: lights change only in the ticker, and every pass of a frame (mirrors, stacked views, sky, camera textures) reads the same ones.
-	const int flags = (fua_dg_dynlights ? 1 : 0) | (fua_dg_lightlinks ? 2 : 0);
+	// [Doruk-Aksoy] Or the lights the local player carries were moved with their view (features/own-eye).
+	const int flags = (fua_dg_dynlights ? 1 : 0) | (fua_dg_lightlinks ? 2 : 0) | int(zx::gamecopy::LightsMoved() << 2);
 	bool newLevel = false;
 	if (!zx::hwrender::ComputeLightsDue(g_collected.stamp, zx::gamecopy::CopyTic(), zx::levelmesh::LevelGeneration(), flags, newLevel)) return;
 	g_lightCount = 0;
@@ -374,6 +375,10 @@ void CollectDynamicLights(Diligent::IDeviceContext *ctx)
 static const int kClusterRowGroups = 3;
 // [Doruk-Aksoy] Lights a lane projects onto the grid at a time.
 static const int kLightRangeChunk = 64;
+// [Doruk-Aksoy] As many lights as one lane projects before the others would wake to help.
+static const int kFewLights = 256;
+// [Doruk-Aksoy] The cells lights may reach in all, each counted once a light, for one lane to bin them (SparseLightBins).
+static const unsigned kSparseLightRefs = 16384;
 
 // [rc4l] Bin this frame's lights into the cluster grid.
 //
@@ -428,7 +433,8 @@ void BuildLightClusters(Diligent::IDeviceContext *ctx)
 			ranges[l] = zx::hwrender::ComputeLightClustersFromMVP(grid, mvp, lp, lp[3]);
 		}
 	};
-	zx::jobs::Pool().ParallelChunks(g_lightCount, kLightRangeChunk, project);
+	if (g_lightCount > kFewLights) zx::jobs::Pool().ParallelChunks(g_lightCount, kLightRangeChunk, project);
+	else project(0, g_lightCount, 0);
 
 	// [rc4l] A ceiling per CELL, not a ceiling on the buffer.
 	//
@@ -442,6 +448,28 @@ void BuildLightClusters(Diligent::IDeviceContext *ctx)
 	// 256 lights reaching one cell is already far past anything a map does; the packed stress field
 	// is the only thing that has ever hit it.
 	enum { kMaxLightsPerCell = 256 };
+
+	// [rc4l] A still view with still lights bins them the same, frame after frame.
+	// [Doruk-Aksoy] A view that moved bins them anew, so its grid is sent without the compare or the shadow's copy.
+	static zx::hwrender::UploadShadow tableShadow, indexShadow;
+	static float binnedMVP[16];
+	const bool moved = zx::hwrender::ComputeKeptDiffers(binnedMVP, mvp, 16);
+	auto send = [&](const unsigned *cellTable, const unsigned *lights, unsigned lightRefs)
+	{
+		UpdateBufferIfChanged(ctx, g_clusterBuf, tableShadow, (size_t)cells * 8, cellTable, moved);
+		if (lightRefs > 0) UpdateBufferIfChanged(ctx, g_lightIndexBuf, indexShadow, (size_t)lightRefs * 4, lights, moved);
+		g_clusterCells = cells;
+		g_clusterRefs = (int)lightRefs;
+	};
+
+	// [Doruk-Aksoy] Ar Luminae's 190 lights reach 1,200 of a grid's 18,432 cells, and the bands below took 0.17 ms a view to lay out the rest.
+	static zx::hwrender::SparseLightBins sparse;
+	if (sparse.Build(grid, &ranges[0], g_lightCount, kMaxLightsPerCell, kSparseLightRefs))
+	{
+		g_clusterTruncated = sparse.Truncated();
+		send(&sparse.Table()[0], sparse.Indices().data(), sparse.Total());
+		return;
+	}
 
 	// [Doruk-Aksoy] Bands of a slice's rows binned on the job lanes, each zeroing, counting and capping only its own cells, so every cell gets its lights in light order as one pass gave them.
 	const int bands = zx::hwrender::ComputeClusterBandCount(grid, kClusterRowGroups);
@@ -486,16 +514,7 @@ void BuildLightClusters(Diligent::IDeviceContext *ctx)
 	};
 	zx::jobs::Pool().ParallelFor(bands, fill);
 
-	// [rc4l] A still view with still lights bins them the same, frame after frame.
-	// [Doruk-Aksoy] A view that moved bins them anew, so its grid is sent without the compare or the shadow's copy.
-	static zx::hwrender::UploadShadow tableShadow, indexShadow;
-	static float binnedMVP[16];
-	const bool moved = zx::hwrender::ComputeKeptDiffers(binnedMVP, mvp, 16);
-	UpdateBufferIfChanged(ctx, g_clusterBuf, tableShadow, (size_t)table.Size() * 4, &table[0], moved);
-	if (total > 0) UpdateBufferIfChanged(ctx, g_lightIndexBuf, indexShadow, (size_t)total * 4, &indices[0], moved);
-
-	g_clusterCells = cells;
-	g_clusterRefs = (int)total;
+	send(&table[0], &indices[0], total);
 }
 
 }} // namespace zx::hwrender

@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { UdmfMap, wad, mapLumps, readWad, parseUdmf, pk3, readPk3, fileText, teamInfo, hexenMapLumps, doomMapLumps, float } from "../src/udmf.mjs";
+import zlib from "node:zlib";
+import { UdmfMap, wad, mapLumps, readWad, parseUdmf, pk3, pk7, readPk3, fileText, teamInfo, hexenMapLumps, doomMapLumps, float } from "../src/udmf.mjs";
 import { THING, SPECIAL } from "../src/doomnums.mjs";
 import { PCD } from "../src/acs.mjs";
 import { binaryMap } from "../src/mapdata.mjs";
@@ -776,15 +777,36 @@ test("the upmenu template ships its menus and the script that goes back, and its
   assert.match(judgeUpMenuFrom("x", right, false).line, /stayed paused/);
 });
 
+test("the slider-mouse-step template gives its sliders their lines, and its verdict wants each slider's own steps and both its ends", async () => {
+  const { buildMouseStepWad, judgeMouseStepFrom, sliderProblems, SLIDERS } = await import("../scenarios/slidermousestep.mjs");
+  const lumps = readWad(buildMouseStepWad());
+  const menudef = lumps.find((l) => l.name === "MENUDEF").data.toString("latin1"), cvarinfo = lumps.find((l) => l.name === "CVARINFO").data.toString("latin1");
+  assert.match(menudef, /IfOption\(zxotherport\)\n\t\{\n\t\tzx_NoSuchKeyword 1/);
+  assert.match(menudef, /"zx_ms_plain", 0, 1, 0.05, 3\n\tSlider "Halved", "zx_ms_halved", 0, 1, 0.05, 3\n\tIfOption\(fua\)\n\t\{\n\t\tfua_MouseStep 0.025\n/);
+  assert.match(menudef, /CVar "zx_ms_ffine"\n\t\tRange 0, 1, 0.25\n\t\}\n\tfua_MouseStep 0.125\n/);
+  assert.match(menudef, /CVar "zx_ms_fzero"[^}]*\}\n\tfua_MouseStep 0\n/);
+  assert.match(cvarinfo, /^user float zx_ms_plain = 1;$/m);
+  assert.match(cvarinfo, /^user int zx_ms_whole = 100;$/m);
+  const at = (s) => ({ clicked: s.mouse ? [s.min, s.min < s.mouse ? s.mouse : 2 * s.mouse, s.max] : [0.11, 0.33, 0.77], low: s.min, high: s.max, from: s.min, to: s.min + s.step });
+  const right = SLIDERS.map(at), [plain, halved] = SLIDERS;
+  assert.equal(judgeMouseStepFrom("x", right).failed, 0);
+  assert.match(judgeMouseStepFrom("x", right.with(2, null)).line, /^FAIL x: Coarse was not on screen$/);
+  assert.match(sliderProblems(halved, { ...right[1], clicked: [0.1, 0.13, 0.2] })[0], /Halved was dragged to 0.13, off its step of 0.025/);
+  assert.match(sliderProblems(halved, { ...right[1], clicked: [0.1] })[0], /took only 1 values/);
+  assert.match(sliderProblems(halved, { ...right[1], high: 0.975 })[0], /from 0 to 0.975, not 0 to 1/);
+  assert.match(sliderProblems(halved, { ...right[1], to: 0.025 })[0], /arrow key moved it by 0.0250, not 0.05/);
+  assert.match(sliderProblems(plain, { ...right[0], clicked: [0.1, 0.15, 0.2] })[0], /Plain landed only on its keyboard step/);
+});
+
 test("the property-constants template writes its integer properties with constants and a flag line after them, and judges by its markers", async () => {
   const { buildPropertyConstantsWad, propertyConstantsDecorate, judgePropertyConstantsFrom, PROPS, PASS, FAIL } = await import("../scenarios/propertyconstants.mjs");
   const lumps = readWad(buildPropertyConstantsWad());
   assert.equal(lumps.find((l) => l.name === "DECORATE").data.toString(), propertyConstantsDecorate());
   const dec = propertyConstantsDecorate();
   for (const p of PROPS) assert.match(dec, new RegExp(`\\t${p.name} ${p.text.replace(/[()|]/g, "\\$&")}\\n`));
-  assert.match(dec, /ZX_PC_MAGIC \| 1073741824\n\t[^\n]*\n\t[^\n]*\n\t[^\n]*\n\t-SOLID\n/);
+  assert.match(dec, /ZX_PC_MAGIC \| 1073741824\n\t[^\n]*\n\t[^\n]*\n\t[^\n]*\n\t[^\n]*\n\t-SOLID\n/);
   assert.equal(judgePropertyConstantsFrom("x", ["DoomPlayer", PASS]).failed, 0);
-  assert.match(judgePropertyConstantsFrom("x", [PASS]).line, /^PASS x: Stamina 1073741864, Accuracy 98307, Mass 1024, Health 72 from their constants$/);
+  assert.match(judgePropertyConstantsFrom("x", [PASS]).line, /^PASS x: Stamina 1073741864, Accuracy 98307, Mass 1024, Health 72, Threshold 0 from their constants$/);
   assert.match(judgePropertyConstantsFrom("x", ["DoomPlayer"]).line, /^FAIL x: the check actor reached no verdict/);
   assert.match(judgePropertyConstantsFrom("x", [FAIL]).line, /^FAIL x: 0 passed and 1 failed/);
   assert.equal(judgePropertyConstantsFrom("x", [PASS, PASS]).failed, 1);
@@ -796,52 +818,109 @@ test("the options-search template judges each menu step it read and the cvar the
   assert.equal(cvarValue('"am_rotate" is "1"'), "1");
   assert.equal(cvarValue("nothing"), null);
   const good = {
-    opened: ["OPTIONS", "Search type to filter, * and ? match anything", "Customize Controls"],
-    found: ["OPTIONS", "Search am_rotate 1 found", "AUTOMAP OPTIONS", "Rotate automap Off"],
+    openedRow: {}, count: 1, submenuRow: null, backQuery: "field of view",
+    found: ["OPTIONS", "am_rotate1", "AUTOMAP OPTIONS", "Rotate automap Off"],
     before: "0", after: "1",
-    cleared: ["OPTIONS", "Search type to filter", "Customize Controls"],
+    cleared: ["OPTIONS", "Search", "Customize Controls"],
     submenu: ["FIELD OF VIEW", "Field of View 90"],
-    back: ["OPTIONS", "Searchfield of view 2 found", "FUA OPTIONS", "Field of View", "FIELD OF VIEW", "Field of View 90"],
-    controls: ["CUSTOMIZE CONTROLS", "Search weapnext 1 found", "Weapons", "Next weapon WheelDown"],
+    back: ["OPTIONS", "field of view2", "FUA OPTIONS", "Field of View", "FIELD OF VIEW", "Field of View 90"],
+    controls: ["CUSTOMIZE CONTROLS", "weapnext1", "Weapons", "Next weapon WheelDown"],
   };
   assert.equal(judgeOptionsSearchFrom("x", good).failed, 0);
   const faults = (over) => judgeOptionsSearchFrom("x", { ...good, ...over }).line;
-  assert.match(faults({ opened: ["OPTIONS", "Customize Controls"] }), /has no search row/);
-  assert.match(faults({ found: ["Search am_rotate 1 found"] }), /did not find Rotate automap/);
-  assert.match(faults({ found: ["Search am_rotate 2 found", "AUTOMAP OPTIONS", "Rotate automap Off"] }), /did not count 1 found/);
+  assert.match(faults({ openedRow: null }), /has no search row/);
+  assert.match(faults({ found: ["am_rotate1"] }), /did not find Rotate automap/);
+  assert.match(faults({ count: 2 }), /counted 2 found, not 1/);
   assert.match(faults({ found: [...good.found, "Customize Controls"] }), /own rows stayed/);
   assert.match(faults({ after: "0" }), /left am_rotate at 0 \(was 0\)/);
   assert.match(faults({ before: null }), /left am_rotate/);
   assert.match(faults({ cleared: ["Rotate automap Off"] }), /did not bring the Options menu back/);
-  assert.match(faults({ submenu: ["Search field of view", "Field of View"] }), /did not open it/);
-  assert.match(faults({ back: ["FIELD OF VIEW"] }), /did not return to the results/);
+  assert.match(faults({ submenuRow: {} }), /did not open it/);
+  assert.match(faults({ backQuery: undefined }), /did not return to the results/);
+  assert.match(faults({ back: ["OPTIONS", "Customize Controls"] }), /did not return to the results/);
   assert.match(faults({ controls: [...good.controls, "Rotate automap Off"] }), /did not keep to its own rows/);
+});
+
+test("the options-search template judges a mod's menu with a search box of its own", async () => {
+  const { modMenudef, modMenuFaults, MOD_ROWS } = await import("../scenarios/optionssearch.mjs");
+  assert.match(modMenudef(), /IfOption\(fua\)\n\t\{\n\t\tfua_Search\n\t\}/);
+  const t = (y, text) => ({ x: 100, y, w: 10, text });
+  const read = (box, ...texts) => ({ images: [{ x: 10, y: box, name: "FUA_FIND" }], texts });
+  const good = {
+    opened: read(60, t(20, "First line"), t(40, "Second line"), t(80, "Deeper"), t(100, "Entry 1")),
+    scrolled: read(60, t(20, "First line"), t(40, "Second line"), t(200, `Entry ${MOD_ROWS}`)),
+    found: ["DEEPER ROWS", "Buried choice Off"], buried: "true", redone: { images: [], texts: [t(40, "New row")] },
+  };
+  assert.deepEqual(modMenuFaults(good), []);
+  const faults = (over) => modMenuFaults({ ...good, ...over }).join("; ");
+  assert.match(faults({ opened: read(10, ...good.opened.texts) }), /not between its second line and its first row/);
+  assert.match(faults({ scrolled: read(60, t(30, "Second line"), t(200, `Entry ${MOD_ROWS}`)) }), /rows above the box scrolled/);
+  assert.match(faults({ scrolled: good.opened }), /did not scroll to the last/);
+  assert.match(faults({ found: ["Entry 1"] }), /did not find its submenu's row \(Entry 1\)/);
+  assert.match(faults({ buried: "false" }), /left the mod's cvar at false/);
+  assert.match(faults({ redone: read(40, t(60, "Old row")) }), /could not be redefined/);
 });
 
 test("the options-search template finds the search row and fails a search row or a kept label that moves between keystrokes", async () => {
   const { searchRowOf, stillFaults, judgeOptionsSearchFrom } = await import("../scenarios/optionssearch.mjs");
   const t = (x, y, text) => ({ x, y, w: 10, text });
-  const read = (typed, labelX, valueX, rows) => ({ typed, texts: [t(500, 10, "OPTIONS"), t(labelX, 40, "Search"), ...(valueX === null ? [] : [t(valueX, 40, typed || "_")]), ...rows] });
-  assert.equal(searchRowOf([t(1, 1, "nothing")]), null);
-  const row = searchRowOf(read("ro", 400, 430, [t(380, 80, "Rotate automap")]).texts);
+  const read = (typed, labelX, valueX, rows) => ({ typed, images: [{ x: 10, y: 80, name: "FUA_SLIK" }, { x: labelX, y: 40, name: "FUA_FIND" }],
+    texts: [t(500, 10, "OPTIONS"), ...(valueX === null ? [t(labelX + 33, 40, "Search")] : [t(valueX, 40, typed), t(900, 40, "12")]), ...rows] });
+  assert.equal(searchRowOf({ texts: [t(1, 1, "nothing")], images: [] }), null);
+  const row = searchRowOf(read("ro", 400, 430, [t(380, 80, "Rotate automap")]));
   assert.equal(row.label.x, 400);
   assert.equal(row.value.x, 430);
-  assert.equal(searchRowOf([t(400, 40, "Search"), t(415, 40, " "), t(430, 40, "ro_")]).value.x, 430, "the blank selection arrow is not the typed text");
+  assert.equal(row.found, 12);
+  const hint = searchRowOf(read("", 400, null, []));
+  assert.deepEqual([hint.value, hint.found], [null, null], "the hint is not typed text");
   const still = [[read("", 400, null, [t(300, 80, "Customize Controls")]), read("r", 400, 430, [t(380, 80, "Rotate automap")]),
     read("ro", 400, 430, [t(380, 80, "Rotate automap"), t(380, 100, "Rotate more")]), read("rot", 400, 430, [t(380, 90, "Rotate automap")])]];
   assert.deepEqual(stillFaults(still), []);
   const moved = (i, r) => { const runs = [still[0].slice()]; runs[0][i] = r; return stillFaults(runs).join("; "); };
-  assert.match(moved(2, read("ro", 410, 440, [t(380, 80, "Rotate automap")])), /the Search label moved from 400,40 to 410,40 after "ro"/);
+  assert.match(moved(2, read("ro", 410, 440, [t(380, 80, "Rotate automap")])), /the search box moved from 400,40 to 410,40 after "ro"/);
   assert.match(moved(2, read("ro", 400, 450, [t(380, 80, "Rotate automap")])), /the typed text moved from x 430 to 450 after "ro"/);
   assert.match(moved(3, read("rot", 400, 430, [t(420, 90, "Rotate automap")])), /1 lines moved sideways after "rot" \("Rotate automap" 380->420\)/);
-  assert.match(moved(2, { typed: "ro", texts: [] }), /no search row after "ro"/);
+  assert.match(moved(2, { typed: "ro", texts: [], images: [] }), /no search row after "ro"/);
   assert.match(stillFaults([[still[0][0], read("r", 400, 430, [t(380, 80, "Customize Controls")])]]).join(), /1 lines moved sideways after "r" \("Customize Controls" 300->380\)/, "a row kept from the menu to its first results is judged too");
   assert.deepEqual(stillFaults([[...still[0], read("rota", 400, 430, [t(1, 90, "On"), t(2, 95, "On")])]]), [], "texts drawn twice are not compared");
   const valued = (typed, label, x) => read(typed, 400, 430, [t(x, 80, label), t(x + 100, 80, "Default")]);
   assert.deepEqual(stillFaults([[still[0][0], valued("s", "Cursor", 300), valued("so", "Chat sound", 360)]]), [], "one value in two different rows is not paired");
   assert.match(stillFaults([[still[0][0], valued("s", "Chat sound", 300), valued("so", "Chat sound", 360)]]).join(), /"Chat sound \| Default" 300->360/);
   assert.deepEqual(stillFaults([[still[0][0], read("s", 400, 430, [t(300, 80, "Bar"), t(500, 80, "      ")]), read("so", 400, 430, [t(300, 80, "Bar"), t(560, 80, "      ")])]]), [], "blank texts such as a slider track are left out");
-  assert.match(judgeOptionsSearchFrom("x", { opened: [], found: [], cleared: [], submenu: [], back: [], controls: [], before: null, after: null, still: [[still[0][0], read("r", 420, 430, [])]] }).line, /^FAIL x: the Search label moved/);
+  assert.match(judgeOptionsSearchFrom("x", { found: [], cleared: [], submenu: [], back: [], controls: [], before: null, after: null, still: [[still[0][0], read("r", 420, 430, [])]] }).line, /^FAIL x: the search box moved/);
+});
+
+test("the option-widgets template reads the long menu's rows and names each reading that is off", async () => {
+  const { buildOptionWidgetsWad, menudef, rowsOf, spanOf, faultsOf, judgeOptionWidgetsFrom, sliderColours, colourBars, colourFaults, boxWidth, KNOB } = await import("../scenarios/optionwidgets.mjs");
+  assert.ok(readWad(buildOptionWidgetsWad()).some((l) => l.name === "CVARINFO"));
+  assert.equal(menudef().match(/\tCommand "Row \d\d"/g).length, 60);
+  const t = (y, text) => ({ x: 1, y, w: 10, text });
+  const rows = rowsOf([t(30, "Row 05"), t(10, "LONG"), t(20, "Row 04"), t(40, "Rows")]);
+  assert.deepEqual(rows.map((r) => [r.n, r.y]), [[4, 20], [5, 30]]);
+  assert.deepEqual(spanOf(rows), [4, 5]);
+  assert.deepEqual(spanOf([]), [NaN, NaN]);
+  assert.deepEqual(faultsOf([["a", 1, 1], ["b", "red", /^r/], ["c", 2, (v) => v > 1]]), []);
+  assert.deepEqual(faultsOf([["a", 1, 2], ["b", "red", /^b/], ["c", 2, (v) => v > 2]]), ["a: 1, not 2", 'b: "red", not /^b/', "c: 2"]);
+  const img = { w: 8, h: 20, data: Buffer.alloc(8 * 20 * 3, 30), channels: 3 };
+  img.data.set(KNOB, (5 * 8 + 6) * 3);
+  img.data.set([20, 120, 20], (5 * 8 + 5) * 3);
+  img.data.set([20, 120, 20], (5 * 8 + 1) * 3);
+  assert.deepEqual(sliderColours(img, { x: 1, w: 2, y: 2 }), { knob: 1, green: 1 });
+  const wide = { w: 100, h: 30, data: Buffer.alloc(100 * 30 * 3), channels: 3 }, colour = [0, 255, 128];
+  const images = colour.flatMap((v, i) => {
+    for (const [x, part] of [[6, 0], [93, 255]]) wide.data.set(colour.map((c, k) => (k === i ? part : c)), ((i * 9 + 2) * 100 + x) * 3);
+    return [{ name: "fua_colb", x: 4, y: i * 9 }, { name: i ? "fua_colk" : "FUA_COLC", x: 4 + Math.round((v / 255) * 85), y: i * 9 }];
+  });
+  wide.data.set([9, 10, 14], (19 * 100 + 14) * 3);
+  const bars = colourBars(wide, images.reverse());
+  assert.deepEqual(bars.map((b) => b.under), [0, 85, 43]);
+  assert.equal(colourFaults(bars, colour), "");
+  assert.equal(colourFaults(bars, [0, 255, 0]), "bar 0 shows 0,255,128, not 0,255,0, bar 0 shows 255,255,128, not 255,255,0, bar 1 shows 0,0,128, not 0,0,0, bar 1 shows 0,255,128, not 0,255,0, bar 2's knob is 43 along");
+  assert.equal(colourFaults(colourBars(wide, []), colour), "0 colour bars");
+  assert.equal(boxWidth([{ name: "FUA_BOXR", x: 90 }, { name: "FUA_BOXR", x: 30 }, { name: "FUA_BOXR", x: 90 }, { name: "FUA_BOXR", x: 2 }, { name: "fua_boxt", x: 0 }], "fua_boxr", 3), 27);
+  assert.match(colourFaults(colourBars(wide, images.filter((i) => i.name === "fua_colb")), colour), /knob is NaN along/);
+  assert.match(judgeOptionWidgetsFrom("x", [["a", 1, 1]]).line, /^PASS x: 1 readings/);
+  assert.deepEqual(judgeOptionWidgetsFrom("x", [["a", 1, 2]]), { line: "FAIL x: a: 1, not 2", failed: 1 });
 });
 
 test("the translation-change template recolours its tagged pillar from MAP01's start and redefines the colours only when puked, MAP02 starting in them", async () => {
@@ -1017,4 +1096,17 @@ test("tiles draw lines only where two differ, solid ones as walls facing the ope
     assert.equal(m.sides[l.sidefront].sector, my < 64 ? a : b, `${p.x},${p.y} to ${q.x},${q.y}`);
     assert.ok(mx > 0 && mx < 128 && my > 0 && my < 128 && !(mx > 64 && my > 64), "its front is inside");
   }
+});
+
+test("pk7 packs the files back to back behind a start header whose sums are right, and names and sizes them", () => {
+  const files = [{ name: "iwadinfo.txt", data: "abc" }, { name: "b.wad", data: Buffer.alloc(200, 7) }], buf = pk7(files);
+  assert.equal(buf.toString("hex", 0, 8), "377abcaf271c0004");
+  const at = Number(buf.readBigUInt64LE(12)), size = Number(buf.readBigUInt64LE(20)), header = buf.subarray(32 + at);
+  assert.equal(buf.readUInt32LE(8), zlib.crc32(buf.subarray(12, 32)));
+  assert.deepEqual([at, header.length, buf.readUInt32LE(28)], [203, size, zlib.crc32(header)]);
+  assert.equal(buf.toString("latin1", 32, 35), "abc");
+  assert.ok(header.includes(Buffer.from("iwadinfo.txt\0b.wad\0", "utf16le")));
+  assert.ok(header.includes(Buffer.from([0xff, 203, 0, 0, 0, 0, 0, 0, 0])));
+  const one = pk7(files.slice(0, 1));
+  assert.ok(one.length < 32 + 3 + 80);
 });

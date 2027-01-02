@@ -120,28 +120,11 @@ void RegisterDownloadDirEarly();
 // reaches an existing install and not only a fresh one.
 void MergeShippedDownloadSites();
 
-// [rc4l] Full path of a copy of `name` whose MD5 is `md5Hex`, inside our own download folder, or ""
-// if we do not have that exact content. Checks the content-addressed store (a stat) and then the
-// flat working copy (one hash).
+// [rc4l] Full path of the copy of `name` whose MD5 is `md5Hex` anywhere the engine looks, or "" if no copy on this disk has those bytes.
 //
-// Meant to be called BEFORE the name search, and that ordering is a bug fix rather than an
-// optimisation. Downloads land in a directory appended to FileSearch.Directories, so a player who
-// already owns a different test.wad earlier in the path shadows the copy we just fetched: we detect
-// the mismatch, download the right file, resolve by NAME, find theirs again, and the loop guard
-// turns that into "can't join" with the correct file sitting on disk. Asking for content instead of
-// for a name cannot go wrong that way.
-//
-// Only ever looks inside our download folder. WADs the player keeps elsewhere are the name search's
-// business, and are never moved, renamed or deleted by us.
-FString FindLocalCopy(const char *name, const char *md5Hex);
-
-// [rc4l] The same question asked of the WHOLE machine: the copy of `name` whose MD5 is `md5Hex`
-// anywhere the engine looks, or "" if no copy on this disk has those bytes.
-//
-// FindLocalCopy plus every hit from the engine's file search, in one plan, cheapest step first,
-// so anything we downloaded is still answered by a stat and never read. The extra reads only ever
-// fall on a file the player put there by hand, which is the one copy whose bytes we have no other
-// reason to trust.
+// Our own download folder first, which a stat answers, then every hit from the engine's file search.
+// By content and not by name, because a player who owns a different test.wad earlier in the search
+// path would otherwise shadow the copy we just fetched.
 //
 // This is what hosting must ask. Resolving by name alone takes the first test.wad on the path, and
 // since the spawned server is handed the path the client resolved, both sides load the same wrong

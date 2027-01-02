@@ -3,15 +3,19 @@
 
 #include "features/frame/viewtrace.h"
 #include "features/gamecopy/actors.h"   // [rc4l] CopyTic
+#include "features/gamecopy/lights.h"
 #include "features/frame/computation/viewtrace_compute.h"
 #include "features/framephase/framephase.h"   // [rc4l] each frame's phases
 
 #include "c_console.h"  // [rc4l] ConsoleState
 #include "c_dispatch.h"
 #include "doomstat.h"   // [rc4l] gametic, paused, menuactive
+#include "name.h"
 #include "r_utility.h"  // [rc4l] viewangle, LocalViewAngle, r_frameSerial
 
 #include <stdlib.h>
+#include <cstddef>
+#include <string>
 #include <vector>
 
 namespace zx { namespace frame {
@@ -22,6 +26,9 @@ std::vector<ViewTraceSample> g_trace;
 int g_want = 0;
 unsigned g_lastSerial = 0;
 FString g_csv;   // [rc4l] where every frame is written when the trace is done, empty for none
+struct Watched { FName type; bool light; };
+std::vector<Watched> g_watched;   // [Doruk-Aksoy] the classes followed, and where each frame of g_trace drew the first actor of each or the light it carries
+std::vector<std::vector<WatchedPlace>> g_places;
 MouseTally g_mouse = MouseTally();
 bool g_grabbed = false;
 bool g_active = true;
@@ -44,11 +51,11 @@ void Report()
 		{
 			char line[1024];
 			ComputeViewTraceCsvHeader(line, sizeof(line));
-			fprintf(f, "%s\n", line);
+			fprintf(f, "%s%s\n", line, ComputeWatchedHeader((int)g_watched.size()).c_str());
 			for (int i = 1; i < (int)g_trace.size(); i++)
 			{
 				ComputeViewTraceCsvRow(line, sizeof(line), g_trace.data(), (int)g_trace.size(), i);
-				fprintf(f, "%s\n", line);
+				fprintf(f, "%s%s\n", line, g_watched.empty() ? "" : ComputeWatchedCells(g_trace[i].angle, g_places[i]).c_str());
 			}
 			fclose(f);
 			Printf("  every frame written to %s\n", g_csv.GetChars());
@@ -64,6 +71,38 @@ void Report()
 		if (i % 12 == 0) { Printf("%s\n", line.GetChars()); line = ""; }
 	}
 	if (line.Len() > 0) Printf("%s\n", line.GetChars());
+}
+
+// [Doruk-Aksoy] Where this frame has the light carried by record `carrier`, which no frame draws between its tics' places.
+WatchedPlace LightPlace(int carrier)
+{
+	int lights;
+	const zx::gamecopy::LightRecord *const list = zx::gamecopy::Lights(lights);
+	WatchedPlace place;
+	for (int i = 0; i < lights && !place.here; i++)
+	{
+		if (list[i].targetRecord != carrier) continue;
+		const double at[3] = { FIXED2DBL(list[i].x), FIXED2DBL(list[i].y), FIXED2DBL(list[i].z) };
+		place = ComputeWatchedPlace(at, at, 1);
+	}
+	return place;
+}
+
+// [Doruk-Aksoy] Where this frame draws the first actor of each followed class.
+void NoteWatched()
+{
+	if (g_watched.empty()) return;
+	std::vector<WatchedPlace> places(g_watched.size());
+	const zx::gamecopy::ActorRecord *r;
+	for (int i = 0; (r = zx::gamecopy::Record(i)) != NULL; i++)
+		for (size_t w = 0; w < places.size(); w++)
+		{
+			if (places[w].here || r->type == NULL || r->type->TypeName != g_watched[w].type) continue;
+			if (g_watched[w].light) { places[w] = LightPlace(i); continue; }
+			const double from[3] = { FIXED2DBL(r->PrevX), FIXED2DBL(r->PrevY), FIXED2DBL(r->PrevZ) }, to[3] = { FIXED2DBL(r->x), FIXED2DBL(r->y), FIXED2DBL(r->z) };
+			places[w] = ComputeWatchedPlace(from, to, FIXED2DBL(r_ActorFrac));
+		}
+	g_places.push_back(places);
 }
 
 } // namespace
@@ -94,6 +133,7 @@ void NoteMainView()
 	s.menu = menuactive != MENU_Off;
 	s.console = ConsoleState == c_down || ConsoleState == c_falling;
 	g_trace.push_back(s);
+	NoteWatched();
 	if ((int)g_trace.size() < g_want) return;
 	Report();
 	g_want = 0;
@@ -126,8 +166,15 @@ void NoteAppActive(bool active)
 	g_active = active;
 }
 
-void ArmViewTrace(int frames, const char *csv)
+void ArmViewTrace(int frames, const char *csv, const std::vector<std::string> &watched)
 {
+	g_watched.clear();
+	for (const std::string &name : watched)
+	{
+		const WatchedName w = ComputeWatchedName(name);
+		g_watched.push_back({ FName(w.type.c_str()), w.light });
+	}
+	g_places.clear();
 	g_csv = csv != NULL ? csv : "";
 	g_trace.clear();
 	g_trace.reserve(frames);
@@ -139,10 +186,13 @@ void ArmViewTrace(int frames, const char *csv)
 }} // namespace zx::frame
 
 // [rc4l] fua_viewtrace [frames] [file.csv]: record the next frames' main view (default 1000, 16 to 300000, minutes at any frame rate), say whether it turned between tics or only at them, and write every frame to the file when one is named; `fua_viewtrace end` reports early.
+// [Doruk-Aksoy] Class names after the file add where the first actor of each is drawn in every frame, or with ".light" after one where its light is, and the view's facing.
 // [rc4l] Unsafe, since it writes wherever it is told: a mod's menus, aliases and scripts cannot run it (features/command-safety).
 UNSAFE_CCMD( fua_viewtrace )
 {
 	if (argv.argc() > 1 && stricmp(argv[1], "end") == 0) { zx::frame::EndViewTrace(); return; }
 	const int n = argv.argc() > 1 ? atoi(argv[1]) : 1000;
-	zx::frame::ArmViewTrace(n < 16 ? 16 : n > 300000 ? 300000 : n, argv.argc() > 2 ? argv[2] : NULL);
+	std::vector<std::string> watched;
+	for (int i = 3; i < argv.argc(); i++) watched.push_back(argv[i]);
+	zx::frame::ArmViewTrace(n < 16 ? 16 : n > 300000 ? 300000 : n, argv.argc() > 2 ? argv[2] : NULL, watched);
 }

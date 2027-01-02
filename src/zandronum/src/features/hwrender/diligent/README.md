@@ -25,7 +25,7 @@ state lives in four records there: `g_scene` (buffers, batches, the frame's dyna
 | `dgpostprocess.cpp` | `features/postprocess`'s GLDEFS post-process shaders: each one's program, made at launch on the device's pool. Its `beforebloom` and `scene` stages run over the scaled scene with the weapon drawn between them, the last pass writing the frame at full size, and its `screen` stage runs over the 2D. They alternate between two frame-sized pictures, each with a binding made once per picture |
 | `dgframe.cpp` | the frame driver: level arming, the live frame, the present clock |
 | `dgdiag.cpp` | benches, statistics, replay capture, screenshots and their console commands |
-| `dgtexture.cpp`, `dgwindow.cpp`, `dgprobe.cpp` | textures (a mip chain only when the filter reads one, `ComputeMaterialMips`), the swapchain, the device; `dgdevice_vk.cpp` turns on the Khronos validation layer with `fua_dg_validation 1` at launch, its messages in the console (the Vulkan SDK's layer must be installed); both it and `dgdevice_gl.cpp` turn on GPU model surfaces (`SetGpuModelStorage`, GL at its spec-minimum `kGLMinStorageBlockBytes`) |
+| `dgtexture.cpp`, `dgwindow.cpp`, `dgprobe.cpp` | textures (a mip chain only when the filter reads one, `ComputeMaterialMips`), the swapchain, the device; `dgdevice_vk.cpp` turns on the Khronos validation layer with `fua_dg_validation 1` at launch, its messages in the console (the Vulkan SDK's layer must be installed); Diligent's own warnings stay off the console without it or the dev-mode `fua_dg_warnings 1`, its errors never (`ComputeDiligentMessageShown`); both it and `dgdevice_gl.cpp` turn on GPU model surfaces (`SetGpuModelStorage`, GL at its spec-minimum `kGLMinStorageBlockBytes`) |
 | `dgmemory.cpp`, `dggputimer.cpp` | `features/telemetry`'s GPU memory by tag and its per-pass GPU times; Diligent's own allocations through the engine's `operator new` (`EngineMemoryAllocator`, `computation/alignedblock_compute`) |
 | `dgplatform.h`, `dgwin32.cpp`, `dgsdl.cpp`, `dgcocoa.mm` | each platform's window and the handles its Vulkan surface takes: an HWND; an X11 window or Wayland surface through SDL2; a CAMetalLayer view drawn through MoltenVK (`posix/cocoa/metalview.h`'s `CocoaMetalView`, shared with the engine's window), with the .app's own Vulkan loader |
 
@@ -121,7 +121,7 @@ comparison, and `fua_dg_dynstats` says how many screens a frame's passes cover. 
 A mirror's pass draws the reflective floors and ceilings it shows first (`RenderMirroredPlanes`), each from the
 mirror's own eye turned over once more, clipped by the glass and by the plane (`PassContext::clipLevel`), into
 pictures every mirror shares. Only planes its walk reached (`ViewReachesReflector`) and its rect shows get one.
-A pass without a walk leaves out the translucent surfaces and reflective planes whose box it cannot show
+Every pass leaves out the translucent surfaces and reflective planes whose box it cannot show
 (`PassReach`); `fua_dg_passcull 0` keeps them for a comparison. The scenario is `planemirror` MAP06.
 
 Each reflective plane is painted solid ahead of the translucent pass (`DrawPlaneMirrorSurfaces`): its reflection, then

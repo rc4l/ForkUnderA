@@ -181,6 +181,7 @@ void	G_WriteDemoTiccmd (ticcmd_t *cmd, int player, int buf);
 //void	G_PlayerReborn (int player);
 
 void	G_DoNewGame (void);
+void	G_DoSaveGame (bool okForQuicksave, FString filename, const char *description);
 void	G_DoLoadGame (void);
 void	G_DoPlayDemo (void);
 void	G_DoCompleted (void);
@@ -5339,7 +5340,9 @@ void G_DoSaveGame (bool okForQuicksave, FString filename, const char *descriptio
 	}
 
 	// [rc4l] uzdoom@c339bb33c
-	if (cl_waitforsave)
+	// [Doruk-Aksoy] Whether this save froze the clock, as unfreezing one that runs throws it off by the time since its last freeze.
+	const bool frozeClock = cl_waitforsave;
+	if (frozeClock)
 		I_FreezeTime(true);
 
 	insave = true;
@@ -5351,7 +5354,8 @@ void G_DoSaveGame (bool okForQuicksave, FString filename, const char *descriptio
 	{
 		Printf ("Could not create savegame '%s'\n", filename.GetChars());
 		insave = false;
-		I_FreezeTime(false);	// [rc4l] uzdoom@c339bb33c: unfreeze on the failure path too
+		if (frozeClock)
+			I_FreezeTime(false);	// [rc4l] uzdoom@c339bb33c: unfreeze on the failure path too
 		return;
 	}
 
@@ -5450,7 +5454,8 @@ void G_DoSaveGame (bool okForQuicksave, FString filename, const char *descriptio
 	}
 		
 	insave = false;
-	I_FreezeTime(false);	// [rc4l] uzdoom@c339bb33c
+	if (frozeClock)
+		I_FreezeTime(false);	// [rc4l] uzdoom@c339bb33c
 }
 
 

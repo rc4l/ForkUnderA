@@ -44,6 +44,7 @@
 // [BB] New #includes
 #include "network.h"
 #include "features/draw2d/computation/drawtags_compute.h"   // [Doruk-Aksoy] ComputeTagArgsAreSafe, every 2D draw's tag list checked at compile time
+#include "features/draw2d/computation/cliprect_compute.h"
 
 extern int CleanWidth, CleanHeight, CleanXfac, CleanYfac;
 extern int CleanWidth_1, CleanHeight_1, CleanXfac_1, CleanYfac_1;
@@ -196,6 +197,12 @@ public:
 	// Set an area to a specified color
 	virtual void Clear (int left, int top, int right, int bottom, int palcolor, uint32 color);
 
+	// [rc4l] Keeps pictures, text and one-colour fills to a rectangle until cleared, as UZDoom's F2DDrawer does; use ScreenClip, which clears it again.
+	void SetClipRect (int x, int y, int w, int h) { Clip = zx::ComputeClipRect (x, y, w, h, Width, Height); }
+	void ClearClipRect () { Clip = zx::ClipRect (); }
+	const zx::ClipRect &GetClip () const { return Clip; }
+	void SetClip (const zx::ClipRect &clip) { Clip = clip; }
+
 	// Draws a line
 	virtual void DrawLine(int x0, int y0, int x1, int y1, int palColor, uint32 realcolor);
 
@@ -298,6 +305,10 @@ protected:
 	int Height;
 	int Pitch;
 	int LockCount;
+	zx::ClipRect Clip;
+
+	// [rc4l] A fill's rectangle cut to the clip; false when nothing of it is left.
+	bool ClipFill (int &left, int &top, int &right, int &bottom) const { return zx::CutFillToClip (Clip, left, top, right, bottom); }
 
 	bool ClipBox (int &left, int &top, int &width, int &height, const BYTE *&src, const int srcpitch) const;
 	virtual void STACK_ARGS DrawTextureV (FTexture *img, double x, double y, uint32 tag, va_list tags);
@@ -333,6 +344,20 @@ protected:
 	BYTE *MemBuffer;
 
 	DSimpleCanvas() {}
+};
+
+// [rc4l] Keeps the screen's drawing to a rectangle for as long as it lives, and inside the one it was already kept to, wherever that has been moved.
+class ScreenClip
+{
+public:
+	ScreenClip (int x, int y, int w, int h);
+	~ScreenClip ();
+
+private:
+	zx::ClipRect Before;
+
+	ScreenClip (const ScreenClip &);
+	ScreenClip &operator= (const ScreenClip &);
 };
 
 // This class represents a native texture, as opposed to an FTexture.

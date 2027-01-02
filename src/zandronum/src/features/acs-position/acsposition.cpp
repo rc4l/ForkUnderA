@@ -11,6 +11,7 @@
 #include "features/actorresize/actorresize.h"
 #include "features/actorresize/resize.h"
 #include "features/net-replication/actorstate.h"
+#include "features/own-eye/owneye.h"
 #include "features/smooth-steps/smoothsteps.h"
 
 namespace zx { namespace acsposition {
@@ -21,6 +22,7 @@ int SetActorOrigin(AActor *actor, int32_t x, int32_t y, int32_t z, int flags)
 	if (actor == NULL)
 		return ComputeOriginResult(false, plan.testFit, false);
 	actor->SetOrigin(fixed_t::FromRaw(x), fixed_t::FromRaw(y), fixed_t::FromRaw(z));
+	zx::owneye::Placed(actor);
 	const bool fits = !plan.testFit || P_TestMobjLocation(actor);
 	if (plan.snap)
 	{

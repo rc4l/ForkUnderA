@@ -132,6 +132,7 @@
 #include "features/net-replication/actorstate.h"   // [rc4l] SendThingProperty
 #include "features/net-replication/effects.h"   // [Doruk-Aksoy] PlayLocalSound
 #include "features/warp/warp.h"   // [Doruk-Aksoy] ThingWarp, UZDoom's P_Thing_Warp
+#include "features/own-eye/owneye.h"   // [Doruk-Aksoy] Placed
 #include "features/actormaterials/actormaterials.h"   // [Doruk-Aksoy] CallActorMaterialFunction
 #include "features/acsvec/acsvec.h"   // [Doruk-Aksoy] CallVecFunction
 #include "features/acs-intercept/acsintercept.h"   // [Doruk-Aksoy] leading a moving target, 24013-24014
@@ -7757,6 +7758,7 @@ doplaysound:			if (funcIndex == ACSF_PlayActorSound)
 			if (!zx::warp::ThingWarp(activator, reference, xofs, yofs, zofs, angle, flags,
 				argCount > 8 ? FIXED2DBL(args[8]) : 0.0, argCount > 9 ? FIXED2DBL(args[9]) : 0.0, pitch))
 				return false;
+			zx::owneye::Placed((flags & zx::warp::kMovePtr) ? reference : static_cast<AActor *>(activator));	// [Doruk-Aksoy] features/own-eye
 			// [Kaori-Chani] features/net-snapshot: a warp that clears the interpolation is a jump.
 			zx::netsnapshot::NoteWarp(activator, reference, flags);
 			const char *statename = argCount > 6 ? FBehavior::StaticLookupString(args[6]) : NULL;
@@ -14250,6 +14252,18 @@ scriptwait:
 
 		// [CW] Begin team additions.
 		case PCD_GETTEAMPLAYERCOUNT:
+			// [Doruk-Aksoy] features/acs-parity: UZDoom's LSPEC5EX is 381 too, so a map built for UZDoom calls Floor_Stop and the like here.
+			if ( zx::acsparity::ComputeIsWideSpecial( LittleLong( *pc ), sp ))
+			{
+				FuaSpecial( NEXTWORD,
+					STACK( 5 ) & specialargmask,
+					STACK( 4 ) & specialargmask,
+					STACK( 3 ) & specialargmask,
+					STACK( 2 ) & specialargmask,
+					STACK( 1 ) & specialargmask );
+				sp -= 5;
+				break;
+			}
 			STACK( 1 ) = TEAM_CountPlayers( STACK( 1 ));
 			sp--;
 			break;

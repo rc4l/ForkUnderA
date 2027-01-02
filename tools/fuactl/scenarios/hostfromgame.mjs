@@ -1,5 +1,5 @@
 // [MGOOOOOO] A player who hosts from inside the game (fua_hostmap), playing a wad loaded by a path with ".." in it and giving the server a coloured name in dashes: exit 0 when the game joins the server it started, both run the wad, the server has the name that was typed, and a second player is told when the host stops it, by leaving it or by closing the game.
-// [MGOOOOOO] And when a server started from the HOST tab ends for good by STOP SERVER, gives way to one other by SWITCH TO THIS, starts once more by the Disconnect button, which leads back to the last game played here, and leaves its host on the server it was stopped for.
+// [MGOOOOOO] And when a server started from the HOST tab ends for good by STOP SERVER and by the Disconnect button, gives way to one other by SWITCH TO THIS, and leaves its host on the server it was stopped for.
 //
 // The server is held to this machine because its game is (-useip); an engine without that opens it to the network, so give this scenario to a build that has it.
 //
@@ -25,8 +25,7 @@ export const plainName = (name) => String(name ?? "").replace(/\\c|\x1c/g, "").t
 export const TOLD_MS = 4000;
 
 // [MGOOOOOO] The verdict from the game's connection, the wads each side holds, the name in the list, and how long the second player waited for the server's goodbye (null where none came).
-// [MGOOOOOO] `again` is whether Continue started it once more after the host left it, for a host that asked.
-export function judgeHosted(label, { connected, said, wad, held, name, admin, joined, told, again }) {
+export function judgeHosted(label, { connected, said, wad, held, name, admin, joined, told }) {
   if (!connected) return `FAIL ${label}: the game never joined the server it started (${said || "nothing said"})`;
   const faults = [];
   if (!held) faults.push(`the server runs without ${wad}`);
@@ -34,7 +33,6 @@ export function judgeHosted(label, { connected, said, wad, held, name, admin, jo
   if (!admin) faults.push("the game that started it isn't its administrator");
   if (!joined) faults.push("a second player couldn't join it");
   else if (told === null || told > TOLD_MS) faults.push(`the second player was left waiting when the host stopped it (${told === null ? "never told" : `told after ${told} ms`})`);
-  if (again === false) faults.push("Continue didn't start it again");
   return faults.length ? `FAIL ${label}: ${faults.join("; ")}` : `PASS ${label}: the game joined the server it started, which runs ${wad} under the name that was typed and told the second player it was closing after ${told} ms`;
 }
 
@@ -46,8 +44,8 @@ const joinedWithin = async (c, ms) => {
 // [MGOOOOOO] The two servers the HOST tab offers, the second in another wad.
 export const PRESETS = [{ id: "zxone", name: "Room One", wad: buildWadDownloadWad }, { id: "zxtwo", name: "Room Two", wad: buildUpdatedWad }];
 
-// [MGOOOOOO] The engine in a folder of its own with PRESETS in its catalogue and `files` beside it, linked rather than copied where that can be done.
-export function engineWithPresets(engine, files) {
+// [MGOOOOOO] The engine in a folder of its own with `presets` in its catalogue and `files` beside it, linked rather than copied where that can be done.
+export function engineWithPresets(engine, files, presets = PRESETS) {
   const dir = tempDir("hostfromgame-"), from = path.dirname(engine);
   const parts = fs.readdirSync(from).filter((f) => /\.(pk3|wad|dll|dylib)$|\.so(\.\d+)*$/i.test(f)).map((f) => path.join(from, f));
   for (const f of [engine, ...parts, ...files]) {
@@ -55,7 +53,7 @@ export function engineWithPresets(engine, files) {
     if (fs.existsSync(to)) continue;
     try { fs.linkSync(fs.realpathSync(f), to); } catch { fs.copyFileSync(f, to); }
   }
-  for (const { id, name, wad } of PRESETS) {
+  for (const { id, name, wad } of presets) {
     const lump = wad(), folder = path.join(dir, "catalogue", id), file = `${id}.wad`;
     fs.mkdirSync(folder, { recursive: true });
     fs.writeFileSync(path.join(dir, file), lump);
@@ -70,13 +68,14 @@ export function engineWithPresets(engine, files) {
 export const WATCHED_MS = 8000;
 
 // [MGOOOOOO] The verdict on a button, from how many servers the game started in all, whether it is on one, whether its own still holds its port, and whether the server it went to has it.
-export function judgeButton(label, { button, ready, starts, connected, held, there }, want) {
+export function judgeButton(label, { button, ready, starts, connected, held, there, menu }, want) {
   if (!ready) return `FAIL ${label}: the game never got as far as ${button}`;
   const faults = [];
   if (starts !== want.starts) faults.push(`the game started ${starts} servers, not ${want.starts}`);
   if (connected !== want.connected) faults.push(connected ? "it is back on a server" : "it is on no server");
   if (held !== want.held) faults.push(held ? "its own server still runs" : "its own server is gone");
   if (there !== want.there) faults.push(there ? "it is on the other server" : "it isn't on the server it asked for");
+  if (want.menu && !menu) faults.push("the main menu isn't open");
   const place = there ? "the server it asked for" : connected ? "its new server" : "no server";
   return faults.length ? `FAIL ${label}: after ${button} ${faults.join("; ")}` : `PASS ${label}: ${button} left the game on ${place}, with ${starts} started in all`;
 }
@@ -88,7 +87,7 @@ const until = async (is, ms) => { for (const end = Date.now() + ms; Date.now() <
 const BUTTONS = {
   "STOP SERVER": async (c) => { await press(c, "HOST"); await press(c, "STOP SERVER"); },
   "SWITCH TO THIS": async (c) => { await press(c, "HOST"); await press(c, PRESETS[1].name); await press(c, "SWITCH TO THIS"); },
-  "Disconnect": async (c) => { await cap.send(c, "fua_continue"); },
+  "Disconnect": async (c) => { await press(c, "Disconnect"); },
   "JOIN on another server": async (c, elsewhere) => {
     await c.rpc("browser.add", { address: elsewhere });
     await until(async () => (await readMenu(c)).texts.some((t) => t.text.trim() === ELSEWHERE), 8000);
@@ -122,6 +121,7 @@ async function judgeButtons(set, label, { wadPath, config }) {
     got.starts = times("hosting: -iwad");
     got.connected = await joinedWithin(c, 1);
     got.held = !(await udpPortFree(port));
+    got.menu = (await readMenu(c)).texts.some((t) => t.text.trim() === "Main Menu");
     got.there = (await set.server.c.rpc("net.clients", {})).connected > 0;
     if (process.env.ZX_CHANGES_LOG) console.log(heard.text().split("\n").filter((l) => !/^(text|msg|\S+hud) /.test(l)).slice(-(Number(process.env.ZX_CHANGES_LOG) || 60)).join("\n"));
   }
@@ -162,12 +162,6 @@ export async function judgeNetplay(set, label, { wadPath, config }) {
       const t0 = Date.now();
       await cap.send(host.c, config.leave).catch(() => {});
       while (got.told === null && Date.now() - t0 < 12000) { await cap.sleep(100); if (heard()) got.told = Date.now() - t0; }
-      if (config.again) {
-        await cap.sleep(3000);
-        const starts = () => readEngineLog(host.inst).split("\n").filter((l) => l.startsWith("You are the administrator of this server")).length, before = starts();
-        await cap.send(host.c, "fua_continue").catch(() => {});
-        got.again = await until(() => starts() > before, 45000);
-      }
       if (process.env.ZX_CHANGES_LOG) console.log(readEngineLog(guest.inst).split("\n").slice(-12).join("\n"), JSON.stringify(await guest.c.rpc("net.state", {}).catch((e) => String(e))));
     }
   }
@@ -178,10 +172,10 @@ export async function judgeNetplay(set, label, { wadPath, config }) {
 // [MGOOOOOO] How the host goes: a game that closes can't look on as its server ends, so it waits for that.
 // [MGOOOOOO] "address" writes the loopback address the short way, which the server binds and a client on it reads as 127.0.0.1.
 // [MGOOOOOO] The other server answers late, so the goodbye of the one that was stopped comes before it does.
-export const CONFIGS = [{ name: "host", players: 0, leave: "disconnect", again: true }, { name: "quit", players: 0, leave: "quit" }, { name: "address", players: 0, leave: "disconnect", useip: "127.1" },
+export const CONFIGS = [{ name: "host", players: 0, leave: "disconnect" }, { name: "quit", players: 0, leave: "quit" }, { name: "address", players: 0, leave: "disconnect", useip: "127.1" },
   { name: "stop", players: 0, button: "STOP SERVER", want: { starts: 1, connected: false, held: false, there: false } },
   { name: "switch", players: 0, button: "SWITCH TO THIS", want: { starts: 2, connected: true, held: true, there: false } },
-  { name: "again", players: 0, button: "Disconnect", want: { starts: 2, connected: true, held: true, there: false } },
+  { name: "disconnect", players: 0, button: "Disconnect", want: { starts: 1, connected: false, held: false, there: false, menu: true } },
   { name: "elsewhere", players: 0, button: "JOIN on another server", serverCvars: { sv_hostname: ELSEWHERE, fua_net_fakeping: 600 }, want: { starts: 1, connected: true, held: false, there: true } }];
 
 runScenarioIfMain(import.meta.url, () => ({ name: "hostfromgame", wad: buildWadDownloadWad(), maps: ["MAP01"], configs: CONFIGS, judgeNetplay }), compareNetplay);

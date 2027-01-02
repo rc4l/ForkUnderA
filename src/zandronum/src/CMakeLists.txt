@@ -1114,9 +1114,7 @@ set( ONLINE_SOURCES
 	features/server-browser/computation/registrystatus_compute.cpp
 	features/server-browser/computation/browserchrome_compute.cpp
 	features/server-browser/computation/choicerow_compute.cpp
-	features/server-browser/computation/pointerdrag_compute.cpp
 	features/server-browser/computation/browserfocus_compute.cpp
-	features/server-browser/computation/browserhit_compute.cpp
 	features/server-browser/computation/dialog_compute.cpp
 	features/server-browser/computation/pillflow_compute.cpp
 	features/server-browser/computation/flagset_compute.cpp
@@ -1134,13 +1132,10 @@ set( ONLINE_SOURCES
 	features/server-browser/computation/geoiptable_compute.cpp
 	features/server-browser/computation/joinintent_compute.cpp
 	features/server-browser/computation/joinresume_compute.cpp
-	features/server-browser/computation/scrollbar_compute.cpp
 	features/server-browser/computation/replyrouting_compute.cpp
-	features/server-browser/computation/scrollview_compute.cpp
 	features/server-browser/computation/serversearch_compute.cpp
 	features/server-browser/computation/serversort_compute.cpp
 	features/server-browser/computation/versionrelation_compute.cpp
-	features/server-browser/computation/textinput_compute.cpp
 	features/server-browser/computation/tooltip_compute.cpp
 	features/server-browser/computation/stableline_compute.cpp
 	features/server-browser/computation/launcherfields_compute.cpp
@@ -1547,7 +1542,6 @@ add_executable( zdoom WIN32
 	features/replay/computation/replay_compute.cpp
 	features/wadreload/zx_wadreload.cpp
 	features/bot-save/zx_botsave.cpp
-	features/continue/zx_continue.cpp
 	features/controls-search/controlsmenu.cpp
 	features/join-screen/joinscreen.cpp
 	features/host-command/zx_hostcommand.cpp
@@ -1566,6 +1560,8 @@ add_executable( zdoom WIN32
 	# [rc4l] Wad hashing and the search of the player's own folders, which an offline build needs too.
 	features/wad-download/zx_filehash.cpp
 	features/wad-download/zx_wadsearch.cpp
+	# [rc4l] The games in the IWAD folders that go by names of their own.
+	features/iwad-startup/zx_gamefiles.cpp
 	# [rc4l] The player's WAD folders and the OS folder picker that adds them.
 	features/wad-folders/zx_wadfolders.cpp
 	# [Doruk-Aksoy] Settings taken from another port's ini.
@@ -1580,6 +1576,11 @@ add_executable( zdoom WIN32
 	features/menu-focus/zx_focusglow.cpp
 	features/menu-style/browserstyle.cpp
 	features/menu-style/menustyle.cpp
+	features/menu-widgets/listscroll.cpp
+	features/menu-widgets/menupicture.cpp
+	features/menu-widgets/menurate.cpp
+	features/menu-widgets/scrollglide.cpp
+	features/menu-widgets/textbox.cpp
 	features/global-header/computation/globalheader_compute.cpp
 	features/global-header/computation/headerreach_compute.cpp
 	features/panel-menu/panelmenu.cpp
@@ -1732,6 +1733,7 @@ add_executable( zdoom WIN32
 	features/frame/framestall.cpp
 	features/tic-pacing/pacing.cpp
 	features/frame/debugorbit.cpp
+	features/accurate-aim/accurateaim.cpp
 	features/aimassist/aimassist.cpp
 	features/framephase/framephase.cpp
 	features/crash-summary/crashsummary.cpp
@@ -1748,6 +1750,7 @@ add_executable( zdoom WIN32
 	features/jobs/jobs.cpp
 	features/handoff/seam.cpp
 	features/gameloop/loop.cpp
+	features/own-eye/owneye.cpp
 	features/gameloop/hud.cpp
 	features/handoff/effects.cpp
 	features/handoff/snapshot.cpp
@@ -1839,6 +1842,7 @@ add_executable( zdoom WIN32
 	features/horizon/computation/horizon_compute.cpp
 	# [rc4l] The decisions the Diligent backend used to make inline, where they can be tested.
 	features/hwrender/computation/surfaceorder_compute.cpp
+	features/hwrender/computation/heightsplit_compute.cpp
 	features/hwrender/computation/passname_compute.cpp
 	features/hwrender/computation/mirrorsheen_compute.cpp
 	features/hwrender/computation/desaturate_compute.cpp
@@ -1850,6 +1854,7 @@ add_executable( zdoom WIN32
 	features/hwrender/computation/worldpipelines_compute.cpp
 	features/hwrender/computation/materialslots_compute.cpp
 	features/hwrender/computation/backendchoice_compute.cpp
+	features/hwrender/computation/diligentmessage_compute.cpp
 	features/hwrender/computation/fuzz_compute.cpp
 	features/levelmesh/computation/wallglow_compute.cpp
 	features/levelmesh/computation/fogboundary_compute.cpp

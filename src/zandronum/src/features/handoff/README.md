@@ -88,7 +88,7 @@ Generated from the field tables and the `ZX_SEAM` declarations; do not edit by h
 Copied by `features/gamecopy/fields.h`:
 
 - actor: `x`, `y`, `z`, `PrevX`, `PrevY`, `PrevZ`, `velx`, `vely`, `velz`, `angle`, `PrevAngle`, `pitch`, `roll`, `PrevRoll`, `sprite`, `frame`, `scaleX`, `scaleY`, `RenderStyle`, `renderflags`, `renderflags2`, `alpha`, `Translation`, `flags`, `flags2`, `flags3`, `flags5`, `state`, `tics`, `radius`, `renderradius`, `height`, `floorclip`, `floorz`, `ceilingz`, `Speed`, `Sector`, `fua_material`, `fua_materialSlot`, `subsector`, `reactiontime`, `health`
-- actor, worked out by the fill: `who`, `viewHider`, `id`, `type`, `target`, `nextInSector`, `shownSprite`, `shownScaleX`, `shownScaleY`, `visible`, `isPlayer`, `playerIndex`, `inventory`, `cameraIcon`, `bobPosition`, `bobStrength`, `fillcolor`, `attackRadius`, `attackHeight`, `attackRise`, `attackSides`, `playerBody`, `tintActive`, `tintTexture`, `modelFootprint`, `modelReach`, `spriteOffsetX`, `spriteOffsetY`, `viewYaw`, `viewPitch`, `viewRoll`, `absViewAngles`, `leans`, `spriteAngleLock`, `spriteAngle`, `spriteRotation`, `halfTurned`, `reversed`, `prevPitch`, `prevScaleX`, `prevScaleY`, `prevAlpha`, `lightLevel`, `addLightLevel`, `visibleStartAngle`, `visibleEndAngle`, `visibleStartPitch`, `visibleEndPitch`, `angledRollOffset`, `changedModels`
+- actor, worked out by the fill: `who`, `viewHider`, `id`, `type`, `target`, `nextInSector`, `shownSprite`, `shownScaleX`, `shownScaleY`, `carried`, `visible`, `isPlayer`, `playerIndex`, `inventory`, `cameraIcon`, `bobPosition`, `bobStrength`, `fillcolor`, `attackRadius`, `attackHeight`, `attackRise`, `attackSides`, `playerBody`, `tintActive`, `tintTexture`, `modelFootprint`, `modelReach`, `spriteOffsetX`, `spriteOffsetY`, `viewYaw`, `viewPitch`, `viewRoll`, `absViewAngles`, `leans`, `spriteAngleLock`, `spriteAngle`, `spriteRotation`, `halfTurned`, `reversed`, `prevPitch`, `prevScaleX`, `prevScaleY`, `prevAlpha`, `lightLevel`, `addLightLevel`, `visibleStartAngle`, `visibleEndAngle`, `visibleStartPitch`, `visibleEndPitch`, `angledRollOffset`, `changedModels`
 - decal: `LeftDistance`, `Z`, `ScaleX`, `ScaleY`, `Alpha`, `AlphaColor`, `Translation`, `PicNum`, `RenderFlags`, `RenderStyle`, `Sector`
 - flatdecal: `ContactX`, `ContactY`, `ContactZ`, `Normal`, `Travel`, `AnchorSector`, `AnchorPlane`, `AnchorOffset`
 - level: `time`, `maptime`, `flags`, `flags2`, `skyspeed1`, `skyspeed2`, `fadeto`, `outsidefog`
@@ -109,6 +109,7 @@ Seams:
 - `gc/collect` (GameData), `dobjgc.cpp`
 - `gc/full` (Handoff), `dobjgc.cpp`
 - `gc/object` (GameData), `dobject.cpp`
+- `gc/tic_collect` (GameData), `dobjgc.cpp`
 - `handoff/after_tic` (Handoff), `features/gameloop/loop.cpp`
 - `handoff/before_tic` (Handoff), `features/gameloop/loop.cpp`
 - `handoff/effects` (Handoff), `features/handoff/effects.cpp`
@@ -147,5 +148,5 @@ Handed to the handoff, by helper:
 - `QueuedBesideTic`: `features/postprocess/postprocess.cpp`, `features/video-scale/videoscale.cpp`, `features/view-fog/viewfog.cpp`, `s_sound.cpp`
 - `QueuedForHandoff`: `am_map.cpp`, `c_console.cpp`, `features/music-cache/musiccache.cpp`, `menu/menu.cpp`, `r_data/r_translate.cpp`, `r_sky.cpp`, `r_utility.cpp`, `s_sound.cpp`
 - `RunOrQueue`: `features/actormaterials/actormaterials.cpp`, `features/wad-folders/zx_wadfolders.cpp`, `p_conversation.cpp`, `p_user.cpp`
-- `RunOrQueueFor`: `c_cmds.cpp`, `features/config-import/zx_configimport.cpp`, `features/hwrender/diligent/dgdiag.cpp`, `features/hwrender/diligent/dgtexture.cpp`, `features/portals/portalcross.cpp`
+- `RunOrQueueFor`: `c_cmds.cpp`, `features/config-import/zx_configimport.cpp`, `features/hwrender/diligent/dgdiag.cpp`, `features/hwrender/diligent/dgtexture.cpp`, `r_utility.cpp`
 <!-- boundary:end -->

@@ -2,7 +2,7 @@
 // so a port can be checked against upstream's behaviour as well as its code.
 import fs from "node:fs";
 import path from "node:path";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { decodePNG, isBlankImage, pngSize } from "./pngcore.mjs";
 import { launchRenderer, launchBackendApi, BACKEND_API_NAMES } from "./capture.mjs";
@@ -71,27 +71,53 @@ win_h=${height}
 vid_fullscreen=false
 `;
 }
-// [Doruk-Aksoy] Runs UZDoom on `map` of `pk3` and `files` with `chain`, in `dir`, with `ini` added to its config, and returns its log ("" when none) and the folder it ran in, trying again when no log came, as UZDoom now and then stalls at start.
-export function runUzdoomIn({ exe = uzdoomExe(), iwad, pk3, files = [], map = "MAP01", chain, dir, backend = "vulkan", extra = [], size = PARITY_SIZE, ini = "", tries = 2, timeoutMs = 60000, run = spawnSync }) {
+// [Doruk-Aksoy] One UZDoom run's tries: yields each launch as run's arguments, and returns the log ("" when none) and the folder it ran in, trying again when no log came, as UZDoom now and then stalls at start.
+function* uzdoomTries({ exe = uzdoomExe(), iwad, pk3, files = [], map = "MAP01", chain, dir, backend = "vulkan", extra = [], size = PARITY_SIZE, ini = "", tries = 2, timeoutMs = 60000 }) {
   if (!fs.existsSync(exe)) throw new Error(`no UZDoom at ${exe}; build it or set FUACTL_UZDOOM`);
   for (let attempt = 0; attempt < tries; attempt++) {
     const at = tries > 1 ? path.join(dir, `try${attempt + 1}`) : dir;
     fs.mkdirSync(at, { recursive: true });
     fs.writeFileSync(path.join(at, "uzdoom.ini"), uzdoomIni(size) + ini);
     // [Kaori-Chani] Bypassing the execution policy, which on a restricted box refuses the launcher.
-    run("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
+    yield ["powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
       path.join(HERE, "uzdoom-launch.ps1"), "-Exe", exe, "-Dir", at,
       "-TimeoutMs", String(timeoutMs)],
-      { encoding: "utf8", env: { ...process.env, FUACTL_LAUNCH_CMDLINE: uzdoomCommandLine({ exe, ...(iwad ? { iwad } : {}), pk3, files, map, chain, dir: at, backend, extra, size }) } });
+      { encoding: "utf8", env: { ...process.env, FUACTL_LAUNCH_CMDLINE: uzdoomCommandLine({ exe, ...(iwad ? { iwad } : {}), pk3, files, map, chain, dir: at, backend, extra, size }) } }];
     const log = logFileIn(at);
     if (fs.existsSync(log)) return { log: fs.readFileSync(log, "utf8"), dir: at };
   }
   return { log: "", dir };
 }
 
+// [Doruk-Aksoy] Runs UZDoom on `map` of `pk3` and `files` with `chain`, in `dir`, with `ini` added to its config, and returns its log and the folder it ran in, holding this whole process until it quits.
+export function runUzdoomIn({ run = spawnSync, ...opts }) {
+  const tries = uzdoomTries(opts);
+  let step;
+  while (!(step = tries.next()).done) run(...step.value);
+  return step.value;
+}
+
 // [Doruk-Aksoy] runUzdoomIn's log alone.
 export function runUzdoom(opts) {
   return runUzdoomIn(opts).log;
+}
+
+// [Doruk-Aksoy] Runs a program to its end while this process goes on; a program that cannot start settles too, as spawnSync's does.
+export function runBesideUs(cmd, args, opts) {
+  return new Promise((resolve) => spawn(cmd, args, { ...opts, stdio: "ignore" }).once("error", resolve).once("close", resolve));
+}
+
+// [Doruk-Aksoy] runUzdoomIn for a scenario, whose suite runs others in the same process: held by spawnSync, they timed out on answers their engines had sent.
+export async function runUzdoomBesideIn({ run = runBesideUs, ...opts }) {
+  const tries = uzdoomTries(opts);
+  let step;
+  while (!(step = tries.next()).done) await run(...step.value);
+  return step.value;
+}
+
+// [Doruk-Aksoy] runUzdoomBesideIn's log alone.
+export async function runUzdoomBeside(opts) {
+  return (await runUzdoomBesideIn(opts)).log;
 }
 
 // [Doruk-Aksoy] The newest PNG anywhere under `dir`, or null.

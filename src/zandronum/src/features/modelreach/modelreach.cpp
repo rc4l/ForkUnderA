@@ -4,6 +4,7 @@
 #include "features/modelreach/modelreach.h"
 #include "features/modelreach/computation/modelreach_compute.h"
 #include "features/gamecopy/actors.h"           // [Doruk-Aksoy] the records whose reach the fill took
+#include "features/gamecopy/computation/groupindex_compute.h"   // [Doruk-Aksoy] the footprints by the sector they stand on
 #include "features/telemetry/telemetry.h"       // [Doruk-Aksoy] modelreach/prepare
 
 #include "p_local.h"     // [Doruk-Aksoy] the blockmap
@@ -19,7 +20,7 @@ namespace zx { namespace modelreach {
 
 namespace {
 
-// [Doruk-Aksoy] One wide actor's footprint: its box and where its sectors start in g_sectors.
+// [Doruk-Aksoy] One wide actor's footprint: the box its sectors were found under, wider than it by its slack, and where its sectors start in g_sectors.
 struct Footprint
 {
 	unsigned id;
@@ -41,10 +42,12 @@ std::vector<FootLine> g_footLines;
 std::vector<unsigned> g_stamps;         // [Doruk-Aksoy] per sector, the mark it last carried
 unsigned g_stamp = 0;
 
-bool SameBox(const Box &a, const Box &b)
-{
-	return a.left == b.left && a.bottom == b.bottom && a.right == b.right && a.top == b.top;
-}
+// [Doruk-Aksoy] The footprints on each sector, so a view finds those it reached from its own sectors rather than asking every wide actor of the level.
+std::vector<int> g_onSector, g_onSectorStart;
+std::vector<int> g_reachedList;         // [Doruk-Aksoy] the sectors last marked
+std::vector<int> g_feet;                // [Doruk-Aksoy] the footprints standing on any of them, ascending
+std::vector<unsigned> g_footMark;       // [Doruk-Aksoy] per footprint, the mark that last found it
+unsigned g_footSerial = 0;
 
 // [Doruk-Aksoy] The sectors under a box around a record standing in centreSector, from the blockmap's lines as the copy holds them.
 void FindSectors(const Box &box, int centreSector)
@@ -65,6 +68,25 @@ void FindSectors(const Box &box, int centreSector)
 	ComputeFootprintSectors(g_footLines.empty() ? NULL : &g_footLines[0], (int)g_footLines.size(), box, centreSector, g_found);
 }
 
+void MarkFeet()
+{
+	g_feet.clear();
+	if (g_reachedList.empty()) { g_footSerial++; return; }
+	zx::gamecopy::ComputeGroupMembers(&g_reachedList[0], (int)g_reachedList.size(), g_onSectorStart, g_onSector, g_footMark, ++g_footSerial, g_feet);
+	std::sort(g_feet.begin(), g_feet.end());
+}
+
+// [Doruk-Aksoy] The footprints filed by sector again, what is marked with them.
+void FileFootprints()
+{
+	static std::vector<int> owner;
+	owner.clear();
+	for (size_t i = 0; i < g_foot.size(); i++) owner.insert(owner.end(), g_foot[i].count, (int)i);
+	zx::gamecopy::ComputeGroupIndex(g_sectors.data(), owner.data(), (int)owner.size(), numsectors, g_onSectorStart, g_onSector);
+	g_footMark.assign(g_foot.size(), 0);
+	MarkFeet();
+}
+
 } // namespace
 
 void PrepareWide()
@@ -81,6 +103,7 @@ void PrepareWide()
 	ComputeSortFootprintIds(g_ids.empty() ? NULL : &g_ids[0], (int)g_ids.size(), g_lastById);
 	g_ids.clear();
 	int cursor = 0;
+	bool moved = false;   // [Doruk-Aksoy] whether any footprint is not at its place of the last fill, over the same sectors
 	g_foot.clear();
 	g_sectors.clear();
 	g_wide.clear();
@@ -95,19 +118,25 @@ void PrepareWide()
 		const zx::gamecopy::ActorRecord &r = records[i];
 		Footprint f;
 		f.id = r.id;
-		f.box = ComputeFootprintBox(FIXED2DBL(r.PrevX), FIXED2DBL(r.PrevY), FIXED2DBL(r.x), FIXED2DBL(r.y), r.modelFootprint);
+		const Box box = ComputeFootprintBox(FIXED2DBL(r.PrevX), FIXED2DBL(r.PrevY), FIXED2DBL(r.x), FIXED2DBL(r.y), r.modelFootprint);
+		const double slack = ComputeReachSlack(r.modelFootprint);
 		f.first = (int)g_sectors.size();
 		const int lastCount = (int)g_lastFoot.size();
 		const int last = ComputeLastFootprintOf(g_lastById.empty() ? NULL : &g_lastById[0], lastCount, cursor, cursor < lastCount ? g_lastFoot[cursor].id : 0u, r.id);
 		if (last >= 0) cursor = last + 1;
-		if (last >= 0 && SameBox(g_lastFoot[last].box, f.box))
+		moved |= last != (int)g_foot.size();
+		if (last >= 0 && ComputeFootprintServes(g_lastFoot[last].box, box, slack))
 		{
-			// [Doruk-Aksoy] An actor that has not moved stands over the sectors it stood over.
+			// [Doruk-Aksoy] An actor that has moved less than its slack stands over the sectors it stood over.
 			const Footprint &was = g_lastFoot[last];
+			f.box = was.box;
 			g_sectors.insert(g_sectors.end(), g_lastSectors.begin() + was.first, g_lastSectors.begin() + was.first + was.count);
 		}
 		else
 		{
+			moved = true;
+			f.box = ComputeWidenedBox(box, slack);
+			ZX_COUNT("modelreach/searched", "actors", 1);
 			FindSectors(f.box, int(r.Sector - sectors));
 			g_sectors.insert(g_sectors.end(), g_found.begin(), g_found.end());
 		}
@@ -116,6 +145,7 @@ void PrepareWide()
 		g_ids.push_back(f.id);
 		g_wide.push_back(i);
 	}
+	if (moved || g_foot.size() != g_lastFoot.size() || g_onSectorStart.size() != (size_t)numsectors + 1) FileFootprints();
 	ZX_COUNT("modelreach/wide", "actors", g_wide.size());
 }
 
@@ -125,36 +155,50 @@ const int *WideRecords(int &count)
 	return g_wide.empty() ? NULL : &g_wide[0];
 }
 
+// [Doruk-Aksoy] Where a record's footprint is in g_foot, -1 for one that is not wide.
+static int FootprintAt(int record)
+{
+	const std::vector<int>::const_iterator at = std::lower_bound(g_wide.begin(), g_wide.end(), record);
+	return at == g_wide.end() || *at != record ? -1 : int(at - g_wide.begin());
+}
+
 const int *FootprintSectors(int record, int &count)
 {
-	count = 0;
-	const std::vector<int>::const_iterator at = std::lower_bound(g_wide.begin(), g_wide.end(), record);
-	if (at == g_wide.end() || *at != record) return NULL;
-	const Footprint &f = g_foot[at - g_wide.begin()];
-	count = f.count;
-	return f.count > 0 ? &g_sectors[f.first] : NULL;
+	const int at = FootprintAt(record);
+	count = at >= 0 ? g_foot[at].count : 0;
+	return count > 0 ? &g_sectors[g_foot[at].first] : NULL;
+}
+
+// [Doruk-Aksoy] A new mark over sectors at(0) to at(count - 1), those off the map left out.
+template <class At> static void MarkSectors(int count, At at)
+{
+	if (g_stamps.size() != (size_t)numsectors) g_stamps.assign(numsectors, 0);
+	g_stamp++;
+	g_reachedList.clear();
+	for (int i = 0; i < count; i++)
+	{
+		const int s = at(i);
+		if (s < 0 || s >= numsectors) continue;
+		g_stamps[s] = g_stamp;
+		g_reachedList.push_back(s);
+	}
+	MarkFeet();
 }
 
 void MarkReached(const int *list, int count)
 {
-	if (g_stamps.size() != (size_t)numsectors) g_stamps.assign(numsectors, 0);
-	g_stamp++;
-	for (int i = 0; i < count; i++)
-		if (list[i] >= 0 && list[i] < numsectors) g_stamps[list[i]] = g_stamp;
+	MarkSectors(count, [list](int i) { return list[i]; });
 }
 
 void MarkReached(sector_t *const *list, int count)
 {
-	if (g_stamps.size() != (size_t)numsectors) g_stamps.assign(numsectors, 0);
-	g_stamp++;
-	for (int i = 0; i < count; i++) g_stamps[list[i] - sectors] = g_stamp;
+	MarkSectors(count, [list](int i) { return int(list[i] - sectors); });
 }
 
 bool FootprintReached(int record)
 {
-	int count;
-	const int *list = FootprintSectors(record, count);
-	return g_stamps.empty() ? false : ComputeAnyReached(list, count, &g_stamps[0], (int)g_stamps.size(), g_stamp);
+	const int at = FootprintAt(record);
+	return at >= 0 && g_footMark[at] == g_footSerial;
 }
 
 bool Reached(const sector_t *sector)
@@ -194,8 +238,8 @@ void EachWideMissed(void (*actor)(int record))
 {
 	int count;
 	const zx::gamecopy::ActorRecord *records = zx::gamecopy::Actors(count);
-	for (size_t i = 0; i < g_wide.size(); i++)
-		if (g_wide[i] < count && !Reached(records[g_wide[i]].Sector) && FootprintReached(g_wide[i])) actor(g_wide[i]);
+	for (int f : g_feet)
+		if (g_wide[f] < count && !Reached(records[g_wide[f]].Sector)) actor(g_wide[f]);
 }
 
 }} // namespace zx::modelreach

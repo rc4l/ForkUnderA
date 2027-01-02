@@ -37,6 +37,8 @@
 **
 */
 
+#include <set>
+#include <string>
 #include "actor.h"
 #include "sc_man.h"
 #include "tarray.h"
@@ -3167,6 +3169,9 @@ FState *FxMultiNameState::FindIn(const PClass *cls) const
 		? cls->ActorInfo->FindState(names.Size(), const_cast<FName *>(&names[0])) : NULL;
 }
 
+// [Doruk-Aksoy] The missing jump labels printed since the classes were loaded, above StateParams since its destructor clears this.
+static std::set<std::string> g_missingJumpsTold;
+
 ExpVal FxMultiNameState::EvalExpression (AActor *self)
 {
 	ExpVal ret;
@@ -3174,14 +3179,14 @@ ExpVal FxMultiNameState::EvalExpression (AActor *self)
 	ret.pointer = self->GetClass()->ActorInfo->FindState(names.Size(), &names[0]);
 	if (ret.pointer == NULL)
 	{
-		const char *dot="";
-		Printf("Jump target '");
+		FString label;
 		for (unsigned int i=0;i<names.Size();i++)
 		{
-			Printf("%s%s", dot, names[i].GetChars());
-			dot = ".";
+			if (i > 0) label += '.';
+			label += names[i].GetChars();
 		}
-		Printf("' not found in %s\n", self->GetClass()->TypeName.GetChars());
+		const std::string text = zx::decorateuzdoom::ComputeMissingJumpText(g_missingJumpsTold, label.GetChars(), self->GetClass()->TypeName.GetChars());
+		if (!text.empty()) Printf("%s", text.c_str());
 	}
 	return ret;
 }
@@ -3213,6 +3218,7 @@ void FStateExpressions::Clear()
 		}
 	}
 	expressions.Clear();
+	g_missingJumpsTold.clear();
 }
 
 unsigned int FxActionSpecialResolveCount()

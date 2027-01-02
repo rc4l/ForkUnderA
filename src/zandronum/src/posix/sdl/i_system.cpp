@@ -444,7 +444,7 @@ static int ImportThenRescan (size_t index)
 {
 	std::string note;
 	const std::string path = zx::configimport::StartupInis()[index].path;
-	if (!zx::configimport::ImportAtStartup (path, note))
+	if (!zx::configimport::ImportAtStartup (path, false, note))
 		fprintf (stderr, "%s\n", note.c_str());
 	return zx::kIwadPickRescan;
 }
@@ -836,7 +836,7 @@ int I_FindAttr (findstate_t *fileinfo)
 	return 0;
 }
 
-// Clipboard support requires GTK+
+// Clipboard support comes from GTK+, or from the SDL layer's host without it
 // TODO: GTK+ uses UTF-8. We don't, so some conversions would be appropriate.
 void I_PutInClipboard (const char *str)
 {
@@ -856,6 +856,8 @@ void I_PutInClipboard (const char *str)
 		}
 		*/
 	}
+#else
+	zx::sdlhost::PutInClipboard(str);
 #endif
 }
 
@@ -877,6 +879,9 @@ FString I_GetFromClipboard (bool use_primary_selection)
 			}
 		}
 	}
+#else
+	// [rc4l] Only GTK reads what is merely selected.
+	if (!use_primary_selection) return zx::sdlhost::GetFromClipboard().c_str();
 #endif
 	return "";
 }

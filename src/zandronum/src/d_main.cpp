@@ -72,7 +72,6 @@
 #include "features/draw2d/record.h"
 #include "features/frame/playerview.h"   // [rc4l] FrameClock
 #include "features/hwrender/backendonly.h"
-#include "features/continue/zx_continue.h"
 #include "features/identity/zx_identity.h"
 #include "features/updater/zx_updater.h" // [rc4l] background auto-update check
 #include "features/wad-download/zx_waddownload.h" // [rc4l] background WAD downloads
@@ -83,6 +82,7 @@
 #include "features/server-hosting/zx_hostwatchdog.h" // [rc4l] and dying with the game that started us
 #include "features/port-mapping/zx_portmap.h" // [rc4l] and giving back any port we asked for
 #include "features/server-browser/zx_joinserver.h" // [rc4l] a failed join lands in the browser
+#include "features/global-header/zx_globalheader.h" // [rc4l] Disconnect lands in the main menu
 #include "features/speedometer/speedometer.h" // [MobiusU9B] on-screen speed readout
 #include "features/startup/zx_startup.h"   // [Doruk-Aksoy] the startup window kept answering
 #include "s_sound.h"
@@ -186,6 +186,7 @@
 #include "features/framephase/framephase.h"   // [rc4l] FrameBoundary and the main loop's phases
 #include "features/handoff/seam.h"   // [rc4l] NoteMainThread
 #include "features/gamecopy/gamecopy.h"   // [rc4l] FillMap
+#include "features/own-eye/owneye.h"   // [Doruk-Aksoy] PrepareFrame
 #include "features/gamecopy/players.h"    // [rc4l] the eye's FOV
 #include "features/decorate-uzdoom/classprops.h"   // [Doruk-Aksoy] CameraFOV
 #include "features/gameloop/loop.h"       // [rc4l] FrameBegins, FrameEnds
@@ -708,6 +709,7 @@ CUSTOM_CVAR (Int, zadmflags, 0, CVAR_SERVERINFO | CVAR_CAMPAIGNLOCK | CVAR_GAMEP
 
 CVAR (Flag, sv_noidentifytarget,			zadmflags, ZADF_NO_IDENTIFY_TARGET);
 CVAR (Flag, sv_fua_noidentifyactors,		zadmflags, ZADF_FUA_NO_IDENTIFY_ACTORS); // [MobiusU9B] features/crosshair
+CVAR (Flag, sv_accuratecrosshair,		zadmflags, ZADF_ACCURATE_CROSSHAIR); // [Doruk-Aksoy] features/accurate-aim
 CVAR (Flag, sv_applylmsspectatorsettings,	zadmflags, ZADF_ALWAYS_APPLY_LMS_SPECTATORSETTINGS);
 CVAR (Flag, sv_nocoopinfo,			zadmflags, ZADF_NO_COOP_INFO);
 CVAR (Flag, sv_unblockplayers,			zadmflags, ZADF_UNBLOCK_PLAYERS);
@@ -1049,7 +1051,7 @@ void D_RunHandoffWork ()
 	zx::waddownload::Tick(); // [rc4l] drains the WAD downloader's log + fires its completion (main thread)
 	zx::wadserve::Tick(); // [rc4l] server side: binds/rebinds the WAD listener, snapshots its config, drains its log
 	zx::JoinTick(); // [rc4l] puts a failed join back in the server browser instead of a bare console
-	zx::Continue_Tick(); // [rc4l] finishes a Continue that had to reload the WAD set first
+	zx::GlobalHeader_Tick(); // [rc4l] opens the main menu after a pressed Disconnect
 	zx::HostTick(); // [rc4l] client side: drains our own server's output and watches it come up or fall over
 	MCP_Bridge_Poll();
 }
@@ -1143,6 +1145,8 @@ void D_Display ()
 
 	// [Doruk-Aksoy] features/gamecopy: this frame's pose of the records, after any fill and before the views, inline or beside a tic.
 	zx::gamecopy::PoseFrame ();
+	// [Doruk-Aksoy] And the local player's own move, with what they carry, as the tic in flight made it.
+	zx::owneye::PrepareFrame ();
 
 	// [rc4l] features/hwrender: last frame's 2D is dead -- the HUD moves, text scrolls, menus open.
 	// Dropped here rather than after the render so that everything drawn this frame, including the
@@ -3764,6 +3768,13 @@ void D_DoomMain (void)
 			Printf ("D_CheckNetGame: Checking network game status.\n");
 			StartScreen->LoadingStatus ("Checking network game status.", 0x3f);
 			D_CheckNetGame ();
+		}
+		else
+		{
+			// [Doruk-Aksoy] The class numbers are the last files' own, so the player's is looked up by name again (features/playerclass-fallback).
+			for (int i = 0; i < MAXPLAYERS; ++i)
+				players[i].CurrentPlayerClass = 0;
+			D_SetupUserInfo ();
 		}
 
 		// [BC] 

@@ -772,6 +772,9 @@ static int ParseIntPropertyTerm(FScanner &sc, PClass *cls)
 	}
 
 	sc.MustGetString();
+	if (zx::ComputeIsEmptyPropertyNumber(sc.String))
+		return 0;
+
 	FCompileContext ctx(cls, true, true);
 	PSymbol *sym = ctx.FindInClass(sc.String);
 	if (sym == NULL)

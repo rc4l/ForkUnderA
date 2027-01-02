@@ -1,7 +1,16 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import net from "node:net";
+import { Worker } from "node:worker_threads";
 import { BridgeClient, helloTimeoutMessage } from "../src/client.mjs";
+
+// [Doruk-Aksoy] A healthy engine in a thread of its own: it answers each request 30 ms on, whatever holds this thread.
+const ENGINE = `
+const net = require("node:net"), { parentPort } = require("node:worker_threads");
+net.createServer((s) => {
+  s.on("error", () => {});
+  s.on("data", (d) => { for (const line of String(d).split("\\n").filter(Boolean)) setTimeout(() => s.write(JSON.stringify({ id: JSON.parse(line).id, ok: true, result: { gametic: 1 } }) + "\\n"), 30); });
+}).listen(0, "127.0.0.1", function () { parentPort.postMessage(this.address().port); });`;
 
 // [rc4l] Two fuactl commands at once ended one with a bare "hello timeout"; a connection the engine takes but never greets now says what that can mean.
 test("a connection that is never greeted says why it waited", async () => {
@@ -46,4 +55,37 @@ test("an engine's waits stretch while it holds a slow cvar, from its launch or i
   assert.equal(sent.length, 3);
   for (const { reject } of c.pending.values()) reject(new Error("done"));
   for (const p of calls) await assert.rejects(p, /done/);
+});
+
+// [Doruk-Aksoy] A suite's scenarios share one process, and one that held it past another's 8 s (UZDoom run to its end) failed the other on an answer already in its socket.
+test("an answer that came while this process was held is read, not timed out", async () => {
+  const engines = [new Worker(ENGINE, { eval: true }), new Worker(ENGINE, { eval: true })];
+  const [holder, waiter] = [new BridgeClient(), new BridgeClient()];
+  try {
+    const ports = await Promise.all(engines.map((w) => new Promise((r) => w.once("message", r))));
+    await holder.connect(ports[0]);
+    await waiter.connect(ports[1]);
+    for (let i = 0; i < 3; i++) {
+      const own = holder.rpc("sim.tic");
+      await new Promise((r) => setTimeout(r, 15));
+      const answer = waiter.rpc("sim.tic", {}, 100);
+      const settled = assert.doesNotReject(answer);
+      await own;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 200);
+      await settled;
+      assert.deepEqual(await answer, { gametic: 1 });
+    }
+  } finally {
+    holder.close();
+    waiter.close();
+    await Promise.all(engines.map((w) => w.terminate()));
+  }
+});
+
+test("an engine that never answers still times out", async () => {
+  const c = new BridgeClient();
+  c.sock = { write: () => {} };
+  await assert.rejects(c.rpc("sim.tic", {}, 20), /^Error: rpc timeout: sim\.tic/);
+  assert.equal(c.pending.size, 0);
+  await assert.rejects(c.waitEvent("stepped", 20), /event timeout: stepped/);
 });

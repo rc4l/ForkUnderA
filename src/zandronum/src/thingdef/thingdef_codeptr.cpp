@@ -133,6 +133,7 @@
 #include "features/blockmap-filter/cellarrays.h"	// [Doruk-Aksoy] zx::cells::Refresh
 #include "features/decorate-blocks/blocks.h"	// [Doruk-Aksoy] a { } block's jumps
 #include "features/decorate-blocks/computation/blocks_compute.h"	// [Doruk-Aksoy] a { } block's native field writes
+#include "features/own-eye/owneye.h"	// [Doruk-Aksoy] Placed
 #include "features/warp/warp.h"	// [Doruk-Aksoy] ThingWarp, UZDoom's P_Thing_Warp
 #include "features/sticky/sticky.h"	// [MGOOOOOO] A_fua_Stick, A_fua_Unstick
 #include "p_effect.h"	// [Doruk-Aksoy] P_SpawnAcsParticle for A_SpawnParticle
@@ -140,6 +141,7 @@
 #include "features/decorate-uzdoom/clientside.h"   // [Doruk-Aksoy] UZDoom's client-side actors
 #include "features/effects/effects.h"   // [Doruk-Aksoy] StandInToken, an effect record's own inventory tokens
 #include "features/actor-refs/actorrefs.h"	// [Doruk-Aksoy] GivenTid
+#include "features/accurate-aim/accurateaim.h"	// [Doruk-Aksoy] HitscanZ
 
 static FRandom pr_camissile ("CustomActorfire");
 static FRandom pr_camelee ("CustomMelee");
@@ -5774,8 +5776,8 @@ bool zx::decorateuzdoom::CheckLOF(AActor *self, int flags, fixed_t range, fixed_
 
 		x1 = self->x;
 		y1 = self->y;
-		// [MGOOOOOO] From the feet, or by default from where a hitscan fires, P_RailShootZ's height.
-		z1 = (flags & CLOFF_FROMBASE) ? zx::reversegravity::AttackZ (self, offsetheight) : P_RailShootZ (self, offsetheight, 0);
+		// [MGOOOOOO] From the feet, or by default from where a hitscan fires.
+		z1 = (flags & CLOFF_FROMBASE) ? zx::reversegravity::AttackZ (self, offsetheight) : zx::accurateaim::HitscanZ (self, offsetheight);
 
 		if (target)
 		{
@@ -8100,6 +8102,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_Warp)
 		ACTION_SET_RESULT(false);
 		return;
 	}
+	zx::owneye::Placed((flags & zx::warp::kMovePtr) ? reference : self);	// [Doruk-Aksoy] features/own-eye
 	// [Kaori-Chani] features/net-snapshot: a warp that clears the interpolation is a jump.
 	zx::netsnapshot::NoteWarp(self, reference, flags);
 

@@ -22,6 +22,8 @@
   FuaPointer.guard(canvas, log);
   // [rc4l] SDL told of every change of the canvas's size, so the mouse is scaled alike on both axes (pointer.js).
   FuaPointer.followSize(canvas, window, window.ResizeObserver);
+  // [rc4l] The player's clipboard for the engine's text boxes, ahead of SDL's own key handling (clipboard.js).
+  const clipboard = FuaClipboard.clipboard({ win: window, log });
 
   // [rc4l] A file the player saves from the page: a crash report, a screenshot or a telemetry file.
   function download(blob, name) {
@@ -221,6 +223,7 @@
     answer = given.answer;
     for (const f of answer ? answer.files : []) Module.FS.writeFile('/' + f.name, new Uint8Array(f.data));
     Module.fuaCopies = FuaCopies.copies();
+    Module.fuaClipboard = clipboard;
     Module.fuaSite = FuaSite.site({ copies: Module.fuaCopies, FS: Module.FS, log });
     if (folder.ready) Module.fuaFolder = FuaFolder.forEngine(folder, Module.fuaCopies, Module.FS, log);
     setStatus('Launching FUA...', 1);

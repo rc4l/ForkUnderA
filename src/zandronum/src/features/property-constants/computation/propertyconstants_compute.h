@@ -20,6 +20,9 @@ enum class PropertyConstantKind
 // [Doruk-Aksoy] Why that name cannot give the value, worded to follow it in a script message, or NULL when it can.
 const char *ComputePropertyConstantProblem(PropertyConstantKind kind);
 
+// [Doruk-Aksoy] Whether a term's text is the empty string, which Zandronum and UZDoom read as 0 (`PoisonDamage ""`).
+bool ComputeIsEmptyPropertyNumber(const char *text);
+
 } // namespace zx
 
 #endif // ZX_PROPERTYCONSTANTS_COMPUTE_H

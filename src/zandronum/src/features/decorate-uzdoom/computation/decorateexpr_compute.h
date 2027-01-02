@@ -5,6 +5,7 @@
 #define ZX_DECORATEEXPR_COMPUTE_H
 
 #include <cstdint>
+#include <set>
 #include <string>
 
 namespace zx { namespace decorateuzdoom {
@@ -67,6 +68,9 @@ bool ComputeArrayIndexInBounds(int index, int size);
 
 // [Doruk-Aksoy] A fault met while a script runs, as printed: what went wrong, the class it ran in and the script line it came from.
 std::string ComputeRuntimeFaultText(const char *what, const char *className, const char *file, int line);
+
+// [Doruk-Aksoy] What to print for a jump to a label className lacks, empty once told holds that class and label.
+std::string ComputeMissingJumpText(std::set<std::string> &told, const char *label, const char *className);
 
 }} // namespace zx::decorateuzdoom
 

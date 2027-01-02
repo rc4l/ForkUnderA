@@ -41,6 +41,7 @@
 #include "po_man.h"
 #include "farchive.h"
 #include "features/gamecopy/gamecopy.h"   // [rc4l] CopyForRender
+#include <utility>   // [Doruk-Aksoy] std::move
 #include "features/interpolation/computation/retire_compute.h"   // [Doruk-Aksoy] when an interpolation no thinker holds is retired
 #include "features/net-session/netrole.h"   // [Doruk-Aksoy] zx::net::IsServer, since a server retires one on release
 
@@ -477,12 +478,12 @@ void DSectorPlaneInterpolation::Restore()
 	if (!ceiling)
 	{
 		sector->floorplane.d = bakheight;
-		sector->SetPlaneTexZ(sector_t::floor, baktexz, true);	// [rc4l] interpolation: the one caller that must dirtify (matches upstream)
+		sector->SetPlaneTexZ(sector_t::floor, baktexz);
 	}
 	else
 	{
 		sector->ceilingplane.d = bakheight;
-		sector->SetPlaneTexZ(sector_t::ceiling, baktexz, true);	// [rc4l] interpolation: the one caller that must dirtify (matches upstream)
+		sector->SetPlaneTexZ(sector_t::ceiling, baktexz);
 	}
 	P_RecalculateAttached3DFloors(sector);
 }
@@ -513,7 +514,7 @@ void DSectorPlaneInterpolation::Interpolate(fixed_t smoothratio)
 	baktexz = sector->GetPlaneTexZ(pos);
 
 	*pheight = oldheight + FixedMul(bakheight - oldheight, smoothratio);
-	sector->SetPlaneTexZ(pos, oldtexz + FixedMul(baktexz - oldtexz, smoothratio), true);	// [rc4l] interpolation: must dirtify (matches upstream)
+	sector->SetPlaneTexZ(pos, oldtexz + FixedMul(baktexz - oldtexz, smoothratio));
 	P_RecalculateAttached3DFloors(sector);
 }
 
@@ -892,7 +893,7 @@ void DPolyobjInterpolation::CopyForRender() const
 	blend.oldCY = oldcy;
 	blend.curCX = poly->CenterSpot.x;
 	blend.curCY = poly->CenterSpot.y;
-	zx::gamecopy::GatheringBlends().polys.push_back(blend);
+	zx::gamecopy::GatheringBlends().polys.push_back(std::move(blend));
 }
 
 void DPolyobjInterpolation::Serialize(FArchive &arc)

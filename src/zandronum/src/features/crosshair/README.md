@@ -42,8 +42,9 @@ The client cvars are all `CVAR_ARCHIVE | CVAR_GLOBALCONFIG` and clamped on set.
 ## How it is drawn
 
 - `ComputeCrosshairRect` runs the stock size maths on the same 64-bit fixed-point values and with the same `Fixed64Mul` as `FixedMul`. At scale 1 and offset 0 it is bit-identical to the old inline code, and a test pins that against a copy of the old formula.
+- `ComputeCrosshairStart` places the image. Stock put the left edge of the middle pixel on the centre, so a scaled crosshair sat half a (scaled) pixel too far right and down; the middle of that pixel goes there now. At the image's own size nothing moves, and an offset that names a tip (Triangle, Angle) is kept.
 - The offsets are relative to the 3D view, not the screen. With the status bar showing (`screenblocks` 10), the centre is the middle of the area above the bar, as it always was.
-- The offset moves the reticle, not where you shoot: shots still use the view's centre. The identify scan, the actor name and the telemeter aim through the drawn crosshair instead (`ComputeReticleDirection`), so the text beside it always describes what is under it. Otherwise a crosshair lowered 2.5% at 1080p reads about 51 units high at 1647 units out.
+- The offset moves the reticle, not where you shoot: shots still use the view's centre, or land exactly on it under `sv_accuratecrosshair` (`features/accurate-aim`). The identify scan, the actor name and the telemeter aim through the drawn crosshair instead (`ComputeReticleDirection`), so the text beside it always describes what is under it. Otherwise a crosshair lowered 2.5% at 1080p reads about 51 units high at 1647 units out.
 - That line is worked out from the running renderer's own projection:
   - GL (`ComputeGLReticleProjection`): the FOV across a 4:3 frame, the aspect ratio, the viewport and the 1.2 pixel stretch with its pitch correction;
   - software: `FocalLengthX`/`FocalLengthY` and y-shearing.

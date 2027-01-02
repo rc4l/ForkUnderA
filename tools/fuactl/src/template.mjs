@@ -173,7 +173,7 @@ export async function compareTemplate({ name, wad, maps, vantages, boxes, sides 
       for (const side of ComputeMatchedSides(sides)) {
         const filePath = side.wad ? writeTemplateFile(`${name}-${side.name}`, side.wad) : wadPath;
         if (side.uzdoom) {
-          const got = uzdoomFrames({ name, filePath, iwad, map, vantages, side: ComputeUzdoomSide(side, pinTics), size });
+          const got = await uzdoomFrames({ name, filePath, iwad, map, vantages, side: ComputeUzdoomSide(side, pinTics), size });
           for (const v of vantages) (frames[v.name] ||= {})[side.name] = decodePNG(got.files[v.name]);
           if (pinTics) tics = got.tics;
           continue;
@@ -295,7 +295,7 @@ export function pickMissing(optionsList, { maps = null, configs = null }) {
   return { maps: missing(maps, "maps"), configs: missing(configs, "configs") };
 }
 
-// [Doruk-Aksoy] The bridge ports one scenario worker owns above its base: a server, its clients, offline instances and continuedisconnect's launch at +9.
+// [Doruk-Aksoy] The bridge ports one scenario worker owns above its base: a server, its clients and offline instances.
 export const WORKER_PORT_SPAN = 20;
 
 export function workerPort(base, worker) {

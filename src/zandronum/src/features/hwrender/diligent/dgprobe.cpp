@@ -29,6 +29,7 @@
 #include "m_argv.h"
 #include "features/hwrender/computation/asyncpipelines_compute.h"
 #include "features/hwrender/computation/backendchoice_compute.h"
+#include "features/hwrender/computation/diligentmessage_compute.h"
 #include "features/hwrender/computation/glapi_compute.h"   // [Doruk-Aksoy] ComputeApiRows, ComputeApiViewportTop
 #include "features/hwrender/backendonly.h"   // [rc4l] PrintDiligentMessages
 #include "features/handoff/seam.h"   // [rc4l] OnMainThread
@@ -50,6 +51,8 @@ EXTERN_CVAR(Bool, fua_dg_async_pipelines)
 
 // [Doruk-Aksoy] The APIs whose devices pretend they cannot start (switch names, as "vulkan,d3d12"), read from the ini before video starts, to walk the fallback on a machine where every device works.
 CVAR(String, fua_dev_fail_apis, "", CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
+// [Doruk-Aksoy] On at launch, the Khronos validation layer checks every Vulkan call and its messages reach the console, for correctness runs only since it slows every frame; read once, when the device is made, and needs the Vulkan SDK's layer installed.
+CVAR(Bool, fua_dg_validation, false, CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
 
 namespace zx { namespace hwrender {
 
@@ -98,11 +101,13 @@ const DeviceApi *ChosenDeviceApi()
 // [rc4l] Diligent's INFO messages are off by default, because they are not for us.
 //
 // They report normal driver bookkeeping -- swapchain present mode, memory pages, and a full dump of
-// every Vulkan extension the device supports -- and they drown the engine console. Warnings and
-// errors always come through: a shader that fails to compile must not be silent, which is the whole
-// reason this callback exists.
+// every Vulkan extension the device supports -- and they drown the engine console. Errors always
+// come through: a shader that fails to compile must not be silent, which is the whole reason this
+// callback exists.
 // [Doruk-Aksoy] It also prints the backend's own progress and setup lines (DgReport).
 CVAR(Bool, fua_dg_verbose, false, CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
+// [Doruk-Aksoy] Diligent's warnings on the console (a sampler a shader left out, say), which tell a player nothing; fua_dg_validation shows them too.
+CVAR(Bool, fua_dg_warnings, false, CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
 
 void DgReport(const char *format, ...)
 {
@@ -123,11 +128,11 @@ static zx::Queue<std::string> &DiligentMessages()
 static void DiligentDebugMessage(Diligent::DEBUG_MESSAGE_SEVERITY sev, const Diligent::Char *msg,
                                  const Diligent::Char *func, const Diligent::Char *file, int line)
 {
-	if (sev == Diligent::DEBUG_MESSAGE_SEVERITY_INFO && !fua_dg_verbose) return;
-	const char *tag = (sev == Diligent::DEBUG_MESSAGE_SEVERITY_ERROR ||
-	                   sev == Diligent::DEBUG_MESSAGE_SEVERITY_FATAL_ERROR) ? "ERROR" :
-	                  (sev == Diligent::DEBUG_MESSAGE_SEVERITY_WARNING) ? "warn" : "info";
-	const std::string text = std::string("[Diligent ") + tag + "] " + (msg ? msg : "(null)") + "\n";
+	const DiligentMessage kind = (sev == Diligent::DEBUG_MESSAGE_SEVERITY_ERROR ||
+	                              sev == Diligent::DEBUG_MESSAGE_SEVERITY_FATAL_ERROR) ? DiligentMessage::Error :
+	                             (sev == Diligent::DEBUG_MESSAGE_SEVERITY_WARNING) ? DiligentMessage::Warning : DiligentMessage::Info;
+	if (!ComputeDiligentMessageShown(kind, fua_dg_verbose, fua_dg_warnings, fua_dg_validation)) return;
+	const std::string text = std::string("[Diligent ") + ComputeDiligentMessageTag(kind) + "] " + (msg ? msg : "(null)") + "\n";
 	if (!zx::handoff::OnMainThread())
 	{
 		DiligentMessages().Push(text);
