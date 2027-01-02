@@ -38,7 +38,7 @@ A link can name a game the player has to bring, since a commercial IWAD is never
 
 ### The player's settings
 
-Every settings file a player has used is kept in their browser, and each page starts on the one it was last on. "Upload an ini" under the game opens the list, where they can switch, rename, download or delete one, or bring one from ForkUnderA, Zandronum, UZDoom or GZDoom (`web/ini.js` decides, `web/inidialog.js` draws, `web/iniformat.js` converts).
+Every settings file a player has used is kept in their browser, and each page starts on the one it was last on. "Upload an ini" under the game opens the list, where they can switch, rename, download or delete one, or bring one from ForkUnderA, Zandronum, UZDoom or GZDoom (`web/ini.js` decides, `web/inidialog.js` draws, `web/iniformat.js` tells which program wrote it). The file is kept as given, and the engine converts it when it starts (`-fua_importconfig`, `features/config-import`).
 
 ### The game's own files
 

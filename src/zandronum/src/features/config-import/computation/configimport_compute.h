@@ -36,8 +36,8 @@ struct ImportSource
 	double version;	// [Doruk-Aksoy] [LastRun] Version, 0 when it has none
 };
 
-// [Doruk-Aksoy] The port that wrote an ini, by its version markers, then its file name, then its sections.
-ImportSource ComputeImportSource(const ConfigText &text, const std::string &fileName);
+// [Doruk-Aksoy] The port that wrote an ini, by its first line, then its version markers, then, when it has a file name, by that and its sections.
+ImportSource ComputeImportSource(const ConfigText &text, const std::string &firstLine, const std::string &fileName);
 
 // [Doruk-Aksoy] The section a setting of ours is saved in, None for one an import leaves alone.
 enum class SettingHome
@@ -62,6 +62,7 @@ struct ImportOptions
 {
 	bool includeUntouched;		// [Doruk-Aksoy] also take the values the old port's player never changed
 	bool windows;				// [Doruk-Aksoy] mouse motion is prescaled differently there
+	bool carried;				// [Doruk-Aksoy] the ini comes from another computer, whose screen, renderer, sound device and connection stay behind
 	std::string game;			// [Doruk-Aksoy] whose value wins for a setting we keep once and the old port kept per game
 	std::string sourceFolder;	// [Doruk-Aksoy] what the old ini's $PROGDIR was, or empty when unknown
 	SettingLookup lookup;
@@ -90,6 +91,12 @@ struct ImportPlan
 
 // [Doruk-Aksoy] What importing `source` over `current` changes.
 ImportPlan ComputeImportPlan(const ConfigText &source, const ImportSource &from, const ConfigText &current, const ImportOptions &options);
+
+// [Doruk-Aksoy] A section's keys after an import: the old port's, and ours on a key it left free whose command only we have.
+std::vector<configmerge::ConfigEntryText> ComputeMergedKeys(const std::vector<configmerge::ConfigEntryText> &imported, const std::vector<configmerge::ConfigEntryText> &ours);
+
+// [Doruk-Aksoy] Turns our own [GlobalSettings] as Windows saved it into one whose mouse turns as far elsewhere, false when Windows did not save it.
+bool ComputeMovedMouse(ConfigSectionText &global);
 
 // [Doruk-Aksoy] Whether two saved values mean the same, however each port writes numbers and booleans.
 bool ComputeSameSettingValue(const std::string &a, const std::string &b);

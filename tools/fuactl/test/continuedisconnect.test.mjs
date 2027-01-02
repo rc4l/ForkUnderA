@@ -1,10 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildContinueDisconnectWad, judgeReturn, judgeRefused, buildRefusedWad, STOOD_WITHIN, CONFIGS } from "../scenarios/continuedisconnect.mjs";
+import { CLASSES, buildContinueDisconnectWad, judgeReturn, judgeRefused, buildRefusedWad, STOOD_WITHIN, CONFIGS, LEAVES } from "../scenarios/continuedisconnect.mjs";
 
 test("the netgame's map is a room of its own with player starts", () => {
   const bytes = buildContinueDisconnectWad().toString("latin1");
   assert.ok(bytes.includes("MAP01") && bytes.includes("TEXTMAP"));
+  for (const c of CLASSES) assert.ok(bytes.includes(`actor ${c} : DoomPlayer`) && bytes.includes(`addplayerclass ${c}\n`));
+  assert.ok(CLASSES.length > 1, "the client's class is past the one class the save's files have");
   assert.deepEqual(CONFIGS, [{ name: "lan", players: 1, serverCvars: { fua_snap: 1, fua_snap_send: 1, fua_snap_nolegacy: 3 } }]);
 });
 
@@ -27,4 +29,9 @@ test("a refused join passes only when it was refused and nothing restarted after
   assert.deepEqual(judgeRefused(false, "Level authentication failed.\nwad_reload: restarting onto the new WAD set..."), ["the refused client restarted into its saved game, though it never got into the server"]);
   assert.deepEqual(judgeRefused(false, "Connecting to 127.0.0.1"), ["the client carrying a file the server lacks was never refused"]);
   assert.deepEqual(judgeRefused(true, ""), ["the client carrying a file the server lacks joined"]);
+});
+
+test("a client leaves by the server's kick and by its own disconnect", () => {
+  const set = { server: { c: "server" } }, client = { c: "client", player: 3 };
+  assert.deepEqual(Object.entries(LEAVES).map(([how, leave]) => [how, ...leave(set, client)]), [["kicked", "server", "kick_idx 3"], ["disconnected", "client", "disconnect"]]);
 });

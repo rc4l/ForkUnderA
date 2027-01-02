@@ -415,7 +415,7 @@ static NSArray* GetKnownExtensions()
 	{
 		const NSInteger picked = [importList indexOfSelectedItem];
 		std::string note;
-		if (picked >= 0 && !zx::configimport::ImportAtStartup(std::string(inis[picked].path), note))
+		if (picked >= 0 && !zx::configimport::ImportAtStartup(std::string(inis[picked].path), false, note))
 			NSLog(@"%s", note.c_str());
 	}
 	[importList release];

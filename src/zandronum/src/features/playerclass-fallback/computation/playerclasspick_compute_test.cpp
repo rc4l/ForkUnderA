@@ -107,3 +107,12 @@ TEST( PlayerClassRegression, UnresolvedNameNoLongerReRollsIntoBotClasses )
 	EXPECT_EQ( ComputePlayerClassPick( -1, false, StreetNinjaMod( )).kind, PickKind::RollRandom );
 }
 
+// ---- A class replaced while nothing can be respawned -----------------------
+
+TEST( PlayerClassRespawn, OnlyAPlayerInALoadedLevelRespawnsForANewClass )
+{
+	EXPECT_TRUE( ComputeNewClassRespawns( true, false, true ));
+	EXPECT_FALSE( ComputeNewClassRespawns( false, false, true )) << "an empty slot";
+	EXPECT_FALSE( ComputeNewClassRespawns( true, true, true )) << "the save brings its own body";
+	EXPECT_FALSE( ComputeNewClassRespawns( true, false, false )) << "a crash: no level to spawn into";
+}
