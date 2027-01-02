@@ -23,10 +23,13 @@ struct TextBoxState
 {
 	int first;			// [rc4l] The leftmost character shown.
 	bool dragging;
+	bool entered;		// [rc4l] Pressed or typed in since it got the keyboard.
+	bool takeAll;		// [rc4l] The press now down selects everything unless it becomes a drag.
+	int clicks;			// [rc4l] How many presses in a row, up to three.
 	int clickTime;		// [rc4l] When it was last pressed, in menu tics.
 	TextHistory history;
 
-	TextBoxState() : first(0), dragging(false), clickTime(-1000) {}
+	TextBoxState() : first(0), dragging(false), entered(false), takeAll(false), clicks(0), clickTime(-1000) {}
 };
 
 // [rc4l] Measured from where the text starts, in the unit of the edges it came from.
@@ -47,8 +50,11 @@ TextBoxView ComputeTextBoxView( const std::vector<int> &edges, const TextInput &
 // [rc4l] The caret position nearest to `x`, measured like the view; left of a scrolled text is the character before it, so a drag there scrolls back.
 size_t ComputeTextCharAt( const std::vector<int> &edges, int first, int x );
 
-// [rc4l] One mouse event on a text box: a press puts the caret, a second takes the word or everything, a drag selects even past the box; true when it was the box's.
+// [rc4l] One mouse event on a text box: a click into it takes everything, one more puts the caret, two in a row take the word and three everything, a drag selects even past the box; true when it was the box's.
 bool StepTextBoxMouse( TextInput &in, TextBoxState &state, PointerEvent event, bool over, size_t at, int now, bool shift );
+
+// [rc4l] Everything taken in a box that a click at `now` opened.
+void TakeWholeText( TextInput &in, TextBoxState &state, int now );
 
 // [rc4l] The lines down that the selection and the caret stand on: the text's own, kept inside the box's frame.
 struct TextBand

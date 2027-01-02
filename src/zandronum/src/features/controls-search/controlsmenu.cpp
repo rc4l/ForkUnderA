@@ -37,6 +37,9 @@ namespace
 
 const int kMaxSearchLength = 32;
 
+// [rc4l] Room between the search box and the rows above and below it, in clean pixels.
+const int kSearchGap = 3;
+
 // [Doruk-Aksoy] A string as drawn: a `$NAME` one is looked up in the string table first.
 std::string Resolved( const char *text )
 {
@@ -262,7 +265,6 @@ class DFUAControlsMenu : public DOptionMenu
 	FOptionMenuDescriptor *mOriginal;
 	FOptionMenuDescriptor mFiltered;
 	FOptionMenuItemControlSearch *mSearch;
-	FOptionMenuItemStaticText *mGap;
 	std::vector<FOptionMenuItemSearchHeading *> mHeadings;
 	std::map<FOptionMenuItem *, int> mRowWidths;
 
@@ -275,18 +277,18 @@ class DFUAControlsMenu : public DOptionMenu
 	std::vector<RowExtra> mExtras;
 	int mGapBelow;
 	int mSearchIndex;
+	int mFirstBelow;		// [rc4l] The original's first row under the search row.
 	bool mStale;
 	std::string mSearched;
 
 public:
-	DFUAControlsMenu( ) : mOriginal( NULL ), mSearch( NULL ), mGap( NULL ), mGapBelow( 0 ), mSearchIndex( 0 ), mStale( false ) { }
+	DFUAControlsMenu( ) : mOriginal( NULL ), mSearch( NULL ), mGapBelow( 0 ), mSearchIndex( 0 ), mFirstBelow( 0 ), mStale( false ) { }
 
 	~DFUAControlsMenu( )
 	{
 		// [Doruk-Aksoy] The rows belong to the shared descriptors, so the copy lets go of them before its array would delete them.
 		mFiltered.mItems.Clear( );
 		delete mSearch;
-		delete mGap;
 		for ( size_t i = 0; i < mHeadings.size( ); ++i )
 			delete mHeadings[i];
 	}
@@ -311,9 +313,12 @@ public:
 		mFiltered.mDrawTop = desc->mDrawTop;
 
 		mSearch = new FOptionMenuItemControlSearch( );
-		mGap = new FOptionMenuItemStaticText( " ", false );
-		mSearchIndex = std::min( std::max( desc->mScrollTop, 0 ), static_cast<int>( desc->mItems.Size( )));
-		mFiltered.mScrollTop = mSearchIndex + 2;
+		mFirstBelow = std::min( std::max( desc->mScrollTop, 0 ), static_cast<int>( desc->mItems.Size( )));
+		// [rc4l] A blank row above the search box gives way to the box's own room.
+		mSearchIndex = mFirstBelow;
+		if (( mSearchIndex > 0 ) && ( RowOf( desc->mItems[mSearchIndex - 1] ).kind == zx::ControlRowKind::Spacer ))
+			--mSearchIndex;
+		mFiltered.mScrollTop = mSearchIndex + 1;
 		mFiltered.mSelectedItem = -1;
 		mFiltered.mScrollPos = 0;
 
@@ -429,7 +434,7 @@ public:
 		{
 			const char *const none = "Nothing found";
 			DrawMenuText( CR_GRAY, ( screen->GetWidth( ) - SmallFont->StringWidth( none ) * CleanXfac_1 ) / 2,
-				( mFiltered.mDrawTop + ( mSearchIndex + 2 ) * zx::OptionRowHeight( ) + 6 ) * CleanYfac_1, none );
+				FixedRowTop( mSearchIndex + 1 ) + 6 * CleanYfac_1, none );
 		}
 	}
 
@@ -437,6 +442,11 @@ protected:
 	int RowGap( int row )
 	{
 		return ( row < static_cast<int>( mExtras.size( ))) ? mExtras[row].gap : 0;
+	}
+
+	int HeadGap( )
+	{
+		return kSearchGap;
 	}
 
 	void DrawRow( int row, int y, int indent )
@@ -528,8 +538,7 @@ private:
 		mGapBelow = 0;
 		for ( int i = 0; i < mSearchIndex; ++i )
 			Add( all[i] );
-		Add( mSearch );
-		Add( mGap );
+		Add( mSearch, ( mSearchIndex > 0 ) ? kSearchGap : 0 );
 		mFiltered.mIndent = mOriginal->mIndent;
 
 		std::vector<zx::ControlRow> found;
@@ -564,11 +573,12 @@ private:
 	void AddHeading( const std::string &label, bool bSection )
 	{
 		mHeadings.push_back( new FOptionMenuItemSearchHeading( label.c_str( ), bSection ));
-		const bool bAfterRow = mFiltered.mItems[mFiltered.mItems.Size( ) - 1]->Selectable( );
+		const bool bFirst = ( static_cast<int>( mFiltered.mItems.Size( )) == mSearchIndex + 1 );
+		const bool bAfterRow = !bFirst && mFiltered.mItems[mFiltered.mItems.Size( ) - 1]->Selectable( );
 		if ( bSection )
 			Add( mHeadings.back( ), bAfterRow ? 3 : 0, 1 );
 		else
-			Add( mHeadings.back( ), 8, 3 );
+			Add( mHeadings.back( ), bFirst ? 0 : 8, 3 );
 	}
 
 	// [rc4l] One row the search keeps, counted in `found` when it can be chosen; a setting that is greyed out is still drawn as itself.
@@ -592,16 +602,16 @@ private:
 	{
 		TArray<FOptionMenuItem *> &all = mOriginal->mItems;
 		std::vector<zx::ControlRow> rows;
-		for ( unsigned i = mSearchIndex; i < all.Size( ); ++i )
+		for ( unsigned i = mFirstBelow; i < all.Size( ); ++i )
 			rows.push_back( RowOf( all[i] ));
 
 		const std::vector<int> kept = zx::ComputeControlFilter( rows, mSearch->Query( ));
 		for ( size_t i = 0; i < kept.size( ); ++i )
 		{
 			if ( Searching( ))
-				AddFound( all[mSearchIndex + kept[i]], rows[kept[i]], false, found );
+				AddFound( all[mFirstBelow + kept[i]], rows[kept[i]], false, found );
 			else
-				Add( all[mSearchIndex + kept[i]] );
+				Add( all[mFirstBelow + kept[i]] );
 		}
 	}
 

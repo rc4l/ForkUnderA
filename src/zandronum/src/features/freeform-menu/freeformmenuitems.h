@@ -406,6 +406,7 @@ public:
 	FString Represent();
 	void Draw(FFreeformMenuDescriptor *desc, int yoffset, bool selected);
 	bool MenuEvent(int mkey, bool fromcontroller);
+	bool MouseEvent(int type, int x, int y);
 };
 
 //=============================================================================
@@ -559,6 +560,7 @@ class FFreeformMenuSliderBase : public FFreeformMenuItem
 	float mMaximum;
 	float mStep;
 	double mMouseStep = -1;	// [rc4l] fua_MouseStep, 0 to drag freely and negative to drag by mStep
+	float mDragFrom = 0;
 	bool mSelectable;
 	FString mSliderText;
 	FTextureID mBackground;

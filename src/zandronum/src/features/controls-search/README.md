@@ -23,7 +23,7 @@ The Options search walks only menus whose rows act the same anywhere: the stock 
 
 - `menu/menudef.cpp` `InitKeySections`: `zx::ControlsSearch_Install` gives `CustomizeControls` its class unless its MENUDEF names one, so a mod that redefines the menu still gets the search.
 - `menu/menudef.cpp` `M_CreateMenus`: `zx::OptionsSearch_Install` does the same for `OptionsMenu`.
-- `menu/menu.h` `DOptionMenu::RowIndent`, `RowGap` and `DrawRow`, called by `menu/optionmenu.cpp` for each row: the search menus place rows one by one.
+- `menu/menu.h` `DOptionMenu::RowIndent`, `RowGap`, `HeadGap` and `DrawRow`, called by `menu/optionmenu.cpp` for each row: the search menus place rows one by one.
 - `CMakeLists.txt`: `controlsmenu.cpp` is in `add_executable` before `zzautozend.cpp` (it uses `IMPLEMENT_CLASS`).
 
 ## Tests

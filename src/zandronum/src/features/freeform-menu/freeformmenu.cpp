@@ -1590,6 +1590,13 @@ bool FFreeformMenuTextField::MenuEvent(int mkey, bool fromcontroller)
 	return FFreeformMenuItem::MenuEvent(mkey, fromcontroller);
 }
 
+bool FFreeformMenuTextField::MouseEvent(int type, int x, int y)
+{
+	const bool used = FFreeformMenuFieldBase::MouseEvent(type, x, y);
+	DTextEnterMenu::TakeWhole(mEditName);
+	return used;
+}
+
 
 //=============================================================================
 //
@@ -2044,6 +2051,11 @@ bool FFreeformMenuSliderBase::MouseEvent(int type, int x, int y)
 		slide_right = slide_left + 10 * SCALEY(8);	// 12 char cells with 8 pixels each.
 	}
 
+	if (type == DMenu::MOUSE_Click)
+	{
+		mDragFrom = GetSliderValue();
+	}
+
 	x = clamp(x, slide_left, slide_right);
 	float v = mMinimum + ((x - slide_left) * (mMaximum - mMinimum)) / (slide_right - slide_left);
 	if (v != GetSliderValue())
@@ -2051,7 +2063,11 @@ bool FFreeformMenuSliderBase::MouseEvent(int type, int x, int y)
 		// [rc4l] Zandronum's own drag already goes by mStep, so that stays for a slider with no fua_MouseStep.
 		SetSliderValue(mMouseStep < 0 ? round(v / mStep) * mStep
 			: (float)zx::slidermousestep::ComputeSliderMouseValue(v, mMinimum, mMaximum, mMouseStep));
-		//S_Sound (CHAN_VOICE | CHAN_UI, "menu/change", snd_menuvolume, ATTN_NONE);
+	}
+	// [rc4l] Once a drag, when it is let go of.
+	if (type == DMenu::MOUSE_Release && GetSliderValue() != mDragFrom)
+	{
+		S_Sound (CHAN_VOICE | CHAN_UI, "menu/change", snd_menuvolume, ATTN_NONE);
 	}
 	if (type == DMenu::MOUSE_Click)
 	{
