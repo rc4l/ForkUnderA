@@ -1,4 +1,4 @@
-// [Doruk-Aksoy] features/config-import on Freedoom 2: exit 0 when a Zandronum and a UZDoom ini each bring their changed settings, keys, aliases and an unloaded mod's keys, leave out untouched old defaults and server settings, write a backup, and all of it is still there in a second launch.
+// [Doruk-Aksoy] features/config-import on Freedoom 2, imported in the game and at a start with -fua_importconfig: exit 0 when a Zandronum and a UZDoom ini each bring their changed settings, keys, aliases and an unloaded mod's keys, leave out untouched old defaults and server settings, write a backup, and all of it is still there in a second launch.
 //
 // usage:  node scenarios/configimport.mjs [port]
 import fs from "node:fs";
@@ -23,6 +23,7 @@ export const CASES = [
       "Doom.DNDKEYS.Bindings": { f: "+dnd_cast" },
     },
     want: { mouse_sensitivity: "2.5", vid_maxfps: "144", crosshair: "3", r_fogmode: "0", r_lightmode: "8", r_seamless: "true", snd_channels: "128" },
+    carried: { mouse_sensitivity: "2.5", vid_maxfps: "500", crosshair: "3", r_fogmode: "2" },
   },
   {
     name: "uzdoom", file: "uzdoom_portable.ini",
@@ -35,6 +36,7 @@ export const CASES = [
     },
     // [Doruk-Aksoy] UZDoom turns less per mouse unit on Windows than elsewhere.
     want: { mouse_sensitivity: process.platform === "win32" ? "2.5" : "3.33333", vid_backend: "3", r_lightmode: "2", crosshair: "5", r_texture_filter: "0", r_texture_filter_anisotropic: "4", cl_run: "true" },
+    carried: { mouse_sensitivity: process.platform === "win32" ? "2.5" : "3.33333", vid_backend: "1", r_lightmode: "8", crosshair: "5", cl_run: "false" },
   },
 ];
 
@@ -67,6 +69,15 @@ export function judgeSaved(label, saved) {
   if (saved["doom.bindings"]?.j !== "+jump") faults.push(`${label}: j is saved as ${saved["doom.bindings"]?.j}, want +jump`);
   if (saved["doom.dndkeys.bindings"]?.f !== "+dnd_cast") faults.push(`${label}: the unloaded mod's key was not saved`);
   if (saved["doom.localserverinfo"]?.sv_cheats === "true") faults.push(`${label}: a server setting came over`);
+  return faults;
+}
+
+// [Doruk-Aksoy] What is wrong with the keys after an import at the start, as `bind KEY` prints each: the old ones, ours on a key they left free only when the command is our own.
+export function judgeKeys(label, { j, comma, t }) {
+  const faults = [];
+  if (!/\+jump/.test(j)) faults.push(`${label}: j says "${j.trim()}", want +jump`);
+  if (!/fua_clip/.test(comma)) faults.push(`${label}: our own command on a free key was lost: "${comma.trim()}"`);
+  if (/messagemode/.test(t)) faults.push(`${label}: a key the old port left free came back: "${t.trim()}"`);
   return faults;
 }
 
@@ -109,17 +120,30 @@ async function runCase(c, port, dir) {
   return faults;
 }
 
+// [Doruk-Aksoy] The old ini as the engine's own config, as the browser page starts it, with the computer's own settings left behind.
+async function runCarried(c, port) {
+  const { GlobalSettings, ...iniSections } = c.ini;
+  let faults = [];
+  await withAttached(launch(port, { cvars: { ...MUTE, fullscreen: 0 }, startCvars: GlobalSettings, iniSections, extraArgs: ["-fua_importconfig"] }), async (cl) => {
+    await cap.waitInLevel(cl, cl.scaled(60000));
+    faults = judgeSettings(`${c.name} carried`, c.carried, await readSettings(cl, c.carried));
+    const bound = async (key) => cap.exec(cl, `bind "${key}"`);
+    faults = faults.concat(judgeKeys(`${c.name} carried`, { j: await bound("j"), comma: await bound(","), t: await bound("t") }));
+  });
+  return faults;
+}
+
 export async function compareConfigImport({ port = 7796 }) {
   const lines = [];
   let failed = 0;
   // [Doruk-Aksoy] Side by side, each on a port and in a folder of its own.
   const results = await Promise.all(CASES.map(async (c, i) => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fuactl-import-"));
-    try { return await runCase(c, port + i, dir); } catch (e) { return [`${c.name}: ${e.message}`]; } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+    try { return (await Promise.all([runCase(c, port + 2 * i, dir), runCarried(c, port + 2 * i + 1)])).flat(); } catch (e) { return [`${c.name}: ${e.message}`]; } finally { fs.rmSync(dir, { recursive: true, force: true }); }
   }));
   results.forEach((faults, i) => {
     for (const fault of faults) lines.push(`FAIL MAP01 ${fault}`);
-    if (!faults.length) lines.push(`PASS MAP01 ${CASES[i].name}: settings, keys and a mod's keys came over and stayed`);
+    if (!faults.length) lines.push(`PASS MAP01 ${CASES[i].name}: settings, keys and a mod's keys came over and stayed, and as the config of a start too`);
     if (faults.length) failed++;
   });
   return { lines, failed };

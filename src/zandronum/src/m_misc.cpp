@@ -82,6 +82,7 @@
 
 #include "menu/menu.h"
 #include "features/save-settings/computation/savesettings_compute.h"
+#include "features/config-import/zx_configimport.h" // [Doruk-Aksoy] ImportCarriedConfig
 #include "features/command-safety/computation/commandsafety_compute.h" // [rc4l] ComputeFileBeside, ComputeOwnExtension
 
 FGameConfigFile *GameConfig;
@@ -458,6 +459,7 @@ void M_LoadDefaults (FIWadManager *iwad_man)
 {
 	GameConfig = new FGameConfigFile(iwad_man);
 	GameConfig->DoGlobalSetup ();
+	zx::configimport::ImportCarriedConfig ();
 	atterm (M_SaveDefaultsFinal);
 }
 
