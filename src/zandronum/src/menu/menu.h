@@ -205,9 +205,10 @@ struct FOptionMenuDescriptor : public FMenuDescriptor
 	bool mDontDim;
 	bool mNetgameOnly; // [TP]
 	bool mRequiresRCON; // [AK]
+	bool mHasSearch; // [rc4l] Its MENUDEF has fua_Search, in front of the row mScrollTop counts to.
 
 	// [BB] The default constructor initializes our custom members.
-	FOptionMenuDescriptor ( ) : mNetgameOnly ( false ), mRequiresRCON ( false ) {}
+	FOptionMenuDescriptor ( ) : mNetgameOnly ( false ), mRequiresRCON ( false ), mHasSearch ( false ) {}
 
 	void CalcIndent();
 	FOptionMenuItem *GetItem(FName name);
@@ -614,6 +615,7 @@ class FSliderItem : public FListMenuItemSelectable
 	int mTrackColor = 0;
 	bool mNumberFits = true;
 	bool mNumberPressed = false;
+	int mDragFrom = 0;
 	char mTyped[8];
 	char mOpened[8];
 
@@ -909,7 +911,7 @@ class DOptionMenu : public DMenu
 
 	void LayoutRows();
 	int FixedRows() const;
-	int RowAtPixel(int y) const;
+	int RowAtPixel(int y);
 	int SelectableFrom(int row, int step) const;
 	void RevealSelected();
 	void Page(int direction);
@@ -925,6 +927,12 @@ protected:
 
 	// [rc4l] Room above one row in menu pixels, for a subclass whose rows are in groups.
 	virtual int RowGap(int row) { return 0; }
+
+	// [rc4l] The same between the rows that stay at the top and the list under them.
+	virtual int HeadGap() { return 0; }
+
+	// [rc4l] Where a row that stays at the top starts, in screen pixels, and for the one after the last where the list does.
+	int FixedRowTop(int row);
 
 	// [rc4l] Shows the list from its top at once, for rows that are no longer the same ones.
 	void ScrollToTop() { mDesc->mScrollPos = 0; mScroll.Jump(); }
@@ -996,6 +1004,9 @@ public:
 
 	// [rc4l] The press that opened it, as if it had been drawn there already.
 	void PressAt(const std::shared_ptr<const zx::TextSurface> &surface, const zx::TextBoxPlace &place, int x, int y);
+
+	// [rc4l] For a field that a click may just have opened on this buffer: everything in it is selected.
+	static void TakeWhole(const char *buffer);
 
 	// [rc4l] Whether this buffer is being typed into now.
 	static bool Editing(const char *buffer);

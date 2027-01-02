@@ -1560,6 +1560,8 @@ add_executable( zdoom WIN32
 	# [rc4l] Wad hashing and the search of the player's own folders, which an offline build needs too.
 	features/wad-download/zx_filehash.cpp
 	features/wad-download/zx_wadsearch.cpp
+	# [rc4l] The games in the IWAD folders that go by names of their own.
+	features/iwad-startup/zx_gamefiles.cpp
 	# [rc4l] The player's WAD folders and the OS folder picker that adds them.
 	features/wad-folders/zx_wadfolders.cpp
 	# [Doruk-Aksoy] Settings taken from another port's ini.

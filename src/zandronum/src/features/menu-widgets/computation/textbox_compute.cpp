@@ -73,6 +73,9 @@ bool StepTextBoxMouse( TextInput &in, TextBoxState &state, PointerEvent event, b
 	if ( drag.consumed )
 	{
 		in = SetCaret( in, at, true );
+		state.takeAll = state.takeAll && !HasSelection( in );
+		if ( state.takeAll && ( event == PointerEvent::Release ))
+			in = SelectAll( in );
 		return true;
 	}
 
@@ -80,16 +83,26 @@ bool StepTextBoxMouse( TextInput &in, TextBoxState &state, PointerEvent event, b
 		return over;
 
 	EndTextRun( state.history );
-	const bool bDouble = ( now - state.clickTime ) < kTextDoubleClickTics;
+	state.clicks = (( now - state.clickTime ) < kTextDoubleClickTics ) ? state.clicks % 3 + 1 : 1;
 	state.clickTime = now;
 
-	// [rc4l] No drag after the second press, which would undo what it just selected.
-	if ( bDouble )
-		in = SelectWordOrAll( in, at );
-	else
+	if ( state.clicks == 1 )
 		in = SetCaret( in, at, shift );
-	state.dragging = !bDouble && BeginDrag( );
+	else
+		in = ( state.clicks == 2 ) ? SelectWordOrAll( in, at ) : SelectAll( in );
+	// [rc4l] No drag after the second press, which would undo what it just selected.
+	state.dragging = ( state.clicks == 1 ) && BeginDrag( );
+	state.takeAll = !state.entered && !shift;
+	state.entered = true;
 	return true;
+}
+
+void TakeWholeText( TextInput &in, TextBoxState &state, int now )
+{
+	in = SelectAll( in );
+	state.entered = true;
+	state.clicks = 1;
+	state.clickTime = now;
 }
 
 TextBand ComputeTextBand(int textY, int fontHeight, int boxY, int boxHeight)

@@ -7,6 +7,8 @@ const FuaWads = createRequire(import.meta.url)('../../../web/wads.js');
 test('an IWAD is known by its header or its extension', () => {
   assert.ok(FuaWads.isIwad('doom2.wad', Uint8Array.from([73, 87, 65, 68])));
   assert.ok(FuaWads.isIwad('game.ipk3', Uint8Array.from([80, 75, 3, 4])));
+  assert.ok(FuaWads.isIwad('game.IPK7', Uint8Array.from([55, 122, 188, 175])));
+  assert.ok(!FuaWads.isIwad('mod.pk7', Uint8Array.from([55, 122, 188, 175])));
   assert.ok(!FuaWads.isIwad('map.wad', Uint8Array.from([80, 87, 65, 68])));
 });
 

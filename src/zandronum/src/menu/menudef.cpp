@@ -1651,6 +1651,21 @@ static void ParseOptionSettings(FScanner &sc)
 //
 //=============================================================================
 
+// [rc4l] fua_Search: the search box stands here, the rows above it stay and the ones below scroll (features/controls-search).
+static void ParseMenuSearch(FScanner &sc, FOptionMenuDescriptor *desc)
+{
+	if (desc->mHasSearch) sc.ScriptError("fua_Search is already in this menu");
+	if (desc->mClass != NULL) sc.ScriptError("fua_Search can't be in a menu with a Class");
+	desc->mHasSearch = true;
+	desc->mScrollTop = desc->mItems.Size();
+}
+
+//=============================================================================
+//
+//
+//
+//=============================================================================
+
 static void ParseOptionMenuBody(FScanner &sc, FOptionMenuDescriptor *desc)
 {
 	sc.MustGetStringName("{");
@@ -1686,6 +1701,7 @@ static void ParseOptionMenuBody(FScanner &sc, FOptionMenuDescriptor *desc)
 			{
 				sc.ScriptError("Unknown menu class '%s'", sc.String);
 			}
+			if (desc->mHasSearch) sc.ScriptError("fua_Search can't be in a menu with a Class");	// [rc4l]
 			desc->mClass = cls;
 		}
 		else if (sc.Compare("Title"))
@@ -1876,6 +1892,7 @@ static void ParseOptionMenuBody(FScanner &sc, FOptionMenuDescriptor *desc)
 			desc->mItems.Push(it);
 		}
 		else if (sc.Compare("fua_MouseStep")) ParseMouseStep(sc, desc);	// [rc4l]
+		else if (sc.Compare("fua_Search")) ParseMenuSearch(sc, desc);	// [rc4l]
 		else if (sc.Compare("screenresolution"))
 		{
 			sc.MustGetString();
@@ -2060,7 +2077,12 @@ static void ParseAddOptionMenu(FScanner &sc)
 	}
 
 	// Reuse the normal option-menu item grammar; ParseOptionMenuBody appends to mItems.
-	ParseOptionMenuBody(sc, static_cast<FOptionMenuDescriptor*>(*pOld));
+	// [rc4l] The menu's own fua_Search doesn't keep an addition from moving the box or giving the menu a Class.
+	FOptionMenuDescriptor *const desc = static_cast<FOptionMenuDescriptor*>(*pOld);
+	const bool hadSearch = desc->mHasSearch;
+	desc->mHasSearch = false;
+	ParseOptionMenuBody(sc, desc);
+	desc->mHasSearch |= hadSearch;
 }
 
 
@@ -2650,7 +2672,7 @@ void M_CreateMenus()
 	BuildPlayerclassMenu();
 	InitCrosshairsList();
 	InitKeySections();
-	zx::OptionsSearch_Install(); // [Doruk-Aksoy] features/controls-search: the Options menu's search across option menus
+	zx::OptionsSearch_Install(); // [Doruk-Aksoy] features/controls-search: the search across option menus, in Options and where fua_Search is
 
 	// [TP] Zandronum additions
 	InitLevelsList();

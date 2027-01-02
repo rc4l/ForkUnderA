@@ -364,6 +364,7 @@ OptionValue ZA_Announcers {}
 OptionMenu "OptionsMenu"
 {
 	Title "OPTIONS"
+	fua_Search // [rc4l] A mod that other ports load puts this in IfOption(fua) { }.
 	Submenu "FUA Options",				"FUAOptions" // [rc4l] ZandroX-specific features, pinned at top
 	Submenu "Multiplayer Options",		"ZA_MultiplayerOptions" // [TP]
 	StaticText " " // [TP]
@@ -719,9 +720,8 @@ OptionValue JoinMenuKeys
 OptionMenu "CustomizeControls"
 {
 	Title "CUSTOMIZE CONTROLS"
-	ScrollTop 2
 	StaticTextSwitchable 	"ENTER to change, BACKSPACE to clear", "Press new key for control, ESC to cancel", "ControlMessage"
-	StaticText 	""
+	fua_Search // [rc4l] The line above stays and the ones below scroll.
 	StaticText 	"Controls", 1
 	Control 	"Fire",					"+attack"
 	Control 	"Secondary Fire",		"+altattack"

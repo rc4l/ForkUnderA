@@ -209,7 +209,24 @@ async function fields(c, checks) {
     checks.push(["a click on the number opens it selected", await value(c, "zx_ow_whole"), "45"]);
   }
 
-  await type(["down", "enter"], " more", ["end"]);
+  const words = (await readMenu(c)).texts.find((t) => t.text.trim() === "old words");
+  checks.push(["a text field shows its text", Boolean(words), true]);
+  if (words) {
+    // [rc4l] The click that opens it takes all of it, as three in a row do; two take the word under them.
+    const at = Math.round(words.x + words.w * 0.7);
+    for (const [times, typed, want] of [[1, "red green", "red green"], [3, "blue sky", "blue sky"], [2, "red", "blue red"]]) {
+      await cap.sleep(600);
+      for (let i = 0; i < times; i++) await click(c, at, words.y + 4);
+      await typeText(c, typed);
+      await menuNav(c, ["enter"]);
+      await cap.sleep(120);
+      checks.push([`${times} click(s) on a text field take ${times === 2 ? "the word" : "all of it"}`, await value(c, "zx_ow_words"), want]);
+    }
+    await cap.exec(c, 'set zx_ow_words "old words"', { quietMs: 200 });
+  }
+  await menuNav(c, ["enter"], { delay: 80 });
+  await typeText(c, " more");
+  await menuNav(c, ["end"], { delay: 80 });
   await chords(c, ["ctrl+shift+left"]);
   await typeText(c, "x");
   await chords(c, ["ctrl+z", "ctrl+backspace"]);
@@ -225,6 +242,12 @@ async function fields(c, checks) {
   await menuNav(c, ["enter"]);
   await cap.sleep(120);
   checks.push(["a freeform field does too", await value(c, "zx_ow_free"), "placed"]);
+  const placed = (await readMenu(c)).texts.find((t) => t.text.trim() === "placed");
+  if (placed) await click(c, placed.x + 6, placed.y + 6);
+  await typeText(c, "clicked");
+  await menuNav(c, ["enter"]);
+  await cap.sleep(120);
+  checks.push(["and is all selected by a click", await value(c, "zx_ow_free"), "clicked"]);
 }
 
 async function colours(c, checks) {
@@ -294,8 +317,10 @@ async function playerName(c, checks) {
   const scale = Math.min(Math.floor(w / 320), Math.floor(h / 200));
   const y = Math.round(h / 2 + ((plain.y * 200) / h - 100 + 3) * scale);
 
+  // [rc4l] The pointer moves on afterwards, which selects nothing once the button is up.
   await click(c, plain.x + 2, y);
-  await chords(c, ["ctrl+a"]);
+  await c.rpc("input.event", mouseMoveEvent(plain.x + 20 * scale, y));
+  await cap.sleep(80);
   await typeText(c, "\\cvName");
   await cap.sleep(120);
   checks.push(["its colour code stands beside what it colours", codeBeside(await shown()), true]);
@@ -310,6 +335,11 @@ async function playerName(c, checks) {
 
 async function search(c, checks) {
   const typed = async () => { const r = searchRowOf(await readMenu(c)); return r?.value?.text.trim() ?? ""; };
+  await open(c, "CustomizeControls");
+  const around = (await readMenu(c)), box = searchRowOf(around)?.label, lines = [...new Set(around.texts.filter((t) => t.text.trim()).map((t) => t.y))].sort((a, b) => a - b);
+  const above = lines.filter((y) => y < box.y - 4).at(-1), [below, next, after] = lines.filter((y) => y > box.y + 4);
+  const pitch = Math.min(next - below, after - next);
+  checks.push(["the rows around the search box stand close to it", [box.y - above, below - box.y].every((gap) => gap > pitch && gap < pitch * 1.6), true]);
   await open(c, "OptionsMenu");
   await typeText(c, "am_rot");
   await cap.sleep(150);

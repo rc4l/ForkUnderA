@@ -176,6 +176,16 @@ int DOptionMenu::FixedRows() const
 	return clamp<int>(mDesc->mScrollTop, 0, mDesc->mItems.Size());
 }
 
+int DOptionMenu::FixedRowTop(int row)
+{
+	const int fixed = FixedRows();
+	int y = mDesc->mDrawTop + row * zx::OptionRowHeight();
+	for (int i = 0; i <= row && i < fixed; ++i)
+		y += RowGap(i);
+	if (row == fixed) y += HeadGap();
+	return y * CleanYfac_1;
+}
+
 //=============================================================================
 //
 // [rc4l] Where every row goes, worked out from what the menu holds now.
@@ -194,7 +204,7 @@ void DOptionMenu::LayoutRows()
 
 	const int rowheight = zx::OptionRowHeight() * CleanYfac_1;
 	const int fixed = FixedRows();
-	const int listtop = top * CleanYfac_1 + fixed * rowheight;
+	const int listtop = FixedRowTop(fixed);
 	const int lastrow = screen->GetHeight() - SmallFont->GetHeight() * CleanYfac_1;
 	const int shown = MAX(1, (lastrow - listtop) / rowheight + 1);
 
@@ -212,13 +222,17 @@ void DOptionMenu::LayoutRows()
 //
 //=============================================================================
 
-int DOptionMenu::RowAtPixel(int y) const
+int DOptionMenu::RowAtPixel(int y)
 {
-	const int row = mScroll.RowAt(y);
-	if (row >= 0) return row + FixedRows();
+	const int row = mScroll.RowAt(y), fixed = FixedRows();
+	if (row >= 0) return row + fixed;
 
-	const int top = mDesc->mDrawTop * CleanYfac_1;
-	return (y >= top && y < mScroll.Top()) ? (y - top) / (zx::OptionRowHeight() * CleanYfac_1) : -1;
+	for (int i = 0; i < fixed; ++i)
+	{
+		const int top = FixedRowTop(i);
+		if (y >= top && y < top + zx::OptionRowHeight() * CleanYfac_1) return i;
+	}
+	return -1;
 }
 
 //=============================================================================
@@ -454,7 +468,7 @@ void DOptionMenu::Drawer ()
 
 	const int fixed = FixedRows();
 	for (int i = 0; i < fixed; ++i)
-		DrawRow(i, (mDesc->mDrawTop + i * zx::OptionRowHeight()) * CleanYfac_1, indent);
+		DrawRow(i, FixedRowTop(i), indent);
 
 	{
 		// [rc4l] Two menu pixels more at the top, which the cursor and a heading's strokes use.

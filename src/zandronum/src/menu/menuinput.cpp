@@ -88,6 +88,7 @@ DTextEnterMenu::DTextEnterMenu(DMenu *parent, char *textbuffer, int maxlen, int 
 		InputGridY = 0;
 	}
 	AllowColors = allowcolors; // [TP]
+	mBox.entered = true;
 }
 
 //=============================================================================
@@ -110,14 +111,25 @@ bool DTextEnterMenu::TranslateKeyboardEvents()
 void DTextEnterMenu::EditInPlace(bool selected)
 {
 	mInPlace = true;
-	if (selected) mInput = zx::SelectAll(mInput);
+	if (selected) zx::TakeWholeText(mInput, mBox, static_cast<int>(MenuTime));
+}
+
+void DTextEnterMenu::TakeWhole(const char *buffer)
+{
+	if (!Editing(buffer))
+		return;
+	DTextEnterMenu *const menu = static_cast<DTextEnterMenu *>(CurrentMenu);
+	zx::TakeWholeText(menu->mInput, menu->mBox, static_cast<int>(MenuTime));
 }
 
 void DTextEnterMenu::PressAt(const std::shared_ptr<const zx::TextSurface> &surface, const zx::TextBoxPlace &place, int x, int y)
 {
 	mSurface = surface;
 	mPlace = place;
+	mBox.entered = false;
 	zx::TextBoxMouse(*mSurface, mPlace, mInput, mBox, zx::PointerEventOf(MOUSE_Click), x, y, false);
+	// [rc4l] The press went to the menu behind, and without this its release would be dropped.
+	SetCapture();
 }
 
 //=============================================================================

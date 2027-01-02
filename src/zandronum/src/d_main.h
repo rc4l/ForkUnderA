@@ -100,6 +100,7 @@ struct WadStuff
 
 	FString Path;
 	FString Name;
+	FString SaveName;	// [rc4l] What defaultiwad calls it: a known IWAD's name without its extension, any other's whole file name.
 	int Type;
 };
 
@@ -164,9 +165,15 @@ class FIWadManager
 
 	// [rc4l] Let a file declare what it is, rather than being recognised by its lumps.
 	int CheckIWADInfo(const char *fn);
+	// [rc4l] The game this IWADINFO declares, or -1.
+	int DeclareGame(const char *fn, const char *data, int datasize);
 
 	FString mPickedPath;
 
+	// [rc4l] Which game a file not named like a known IWAD is, or -1.
+	int ScanGameFile(const char *path);
+	// [rc4l] Adds the games in these folders that go by names of their own to `wads`.
+	void CheckGameFiles(const std::vector<std::string> &folders, TArray<WadStuff> &wads);
 	// [Doruk-Aksoy] Reads which game a file is into `found`, false when it is none.
 	bool ScanIwadInto(const FString &path, WadStuff &found);
 	// [Doruk-Aksoy] The first of these names in these folders that is an IWAD, or that is the game `mustBe` when it names one.
@@ -184,6 +191,12 @@ class FIWadManager
 public:
 	void ParseIWadInfos(const char *fn);
 	const FIWADInfo *FindIWAD(TArray<FString> &wadfiles, const char *iwad, const char *basewad);
+	// [rc4l] Every folder an IWAD is looked for in, in order.
+	static std::vector<std::string> SearchFolders();
+	// [rc4l] Whether a file not named like a known IWAD is a game all the same.
+	bool IsGame(const char *path) { return ScanGameFile(path) >= 0; }
+	// [rc4l] The same when its IWADINFO has been read already.
+	bool IsGame(const char *path, const std::string &iwadinfo) { return DeclareGame(path, iwadinfo.data(), (int)iwadinfo.size()) >= 0; }
 	// [Doruk-Aksoy] The file FindIWAD settled on, which a restart naming none runs again.
 	const FString &PickedPath() const { return mPickedPath; }
 
