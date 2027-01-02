@@ -674,13 +674,13 @@ ListMenu "PlayerMenu"
 	}
 	IfGame(Doom, Heretic, Strife, Chex)
 	{
-		MouseWindow 0, 220
-		PlayerDisplay 220, 80, "20 00 00", "80 00 40", 1, "PlayerDisplay"
+		MouseWindow 0, 244
+		PlayerDisplay 246, 80, "20 00 00", "80 00 40", 1, "PlayerDisplay"
 	}
 	IfGame(Hexen)
 	{
-		MouseWindow 0, 220
-		PlayerDisplay 220, 80, "00 07 00", "40 53 40", 1, "PlayerDisplay"
+		MouseWindow 0, 244
+		PlayerDisplay 246, 80, "00 07 00", "40 53 40", 1, "PlayerDisplay"
 	}
 	
 	// [TP] Zandronum does not store team in userinfo

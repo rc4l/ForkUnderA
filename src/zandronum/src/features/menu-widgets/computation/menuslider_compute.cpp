@@ -55,15 +55,30 @@ double ComputeSliderFraction(double value, double min, double max)
 	return (max > min) ? std::max(0.0, std::min(1.0, (value - min) / (max - min))) : 0.0;
 }
 
-int ComputeSliderKnob(double fraction, int length)
+int ComputeSliderKnob(double fraction, int length, int knob)
 {
-	return static_cast<int>(std::floor(fraction * (length - kSliderKnob) + 0.5));
+	return static_cast<int>(std::floor(fraction * (length - knob) + 0.5));
 }
 
-double ComputeSliderFractionAt(int pixels, int length, int scale)
+double ComputeSliderFractionAt(int pixels, int length, int scale, int knob)
 {
-	const double at = static_cast<double>(pixels) / scale - kSliderKnob / 2.0;
-	return std::max(0.0, std::min(1.0, at / (length - kSliderKnob)));
+	const double at = static_cast<double>(pixels) / scale - knob / 2.0;
+	return std::max(0.0, std::min(1.0, at / (length - knob)));
+}
+
+unsigned ComputeColorTrack(unsigned color, int shift, int column, int length)
+{
+	// [rc4l] The column's middle, in half pixels.
+	const double at = ComputeSliderFractionAt(2 * column + 1, length, 2, kColorKnob);
+	return (color & ~(255u << shift)) | (static_cast<unsigned>(at * 255 + 0.5) << shift);
+}
+
+unsigned ComputeColorShade(unsigned color)
+{
+	unsigned out = 0;
+	for (int shift = 0; shift < 24; shift += 8)
+		out |= (((color >> shift) & 255) * 3 / 4) << shift;
+	return out;
 }
 
 std::string ComputeSliderText(double value, int digits)

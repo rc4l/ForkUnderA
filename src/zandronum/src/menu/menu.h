@@ -600,9 +600,21 @@ class FSliderItem : public FListMenuItemSelectable
 	double mMouseStep = 0;	// [rc4l] fua_MouseStep, 0 to drag freely
 	int mSelection;
 
-	void DrawSlider (int x, int y);
+	// [rc4l] For one part of the player's colour: its bit in the colour its bar is drawn from, and its number, typed in place when it fits.
+	int mShift = -1;
+	int mTrackColor = 0;
+	bool mNumberFits = true;
+	bool mNumberPressed = false;
+	char mTyped[8];
+	char mOpened[8];
+
+	void DrawSlider (int x, int y, int shown, bool selected);
+	int BarX () const;
+	void OpenNumber (bool fromcontroller);
 
 public:
+	// [rc4l] What SetValue takes besides the value (0): the whole colour, and where something else is drawn at the right.
+	enum { TRACK_COLOR = 1, TRACK_LIMIT = 2 };
 
 	FSliderItem(int x, int y, int height, const char *text, FFont *font, EColorRange color, FName action, int min, int max, int step);
 	~FSliderItem();
@@ -979,7 +991,7 @@ public:
 	static void DrawEntry(const char *buffer, const std::shared_ptr<const zx::TextSurface> &surface, const zx::TextBoxPlace &place);
 
 	// [rc4l] The same in an option menu's box, its text at a pixel and the box `width` menu pixels across or wider for a longer text, up to the screen's edge.
-	static void DrawMenuEntry(const char *buffer, int x, int y, int width, zx::MenuBoxLook look);
+	static void DrawMenuEntry(const char *buffer, int x, int y, int width, zx::MenuBoxLook look, bool optionscale = true);
 
 	// [TP] Added allowcolors
 	DTextEnterMenu(DMenu *parent, char *textbuffer, int maxlen, int sizemode, bool showgrid, bool allowcolors = false);

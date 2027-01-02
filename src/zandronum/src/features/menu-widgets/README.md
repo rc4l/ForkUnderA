@@ -20,7 +20,8 @@ What every menu is built from: text boxes, scroll bars, lists that scroll, slide
 
 ## Sliders and pictures
 
-- `computation/menuslider_compute`: where a slider's bar, knob and number go, and what a typed number means.
+- `computation/menuslider_compute`: where a slider's bar, knob and number go, what a typed number means, and the colours a red, green or blue bar shows.
+- `menu/colorpickermenu.cpp` and `menu/playermenu.cpp`: the two menus with those bars (`DrawColorSlider`).
 - `menupicture.h`/`.cpp`: draws sliders, boxes and the other `fua_` pictures in `wadsrc/static/graphics/`, which a mod replaces by name (`docs/modding/lumps/Menu_pictures.html`).
 
 ## Frame rate
@@ -41,6 +42,6 @@ What every menu is built from: text boxes, scroll bars, lists that scroll, slide
 
 ## Tests
 
-- `tools/fuactl/scenarios/optionwidgets.mjs`: option menus, sliders, text fields, the search and save names.
+- `tools/fuactl/scenarios/optionwidgets.mjs`: option menus, sliders, text fields, colour sliders, the search and save names.
 - `tools/fuactl/scenarios/browserwidgets.mjs`: the online menu's search box and bars.
 - `tools/web/test/clipboard.test.mjs`: the page's clipboard.

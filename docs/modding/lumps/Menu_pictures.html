@@ -49,6 +49,9 @@ of the menu's text.</p>
 <tr><td><code>FUA_SLIH</code></td><td>92×8</td><td>The filled part on the chosen row</td></tr>
 <tr><td><code>FUA_SLIK</code></td><td>6×6</td><td>The knob</td></tr>
 <tr><td><code>FUA_SLIC</code></td><td>6×6</td><td>The knob on the chosen row</td></tr>
+<tr><td><code>FUA_COLB</code></td><td>92×7</td><td>The frame round a red, green or blue bar, whose middle shows the colour each place would give</td></tr>
+<tr><td><code>FUA_COLK</code></td><td>7×7</td><td>The knob of a colour bar</td></tr>
+<tr><td><code>FUA_COLC</code></td><td>7×7</td><td>The knob of a colour bar on the chosen row</td></tr>
 <tr><td><code>FUA_BOXT</code></td><td>7×9</td><td>The box behind text being typed</td></tr>
 <tr><td><code>FUA_BOXR</code></td><td>7×9</td><td>The box behind the chosen slider's number, and the search box while you move through its results</td></tr>
 <tr><td><code>FUA_BOXE</code></td><td>7×9</td><td>The box when what is typed is not a number, or a search finds nothing</td></tr>
@@ -66,9 +69,20 @@ around.</li>
 <li>With <code>menuslidercolor</code> set, <code>FUA_SLIF</code> and <code>FUA_SLIH</code> are not drawn.</li>
 <li>A mod with its own <code>CONFONT</code> and no <code>FUA_SLID</code> keeps the sliders that font draws.</li>
 </ul>
+<h2 id="colour-sliders">Colour sliders</h2>
+<p>A red, green or blue bar shows the colour each place on it would give with the other two as they are, and follows them as they
+change. A <code>ColorPicker</code> line gives your own colour setting these bars:</p>
+<pre><code>OptionMenu &quot;LaserMenu&quot;
+{
+    ColorPicker &quot;Laser color&quot;, &quot;my_lasercolor&quot;
+}
+</code></pre>
+<p>So do the <code>Red</code>, <code>Green</code> and <code>Blue</code> sliders of your own <code>PlayerMenu</code>. Their numbers show when <code>PlayerDisplay</code>
+is at 246 or further right.</p>
 <h2 id="row-height">Row height</h2>
 <p><code>Linespacing</code> in <code>MENUDEF</code>'s <code>OptionMenuSettings</code> block sets the height of option menu rows, as in
-other ports. Rows are never lower than a text box needs, which is the font's height plus 1, and at least 9.</p>
+other ports. Rows are never lower than a text box needs, which is the height of the font's letters plus 2, and at
+least 9.</p>
 <pre><code>OptionMenuSettings
 {
     Linespacing 12
@@ -82,7 +96,7 @@ other ports. Rows are never lower than a text box needs, which is the font's hei
     <nav class="pager" aria-label="Pages"><a class="pn prev" href="../lumps/MAPINFO.html"><span>Previous</span>MAPINFO</a><a class="pn next" href="../lumps/Slider_mouse_step.html"><span>Next</span>Mouse step for menu sliders</a></nav>
     <footer class="foot">Pages built by <code>fuactl docs</code> · <a href="https://github.com/rc4l/ForkUnderA/blob/main/docs/modding/lumps/Menu_pictures.html">Page source</a></footer>
   </main>
-  <aside class="rail"><nav class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="l2"><a href="#availability">Availability</a></li><li class="l2"><a href="#slider-colour">Slider colour</a></li><li class="l2"><a href="#pictures">Pictures</a></li><li class="l2"><a href="#row-height">Row height</a></li><li class="l2"><a href="#implementation-notes">Implementation notes</a></li></ul></nav></aside>
+  <aside class="rail"><nav class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="l2"><a href="#availability">Availability</a></li><li class="l2"><a href="#slider-colour">Slider colour</a></li><li class="l2"><a href="#pictures">Pictures</a></li><li class="l2"><a href="#colour-sliders">Colour sliders</a></li><li class="l2"><a href="#row-height">Row height</a></li><li class="l2"><a href="#implementation-notes">Implementation notes</a></li></ul></nav></aside>
 </div>
 <script src="../assets/search.js"></script>
 <script src="../assets/app.js"></script>

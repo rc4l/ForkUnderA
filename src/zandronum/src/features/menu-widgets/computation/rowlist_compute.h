@@ -42,9 +42,17 @@ int ComputeListPage(const RowList &list, int first, int direction);
 // [rc4l] The row at `y` from the top of the view with the list this far down, or -1 between rows and outside it.
 int ComputeListRowAt(const RowList &list, int offset, int y);
 
-// [rc4l] A menu box's height round a line of this font, and the least an option menu's rows stand apart, which leaves a box clear of the rows beside it.
-int ComputeMenuBoxHeight(int fontHeight);
-int ComputeOptionRowHeight(int linespacing, int fontHeight);
+// [rc4l] How far down a font's letters reach: its digits and capitals, and the tallest of any.
+struct LetterHeights
+{
+	int plain, tallest;
+};
+
+// [rc4l] A menu box's height, one pixel clear above and below the plain letters with a taller one still inside the frame.
+int ComputeMenuBoxHeight(const LetterHeights &letters);
+
+// [rc4l] The least an option menu's rows stand apart, which leaves a box clear of the rows beside it.
+int ComputeOptionRowHeight(int linespacing, const LetterHeights &letters);
 
 } // namespace zx
 

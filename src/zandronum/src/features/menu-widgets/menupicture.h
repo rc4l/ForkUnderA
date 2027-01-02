@@ -35,11 +35,23 @@ enum class MenuBoxLook
 // [rc4l] The dark box behind a line of text whose first pixel down is `y`, at the option menus' scale.
 void DrawMenuBox( MenuBoxLook look, int x, int y, int w );
 
+// [rc4l] The same at another scale.
+void DrawMenuBox( MenuBoxLook look, int x, int y, int w, int scale );
+
 // [rc4l] Where its text goes, for a box `w` menu pixels across whose text starts three in.
 TextBoxPlace MenuBoxPlace( int w );
 
 // [rc4l] A slider's bar on a row at `y`, lit on the chosen row; a mod's own CONFONT keeps the bar of characters it has.
 void DrawMenuSlider( int x, int y, int length, double fraction, bool chosen );
+
+// [rc4l] Whether a mod's own CONFONT draws the sliders.
+bool SlidersAreCharacters( );
+
+// [rc4l] The bar of pictures alone, at any scale.
+void DrawPictureSlider( int x, int y, int length, int scale, double fraction, bool chosen );
+
+// [rc4l] A bar for the part of `color` at bit `shift`, showing the colour each place on it would give.
+void DrawColorSlider( int x, int y, int length, int scale, PalEntry color, int shift, double fraction, bool chosen );
 
 // [rc4l] The fraction the pointer is at, `pixels` into that bar.
 double MenuSliderFractionAt( int pixels, int length );

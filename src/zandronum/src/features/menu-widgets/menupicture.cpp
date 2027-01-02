@@ -21,14 +21,6 @@ namespace zx
 namespace
 {
 
-// [rc4l] A mod loaded after FUA that brings its own console font means its slider characters to be seen.
-bool UsesCharacterBar( )
-{
-	const int font = Wads.CheckNumForName( "CONFONT" );
-	const int bar = Wads.CheckNumForName( "fua_slid", ns_graphics );
-	return ( bar < 0 ) || (( font >= 0 ) && ( Wads.GetLumpFile( font ) > Wads.GetLumpFile( bar )));
-}
-
 // [rc4l] The bar's picture is as long as the long bar; a shorter one is its start and its end.
 void DrawBarPicture( const char *name, int x, int y, int length, int scale )
 {
@@ -53,7 +45,34 @@ void DrawCharacterBar( int x, int y, int length, double fraction )
 		x + static_cast<int>(( 5 + fraction * ( full ? 78 : 38 )) * CleanXfac_1 ), y, "\x13" );
 }
 
+// [rc4l] Measured from the letters, since a font's own height is that of its oddest symbol.
+LetterHeights MenuLetterHeights( )
+{
+	LetterHeights out = { 0, 0 };
+	for ( int c = '!'; c <= 'z'; ++c )
+	{
+		int width;
+		FTexture *tex = SmallFont->GetChar( c, &width );
+		if ( tex == NULL )
+			continue;
+
+		const int reach = tex->GetScaledHeight( ) - tex->GetScaledTopOffset( );
+		out.tallest = std::max( out.tallest, reach );
+		if (( c == '0' ) || ( c == 'A' ))
+			out.plain = std::max( out.plain, reach );
+	}
+	return out;
+}
+
 } // namespace
+
+// [rc4l] A mod loaded after FUA that brings its own console font means its slider characters to be seen.
+bool SlidersAreCharacters( )
+{
+	const int font = Wads.CheckNumForName( "CONFONT" );
+	const int bar = Wads.CheckNumForName( "fua_slid", ns_graphics );
+	return ( bar < 0 ) || (( font >= 0 ) && ( Wads.GetLumpFile( font ) > Wads.GetLumpFile( bar )));
+}
 
 PalEntry MenuShade( int color, double keep, double white )
 {
@@ -85,13 +104,18 @@ void DrawMenuPicture( const char *name, int x, int y, int w, int h, int edgeX, i
 
 int OptionRowHeight( )
 {
-	return ComputeOptionRowHeight( OptionSettings.mLinespacing, SmallFont->GetHeight( ));
+	return ComputeOptionRowHeight( OptionSettings.mLinespacing, MenuLetterHeights( ));
 }
 
 void DrawMenuBox( MenuBoxLook look, int x, int y, int w )
 {
+	DrawMenuBox( look, x, y, w, CleanXfac_1 );
+}
+
+void DrawMenuBox( MenuBoxLook look, int x, int y, int w, int scale )
+{
 	const char *const name = ( look == MenuBoxLook::Typing ) ? "fua_boxt" : ( look == MenuBoxLook::Wrong ) ? "fua_boxe" : "fua_boxr";
-	DrawMenuPicture( name, x, y - CleanYfac_1, w, ComputeMenuBoxHeight( SmallFont->GetHeight( )) * CleanYfac_1, 3, 1, CleanXfac_1 );
+	DrawMenuPicture( name, x, y - scale, w, ComputeMenuBoxHeight( MenuLetterHeights( )) * scale, 3, 1, scale );
 }
 
 TextBoxPlace MenuBoxPlace( int w )
@@ -100,20 +124,21 @@ TextBoxPlace MenuBoxPlace( int w )
 	place.x = -3;
 	place.y = -1;
 	place.w = w;
-	place.h = ComputeMenuBoxHeight( SmallFont->GetHeight( ));
+	place.h = ComputeMenuBoxHeight( MenuLetterHeights( ));
 	place.room = w - 7;
 	return place;
 }
 
 void DrawMenuSlider( int x, int y, int length, double fraction, bool chosen )
 {
-	const int s = CleanXfac_1;
-	if ( UsesCharacterBar( ))
-	{
+	if ( SlidersAreCharacters( ))
 		DrawCharacterBar( x, y, length, fraction );
-		return;
-	}
+	else
+		DrawPictureSlider( x, y, length, CleanXfac_1, fraction, chosen );
+}
 
+void DrawPictureSlider( int x, int y, int length, int s, double fraction, bool chosen )
+{
 	const int top = y + s, knob = ComputeSliderKnob( fraction, length );
 	DrawBarPicture( "fua_slid", x, top, length, s );
 
@@ -133,9 +158,21 @@ void DrawMenuSlider( int x, int y, int length, double fraction, bool chosen )
 	DrawMenuPicture( chosen ? "fua_slic" : "fua_slik", x + knob * s, top, s );
 }
 
+void DrawColorSlider( int x, int y, int length, int s, PalEntry color, int shift, double fraction, bool chosen )
+{
+	DrawBarPicture( "fua_colb", x, y, length, s );
+	for ( int i = 1; i < length - 1; ++i )
+	{
+		const unsigned at = ComputeColorTrack( color.d & 0xffffff, shift, i, length );
+		screen->Dim( PalEntry( at ), 1.f, x + i * s, y + 2 * s, s, 2 * s );
+		screen->Dim( PalEntry( ComputeColorShade( at )), 1.f, x + i * s, y + 4 * s, s, s );
+	}
+	DrawMenuPicture( chosen ? "fua_colc" : "fua_colk", x + ComputeSliderKnob( fraction, length, kColorKnob ) * s, y, s );
+}
+
 double MenuSliderFractionAt( int pixels, int length )
 {
-	if ( !UsesCharacterBar( ))
+	if ( !SlidersAreCharacters( ))
 		return ComputeSliderFractionAt( pixels, length, CleanXfac_1 );
 
 	const double range = ( length == kSliderBar ) ? 80 : 40;

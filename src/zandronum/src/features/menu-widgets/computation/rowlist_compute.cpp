@@ -102,14 +102,14 @@ int ComputeListRowAt(const RowList &list, int offset, int y)
 	return (row >= 0 && row < list.Rows() && at < list.tops[row] + list.rowHeight) ? row : -1;
 }
 
-int ComputeMenuBoxHeight(int fontHeight)
+int ComputeMenuBoxHeight(const LetterHeights &letters)
 {
-	return std::max(9, fontHeight + 1);
+	return std::max(9, std::max(letters.plain + 2, letters.tallest + 1));
 }
 
-int ComputeOptionRowHeight(int linespacing, int fontHeight)
+int ComputeOptionRowHeight(int linespacing, const LetterHeights &letters)
 {
-	return std::max(linespacing, ComputeMenuBoxHeight(fontHeight));
+	return std::max(linespacing, ComputeMenuBoxHeight(letters));
 }
 
 } // namespace zx

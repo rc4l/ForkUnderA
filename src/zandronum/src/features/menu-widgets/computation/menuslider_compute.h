@@ -14,6 +14,7 @@ namespace zx
 const int kSliderBar = 92;
 const int kSliderShortBar = 52;
 const int kSliderKnob = 6;
+const int kColorKnob = 7;
 
 struct SliderPlace
 {
@@ -31,10 +32,16 @@ SliderPlace ComputeSliderPlace(int x, int width, int scale, int numberWidth);
 double ComputeSliderFraction(double value, double min, double max);
 
 // [rc4l] How far into the bar the knob starts, in menu pixels.
-int ComputeSliderKnob(double fraction, int length);
+int ComputeSliderKnob(double fraction, int length, int knob = kSliderKnob);
 
 // [rc4l] The fraction that puts the knob's middle `pixels` into the bar.
-double ComputeSliderFractionAt(int pixels, int length, int scale);
+double ComputeSliderFractionAt(int pixels, int length, int scale, int knob = kSliderKnob);
+
+// [rc4l] The colour a colour slider's bar shows `column` menu pixels in: `color` with the part at bit `shift` as the knob would set it there.
+unsigned ComputeColorTrack(unsigned color, int shift, int column, int length);
+
+// [rc4l] The same colour on the bar's darker lowest line.
+unsigned ComputeColorShade(unsigned color);
 
 // [rc4l] The number beside a slider, with more than its `digits` when a few more say exactly what it is, such as a typed 0.525.
 std::string ComputeSliderText(double value, int digits);

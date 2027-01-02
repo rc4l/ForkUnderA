@@ -351,6 +351,15 @@ void FValueTextItem::Drawer(bool selected)
 //
 //=============================================================================
 
+// [rc4l] The room a colour slider's number takes.
+enum { NUMBER_WIDTH = 27 };
+
+// [rc4l] Where it starts from the bar's left, past the twelve cells of a mod's own characters too.
+static int NumberX()
+{
+	return zx::SlidersAreCharacters() ? 12*8 + 4 : zx::kSliderBar + 5;
+}
+
 FSliderItem::FSliderItem(int x, int y, int height, const char *text, FFont *font, EColorRange color, FName action, int min, int max, int step)
 : FListMenuItemSelectable(x, y, height, action)
 {
@@ -361,6 +370,11 @@ FSliderItem::FSliderItem(int x, int y, int height, const char *text, FFont *font
 	mMinrange = min;
 	mMaxrange = max;
 	mStep = step;
+	mTyped[0] = mOpened[0] = 0;
+	if (min == 0 && max == 255)
+	{
+		mShift = (action == NAME_Red) ? 16 : (action == NAME_Green) ? 8 : (action == NAME_Blue) ? 0 : -1;
+	}
 }
 
 FSliderItem::~FSliderItem()
@@ -379,6 +393,16 @@ bool FSliderItem::SetValue(int i, int value)
 	if (i == 0)
 	{
 		mSelection = value;
+		return true;
+	}
+	if (i == TRACK_COLOR)
+	{
+		mTrackColor = value;
+		return true;
+	}
+	if (i == TRACK_LIMIT)
+	{
+		mNumberFits = (BarX() + NumberX() + NUMBER_WIDTH <= value);
 		return true;
 	}
 	return false;
@@ -402,6 +426,22 @@ bool FSliderItem::GetValue(int i, int *pvalue)
 
 bool FSliderItem::MenuEvent (int mkey, bool fromcontroller)
 {
+	if (mShift >= 0 && mkey == MKEY_Enter)
+	{
+		OpenNumber(fromcontroller);
+		return true;
+	}
+	if (mkey == MKEY_Input || mkey == MKEY_Abort)
+	{
+		// [rc4l] Anything but a number leaves the slider as it was.
+		double typed;
+		if (mkey == MKEY_Input && strcmp(mTyped, mOpened) != 0 && zx::ComputeSliderTyped(mTyped, typed))
+		{
+			mSelection = int(clamp<double>(typed, mMinrange, mMaxrange) + 0.5);
+			S_Sound (CHAN_VOICE | CHAN_UI, "menu/change", snd_menuvolume, ATTN_NONE);
+		}
+		return true;
+	}
 	if (mkey == MKEY_Left)
 	{
 		S_Sound (CHAN_VOICE | CHAN_UI, "menu/change", snd_menuvolume, ATTN_NONE);
@@ -423,6 +463,23 @@ bool FSliderItem::MenuEvent (int mkey, bool fromcontroller)
 //
 //=============================================================================
 
+// [BB] "Green" -> "Handicap"
+int FSliderItem::BarX() const
+{
+	return SmallFont->StringWidth ("Handicap") + 8 + mXpos;
+}
+
+// [rc4l] Opens the number for typing, on the screen's letters for a controller.
+void FSliderItem::OpenNumber(bool fromcontroller)
+{
+	S_Sound (CHAN_VOICE | CHAN_UI, "menu/choose", snd_menuvolume, ATTN_NONE);
+	mysnprintf(mOpened, countof(mOpened), "%d", mSelection);
+	mysnprintf(mTyped, countof(mTyped), "%s", mOpened);
+	DTextEnterMenu *input = new DTextEnterMenu(DMenu::CurrentMenu, mTyped, countof(mTyped), 2, fromcontroller);
+	input->EditInPlace();
+	M_ActivateMenu(input);
+}
+
 bool FSliderItem::MouseEvent(int type, int x, int y)
 {
 	DListMenu *lm = static_cast<DListMenu*>(DMenu::CurrentMenu);
@@ -439,9 +496,27 @@ bool FSliderItem::MouseEvent(int type, int x, int y)
 			handicap = mSelection;
 	}
 
-	// [BB] "Green" -> "Handicap"
-	int slide_left = SmallFont->StringWidth ("Handicap") + 8 + mXpos;
-	int slide_right = slide_left + 12*8;	// 12 char cells with 8 pixels each.
+	const bool characters = zx::SlidersAreCharacters();
+	int slide_left = BarX();
+	int slide_right = slide_left + (characters ? 12*8 : zx::kSliderBar);	// 12 char cells with 8 pixels each.
+
+	// [rc4l] A click on the number opens it.
+	const bool overnumber = mShift >= 0 && mNumberFits && x >= slide_left + NumberX() - 3;
+	if (type == DMenu::MOUSE_Click && overnumber)
+	{
+		mNumberPressed = true;
+		lm->SetFocus(this);
+		return true;
+	}
+	if (mNumberPressed)
+	{
+		if (type == DMenu::MOUSE_Release)
+		{
+			mNumberPressed = false;
+			if (overnumber) OpenNumber(false);
+		}
+		return true;
+	}
 
 	if (type == DMenu::MOUSE_Click)
 	{
@@ -450,6 +525,11 @@ bool FSliderItem::MouseEvent(int type, int x, int y)
 
 	x = clamp(x, slide_left, slide_right);
 	int v = mMinrange + Scale(x - slide_left, mMaxrange - mMinrange, slide_right - slide_left);
+	if (!characters)
+	{
+		const double at = zx::ComputeSliderFractionAt(x - slide_left, zx::kSliderBar, 1, mShift >= 0 ? zx::kColorKnob : zx::kSliderKnob);
+		v = mMinrange + int(at * (mMaxrange - mMinrange) + 0.5);
+	}
 	v = zx::slidermousestep::ComputeSliderMouseValueInt(v, mMinrange, mMaxrange, mMouseStep);	// [rc4l]
 	if (v != mSelection)
 	{
@@ -469,13 +549,21 @@ bool FSliderItem::MouseEvent(int type, int x, int y)
 //
 //=============================================================================
 
-void FSliderItem::DrawSlider (int x, int y)
+void FSliderItem::DrawSlider (int x, int y, int shown, bool selected)
 {
 	int range = mMaxrange - mMinrange;
-	int cur = mSelection - mMinrange;
+	int cur = shown - mMinrange;
 
 	x = (x - 160) * CleanXfac + screen->GetWidth() / 2;
 	y = (y - 100) * CleanYfac + screen->GetHeight() / 2;
+
+	if (!zx::SlidersAreCharacters())
+	{
+		const double fraction = zx::ComputeSliderFraction(shown, mMinrange, mMaxrange);
+		if (mShift >= 0) zx::DrawColorSlider(x, y, zx::kSliderBar, CleanXfac, PalEntry(mTrackColor), mShift, fraction, selected);
+		else zx::DrawPictureSlider(x, y, zx::kSliderBar, CleanXfac, fraction, selected);
+		return;
+	}
 
 	screen->DrawText (ConFont, CR_WHITE, x, y,
 		"\x10\x11\x11\x11\x11\x11\x11\x11\x11\x11\x11\x12",
@@ -502,9 +590,35 @@ void FSliderItem::Drawer(bool selected)
 	if (*text == '$') text = GStrings(text+1);
 	screen->DrawText(mFont, selected? OptionSettings.mFontColorSelection : mFontColor, mXpos, mYpos, text, DTA_Clean, true, TAG_DONE);
 
-	// [BB] "Green" -> "Handicap"
-	int x = SmallFont->StringWidth ("Handicap") + 8 + mXpos;
-	DrawSlider (x, mYpos);
+	const int x = BarX();
+	if (mShift < 0)
+	{
+		DrawSlider (x, mYpos, mSelection, selected);
+		return;
+	}
+
+	// [rc4l] With no room for a number beside the bar, what is typed stands in the bar's place.
+	double shown = mSelection;
+	const bool entering = DTextEnterMenu::Editing(mTyped);
+	const bool number = !entering || mTyped[0] == 0 || zx::ComputeSliderTyped(mTyped, shown);
+	const int left = (x + (mNumberFits ? NumberX() : 3) - 160) * CleanXfac + screen->GetWidth() / 2;
+	const int top = (mYpos - 100) * CleanYfac + screen->GetHeight() / 2;
+	if (!entering || mNumberFits)
+	{
+		DrawSlider (x, mYpos, int(clamp<double>(shown, mMinrange, mMaxrange)), selected);
+	}
+	if (entering)
+	{
+		DTextEnterMenu::DrawMenuEntry(mTyped, left, top, mNumberFits ? int(NUMBER_WIDTH) + 3 : zx::kSliderBar,
+			number ? zx::MenuBoxLook::Typing : zx::MenuBoxLook::Wrong, false);
+	}
+	else if (mNumberFits)
+	{
+		if (selected) zx::DrawMenuBox(zx::MenuBoxLook::Chosen, left - 3*CleanXfac, top, (NUMBER_WIDTH + 3) * CleanXfac, CleanXfac);
+		FString value;
+		value.Format("%d", mSelection);
+		screen->DrawText(SmallFont, selected ? CR_WHITE : CR_DARKGRAY, x + NumberX(), mYpos, value, DTA_Clean, true, TAG_DONE);
+	}
 }
 
 
@@ -1210,17 +1324,34 @@ void DPlayerMenu::Ticker ()
 
 void DPlayerMenu::Drawer ()
 {
+	// [rc4l] Each colour slider's bar is drawn from all three, and its number keeps clear of the player's picture.
+	static const ENamedName parts[] = { NAME_Red, NAME_Green, NAME_Blue };
+	int color[3] = { 0, 0, 0 };
+	for (int i = 0; i < 3; i++)
+	{
+		FListMenuItem *li = GetItem(parts[i]);
+		if (li != NULL) li->GetValue(0, &color[i]);
+	}
+	FListMenuItem *display = GetItem(NAME_Playerdisplay);
+	for (int i = 0; i < 3; i++)
+	{
+		FListMenuItem *li = GetItem(parts[i]);
+		if (li == NULL) continue;
+		li->SetValue(FSliderItem::TRACK_COLOR, MAKERGB(color[0], color[1], color[2]));
+		li->SetValue(FSliderItem::TRACK_LIMIT, display != NULL ? display->GetX() : 320);
+	}
 
 	Super::Drawer();
 
+	// [rc4l] Under the middle of the player's picture, as far as the screen's edge lets it.
+	const int middle = display != NULL ? display->GetX() + 36 : 320 - 32 - 32;
+	const int edge = 160 + screen->GetWidth() / 2 / CleanXfac;
 	const char *str = "PRESS " TEXTCOLOR_WHITE "SPACE";
-	screen->DrawText (SmallFont, CR_GOLD, 320 - 32 - 32 -
-		SmallFont->StringWidth (str)/2,
+	screen->DrawText (SmallFont, CR_GOLD, MIN(middle - SmallFont->StringWidth (str)/2, edge - SmallFont->StringWidth (str)),
 		50 + 48 + 70, str,
 		DTA_Clean, true, TAG_DONE);
 	str = mRotation ? "TO SEE FRONT" : "TO SEE BACK";
-	screen->DrawText (SmallFont, CR_GOLD, 320 - 32 - 32 -
-		SmallFont->StringWidth (str)/2,
+	screen->DrawText (SmallFont, CR_GOLD, MIN(middle - SmallFont->StringWidth (str)/2, edge - SmallFont->StringWidth (str)),
 		50 + 48 + 70 + SmallFont->GetHeight (), str,
 		DTA_Clean, true, TAG_DONE);
 

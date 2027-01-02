@@ -98,11 +98,14 @@ TEST(RowList, FindsTheRowUnderAPixel)
 
 TEST(RowList, LeavesABoxClearOfTheRowsBesideIt)
 {
-	EXPECT_EQ(9, zx::ComputeMenuBoxHeight(6));
-	EXPECT_EQ(9, zx::ComputeMenuBoxHeight(8));
-	EXPECT_EQ(13, zx::ComputeMenuBoxHeight(12));
-	EXPECT_EQ(9, zx::ComputeOptionRowHeight(8, 8));
-	EXPECT_EQ(13, zx::ComputeOptionRowHeight(8, 12));
+	EXPECT_EQ(9, zx::ComputeMenuBoxHeight({5, 6}));
+	EXPECT_EQ(9, zx::ComputeMenuBoxHeight({7, 7}));
+	EXPECT_EQ(9, zx::ComputeMenuBoxHeight({7, 8}));
+	EXPECT_EQ(14, zx::ComputeMenuBoxHeight({12, 12}));
+	// [rc4l] A letter that hangs lower than the rest stays inside the frame.
+	EXPECT_EQ(16, zx::ComputeMenuBoxHeight({12, 15}));
+	EXPECT_EQ(9, zx::ComputeOptionRowHeight(8, {7, 8}));
+	EXPECT_EQ(14, zx::ComputeOptionRowHeight(8, {12, 12}));
 	// [rc4l] A mod that spaces its rows further apart keeps its own spacing.
-	EXPECT_EQ(16, zx::ComputeOptionRowHeight(16, 8));
+	EXPECT_EQ(16, zx::ComputeOptionRowHeight(16, {7, 8}));
 }

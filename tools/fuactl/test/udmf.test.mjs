@@ -870,7 +870,7 @@ test("the options-search template finds the search row and fails a search row or
 });
 
 test("the option-widgets template reads the long menu's rows and names each reading that is off", async () => {
-  const { buildOptionWidgetsWad, menudef, rowsOf, spanOf, faultsOf, judgeOptionWidgetsFrom, sliderColours, KNOB } = await import("../scenarios/optionwidgets.mjs");
+  const { buildOptionWidgetsWad, menudef, rowsOf, spanOf, faultsOf, judgeOptionWidgetsFrom, sliderColours, colourBars, colourFaults, KNOB } = await import("../scenarios/optionwidgets.mjs");
   assert.ok(readWad(buildOptionWidgetsWad()).some((l) => l.name === "CVARINFO"));
   assert.equal(menudef().match(/\tCommand "Row \d\d"/g).length, 60);
   const t = (y, text) => ({ x: 1, y, w: 10, text });
@@ -885,6 +885,18 @@ test("the option-widgets template reads the long menu's rows and names each read
   img.data.set([20, 120, 20], (5 * 8 + 5) * 3);
   img.data.set([20, 120, 20], (5 * 8 + 1) * 3);
   assert.deepEqual(sliderColours(img, { x: 1, w: 2, y: 2 }), { knob: 1, green: 1 });
+  const wide = { w: 100, h: 30, data: Buffer.alloc(100 * 30 * 3), channels: 3 }, colour = [0, 255, 128];
+  const images = colour.flatMap((v, i) => {
+    for (const [x, part] of [[6, 0], [93, 255]]) wide.data.set(colour.map((c, k) => (k === i ? part : c)), ((i * 9 + 2) * 100 + x) * 3);
+    return [{ name: "fua_colb", x: 4, y: i * 9 }, { name: i ? "fua_colk" : "FUA_COLC", x: 4 + Math.round((v / 255) * 85), y: i * 9 }];
+  });
+  wide.data.set([9, 10, 14], (19 * 100 + 14) * 3);
+  const bars = colourBars(wide, images.reverse());
+  assert.deepEqual(bars.map((b) => b.under), [0, 85, 43]);
+  assert.equal(colourFaults(bars, colour), "");
+  assert.equal(colourFaults(bars, [0, 255, 0]), "bar 0 shows 0,255,128, not 0,255,0, bar 0 shows 255,255,128, not 255,255,0, bar 1 shows 0,0,128, not 0,0,0, bar 1 shows 0,255,128, not 0,255,0, bar 2's knob is 43 along");
+  assert.equal(colourFaults(colourBars(wide, []), colour), "0 colour bars");
+  assert.match(colourFaults(colourBars(wide, images.filter((i) => i.name === "fua_colb")), colour), /knob is NaN along/);
   assert.match(judgeOptionWidgetsFrom("x", [["a", 1, 1]]).line, /^PASS x: 1 readings/);
   assert.deepEqual(judgeOptionWidgetsFrom("x", [["a", 1, 2]]), { line: "FAIL x: a: 1, not 2", failed: 1 });
 });

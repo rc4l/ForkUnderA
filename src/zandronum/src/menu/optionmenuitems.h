@@ -603,6 +603,16 @@ public:
 	virtual double GetSliderValue() = 0;
 	virtual void SetSliderValue(double val) = 0;
 
+	// [rc4l] The bar on its own, and how far along it the pointer is.
+	virtual void DrawBar(int x, int y, int length, double fraction, bool selected)
+	{
+		zx::DrawMenuSlider(x, y + (OptionSettings.mLinespacing-8)*CleanYfac_1, length, fraction, selected);
+	}
+	virtual double BarFractionAt(int pixels, int length)
+	{
+		return zx::MenuSliderFractionAt(pixels, length);
+	}
+
 	//=============================================================================
 	int Draw(FOptionMenuDescriptor *desc, int y, int indent, bool selected)
 	{
@@ -626,8 +636,7 @@ public:
 		const bool overbar = entering && !mPlace.numberFits;
 		if (!overbar)
 		{
-			zx::DrawMenuSlider(mDrawX, y + (OptionSettings.mLinespacing-8)*CleanYfac_1, mPlace.length,
-				zx::ComputeSliderFraction(shown, mMin, mMax), selected);
+			DrawBar(mDrawX, y, mPlace.length, zx::ComputeSliderFraction(shown, mMin, mMax), selected);
 		}
 		if (entering)
 		{
@@ -732,7 +741,7 @@ public:
 			if (x < mDrawX || x >= mDrawX + mPlace.length * CleanXfac_1) return true;
 		}
 
-		double v = mMin + zx::MenuSliderFractionAt(x - mDrawX, mPlace.length) * (mMax - mMin);
+		double v = mMin + BarFractionAt(x - mDrawX, mPlace.length) * (mMax - mMin);
 		v = zx::slidermousestep::ComputeSliderMouseValue(v, mMin, mMax, mMouseStep);	// [rc4l]
 
 		// [rc4l] Held rather than written, for a slider whose CVAR resizes what we are drawing on.

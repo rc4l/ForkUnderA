@@ -31,6 +31,23 @@ TEST(MenuSliderPlace, LongShortAndNoNumber)
 	EXPECT_FALSE(ComputeSliderPlace(240, 320, 1, 24).numberFits);
 }
 
+TEST(MenuSliderBar, AColorBarShowsTheColorUnderItsKnob)
+{
+	const unsigned color = 0x4090f0;
+	for (int shift = 0; shift < 24; shift += 8)
+	{
+		const int part = (color >> shift) & 255;
+		const int middle = ComputeSliderKnob(part / 255.0, kSliderBar, kColorKnob) + kColorKnob / 2;
+		const unsigned shown = ComputeColorTrack(color, shift, middle, kSliderBar);
+		EXPECT_NEAR(part, static_cast<int>((shown >> shift) & 255), 2);
+		EXPECT_EQ(color & ~(255u << shift), shown & ~(255u << shift));
+	}
+	EXPECT_EQ(0x0090f0u, ComputeColorTrack(color, 16, 1, kSliderBar));
+	EXPECT_EQ(0xff90f0u, ComputeColorTrack(color, 16, kSliderBar - 2, kSliderBar));
+	EXPECT_EQ(0xff90f0u, ComputeColorTrack(color, 16, kSliderShortBar - 2, kSliderShortBar));
+	EXPECT_EQ(0x306cb4u, ComputeColorShade(color));
+}
+
 TEST(MenuSliderBar, TheKnobAndThePointerAgree)
 {
 	EXPECT_EQ(0, ComputeSliderKnob(0, kSliderBar));

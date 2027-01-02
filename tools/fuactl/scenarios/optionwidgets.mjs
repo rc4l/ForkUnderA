@@ -1,11 +1,11 @@
 // [rc4l] The option menus' scroll bar, sliders and text fields (features/menu-widgets): exit 0 when a long list follows the wheel, its bar, the arrow and page keys and a
 // click lands on the row under it, a slider takes a typed number and refuses anything else, text fields edit with selection and undo, the search completes with Tab,
-// and the saves list and a freeform field do the same.
+// the saves list and a freeform field do the same, and the colour sliders in Select Color and Player Setup show the colours each of their places would give.
 //
 // usage:  node scenarios/optionwidgets.mjs [port]
 import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";
 import { runScenarioIfMain, compareEachLaunch } from "../src/template.mjs";
-import { readMenu, typeText, chords, click, drag, wheel, menuNav, mouseMoveEvent, mouseButtonEvent, findLabel } from "../src/ui.mjs";
+import { readMenu, typeText, chords, click, drag, wheel, menuNav, mouseMoveEvent, mouseButtonEvent, findLabel, clickLabel } from "../src/ui.mjs";
 import { searchRowOf } from "./optionssearch.mjs";
 import { near } from "./browserpictures.mjs";
 import { pixelOf } from "./headerstyle.mjs";
@@ -27,6 +27,7 @@ OptionMenu "${FIELDS}"
 	Slider "Fraction", "zx_ow_fraction", 0, 1, 0.1, 1
 	Slider "Whole", "zx_ow_whole", 0, 2000, 50, 0
 	TextField "Words", "zx_ow_words"
+	ColorPicker "Glow", "zx_ow_glow"
 }
 FreeformMenu "${FREEFORM}"
 {
@@ -43,9 +44,10 @@ user float zx_ow_fraction = 0.5;
 user int zx_ow_whole = 100;
 user string zx_ow_words = "old words";
 user string zx_ow_free = "free";
+user color zx_ow_glow = "40 90 f0";
 `;
 
-// [rc4l] What the mod restyles: the fill through MAPINFO and the knob by its picture's name.
+// [rc4l] What the mod restyles: the fill through MAPINFO and the knobs by their pictures' names.
 export const KNOB = [255, 0, 255];
 const MAPINFO = 'gameinfo\n{\n\tmenuslidercolor = "Green"\n}\n';
 
@@ -55,7 +57,8 @@ export function buildOptionWidgetsWad() {
     lightlevel: 192 }, () => ({ side: { texturemiddle: "STARTAN2" } }));
   m.thing({ x: 64, y: 128, angle: 0, type: 1 });
   return wad([...mapLumps("MAP01", m), { name: "MENUDEF", data: menudef() }, { name: "CVARINFO", data: CVARINFO },
-    { name: "MAPINFO", data: MAPINFO }, { name: "FUA_SLIK", data: encodePNG(6, 6, Buffer.from(Array(36).fill(KNOB).flat())) }]);
+    { name: "MAPINFO", data: MAPINFO }, { name: "FUA_SLIK", data: encodePNG(6, 6, Buffer.from(Array(36).fill(KNOB).flat())) },
+    { name: "FUA_COLC", data: encodePNG(7, 7, Buffer.from(Array(49).fill(KNOB).flat())) }]);
 }
 
 // [rc4l] The long menu's rows on screen, top to bottom, as { n, x, y, w }.
@@ -74,13 +77,35 @@ export function sliderColours(img, label) {
   return count;
 }
 
+// [rc4l] The colour bars top to bottom, each with the colours just inside its two ends and its knob's picture.
+export function colourBars(img, images) {
+  const knobs = images.filter((i) => /^fua_col[kc]$/i.test(i.name));
+  const frames = images.filter((i) => /^fua_colb$/i.test(i.name)).sort((a, b) => a.y - b.y), last = frames.at(-1), outline = near([9, 10, 14], 12);
+  // [rc4l] A menu pixel is as big as the last bar's outline is thick.
+  let s = 0;
+  for (let y = last?.y; last && y < last.y + 16 && (!s || outline(pixelOf(img, last.x + 10, y))); y++) if (outline(pixelOf(img, last.x + 10, y))) s++;
+  return frames.map((bar) => {
+    const at = (x) => pixelOf(img, Math.floor(bar.x + (x + 0.5) * s), Math.floor(bar.y + 2.5 * s));
+    const knob = knobs.find((k) => k.y === bar.y && k.x >= bar.x && k.x < bar.x + 92 * s);
+    return { x: bar.x, y: bar.y, s, ends: [at(2), at(89)], knob, under: knob ? Math.round((knob.x - bar.x) / s) : NaN, middle: at(knob ? (knob.x - bar.x) / s + 3 : 0) };
+  });
+}
+
+// [rc4l] What is off in those three bars for a colour: each runs from none to all of its part with the other two as they are, and its knob is where the part is.
+export function colourFaults(bars, colour) {
+  if (bars.length !== 3) return `${bars.length} colour bars`;
+  const part = (i, v) => colour.map((c, k) => (k === i ? v : c));
+  return bars.flatMap((b, i) => [[0, 0], [1, 255]].filter(([end, v]) => !near(part(i, v), 8)(b.ends[end])).map(([end, v]) => `bar ${i} shows ${b.ends[end]}, not ${part(i, v)}`)
+    .concat(b.under === Math.round((colour[i] / 255) * 85) ? [] : [`bar ${i}'s knob is ${b.under} along`])).join(", ");
+}
+
 // [rc4l] One line per thing that went wrong, from [what, got, wanted] readings.
 export const faultsOf = (checks) => checks.filter(([, got, want]) => (want instanceof RegExp ? !want.test(String(got)) : typeof want === "function" ? !want(got) : got !== want))
   .map(([what, got, want]) => `${what}: ${JSON.stringify(got)}${typeof want === "function" ? "" : `, not ${want}`}`);
 
 export function judgeOptionWidgetsFrom(label, checks) {
   const faults = faultsOf(checks);
-  return { line: `${faults.length ? "FAIL" : "PASS"} ${label}: ${faults.length ? faults.join("; ") : `${checks.length} readings of the long list, sliders, text fields, search and saves are as they should be`}`, failed: faults.length ? 1 : 0 };
+  return { line: `${faults.length ? "FAIL" : "PASS"} ${label}: ${faults.length ? faults.join("; ") : `${checks.length} readings of the long list, sliders, text fields, colours, search and saves are as they should be`}`, failed: faults.length ? 1 : 0 };
 }
 
 const settle = () => cap.sleep(350);
@@ -196,6 +221,45 @@ async function fields(c, checks) {
   checks.push(["a freeform field does too", await value(c, "zx_ow_free"), "placed"]);
 }
 
+async function colours(c, checks) {
+  const { captureVulkan } = await import("../src/shot.mjs");
+  const dir = tempDir("optionwidgets-");
+  const look = async (name) => { const menu = await readMenu(c); return { menu, bars: colourBars(decodePNG(await captureVulkan(c, path.join(dir, `${name}.png`))), menu.images) }; };
+  await open(c, FIELDS);
+  await clickLabel(c, "Glow");
+  await settle();
+  const first = await look("picker");
+  checks.push(["Select Color's bars show what each place gives", colourFaults(first.bars, [0x40, 0x90, 0xf0]), ""]);
+  if (first.bars.length !== 3) return;
+  const [red] = first.bars, x = red.knob.x + 3 * red.s, y = red.y + 3 * red.s;
+  checks.push(["with the mod's knob on the chosen row", near(KNOB)(red.middle), true]);
+
+  await c.rpc("input.event", mouseMoveEvent(x, y));
+  await c.rpc("input.event", mouseButtonEvent(x, y, { down: true }));
+  await c.rpc("input.event", mouseMoveEvent(x + 31 * red.s, y));
+  await settle();
+  const held = await look("held"), now = Number(held.menu.texts.find((t) => t.x > red.x + 92 * red.s && Math.abs(t.y - red.y) < 4 * red.s)?.text.trim());
+  checks.push(["a dragged part is a whole number", Number.isInteger(now) && now > 0x40, true], ["and recolours the other bars while held", colourFaults(held.bars, [now, 0x90, 0xf0]), ""]);
+  await c.rpc("input.event", mouseButtonEvent(x + 31 * red.s, y, { down: false }));
+  await menuNav(c, ["back"]);
+  await settle();
+  checks.push(["leaving keeps the colour", await value(c, "zx_ow_glow"), `${now.toString(16)} 90 f0`]);
+
+  await cap.exec(c, "color 4090f0", { quietMs: 200 });
+  await open(c, "PlayerMenu");
+  const player = await look("player");
+  checks.push(["Player Setup's bars do the same", colourFaults(player.bars, [0x40, 0x90, 0xf0]), ""]);
+  const green = player.menu.texts.find((t) => t.text.trim() === "144");
+  checks.push(["with their numbers beside them", Boolean(green), true]);
+  if (!green) return;
+  await click(c, green.x + 6, green.y + 6);
+  await cap.sleep(150);
+  await typeText(c, "20");
+  await menuNav(c, ["enter"]);
+  await settle();
+  checks.push(["a typed number sets the player's colour", await value(c, "color"), "40 14 f0"], ["and recolours the bars", colourFaults((await look("typed")).bars, [0x40, 20, 0xf0]), ""]);
+}
+
 async function search(c, checks) {
   const typed = async () => { const r = searchRowOf(await readMenu(c)); return r?.value?.text.trim() ?? ""; };
   await open(c, "OptionsMenu");
@@ -244,7 +308,7 @@ async function saves(c, checks) {
 
 export async function judgeOptionWidgets(c, inst, label) {
   const checks = [];
-  for (const part of [longList, fields, search, saves]) await part(c, checks);
+  for (const part of [longList, fields, colours, search, saves]) await part(c, checks);
   await cap.exec(c, "closemenu");
   return judgeOptionWidgetsFrom(label, checks);
 }
