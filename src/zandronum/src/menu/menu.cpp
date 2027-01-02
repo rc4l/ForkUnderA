@@ -74,6 +74,7 @@
 #include "features/global-header/computation/globalheader_compute.h" // [Doruk-Aksoy] ComputeHeaderKeyRoute
 #include "features/telemetry/telemetry.h"   // [Doruk-Aksoy] startup step timing
 #include "features/acs-keyinput/keyinput.h"   // [Doruk-Aksoy] WantsGui: a script's UI mode owns its clicks
+#include "features/menu-widgets/menurate.h"   // [rc4l] MenuTouched
 
 //
 // Todo: Move these elsewhere
@@ -503,6 +504,18 @@ void M_ReleaseMenuButtons ()
 	}
 }
 
+void M_PressMenuKey (int mkey, int key, bool fromcontroller)
+{
+	MenuButtons[mkey].PressKey(key);
+	MenuButtonOrigin[mkey] = fromcontroller;
+	if (mkey <= MKEY_PageDown)
+	{
+		MenuButtonTickers[mkey] = KEY_REPEAT_DELAY;
+	}
+	// [Doruk-Aksoy] The tab bar and the menu share one router so a held key's repeats go where its press went.
+	M_RouteMenuKey(mkey, fromcontroller);
+}
+
 bool M_StartControlPanel (bool makeSound, bool allowRedirect)
 {
 	// [rc4l] features/handoff: the menus are the main thread's, so a tic on its own thread opens them in the handoff.
@@ -573,7 +586,7 @@ void M_ActivateMenu(DMenu *menu)
 void M_SetMenu(FName menu, int param)
 {
 	if (zx::handoff::QueuedForHandoff ({ [](intptr_t a, intptr_t b) { M_SetMenu (FName (ENamedName (a)), int (b)); }, intptr_t (menu.GetIndex ()), param })) return;
-	// [Doruk-Aksoy] fua_PlayOnline, fua_Continue and fua_Disconnect are the tab bar's tabs, for a mod's own menus.
+	// [Doruk-Aksoy] fua_PlayOnline and fua_Disconnect are the tab bar's tabs, for a mod's own menus.
 	if (zx::GlobalHeader_RunMenuAction(menu.GetChars())) return;
 	// some menus need some special treatment
 	switch (menu)
@@ -873,6 +886,8 @@ bool M_Responder (event_t *ev)
 
 	if (DMenu::CurrentMenu != NULL && menuactive != MENU_Off) 
 	{
+		zx::MenuTouched();
+
 		// There are a few input sources we are interested in:
 		//
 		// EV_KeyDown / EV_KeyUp : joysticks/gamepads/controllers
@@ -1032,14 +1047,7 @@ bool M_Responder (event_t *ev)
 			}
 			else
 			{
-				MenuButtons[mkey].PressKey(ch);
-				MenuButtonOrigin[mkey] = fromcontroller;
-				if (mkey <= MKEY_PageDown)
-				{
-					MenuButtonTickers[mkey] = KEY_REPEAT_DELAY;
-				}
-				// [Doruk-Aksoy] The tab bar and the menu share one router so a held key's repeats go where its press went.
-				M_RouteMenuKey(mkey, fromcontroller);
+				M_PressMenuKey(mkey, ch, fromcontroller);
 				return true;
 			}
 		}
@@ -1106,6 +1114,7 @@ void M_Ticker (void)
 		{
 			if (MenuButtons[i].bDown)
 			{
+				zx::MenuTouched();
 				if (MenuButtonTickers[i] > 0 &&	--MenuButtonTickers[i] <= 0)
 				{
 					MenuButtonTickers[i] = KEY_REPEAT_RATE;

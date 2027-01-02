@@ -89,6 +89,7 @@
 #include "features/gameloop/computation/autosaveaction_compute.h" // [Doruk-Aksoy] a pending map change outranks the level-entry autosave
 #include "features/actor-refs/actorrefs.h"	// [Doruk-Aksoy] GivenTid
 #include "features/reverse-gravity/reversegravity.h" // [MGOOOOOO] SightZ, a spray's eye
+#include "features/menu-widgets/menurate.h" // [rc4l] MenuInUse
 
 // [Doruk-Aksoy] Demos recorded now must carry the long give/take amount d_net writes.
 static_assert (DEMOGAMEVERSION >= zx::cheatamount::kLongAmountDemoVersion, "demos would record long give/take amounts under a version read as words");
@@ -1761,7 +1762,8 @@ void TryRunTics (void)
 
 	// If paused, do not eat more CPU time than we need, because it
 	// will all be wasted anyway.
-	bool doWait = cl_capfps || r_NoInterpolate /*|| netgame*/;
+	// [rc4l] A menu being used is drawn at the full frame rate, so its lists glide and its bars follow the mouse.
+	bool doWait = cl_capfps || (r_NoInterpolate && !zx::MenuInUse()) /*|| netgame*/;
 
 	// get real tics
 	// [rc4l] A stepped loop never waits for a tic; its driver calls again next frame.

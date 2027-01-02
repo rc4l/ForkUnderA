@@ -138,8 +138,10 @@ OptionMenu "GLLightOptions"
 	Option "Lights affect sprites",		r_light_sprites,				"YesNo"
 	Option "Lights affect particles",	r_light_particles,				"YesNo"
 	Option "Force additive lighting",	r_lights_additive,				"YesNo"
-	Slider "Light intensity",			r_lights_intensity, 			0.0, 1.0, 0.1
-	Slider "Light size",				r_lights_size,					0.0, 2.0, 0.1
+	Slider "Light intensity",			r_lights_intensity, 			0.0, 1.0, 0.1, 2
+	fua_MouseStep 0.05
+	Slider "Light size",				r_lights_size,					0.0, 2.0, 0.1, 2
+	fua_MouseStep 0.05
 }
 
 OptionMenu "GLPrefOptions"
@@ -149,6 +151,7 @@ OptionMenu "GLPrefOptions"
 	Option "Fog mode",					r_fogmode,						"FogMode"
 	Option "Fog forces fullbright",		r_brightfog,					"YesNo"
 	Slider "Weapon light strength",		r_weaponlight,					0,32, 2
+	fua_MouseStep 1
 	Option "Environment map on mirrors",r_mirror_envmap,				"OnOff"
 	Option "Enhanced night vision mode",r_enhanced_nightvision,		"OnOff"
 	Option "ENV shows stealth monsters",r_enhanced_nv_stealth,			"EnhancedStealth"
@@ -160,6 +163,7 @@ OptionMenu "GLPrefOptions"
 	Option "Ignore actor face flags",	r_force_cambbpref,				"OnOff"
 	Option "Particle style",			r_particles_style,				"Particles"
 	Slider "Ambient light level",		r_light_ambient,				1.0, 255.0, 5.0
+	fua_MouseStep 2.5
 	Option "Stereo 3D VR",				vr_mode, 						"VRMode"
 	// [BB]
 	Option "Use models",				r_use_models,					"OnOff"

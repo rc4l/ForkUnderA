@@ -50,6 +50,7 @@
 // [rc4l] Pure layout math lives in a dependency-free, unit-tested computation unit.
 #include "features/freeform-menu/computation/freeform_layout_compute.h"
 #include "features/net-session/netrole.h"
+#include "features/slider-mouse-step/computation/slidermousestep_compute.h"
 
 EXTERN_CVAR(Int, m_show_backbutton)
 
@@ -1478,14 +1479,83 @@ bool FFreeformMenuTextField::CopyTo(FFreeformMenuItem* other)
 	return false;
 }
 
+namespace
+{
+
+// [rc4l] Text at a pixel at the freeform menus' scale, cut to the item's own box.
+class FreeformTextSurface : public zx::TextSurface
+{
+public:
+	int left, top, clipleft, clipright, cliptop, clipbottom, alpha;
+
+	int X(int unit) const { return left + SCALEY(unit); }
+	int Y(int unit) const { return top + SCALEY(unit); }
+
+	void Text(FFont *font, int color, int x, int y, const char *text) const
+	{
+		screen->DrawText(font, color, X(x), Y(y), text,
+			DTA_ScaleYNoMove, true,
+			DTA_ClipLeft, clipleft,
+			DTA_ClipRight, clipright,
+			DTA_ClipTop, cliptop,
+			DTA_ClipBottom, clipbottom,
+			DTA_Alpha, alpha,
+			TAG_DONE);
+	}
+
+	void Band(int x, int y, int w, int h) const { Fill(PalEntry(92, 92, 100), x, y, w, h); }
+	void Caret(int x, int y, int w, int h) const { Fill(PalEntry(255, 255, 255), x, y, w, h); }
+
+private:
+	void Fill(PalEntry color, int x, int y, int w, int h) const
+	{
+		ScreenClip clip(clipleft, cliptop, clipright - clipleft, clipbottom - cliptop);
+		screen->Dim(color, 1.f, x, y, w, h);
+	}
+};
+
+} // namespace
+
 FString FFreeformMenuTextField::Represent()
 {
-	FString text = mEntering ? mEditName : GetCVarString();
+	// [rc4l] What is being typed is drawn over the item, not as its label.
+	return DTextEnterMenu::Editing(mEditName) ? "" : GetCVarString();
+}
 
-	if (mEntering)
-		text += (gameinfo.gametype & GAME_DoomStrifeChex) ? '_' : '[';
+void FFreeformMenuTextField::Draw(FFreeformMenuDescriptor *desc, int yoffset, bool selected)
+{
+	FFreeformMenuFieldBase::Draw(desc, yoffset, selected);
+	if (!DTextEnterMenu::Editing(mEditName))
+		return;
 
-	return text;
+	int width = GetWidth(), height = GetHeight();
+	if (mBackground.isValid())
+	{
+		FTexture *tex = TexMan(mBackground);
+		if (width < 0) width = tex->GetScaledWidth();
+		if (height < 0) height = tex->GetScaledHeight();
+	}
+	width = MAX(width, 0);
+	height = MAX(height, 0);
+
+	// [rc4l] Placed like the label, which grows from where it is anchored, until it fills the item and scrolls.
+	const int textwidth = mFont->StringWidth(mEditName) + 1;
+	const int room = (width > 0) ? MAX(1, width - 2 * mXPadding) : textwidth;
+	const int offset = mIsStatic ? 0 : yoffset;
+
+	std::shared_ptr<FreeformTextSurface> surface = std::make_shared<FreeformTextSurface>();
+	CalcTextClip(surface->clipleft, surface->clipright, surface->cliptop, surface->clipbottom, width, height, offset);
+	CalcDrawScreenPos(surface->left, surface->top, MIN(textwidth, room), mFont->GetHeight(), true);
+	surface->top += offset;
+	surface->alpha = int(mAlpha);
+
+	zx::TextBoxPlace place(mFont, selected ? mSelectedFontColor : mFontColor);
+	place.room = room;
+	place.x = (width > 0) ? int((surface->clipleft - surface->left) / ScaleFac) : -2;
+	place.w = (width > 0) ? width : textwidth + 4;
+	place.y = (height > 0) ? int((surface->cliptop - surface->top) / ScaleFac) : -2;
+	place.h = (height > 0) ? height : mFont->GetHeight() + 4;
+	DTextEnterMenu::DrawEntry(mEditName, surface, place);
 }
 
 bool FFreeformMenuTextField::MenuEvent(int mkey, bool fromcontroller)
@@ -1493,7 +1563,7 @@ bool FFreeformMenuTextField::MenuEvent(int mkey, bool fromcontroller)
 	if (mkey == MKEY_Enter)
 	{
 		S_Sound(CHAN_VOICE | CHAN_UI, "menu/choose", snd_menuvolume, ATTN_NONE);
-		strcpy(mEditName, GetCVarString());
+		mysnprintf(mEditName, countof(mEditName), "%s", GetCVarString());
 		mEntering = true;
 		DMenu* input = new DTextEnterMenu(DMenu::CurrentMenu, mEditName, sizeof mEditName, 2, fromcontroller);
 		M_ActivateMenu(input);
@@ -1833,6 +1903,7 @@ bool FFreeformMenuSliderBase::CopyTo(FFreeformMenuItem* other)
 	{
 		FFreeformMenuItem::CopyTo(other);
 		theOther->SetRange(mMinimum, mMaximum, mStep);
+		theOther->SetMouseStep(mMouseStep);	// [rc4l]
 		theOther->SetGrayCheck(mGrayCheck != NULL ? mGrayCheck->GetName() : NULL, mGrayCheckMin, mGrayCheckMax);
 		theOther->SetTextures(mBackground, mSlider, mSliderSelected, mSliderWidth, mSliderHeight);
 		theOther->SetSelectable(mSelectable);
@@ -1977,7 +2048,9 @@ bool FFreeformMenuSliderBase::MouseEvent(int type, int x, int y)
 	float v = mMinimum + ((x - slide_left) * (mMaximum - mMinimum)) / (slide_right - slide_left);
 	if (v != GetSliderValue())
 	{
-		SetSliderValue(round(v / mStep) * mStep);
+		// [rc4l] Zandronum's own drag already goes by mStep, so that stays for a slider with no fua_MouseStep.
+		SetSliderValue(mMouseStep < 0 ? round(v / mStep) * mStep
+			: (float)zx::slidermousestep::ComputeSliderMouseValue(v, mMinimum, mMaximum, mMouseStep));
 		//S_Sound (CHAN_VOICE | CHAN_UI, "menu/change", snd_menuvolume, ATTN_NONE);
 	}
 	if (type == DMenu::MOUSE_Click)

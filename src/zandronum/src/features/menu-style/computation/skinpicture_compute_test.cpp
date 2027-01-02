@@ -56,7 +56,7 @@ void ExpectCovered(const std::vector<PictureDraw> &draws, const PictureRect &r, 
 
 TEST(SkinPictureTest, NoBorderIsOneStretchedDraw)
 {
-	const std::vector<PictureDraw> d = ComputePictureDraws(StylePicture(), 10, 20, Rect(5, 6, 70, 80), 2, -1, -1);
+	const std::vector<PictureDraw> d = ComputePictureDraws(StylePicture(), 10, 20, Rect(5, 6, 70, 80), 2);
 	ASSERT_EQ(1u, d.size());
 	EXPECT_DOUBLE_EQ(5, d[0].x);
 	EXPECT_DOUBLE_EQ(6, d[0].y);
@@ -67,7 +67,7 @@ TEST(SkinPictureTest, NoBorderIsOneStretchedDraw)
 
 TEST(SkinPictureTest, NinePiecesCoverTheRectOnceWithCornersAtScale)
 {
-	const std::vector<PictureDraw> d = ComputePictureDraws(Bordered(4), 16, 16, Rect(3, 2, 60, 50), 2, -1, -1);
+	const std::vector<PictureDraw> d = ComputePictureDraws(Bordered(4), 16, 16, Rect(3, 2, 60, 50), 2);
 	ASSERT_EQ(9u, d.size());
 	ExpectCovered(d, Rect(3, 2, 60, 50), 70, 60);
 
@@ -89,7 +89,7 @@ TEST(SkinPictureTest, NinePiecesCoverTheRectOnceWithCornersAtScale)
 
 TEST(SkinPictureTest, EdgesShareARectTooSmallForThem)
 {
-	const std::vector<PictureDraw> d = ComputePictureDraws(Bordered(6), 16, 16, Rect(0, 0, 10, 8), 2, -1, -1);
+	const std::vector<PictureDraw> d = ComputePictureDraws(Bordered(6), 16, 16, Rect(0, 0, 10, 8), 2);
 	ExpectCovered(d, Rect(0, 0, 10, 8), 12, 12);
 	EXPECT_EQ(4u, d.size());
 	EXPECT_EQ(5, d[0].clipRight);
@@ -98,43 +98,36 @@ TEST(SkinPictureTest, EdgesShareARectTooSmallForThem)
 
 TEST(SkinPictureTest, EdgesWiderThanThePictureLeaveAMiddle)
 {
-	ExpectCovered(ComputePictureDraws(Bordered(50), 9, 9, Rect(0, 0, 40, 30), 1, -1, -1), Rect(0, 0, 40, 30), 40, 30);
-	ExpectCovered(ComputePictureDraws(Bordered(50), 1, 2, Rect(0, 0, 40, 30), 1, -1, -1), Rect(0, 0, 40, 30), 40, 30);
+	ExpectCovered(ComputePictureDraws(Bordered(50), 9, 9, Rect(0, 0, 40, 30), 1), Rect(0, 0, 40, 30), 40, 30);
+	ExpectCovered(ComputePictureDraws(Bordered(50), 1, 2, Rect(0, 0, 40, 30), 1), Rect(0, 0, 40, 30), 40, 30);
 }
 
 TEST(SkinPictureTest, TilesRepeatTheMiddleAtScale)
 {
-	const std::vector<PictureDraw> d = ComputePictureDraws(StylePicture(Bordered(0, true)), 10, 10, Rect(0, 0, 50, 20), 2, -1, -1);
+	const std::vector<PictureDraw> d = ComputePictureDraws(StylePicture(Bordered(0, true)), 10, 10, Rect(0, 0, 50, 20), 2);
 	ASSERT_EQ(3u, d.size());
 	ExpectCovered(d, Rect(0, 0, 50, 20), 50, 20);
 	EXPECT_DOUBLE_EQ(20, d[1].x);
 	EXPECT_DOUBLE_EQ(20, d[1].w);
 	EXPECT_EQ(50, d[2].clipRight);
 
-	ExpectCovered(ComputePictureDraws(Bordered(3, true), 11, 13, Rect(1, 1, 47, 39), 1.5, -1, -1), Rect(1, 1, 47, 39), 50, 50);
+	ExpectCovered(ComputePictureDraws(Bordered(3, true), 11, 13, Rect(1, 1, 47, 39), 1.5), Rect(1, 1, 47, 39), 50, 50);
 }
 
 TEST(SkinPictureTest, TinyTilesAreEnlargedToTheLimit)
 {
-	const std::vector<PictureDraw> d = ComputePictureDraws(Bordered(0, true), 1, 1, Rect(0, 0, 640, 320), 1, -1, -1);
+	const std::vector<PictureDraw> d = ComputePictureDraws(Bordered(0, true), 1, 1, Rect(0, 0, 640, 320), 1);
 	EXPECT_EQ(static_cast<std::size_t>(kMaxTiles * kMaxTiles), d.size());
 	ExpectCovered(d, Rect(0, 0, 640, 320), 640, 320);
 }
 
-TEST(SkinPictureTest, AViewportCutsRowsAndDropsPiecesOutsideIt)
-{
-	const std::vector<PictureDraw> d = ComputePictureDraws(Bordered(4), 16, 16, Rect(0, 0, 40, 40), 1, 10, 30);
-	ASSERT_EQ(3u, d.size());
-	ExpectCovered(d, Rect(0, 10, 40, 20), 40, 40);
-}
-
 TEST(SkinPictureTest, NothingToDrawIsNoDraws)
 {
-	EXPECT_TRUE(ComputePictureDraws(StylePicture(), 0, 4, Rect(0, 0, 5, 5), 1, -1, -1).empty());
-	EXPECT_TRUE(ComputePictureDraws(StylePicture(), 4, 0, Rect(0, 0, 5, 5), 1, -1, -1).empty());
-	EXPECT_TRUE(ComputePictureDraws(StylePicture(), 4, 4, Rect(0, 0, 0, 5), 1, -1, -1).empty());
-	EXPECT_TRUE(ComputePictureDraws(StylePicture(), 4, 4, Rect(0, 0, 5, 0), 1, -1, -1).empty());
-	EXPECT_TRUE(ComputePictureDraws(StylePicture(), 4, 4, Rect(0, 0, 5, 5), 0, -1, -1).empty());
+	EXPECT_TRUE(ComputePictureDraws(StylePicture(), 0, 4, Rect(0, 0, 5, 5), 1).empty());
+	EXPECT_TRUE(ComputePictureDraws(StylePicture(), 4, 0, Rect(0, 0, 5, 5), 1).empty());
+	EXPECT_TRUE(ComputePictureDraws(StylePicture(), 4, 4, Rect(0, 0, 0, 5), 1).empty());
+	EXPECT_TRUE(ComputePictureDraws(StylePicture(), 4, 4, Rect(0, 0, 5, 0), 1).empty());
+	EXPECT_TRUE(ComputePictureDraws(StylePicture(), 4, 4, Rect(0, 0, 5, 5), 0).empty());
 	EXPECT_TRUE(ComputeBackdropDraws(BackdropFit::Fill, 0, 0, 320, 200, 1).empty());
 }
 

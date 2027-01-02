@@ -81,7 +81,6 @@ void JoinTick( ) {}
 void NoteJoinFailed( const char * ) {}
 void NoteLinkJoinStarted( const char * ) {}
 void DrawJoinReadyNotice( bool ) {}
-void SetLeavingLocalGameListener( void ( * )( void ) ) {}
 
 // [rc4l] The server browser's menu here is the stand-in below, which asks the bar above it nothing.
 void SetMenuChrome( const MenuChrome * ) {}
@@ -90,7 +89,6 @@ namespace waddownload {
 void Tick( ) {}
 void RegisterDownloadDirEarly( ) {}
 void MergeShippedDownloadSites( ) {}
-FString FindLocalCopy( const char *, const char * ) { return FString( ); }
 FString FindVerifiedCopy( const char *, const char * ) { return FString( ); }
 } // namespace waddownload
 

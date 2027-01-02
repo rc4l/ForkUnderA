@@ -82,19 +82,14 @@ std::vector<Span> Spans(int tex, int before, int after, int pos, int len, double
 	return out;
 }
 
-std::vector<PictureDraw> Cross(const std::vector<Span> &across, const std::vector<Span> &down, int clipTop, int clipBottom)
+std::vector<PictureDraw> Cross(const std::vector<Span> &across, const std::vector<Span> &down)
 {
 	std::vector<PictureDraw> out;
 	for (std::size_t j = 0; j < down.size(); ++j)
 	{
-		const int top = (clipTop >= 0) ? std::max(down[j].from, clipTop) : down[j].from;
-		const int bottom = (clipTop >= 0) ? std::min(down[j].to, clipBottom) : down[j].to;
-		if (bottom <= top)
-			continue;
-
 		for (std::size_t i = 0; i < across.size(); ++i)
 		{
-			const PictureDraw d = { across[i].start, down[j].start, across[i].length, down[j].length, across[i].from, top, across[i].to, bottom };
+			const PictureDraw d = { across[i].start, down[j].start, across[i].length, down[j].length, across[i].from, down[j].from, across[i].to, down[j].to };
 			out.push_back(d);
 		}
 	}
@@ -103,14 +98,13 @@ std::vector<PictureDraw> Cross(const std::vector<Span> &across, const std::vecto
 
 } // namespace
 
-std::vector<PictureDraw> ComputePictureDraws(const StylePicture &picture, int texW, int texH, const PictureRect &dest, double scale,
-	int clipTop, int clipBottom)
+std::vector<PictureDraw> ComputePictureDraws(const StylePicture &picture, int texW, int texH, const PictureRect &dest, double scale)
 {
 	if (texW <= 0 || texH <= 0 || dest.w <= 0 || dest.h <= 0 || scale <= 0)
 		return std::vector<PictureDraw>();
 
 	return Cross(Spans(texW, picture.left, picture.right, dest.x, dest.w, scale, picture.tile),
-		Spans(texH, picture.top, picture.bottom, dest.y, dest.h, scale, picture.tile), clipTop, clipBottom);
+		Spans(texH, picture.top, picture.bottom, dest.y, dest.h, scale, picture.tile));
 }
 
 std::vector<PictureDraw> ComputeBackdropDraws(BackdropFit fit, int texW, int texH, int screenW, int screenH, double scale)
@@ -118,7 +112,7 @@ std::vector<PictureDraw> ComputeBackdropDraws(BackdropFit fit, int texW, int tex
 	const PictureRect whole = { 0, 0, screenW, screenH };
 	StylePicture plain;
 	plain.tile = (fit == BackdropFit::Tile);
-	std::vector<PictureDraw> out = ComputePictureDraws(plain, texW, texH, whole, scale, -1, -1);
+	std::vector<PictureDraw> out = ComputePictureDraws(plain, texW, texH, whole, scale);
 	if (fit != BackdropFit::Fill || out.empty())
 		return out;
 

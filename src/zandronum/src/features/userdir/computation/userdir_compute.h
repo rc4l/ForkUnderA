@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Doruk-Aksoy
 
-// [Doruk-Aksoy] Where the per-user folder (identity keys, Continue records, the IWAD and PWAD stores) lives: beside the node cache, or where -fua_userdir puts it.
+// [Doruk-Aksoy] Where the per-user folder (identity keys, the IWAD and PWAD stores) lives: beside the node cache, or where -fua_userdir puts it.
 
 #ifndef ZX_USERDIR_COMPUTE_H
 #define ZX_USERDIR_COMPUTE_H

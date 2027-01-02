@@ -1,6 +1,6 @@
 # userdir
 
-Where the per-user folder lives. It holds the identity keys, the Continue records, and the IWAD and PWAD stores.
+Where the per-user folder lives. It holds the identity keys and the IWAD and PWAD stores.
 
 By default it sits beside the node cache (`%LOCALAPPDATA%/ForkUnderA` on Windows). The launch switch `-fua_userdir <path>` puts it somewhere else. fuactl gives every driven launch a folder of its own this way. Without it, every test engine shared the player's folder: tests wrote Continue records into the player's slots, copied test wads into their PWAD store, and a test client that disconnected was sent back to whatever an earlier test had left in its slot.
 

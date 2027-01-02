@@ -7,6 +7,8 @@
 
 #include <cstddef>
 
+#include <algorithm>
+
 namespace zx
 {
 
@@ -127,10 +129,69 @@ std::vector<MenuHit> ComputeMenuSearch(const std::vector<SearchMenu> &menus, con
 	return hits;
 }
 
-int ComputeMenuSearchRowIndent(int columnIndent, int menuIndent, int screenWidth, int cleanWidth, int cleanScale)
+int ComputeMenuSearchRowIndent(int columnIndent, int labelWidth, int screenWidth, int cleanWidth, int cleanScale)
 {
-	const int own = ComputeOptionMenuIndent(menuIndent, screenWidth, cleanWidth, cleanScale);
+	const int own = ComputeOptionMenuIndent(labelWidth, screenWidth, cleanWidth, cleanScale);
 	return (own > columnIndent) ? own : columnIndent;
+}
+
+namespace
+{
+
+char LowerCase(char c)
+{
+	return ((c >= 'A') && (c <= 'Z')) ? static_cast<char>(c - 'A' + 'a') : c;
+}
+
+// [rc4l] The rest of the word `typed` ends in, where it starts one of the text's words.
+std::string RestOfWord(const std::string &text, const std::string &typed)
+{
+	for (size_t at = 0; at + typed.size() < text.size(); ++at)
+	{
+		if ((at > 0) && (text[at - 1] != ' '))
+			continue;
+
+		size_t same = 0;
+		while ((same < typed.size()) && (LowerCase(text[at + same]) == LowerCase(typed[same])))
+			++same;
+		if (same < typed.size())
+			continue;
+
+		const size_t from = at + typed.size();
+		const size_t end = std::min(text.find(' ', from), text.size());
+		if (end > from)
+			return text.substr(from, end - from);
+	}
+	return std::string();
+}
+
+} // namespace
+
+std::string ComputeSearchCompletion(const std::vector<ControlRow> &rows, const std::string &typed)
+{
+	const size_t start = typed.find_first_not_of(' ');
+	if (start == std::string::npos)
+		return std::string();
+
+	const std::string wanted = typed.substr(start);
+	for (int pass = 0; pass < 2; ++pass)
+	{
+		for (size_t i = 0; i < rows.size(); ++i)
+		{
+			const std::string rest = RestOfWord((pass == 0) ? rows[i].label : rows[i].command, wanted);
+			if (!rest.empty())
+				return rest;
+		}
+	}
+	return std::string();
+}
+
+SearchSpan ComputeSearchSpan(int labelsEnd, int valuesStart, int screenWidth, int scale)
+{
+	SearchSpan span;
+	span.left = std::max(6 * scale, labelsEnd - 190 * scale);
+	span.right = std::min(screenWidth - 14 * scale, valuesStart + 190 * scale);
+	return span;
 }
 
 } // namespace zx
