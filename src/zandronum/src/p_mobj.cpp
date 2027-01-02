@@ -61,6 +61,7 @@
 #include "m_random.h"
 #include "doomdef.h"
 #include "p_local.h"
+#include "features/portals/portalcross.h"	// [Doruk-Aksoy] things made and put beside an actor through an interactive portal
 #include "features/decals/decals.h"   // [rc4l] a missile's mark
 #include "features/hitboxviz/hitboxviz.h"   // [MGOOOOOO] NoteDestroyed
 #include "p_lnspec.h"
@@ -113,6 +114,8 @@
 #include "features/net-snapshot/missilerun.h"	// [Kaori-Chani] MissileLaunch
 #include "features/net-snapshot/missilelog.h"   // [Kaori-Chani] fua_missile_report
 #include "features/net-replication/actorstate.h"   // [rc4l] SendFloorClip, SendPuff, SendBlockedStop
+#include "features/net-replication/statechange.h"   // [MGOOOOOO] StateChangeScope
+#include "features/net-replication/statesounds.h"   // [MGOOOOOO] StateSoundScope
 #include "cooperative.h"
 #include "invasion.h"
 #include "st_hud.h"
@@ -249,6 +252,12 @@ CVAR (Bool, cl_missiledecals, true, CVAR_ARCHIVE)
 CVAR (Bool, addrocketexplosion, false, CVAR_ARCHIVE)
 CVAR (Int, cl_pufftype, 0, CVAR_ARCHIVE);
 CVAR (Int, cl_bloodtype, 0, CVAR_ARCHIVE);
+
+// [MGOOOOOO] The puff or blood option in force: none on a server, which draws no particles and would hide the actor they stand for from every client.
+int P_ShownParticles (int option)
+{
+	return zx::net::IsServer( ) ? 0 : option;
+}
 
 // [BB]
 CVAR (Bool, sv_showspawnnames, false, CVAR_DEBUGONLY)
@@ -1007,7 +1016,7 @@ bool AActor::SetState (FState *newstate, bool nofunction)
 	// [BB] Workaround to break client side infinite loops in DECORATE definitions.
 	int numActions = 0;
 
-	// [Doruk-Aksoy] features/net-snapshot: a level-3 server notes a zero-tic detour no record will show.
+	// [Doruk-Aksoy] features/net-snapshot: a server notes a zero-tic detour no record will show.
 	if ( g_bSnapDetourWatch )
 		zx::netsnapshot::NoteDetour( this, newstate );
 
@@ -1114,12 +1123,21 @@ bool AActor::SetState (FState *newstate, bool nofunction)
 		// needs, which only it is told to, in a jump its synced A_Jump makes too.
 		const bool bMirrorRuns = g_bSnapMirrorSpawns && (( NetworkFlags & NETFL_MIRROR ) != 0 );
 		// [Doruk-Aksoy] features/client-setup: a ClientSetup walk's own frame runs its action in the walk alone, the mirror's run bookkeeping still asked.
+		// [MGOOOOOO] features/net-snapshot: a legacy copy leaves its mirror the spawners a mirror runs, or a client shows each effect twice.
+		const bool bMirrorsOwn = g_bSnapCopyWatch && ( nofunction == false ) && zx::netsnapshot::CopyLeavesToMirror( this, newstate );
 		const bool bRunAction = ( bMirrorRuns ? zx::netsnapshot::MirrorSpawnAction( newstate )
-			: ( nofunction == false )) && ( newstate->FuaClientSetup == 0 );
+			: ( nofunction == false )) && ( bMirrorsOwn == false ) && ( newstate->FuaClientSetup == 0 );
 		if (bRunAction)
 		{
+			// [MGOOOOOO] features/net-snapshot: a server tells its clients what an actor spawned in the tic it went.
+			if ( g_bSnapDetourWatch )
+				zx::netsnapshot::NoteSpawnerRun( this, newstate );
 			// [Doruk-Aksoy] features/move-record: what the actor's own action changes mid-move goes in its log.
 			const zx::moverecord::ActionScope moveScope (this, ( ObjectFlags & OF_FuaMoveRecord ) != 0 );
+			// [MGOOOOOO] features/net-replication: a gate a state opens is told to the clients, whose copies run no states.
+			const zx::netreplication::StateChangeScope toldScope (this, g_bSnapDetourWatch);
+			// [MGOOOOOO] features/net-replication: and a player's own cry, whose other clients' copies run none either.
+			const zx::netreplication::StateSoundScope soundScope (this);
 			// Check whether the called action function resulted in destroying the actor
 			if (newstate->CallAction(this, this) && (ObjectFlags & OF_EuthanizeMe))
 				return false;
@@ -1519,7 +1537,10 @@ AInventory *AActor::FindInventory (const PClass *type, bool subclass)
 	if (type == NULL) return NULL;
 
 	assert (type->ActorInfo != NULL);
-	for (item = Inventory; item != NULL; item = item->Inventory)
+	// [MGOOOOOO] features/net-snapshot: a mirror carries nothing, so an effect that asks its maker is answered by the actor behind it.
+	const bool mirror = Inventory == NULL && (NetworkFlags & NETFL_MIRROR);
+	AActor *const holder = mirror ? zx::netsnapshot::ActorBehindMirror(this) : this;
+	for (item = holder != NULL ? (AInventory *)holder->Inventory : NULL; item != NULL; item = item->Inventory)
 	{
 		if (!subclass)
 		{
@@ -2107,6 +2128,10 @@ void P_ExplodeMissile (AActor *mo, line_t *line, AActor *target, bool bExplodeOn
 	// [Kaori-Chani] features/net-snapshot: the entry taken, which the missile's mirror runs from.
 	zx::netsnapshot::NoteDeathEntry (mo, nextstate);
 
+	// [MGOOOOOO] features/decals: whether clients only see this explosion, whose mark they are told.
+	const bool fuaTellsMark = zx::net::IsServer() && bExplodeOnClient
+		&& zx::netsnapshot::SuppressesLegacyAnim (mo);
+
 	// [BC] Tell clients that this missile blew up.
 	if ( NETWORK_GetState( ) == NETSTATE_SERVER && bExplodeOnClient )
 	{
@@ -2130,7 +2155,7 @@ void P_ExplodeMissile (AActor *mo, line_t *line, AActor *target, bool bExplodeOn
 	}
 
 	// [rc4l] features/decals: its mark, on the line it struck or the floor or ceiling it came to rest against.
-	zx::decals::MarkMissile (mo, line, target, fuaVelX, fuaVelY, fuaVelZ);
+	zx::decals::MarkMissile (mo, line, target, fuaVelX, fuaVelY, fuaVelZ, fuaTellsMark);
 
 	// play the sound before changing the state, so that AActor::Destroy can call S_RelinkSounds on it and the death state can override it.
 	if (mo->Ext().DeathSound)
@@ -3052,6 +3077,13 @@ explode:
 		}
 		else
 		{
+			// [Doruk-Aksoy] features/portals: the steps left go on past the portal, turned with the mover, off the slope it walked before.
+			if (tm.portalcrossed)
+			{
+				P_TurnPastPortal(tm, xmove, ymove);
+				P_TurnPastPortal(tm, onestepx, onestepy);
+				walkplane = NULL;
+			}
 			if (mo->x != ptryx || mo->y != ptryy)
 			{
 				// If the new position does not match the desired position, the player
@@ -4481,10 +4513,8 @@ int AActor::GetMissileDamage (int mask, int add)
 void AActor::Howl ()
 {
 	int howl = GetClass()->Meta.GetMetaInt(AMETA_HowlSound);
-	if (!S_IsActorPlayingSomething(this, CHAN_BODY, howl))
-	{
-		S_Sound (this, CHAN_BODY, howl, 1, ATTN_NORM);
-	}
+	// [MGOOOOOO] Whether it still plays is each client's own to say, as a server plays nothing (CHAN_NOSTOP).
+	S_Sound (this, CHAN_BODY | CHAN_NOSTOP, howl, 1, ATTN_NORM);
 }
 
 void AActor::HitFloor ()
@@ -4608,9 +4638,10 @@ bool AActor::AdjustReflectionAngle (AActor *thing, angle_t &angle)
 
 void AActor::PlayActiveSound ()
 {
-	if (Ext().ActiveSound && !S_IsActorPlayingSomething (this, CHAN_VOICE, -1))
+	if (Ext().ActiveSound)
 	{
-		S_Sound (this, CHAN_VOICE, Ext().ActiveSound, 1,
+		// [MGOOOOOO] Whether its voice is busy is each client's own to say, or an idle sound would cut a cry online.
+		S_Sound (this, CHAN_VOICE | CHAN_NOSTOP | CHAN_ANYSOUND, Ext().ActiveSound, 1,
 			(flags3 & MF3_FULLVOLACTIVE) ? ATTN_NONE : ATTN_IDLE);
 	}
 }
@@ -4922,7 +4953,7 @@ void AActor::Tick ()
 			{
 				// add some smoke behind the rocket 
 				smokecounter = 0;
-				AActor *th = Spawn("RocketSmokeTrail", x-velx, y-vely, z-velz, ALLOW_REPLACE);
+				AActor *th = P_SpawnBeside(this, "RocketSmokeTrail", x-velx, y-vely, z-velz, ALLOW_REPLACE);
 				if (th)
 				{
 					th->tics -= pr_rockettrail()&3;
@@ -4937,7 +4968,7 @@ void AActor::Tick ()
 			{
 				smokecounter = 0;
 				angle_t moveangle = R_PointToAngle2(0,0,velx,vely);
-				AActor * th = Spawn("GrenadeSmokeTrail", 
+				AActor * th = P_SpawnBeside(this, "GrenadeSmokeTrail",
 					x - FixedMul (finecosine[(moveangle)>>ANGLETOFINESHIFT], radius*2) + (pr_rockettrail()<<10),
 					y - FixedMul (finesine[(moveangle)>>ANGLETOFINESHIFT], radius*2) + (pr_rockettrail()<<10),
 					z - (height>>3) * (int)(velz>>16) + (2*height)/3, ALLOW_REPLACE);
@@ -5437,6 +5468,7 @@ void AActor::Tick ()
 			if (!SetState(state))
 				return;				// freed itself
 			tics = zx::compat::ComputeOldNoDelayTics(starttics, tics);
+			zx::netsnapshot::NoteMissileCut(this);
 		}
 		else if (state->GetNoDelay())
 		{
@@ -5444,7 +5476,13 @@ void AActor::Tick ()
 			// re-entry into SetState and the tic fudging that went with it.
 			// For immediately spawned objects with the NoDelay flag set for their
 			// Spawn state, explicitly call the current state's function.
-			if (state->CallAction(this, this) && (ObjectFlags & OF_EuthanizeMe))
+			// [MGOOOOOO] features/net-snapshot: noted as SetState's are, and not run by a copy whose mirror does.
+			if (g_bSnapDetourWatch)
+				zx::netsnapshot::NoteSpawnerRun(this, state);
+			const zx::netreplication::StateChangeScope toldScope(this, g_bSnapDetourWatch);
+			const zx::netreplication::StateSoundScope soundScope(this);
+			if (!(g_bSnapCopyWatch && zx::netsnapshot::CopyLeavesToMirror(this, state))
+				&& state->CallAction(this, this) && (ObjectFlags & OF_EuthanizeMe))
 				return;				// freed itself
 		}
 	}
@@ -6478,6 +6516,9 @@ void P_TakeReservedNetID (AActor *body, int playernum)
 		// went to before anything else refers to it.
 		if ( pIncumbent->NetID != 0 )
 			SERVERCOMMANDS_SetThingNetID( reserved, pIncumbent->NetID );
+		// [MGOOOOOO] With what it is known to have done, so that no client takes its old Death for a new one.
+		if ( pIncumbent->NetID != 0 )
+			zx::netsnapshot::MoveEntryNote( pIncumbent, reserved );
 	}
 
 	if ( body->NetID != 0 )
@@ -6857,7 +6898,7 @@ APlayerPawn *P_SpawnPlayer (FPlayerStart *mthing, int playernum, int flags)
 	{
 		unsigned an = mobj->angle >> ANGLETOFINESHIFT;
 		// [BB] Save the pointer.
-		AActor *pFog = Spawn ("TeleportFog", mobj->x+20*finecosine[an], mobj->y+20*finesine[an], mobj->z + TELEFOGHEIGHT, ALLOW_REPLACE);
+		AActor *pFog = P_SpawnBeside (mobj, "TeleportFog", mobj->x+20*finecosine[an], mobj->y+20*finesine[an], mobj->z + TELEFOGHEIGHT, ALLOW_REPLACE);
 		// [BB] Clients spawn the fog on their own. Giving the fog the NETFL_ALLOWCLIENTSPAWN flag will prevent
 		// the server from telling the clients to spawn the fog again during a full update.
 		if ( pFog && ( NETWORK_GetState( ) == NETSTATE_SERVER ) )
@@ -7518,7 +7559,7 @@ AActor *P_SpawnMapThing (FMapThing *mthing, int position)
 //
 
 // [BC] Added bTellClientToSpawn.
-AActor *P_SpawnPuff (AActor *source, const PClass *pufftype, fixed_t x, fixed_t y, fixed_t z, angle_t dir, int updown, int flags, AActor *vict, bool bTellClientToSpawn)
+AActor *P_SpawnPuff (AActor *source, const PClass *pufftype, fixed_t x, fixed_t y, fixed_t z, angle_t dir, int updown, int flags, AActor *vict, bool bTellClientToSpawn, const fixedvec2 *shotfrom)
 {
 	// [CK] If we're a client in this function and we're supposed to be a server
 	// telling clients to spawn it, then we will get information later from the
@@ -7589,7 +7630,8 @@ AActor *P_SpawnPuff (AActor *source, const PClass *pufftype, fixed_t x, fixed_t 
 	}
 
 
-	if (source != NULL) puff->angle = R_PointToAngle2(x, y, source->x, source->y);
+	if (shotfrom != NULL) puff->angle = R_PointToAngle2(x, y, shotfrom->x, shotfrom->y);
+	else if (source != NULL) puff->angle = R_PointToAngle2(x, y, source->x, source->y);
 
 	// [Doruk-Aksoy] uzdoom@f13bc098: the spawned actor is marked a puff.
 	puff->flags9 |= MF9_ISPUFF;
@@ -7650,7 +7692,7 @@ AActor *P_SpawnPuff (AActor *source, const PClass *pufftype, fixed_t x, fixed_t 
 
 	if (!(flags & PF_TEMPORARY))
 	{
-		if (cl_pufftype && updown != 3 && (puff->flags4 & MF4_ALLOWPARTICLES))
+		if (P_ShownParticles (cl_pufftype) && updown != 3 && (puff->flags4 & MF4_ALLOWPARTICLES))
 		{
 			P_DrawSplash2 (32, x, y, z, dir, updown, 1);
 			puff->renderflags |= RF_INVISIBLE;
@@ -7684,7 +7726,7 @@ AActor *P_SpawnBlood (fixed_t x, fixed_t y, fixed_t z, angle_t dir, int damage, 
 	PalEntry bloodcolor = originator->GetBloodColor();
 	const PClass *bloodcls = originator->GetBloodType();
 	
-	int bloodtype = cl_bloodtype;
+	int bloodtype = P_ShownParticles (cl_bloodtype);
 	
 	if (bloodcls != NULL && !(GetDefaultByType(bloodcls)->flags4 & MF4_ALLOWPARTICLES))
 		bloodtype = 0;
@@ -7802,7 +7844,7 @@ AActor *P_BloodSplatter (fixed_t x, fixed_t y, fixed_t z, AActor *originator)	//
 	PalEntry bloodcolor = originator->GetBloodColor();
 	const PClass *bloodcls = originator->GetBloodType(1); 
 
-	int bloodtype = cl_bloodtype;
+	int bloodtype = P_ShownParticles (cl_bloodtype);
 	
 	if (bloodcls != NULL && !(GetDefaultByType(bloodcls)->flags4 & MF4_ALLOWPARTICLES))
 		bloodtype = 0;
@@ -7861,7 +7903,7 @@ AActor *P_BloodSplatter2 (fixed_t x, fixed_t y, fixed_t z, AActor *originator)	/
 	PalEntry bloodcolor = originator->GetBloodColor();
 	const PClass *bloodcls = originator->GetBloodType(2);
 
-	int bloodtype = cl_bloodtype;
+	int bloodtype = P_ShownParticles (cl_bloodtype);
 	
 	if (bloodcls != NULL && !(GetDefaultByType(bloodcls)->flags4 & MF4_ALLOWPARTICLES))
 		bloodtype = 0;
@@ -7915,7 +7957,7 @@ void P_RipperBlood (AActor *mo, AActor *bleeder)
 	y = mo->y + (pr_ripperblood.Random2 () << 12);
 	z = mo->z + (pr_ripperblood.Random2 () << 12);
 
-	int bloodtype = cl_bloodtype;
+	int bloodtype = P_ShownParticles (cl_bloodtype);
 	
 	if (bloodcls != NULL && !(GetDefaultByType(bloodcls)->flags4 & MF4_ALLOWPARTICLES))
 		bloodtype = 0;
@@ -7923,7 +7965,7 @@ void P_RipperBlood (AActor *mo, AActor *bleeder)
 	if (bloodcls != NULL)
 	{
 		AActor *th;
-		th = Spawn (bloodcls, x, y, z, NO_REPLACE); // GetBloodType already performed the replacement
+		th = P_SpawnBeside (mo, bloodcls, x, y, z, NO_REPLACE); // GetBloodType already performed the replacement
 		// [Kaori-Chani] features/net-snapshot: no stock command, so a cosmetic event either way.
 		zx::netsnapshot::NoteRipperBlood( th );
 		// [NG] Applying PUFFGETSOWNER to the blood will make it target the owner
@@ -8289,6 +8331,7 @@ bool P_CheckMissileSpawn (AActor* th, fixed_t maxdist, bool bExplode, bool bClie
 		th->tics -= pr_checkmissilespawn() & 3;
 		if (th->tics < 1)
 			th->tics = 1;
+		zx::netsnapshot::NoteMissileCut (th);
 	}
 
 	if (maxdist > 0)
@@ -8305,8 +8348,10 @@ bool P_CheckMissileSpawn (AActor* th, fixed_t maxdist, bool bExplode, bool bClie
 			advance *= 0.5f;
 		}
 		while (TVector2<double>(advance).LengthSquared() >= maxsquared);
-		th->x += FLOAT2FIXED(advance.X);
-		th->y += FLOAT2FIXED(advance.Y);
+		fixed_t x = th->x + FLOAT2FIXED(advance.X), y = th->y + FLOAT2FIXED(advance.Y);
+		P_PortalOffset (th->x, th->y, x, y);
+		th->x = x;
+		th->y = y;
 		th->z += FLOAT2FIXED(advance.Z);
 		zx::cells::Refresh (th);	// [Doruk-Aksoy] features/blockmap-filter: moved without relinking
 	}
@@ -8398,7 +8443,9 @@ void P_PlaySpawnSound(AActor *missile, AActor *spawner)
 		}
 		else if (spawner != NULL)
 		{
-			S_Sound (spawner, CHAN_WEAPON, missile->Ext().SeeSound, 1, ATTN_NORM);
+			// [MGOOOOOO] features/net-snapshot: told to the clients for a player, whose sounds go in no snapshot event, where the missile's spawn command that plays it isn't sent.
+			S_Sound (spawner, CHAN_WEAPON, missile->Ext().SeeSound, 1, ATTN_NORM,
+				(spawner->player != NULL) && zx::netsnapshot::SuppressesLegacy(missile, SNAPLEGACY_EXISTENCE));
 		}
 		else
 		{
@@ -8726,13 +8773,13 @@ AActor *P_SpawnPlayerMissile (AActor *source, const PClass *type, angle_t angle,
 // [BC/BB] Added bSpawnSound.
 // [BB] Added bSpawnOnClient.
 AActor *P_SpawnPlayerMissile (AActor *source, fixed_t x, fixed_t y, fixed_t z,
-							  const PClass *type, angle_t angle, AActor **pLineTarget, AActor **pMissileActor,
+							  const PClass *type, angle_t angle, FTranslatedLineTarget *pLineTarget, AActor **pMissileActor,
 							  bool nofreeaim, bool bSpawnSound, bool bSpawnOnClient)
 {
 	static const int angdiff[3] = { -1<<26, 1<<26, 0 };
 	angle_t an = angle;
 	angle_t pitch;
-	AActor *linetarget;
+	FTranslatedLineTarget linetarget;
 	AActor *defaultobject = GetDefaultByType(type);
 	int vrange = nofreeaim ? ANGLE_1*35 : 0;
 
@@ -8799,7 +8846,7 @@ AActor *P_SpawnPlayerMissile (AActor *source, fixed_t x, fixed_t y, fixed_t z,
 		// [MGOOOOOO] Nor over the ceiling when reversed.
 		z = zx::reversegravity::SpawnClampZ (source, z, type);
 	}
-	AActor *MissileActor = Spawn (type, source->x + x, source->y + y, z, ALLOW_REPLACE);
+	AActor *MissileActor = P_SpawnBeside (source, type, source->x + x, source->y + y, z, ALLOW_REPLACE);
 	if (pMissileActor) *pMissileActor = MissileActor;
 
 	if ( bSpawnSound )

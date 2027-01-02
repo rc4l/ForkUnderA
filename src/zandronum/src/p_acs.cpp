@@ -122,6 +122,7 @@
 #include "computation/scriptcvar_compute.h"   // [Doruk-Aksoy] ComputeUserCVarPlayer
 #include "computation/acsautomap_compute.h"   // [rc4l] ComputeAutomapStatus
 #include "features/net-replication/rotation.h"   // [rc4l] SendMapUsedStatus
+#include "features/net-replication/statechange.h"   // [MGOOOOOO] StateChangeScope
 #include "features/net-replication/translations.h"   // [Doruk-Aksoy] SendTranslationRange
 #include "features/trnslate/computation/trnslate_compute.h"   // [Doruk-Aksoy] TranslationRange
 #include "features/trnslate/trnslate.h"   // [Doruk-Aksoy] AddTranslationRange
@@ -4869,6 +4870,8 @@ void DLevelScript::DoSetActorProperty (AActor *actor, int property, int value)
 
 	// [Kaori-Chani] features/net-snapshot: counted on a cosmetic copy whose event has gone.
 	zx::netsnapshot::NoteScriptChange( actor );
+	// [MGOOOOOO] features/net-replication: the flags a property sets, a monster's side among them, reach the copies clients collide with.
+	const zx::netreplication::StateChangeScope toldScope( actor, g_bSnapDetourWatch );
 
 	// [BB]
 	int oldValue = 0;
@@ -6593,6 +6596,7 @@ static void SetActorAngle(AActor *activator, int tid, int angle, bool interpolat
 		if (activator != NULL)
 		{
 			activator->SetAngle(angle << 16, interpolate);
+			zx::netsnapshot::NoteOwnPose( activator, zx::netsnapshot::SNAP_OWN_ANGLE );
 
 			// [BB] Tell the clients about the changed angle.
 			if( NETWORK_GetState() == NETSTATE_SERVER )
@@ -6607,6 +6611,8 @@ static void SetActorAngle(AActor *activator, int tid, int angle, bool interpolat
 		while ((actor = iterator.Next()))
 		{
 			actor->SetAngle(angle << 16, interpolate);
+			// [MGOOOOOO] A client's own script's turn stays until the server's next, as stock's copy had it.
+			zx::netsnapshot::NoteOwnPose( actor, zx::netsnapshot::SNAP_OWN_ANGLE );
 
 			// [BB] Tell the clients about the changed angle.
 			// This fixes the "rave room" in SPACEDM5.wad.
@@ -6656,6 +6662,7 @@ static void SetActorPitch(AActor *activator, int tid, int angle, bool interpolat
 		if (activator != NULL)
 		{
 			activator->SetPitch(angle << 16, interpolate);
+			zx::netsnapshot::NoteOwnPose( activator, zx::netsnapshot::SNAP_OWN_PITCH );
 
 			// [BB] Tell the clients about the changed pitch.
 			if( NETWORK_GetState() == NETSTATE_SERVER )
@@ -6670,6 +6677,7 @@ static void SetActorPitch(AActor *activator, int tid, int angle, bool interpolat
 		while ((actor = iterator.Next()))
 		{
 			actor->SetPitch(angle << 16, interpolate);
+			zx::netsnapshot::NoteOwnPose( actor, zx::netsnapshot::SNAP_OWN_PITCH );
 
 			// [BB] Tell the clients about the changed pitch.
 			if( NETWORK_GetState() == NETSTATE_SERVER )
@@ -6757,7 +6765,9 @@ int DLevelScript::CallFunction(int argCount, int funcIndex, SDWORD *args, struct
 			{
 				if (actor->player != NULL && actor->player->playerstate == PST_LIVE)
 				{
-					P_BulletSlope(actor, &actor);
+					FTranslatedLineTarget aimed;
+					P_BulletSlope(actor, &aimed, ALF_PORTALRESTRICT);
+					actor = aimed;
 				}
 				else
 				{

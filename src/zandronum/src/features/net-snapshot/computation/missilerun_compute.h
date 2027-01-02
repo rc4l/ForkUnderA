@@ -49,6 +49,12 @@ long long ComputeFlightRaw(short q);
 // to `ended` for one that has, -1 for none; 0 past `most`, where nothing is told.
 int ComputeFlightTics(int fired, int now, int ended, int most);
 
+// [MGOOOOOO] How far a random start cut a missile's first stay of stateTics, 0 to 3 and 0 where that stay is random itself, told in the two bits the tics' byte leaves, with no tics too; and the byte's two halves.
+int ComputeFlightCut(int stateTics, int stateRange, int tics);
+unsigned char ComputeFlightPack(int tics, int cut);
+int ComputeFlightPackedTics(unsigned char packed);
+int ComputeFlightPackedCut(unsigned char packed);
+
 // [Kaori-Chani] Where on one axis the way from the muzzle has a missile `at` tics from it, of the
 // `tics` to where it was told.
 double ComputeFlightAt(double muzzle, double told, int at, int tics);

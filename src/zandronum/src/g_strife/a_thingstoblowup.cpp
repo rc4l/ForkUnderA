@@ -2,6 +2,7 @@
 #include "actor.h"
 #include "m_random.h"
 #include "p_local.h"
+#include "features/portals/portalcross.h"	// [Doruk-Aksoy] things made and put beside an actor through an interactive portal
 #include "c_console.h"
 #include "p_enemy.h"
 #include "a_action.h"
@@ -23,7 +24,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_Bang4Cloud)
 	spawnx = self->x + (pr_bang4cloud.Random2() & 3) * 10240;
 	spawny = self->y + (pr_bang4cloud.Random2() & 3) * 10240;
 
-	Spawn("Bang4Cloud", spawnx, spawny, self->z, ALLOW_REPLACE);
+	P_SpawnBeside(self, "Bang4Cloud", spawnx, spawny, self->z, ALLOW_REPLACE);
 }
 
 // -------------------------------------------------------------------
@@ -43,6 +44,9 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_GiveQuestItem)
 			{
 				item->Destroy ();
 			}
+			// [MGOOOOOO] No client runs this for its own copy under snapshots.
+			if (players[i].mo != NULL)
+				zx::netreplication::SendInventoryAmount(i, players[i].mo->FindInventory(QuestItemClasses[questitem-1]));
 		}
 	}
 
@@ -54,6 +58,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_GiveQuestItem)
 	if (name != NULL)
 	{
 		C_MidPrint (SmallFont, name);
+		zx::netreplication::TellStatePrint(self, name);	// [MGOOOOOO]
 	}
 }
 
@@ -94,6 +99,9 @@ DEFINE_ACTION_FUNCTION(AActor, A_LightGoesOut)
 	sec->floorplane.d = sec->floorplane.PointToDist (spot, newheight);
 	fixed_t newtheight = sec->floorplane.Zat0();
 	sec->ChangePlaneTexZ(sector_t::floor, newtheight - oldtheight);
+	// [MGOOOOOO] Marked for a joiner and a map reset, and told, as no client runs this for its own copy under snapshots.
+	sec->bLightChange = sec->bFloorHeightChange = true;
+	zx::netreplication::SendDarkenedFloor(int(sec - sectors));
 
 	for (int i = 0; i < 8; ++i)
 	{

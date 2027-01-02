@@ -51,9 +51,15 @@ struct ContinueDepartInputs
 	// take.
 	bool returnInFlight;
 
+	// [MGOOOOOO] Our own server, which the player stopped or put another in the place of, so its goodbye is no wish to have it back.
+	bool hostEndedByUs;
+
+	// [MGOOOOOO] What we would go back to is a game we hosted, which going back starts again.
+	bool returnStartsHost;
+
 	ContinueDepartInputs()
 		: joinInFlight(false), reconnecting(false), crashing(false), wasInSession(false),
-		  goingSomewhereChosen(false), returnInFlight(false) {}
+		  goingSomewhereChosen(false), returnInFlight(false), hostEndedByUs(false), returnStartsHost(false) {}
 };
 
 enum class ContinueDepartVerdict

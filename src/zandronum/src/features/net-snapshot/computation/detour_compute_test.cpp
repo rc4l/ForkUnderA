@@ -58,7 +58,7 @@ TEST(SnapshotDetour, AnEndingOrLoopingChainStopsTheWalk)
 TEST(SnapshotDetour, AServerNotesOnlyAnOutsideFirstZeroTicSetStateNoLegacyCommandTells)
 {
 	EXPECT_TRUE(ComputeDetourNoted(true, false, true));
-	EXPECT_FALSE(ComputeDetourNoted(false, false, true)) << "a legacy command tells the client";
+	EXPECT_FALSE(ComputeDetourNoted(false, false, true)) << "a legacy command's copy runs it";
 	EXPECT_FALSE(ComputeDetourNoted(true, true, true)) << "the tic's first stands";
 	EXPECT_FALSE(ComputeDetourNoted(true, false, false)) << "a timed state is no detour";
 }

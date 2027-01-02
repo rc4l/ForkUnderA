@@ -56,12 +56,15 @@ struct SurfaceKey
 	int          litSector, litKind, litSideLight, litContrast;
 	unsigned int litFlags;   // [rc4l] its side's absolute and kept-in-fog flags and its noFog, one bit each
 	int          liftSlot;   // [Doruk-Aksoy] the lift table entry its record names, -1 for none
+	// [MGOOOOOO] What else its record carries, none of which moves a vertex: a wall's glow and the planes it is measured from (16), its gradient (7), a flooded gap's terms (8) and its desaturation.
+	enum { kPaintFloats = 16 + 7 + 8 + 1 };
+	float        paint[kPaintFloats];
 
 	SurfaceKey()
 		: material(0), baseTex(0), rangeOffset(0), rangeCount(0), blendMode(0), translation(0),
 		  alpha(1.f), colorR(1.f), colorG(1.f), colorB(1.f), softLight(-1.f), fogDensity(0.f),
 		  fogColor(0), fogMode(0), normX(0.f), normY(0.f), normZ(0.f), scrollU(0.f), scrollV(0.f),
-		  litSector(-1), litKind(0), litSideLight(0), litContrast(0), litFlags(0), liftSlot(-1) {}
+		  litSector(-1), litKind(0), litSideLight(0), litContrast(0), litFlags(0), liftSlot(-1), paint() {}
 };
 
 // [rc4l] The three answers, ordered by how much work they cost.
@@ -87,7 +90,7 @@ enum RepaintCause
 {
 	kRepaintMaterial = 1,   // [rc4l] an animation frame
 	kRepaintAlpha    = 2,
-	kRepaintShading  = 4,   // [rc4l] its light, colour or fog
+	kRepaintShading  = 4,   // [rc4l] its light, colour, fog or glow
 	kRepaintNormal   = 8,
 	kRepaintScroll   = 16,
 	kRepaintLift     = 32,   // [Doruk-Aksoy] it took or gave up a lift table entry

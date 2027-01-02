@@ -358,3 +358,40 @@ TEST(ConfigFileMerge, AMergedSaveKeepsMultiLineValuesAndSectionNotes)
 	EXPECT_NE(std::string::npos, ReadWholeFile(path).find("# Settings every game shares\n[GlobalSettings]"));
 	std::remove(path.c_str());
 }
+
+// [Doruk-Aksoy] features/config-import: sections are read and replaced as text, and a config knows whether it had a file.
+TEST(ConfigFileSectionText, ReplacesOneSectionAndLeavesTheOthers)
+{
+	FConfigFile config;
+	config.SetSection("Other", true);
+	config.SetValueForKey("kept", "1");
+	config.SetSection("Doom.Bindings", true);
+	config.SetValueForKey("x", "+old");
+
+	config.SetSectionText({ "Doom.Bindings", { { "j", "+jump" }, { "Path", "a" }, { "Path", "b" } } });
+	config.SetSectionText({ "New", { { "k", "v" } } });
+
+	const zx::configmerge::ConfigText text = config.ToConfigText();
+	ASSERT_EQ(text.size(), 3u);
+	EXPECT_EQ(text[0].name, "Other");
+	EXPECT_EQ(text[0].entries.size(), 1u);
+	EXPECT_EQ(text[1].name, "Doom.Bindings");
+	ASSERT_EQ(text[1].entries.size(), 3u);
+	EXPECT_EQ(text[1].entries[0].key, "j");
+	EXPECT_EQ(text[1].entries[2].value, "b");
+	EXPECT_EQ(text[2].name, "New");
+}
+
+TEST(ConfigFileSectionText, KnowsWhetherItsFileExisted)
+{
+	const std::string path = TempPath("zx_cfgtest_existed.ini");
+	std::remove(path.c_str());
+	EXPECT_FALSE(FConfigFile(path.c_str()).ExistedOnDisk());
+	{
+		FConfigFile out;
+		SetSomeCvar(out, path, "1");
+		out.WriteConfigFile();
+	}
+	EXPECT_TRUE(FConfigFile(path.c_str()).ExistedOnDisk());
+	std::remove(path.c_str());
+}

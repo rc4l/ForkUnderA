@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { PCD, SCRIPT, SCRIPTF } from "../src/acs.mjs";
 import { SPECIAL } from "../src/doomnums.mjs";
 import { UdmfMap } from "../src/udmf.mjs";
-import { COPY, START, MORE_TICS, onSnapshots, NET_CONFIGS, startWords, withNetCopies, addPlayerStarts, who, runSteps, netJudge, answerFor, arriveOn, changeMap, judgeEach, result, repliesEachTic } from "../src/netacs.mjs";
+import { COPY, START, MORE_TICS, drawnRows, onSnapshots, NET_CONFIGS, startWords, withNetCopies, addPlayerStarts, who, runSteps, netJudge, answerFor, arriveOn, changeMap, judgeEach, result, repliesEachTic } from "../src/netacs.mjs";
 import { SNAP_SERVER_CVARS } from "../src/netplay.mjs";
 import { GS_INTERMISSION } from "../src/capture.mjs";
 
@@ -136,6 +136,12 @@ test("onSnapshots puts every config's server on the snapshot netcode, keeping it
   assert.deepEqual(own.serverCvars, { fua_snap: 1, fua_snap_send: 1, fua_snap_nolegacy: 1, sv_cheats: 0 });
   assert.deepEqual(own.clientCvars, { x: 1 });
   assert.deepEqual(NET_CONFIGS.map((c) => [c.name, c.observers, c.serverCvars]), [["lan", 1, SNAP_SERVER_CVARS], ["ping100", 1, SNAP_SERVER_CVARS]]);
+});
+
+test("a thing with a mirror is drawn by it, and one without by its own copy", () => {
+  const copy = { netid: 5, x: 0 }, mirror = { netid: 5, x: 9, mirror: 1 }, own = { netid: 0, x: 3 }, plain = { netid: 6, x: 4 };
+  assert.deepEqual(drawnRows([copy, mirror, own, plain]), [mirror, own, plain]);
+  assert.deepEqual(drawnRows([copy, own]), [copy, own]);
 });
 
 test("after the late joiner's round, `after` runs on every machine with it, and each machine is judged once on its merged output", async () => {

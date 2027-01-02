@@ -15,6 +15,7 @@
 #include "features/identity/zx_identity.h"
 #include "features/server-hosting/zx_hosting.h"
 #include "features/wadreload/zx_wadreload.h"
+#include "features/wad-download/computation/fileresolve_compute.h"
 #include "features/wad-download/zx_filehash.h"
 #include "features/wad-download/zx_waddownload.h"
 
@@ -68,10 +69,14 @@ bool g_bReturnInFlight = false;
 // [rc4l] Set before a reload and read on the way back up, so a rehost that needed different files
 // finishes on the other side of the restart, which happens in this same process.
 bool g_bHostAfterRestart = false;
+// [MGOOOOOO] What that server is started with, its files where they were found this time.
+HostConfig g_Rehost;
 // [rc4l] The player's own command is mid-flight and it has a destination of its own.
 bool g_bGoingSomewhereChosen = false;
 // [Doruk-Aksoy] Whether the client got into the server it is leaving, as a refused connect is a client too but was never in a session.
 bool g_bJoinedServer = false;
+// [MGOOOOOO] Which of our own servers that is (HostGeneration), or 0 for somebody else's.
+unsigned g_JoinedHostGeneration = 0;
 int g_DepartCalls = 0;
 int g_DepartReturns = 0;
 ContinueRecord g_Server;
@@ -264,7 +269,39 @@ static ContinueRecord::Wad IwadOf( const ContinueRecord &rec )
 	ContinueRecord::Wad out;
 	out.name = rec.iwad;
 	out.hash = rec.iwadHash;
+	out.path = rec.iwadPath;
 	return out;
+}
+
+// [MGOOOOOO] Whether the file of that name we hold open has another digest than the recorded one, the IWAD's being in the second list alone.
+static bool IsOtherVersionLoaded( const ContinueRecord::Wad &wad )
+{
+	if ( wad.hash.empty( ))
+		return false;
+
+	for ( const TArray<NetworkPWAD> *loaded : { &NETWORK_GetPWADList( ), &NETWORK_GetAuthenticatedWADsList( ) } )
+	{
+		for ( unsigned int i = 0; i < loaded->Size( ); ++i )
+		{
+			if (( *loaded )[i].name.CompareNoCase( wad.name.c_str( )) == 0 )
+				return ( *loaded )[i].checksum.CompareNoCase( wad.hash.c_str( )) != 0;
+		}
+	}
+	return false;
+}
+
+// [MGOOOOOO] The file with the recorded digest, from the download folder, where it was recorded or any folder searched, or empty.
+static FString FindRecordedVersion( const ContinueRecord::Wad &wad )
+{
+	const FString held = waddownload::FindLocalCopy( wad.name.c_str( ), wad.hash.c_str( ));
+	if ( held.IsNotEmpty( ))
+		return held;
+
+	char actual[33] = { 0 };
+	if (( wad.path.empty( ) == false ) && Md5OfFile( wad.path.c_str( ), actual, sizeof actual ) && ( stricmp( actual, wad.hash.c_str( )) == 0 ))
+		return FString( wad.path.c_str( ));
+
+	return waddownload::FindVerifiedCopy( wad.name.c_str( ), wad.hash.c_str( ));
 }
 
 // [rc4l] The file on this disk that a recorded name and checksum mean, as a path something can load.
@@ -282,35 +319,33 @@ FString ResolveWad( const ContinueRecord::Wad &wad )
 	if ( wad.name.empty( ))
 		return FString( );
 
+	// [MGOOOOOO] A path without a digest is what a server is started with, so its host joins it on that very file, whatever of its name is open or in the search path.
+	if ( wad.hash.empty( ) && FileExists( wad.path ))
+		return FString( wad.path.c_str( ));
+
 	// [rc4l] A file we are holding open answers for itself. Searching first meant a mod loaded from
 	// anywhere but a wad directory -- a downloads folder, which is where one arrives -- was reported
 	// as no longer on this machine while it was open in this very process.
+	// [MGOOOOOO] But another version of it that is open waits until no copy with the digest is found.
 	const char *loaded = W_GetLoadedWadPath( wad.name.c_str( ));
-	if (( loaded != NULL ) && ( *loaded != 0 ))
+	const bool bLoaded = ( loaded != NULL ) && ( *loaded != 0 );
+	if ( bLoaded && ( IsOtherVersionLoaded( wad ) == false ))
 		return FString( loaded );
 
 	if ( wad.hash.empty( ) == false )
 	{
-		const FString exact = waddownload::FindLocalCopy( wad.name.c_str( ), wad.hash.c_str( ));
+		const FString exact = FindRecordedVersion( wad );
 		if ( exact.IsNotEmpty( ))
 			return exact;
 	}
 
+	if ( bLoaded )
+		return FString( loaded );
+
+	// [MGOOOOOO] Only then by its name alone, whatever build of it that is.
 	TArray<FString> resolved;
 	if ( D_AddFile( resolved, wad.name.c_str( )) && ( resolved.Size( ) > 0 ))
 		return resolved[resolved.Size( ) - 1];
-
-	// [rc4l] Last: where it was when we recorded it. Only ever reached once every portable way of
-	// finding it has failed, and only believed when the file there still has the digest we recorded
-	// -- a path is a guess about another machine's disk, and the digest is what makes it safe to
-	// act on. Without this a mod kept outside the search directories, which is where a downloaded
-	// one lands, was declared missing while sitting exactly where the player left it.
-	if (( wad.path.empty( ) == false ) && ( wad.hash.empty( ) == false ))
-	{
-		char actual[33] = { 0 };
-		if ( Md5OfFile( wad.path.c_str( ), actual, sizeof actual ) && ( stricmp( actual, wad.hash.c_str( )) == 0 ))
-			return FString( wad.path.c_str( ));
-	}
 
 	return FString( );
 }
@@ -405,6 +440,23 @@ static bool ResolveRecordFiles( const ContinueRecord &rec, TArray<FString> &pwad
 	return ( rec.iwad.empty( ) || iwad.IsNotEmpty( ));
 }
 
+// [MGOOOOOO] Whether two paths, either of them relative, lead to one file.
+static bool IsSameWholePath( const std::string &a, const std::string &b )
+{
+	return ComputeSamePath( HostWholePath( a.c_str( )), HostWholePath( b.c_str( )));
+}
+
+// [MGOOOOOO] Whether the file open under a recorded name is the one the record points at: by its digest, else by its path, and any where it names neither.
+static bool IsRecordedFile( const ContinueRecord::Wad &wad )
+{
+	if ( wad.hash.empty( ) == false )
+		return IsOtherVersionLoaded( wad ) == false;
+
+	const char *loaded = W_GetLoadedWadPath( wad.name.c_str( ));
+	return wad.path.empty( )
+		|| (( loaded != NULL ) && IsSameWholePath( loaded, wad.path ));
+}
+
 // Whether what is loaded right now is what the record describes, by bare name and in order. Names
 // alone, because that is all a record can hold about files this machine may keep anywhere.
 //
@@ -416,14 +468,14 @@ bool SameWadSetAsRecord( const ContinueRecord &against )
 	ContinueRecord loaded;
 	CollectLoadedWads( loaded );
 
-	if ( loaded.iwad != against.iwad )
+	if (( loaded.iwad != against.iwad ) || ( IsRecordedFile( IwadOf( against )) == false ))
 		return false;
 	if ( loaded.wads.size( ) != against.wads.size( ) )
 		return false;
 
 	for ( size_t i = 0; i < loaded.wads.size( ); ++i )
 	{
-		if ( loaded.wads[i].name != against.wads[i].name )
+		if (( loaded.wads[i].name != against.wads[i].name ) || ( IsRecordedFile( against.wads[i] ) == false ))
 			return false;
 	}
 
@@ -644,6 +696,10 @@ void Continue_NoteLeavingLocalGame( void )
 
 void Continue_NoteLeavingLocalGame( bool bLeavingServer )
 {
+	// [MGOOOOOO] Somewhere else was chosen, which a server of ours coming up a moment later must not undo.
+	HostDropReadyEdge( );
+	g_bJoinRehostWhenReady = false;
+
 	// Same rules as quitting: a crash is not a session, mid-connect there is nothing to go back to,
 	// and a menu is not a place to be returned to.
 	ContinueWriteInputs in;
@@ -703,9 +759,20 @@ void Continue_NoteLeftServer( void )
 	if ( g_bLoaded == false )
 		Continue_Load( );
 
+	// Where to, decided now while the answer is still the leaving one.
+	ContinueButtonInputs where;
+	where.inSession = true;
+	where.offlineUsable = ( g_Offline.kind != ContinueKind::None );
+	where.offlineIsHosted = ( g_Offline.kind == ContinueKind::Hosted );
+	where.offlineStamp = g_Offline.stamp;
+	const ContinueTarget target = DecideContinueButton( where ).target;
+
 	ContinueDepartInputs in;
 	in.wasInSession = InSession( ) && g_bJoinedServer;
+	in.hostEndedByUs = HostEndedByUs( g_JoinedHostGeneration );
+	in.returnStartsHost = ( target == ContinueTarget::Hosted );
 	g_bJoinedServer = false;
+	g_JoinedHostGeneration = 0;
 	in.joinInFlight = IsJoinInFlight( );
 	in.reconnecting = g_bReconnecting;
 	in.crashing = false;
@@ -715,14 +782,7 @@ void Continue_NoteLeftServer( void )
 	if ( DecideContinueDepart( in ) != ContinueDepartVerdict::Return )
 		return;
 
-	// Where to, decided now while the answer is still the leaving one.
-	ContinueButtonInputs where;
-	where.inSession = true;
-	where.offlineUsable = ( g_Offline.kind != ContinueKind::None );
-	where.offlineIsHosted = ( g_Offline.kind == ContinueKind::Hosted );
-	where.offlineStamp = g_Offline.stamp;
-
-	g_ReturnTarget = DecideContinueButton( where ).target;
+	g_ReturnTarget = target;
 
 	// Acted on by the tick, once the teardown has finished. See the header.
 	++g_DepartReturns;
@@ -744,6 +804,10 @@ void Continue_NoteJoined( void )
 	// player leaving rather than our own attempt coming apart.
 	g_bReturnInFlight = false;
 	g_bJoinedServer = true;
+
+	// [MGOOOOOO] Nor is a return still owed, which a connect typed on another server leaves behind and the next goodbye would then pay out.
+	g_bReturnPending = false;
+	g_JoinedHostGeneration = HostOwnsAddress( CLIENT_GetServerAddress( ).ToString( )) ? HostGeneration( ) : 0;
 
 	if ( DecideContinueWriteOnJoin( false ) != ContinueWriteVerdict::Write )
 		return;
@@ -841,6 +905,10 @@ static void ActivateOfflineRecord( const ContinueRecord &rec );
 
 void Continue_Tick( void )
 {
+	// [MGOOOOOO] A server goes back to nothing, and asking the server its player was last on would have it ignore that one's address.
+	if ( zx::net::IsServer( ))
+		return;
+
 	// [rc4l] The record has to be in hand before any of this means anything. Without it every tick
 	// saw kind None, the probe never started, and the button sat there offering a server nobody had
 	// asked about -- which looked exactly like a probe that had run and found it alive.
@@ -962,7 +1030,7 @@ int Continue_DebugProbeSlot( void )
 // lived in the child process and went with it, so there is nothing to restore but the settings.
 static void StartAndJoinRecordedHost( void )
 {
-	HostConfig config = g_Offline.host;
+	HostConfig config = g_Rehost;
 	config.rconSecret.clear( );		// minted fresh by HostStart; the stored one died with its process
 
 	if ( HostStart( config ) == false )
@@ -982,13 +1050,19 @@ static void StartAndJoinRecordedHost( void )
 
 static void RehostRecorded( void )
 {
-	const ContinueRecord &rec = g_Offline;
+	const ContinueRecord rec = ComputeRehostFiles( g_Offline, FileExists, IsSameWholePath );
 
 	// Names into paths, so "found" means found rather than named. Same resolution the offline path
 	// uses, for the same reason: a bare name is not a file.
 	TArray<FString> pwads;
 	FString iwad;
 	const bool bAllFound = ResolveRecordFiles( rec, pwads, iwad );
+
+	g_Rehost = g_Offline.host;
+	g_Rehost.iwad = iwad.IsEmpty( ) ? std::string( ) : HostWholePath( iwad.GetChars( ));	// [MGOOOOOO] Whole, as a server is given no path with a ".." in it.
+	g_Rehost.pwads.clear( );
+	for ( unsigned int i = 0; i < pwads.Size( ); ++i )
+		g_Rehost.pwads.push_back( HostWholePath( pwads[i].GetChars( )));
 
 	ContinueRehostInputs in;
 	in.filesFound = bAllFound;
@@ -1118,7 +1192,12 @@ void Continue_Activate( void )
 	// Leaving a server: drop the connection first. Where we go afterwards is the same question it
 	// always is, so it is the same answer.
 	if ( Continue_IsDisconnect( ))
+	{
 		CLIENT_QuitNetworkGame( NULL );
+		// [MGOOOOOO] Leaving asks for this same return itself, and both would start a server of the player's own twice.
+		if ( g_bReturnPending )
+			return;
+	}
 
 	GoTo( target );
 }

@@ -39,6 +39,7 @@
 #include "templates.h"
 #include "m_random.h"
 #include "p_local.h"
+#include "features/portals/portalcross.h"	// [Doruk-Aksoy] things made and put beside an actor through an interactive portal
 #include "c_dispatch.h"
 #include "g_level.h"
 #include "thingdef/thingdef.h"
@@ -57,6 +58,8 @@
 #include "features/dynlights/computation/lightheight_compute.h"   // [Doruk-Aksoy] a light kept off its floor and ceiling
 #include "features/dynlights/computation/sectorlight_compute.h"   // [Doruk-Aksoy] a sector light's radius, as UZDoom gives it
 #include "features/net-session/netrole.h"
+#include "features/net-snapshot/ghostactor.h"   // [MGOOOOOO] ShownFlagWord, for a light carried by a snapshot mirror
+#include "features/net-snapshot/computation/flags_compute.h"   // [MGOOOOOO] SNAPFW_FLAGS5
 #include "features/dynlights/computation/linkradius_compute.h"   // [Doruk-Aksoy] ComputeLinkRadius
 #include "features/dynlights/computation/lightslot_compute.h"   // [Doruk-Aksoy] the slots the render copy's light lists name lights by
 #include "features/telemetry/telemetry.h"   // [Doruk-Aksoy] how many relinks a tic, how many changed nothing, and what the walk costs of them
@@ -370,12 +373,15 @@ void ADynamicLight::UpdateLocation()
 		if (target)
 		{
 			angle_t angle = target->angle>>ANGLETOFINESHIFT;
-			PrevX = x = target->x + FixedMul(m_offX, finecosine[angle]) + FixedMul(m_offZ, finesine[angle]);
-			PrevY = y = target->y + FixedMul(m_offX, finesine[angle]) - FixedMul(m_offZ, finecosine[angle]);
+			fixed_t besideX = target->x + FixedMul(m_offX, finecosine[angle]) + FixedMul(m_offZ, finesine[angle]);
+			fixed_t besideY = target->y + FixedMul(m_offX, finesine[angle]) - FixedMul(m_offZ, finecosine[angle]);
+			P_PortalOffset(target->x, target->y, besideX, besideY);
+			PrevX = x = besideX;
+			PrevY = y = besideY;
 			z = target->z + m_offY + target->GetBobOffset();
 			// [Doruk-Aksoy] uzdoom@7ab7fc9a: kept 5 off its carrier's floor and ceiling, where an attenuated light would light neither.
 			PrevZ = z = fixed_t::FromRaw(zx::dynlights::ComputeLightZ(z.Raw(), target->floorz.Raw(), target->ceilingz.Raw(),
-				(5 * FRACUNIT).Raw(), (target->flags5 & MF5_NOINTERACTION) != 0));
+				(5 * FRACUNIT).Raw(), (zx::netsnapshot::ShownFlagWord(target, zx::netsnapshot::SNAPFW_FLAGS5) & MF5_NOINTERACTION) != 0));
 			// [Doruk-Aksoy] Most updates find the light where the last lookup put it, whose subsector the BSP would find again.
 			if (!zx::dynlights::ComputeLightKeepsSubsector(m_subsectorAt, x.Raw(), y.Raw(), subsector))
 			{

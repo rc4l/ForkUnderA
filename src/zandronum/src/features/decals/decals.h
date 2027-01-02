@@ -34,7 +34,11 @@ void MarkRailEnd(AActor *shooter, const FVector3 &start, const FVector3 &end,
 	const PClass *decalClass);
 
 // [rc4l] A missile's mark as P_ExplodeMissile lets it go: on the line it struck, else on the floor or ceiling it came to rest against with no target; vel is how it was moving before it stopped.
-void MarkMissile(AActor *missile, line_t *line, AActor *target, fixed_t velx, fixed_t vely, fixed_t velz);
+// [MGOOOOOO] With tell, a server's to its clients (FuaMissileMark), as no copy of theirs explodes; a copy a mirror hides makes none, the told one being its missile's.
+void MarkMissile(AActor *missile, line_t *line, AActor *target, fixed_t velx, fixed_t vely, fixed_t velz, bool tell = false);
+
+// [MGOOOOOO] FuaMissileMark: a told mark, on the side struck, or on a sector's floor or ceiling with z over its plane, a 3D floor's when it holds one.
+void MarkTold(const PClass *missileClass, int index, fixed_t x, fixed_t y, fixed_t z, bool flat, bool ceiling, bool anchorCeiling, const short travel[3]);
 
 // [rc4l] Blood a hit sprays where its trace reached, travelling (vx, vy, vz), shaded the victim's colour.
 void MarkBlood(const char *bloodType, const FTraceResults &trace, fixed_t vx, fixed_t vy, fixed_t vz, PalEntry color);

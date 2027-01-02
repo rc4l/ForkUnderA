@@ -1,7 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import { PCD } from "../src/acs.mjs";
-import { VIEWPOINTS, CONFIGS, SAMPLE_TICS, MAX_STALL_TICS, buildMap, buildPk3, moverWords, loggerWords, poseStats, partStats, partFaults, describe, parseUzdoomLog, keysOf, statsFaults, judgeMachine, compareWithUzdoom } from "../scenarios/netskyfar.mjs";
+import { parseExpectFail, classifyOutcome } from "../src/expectfail.mjs";
+import { VIEWPOINTS, CONFIGS, SAMPLE_TICS, MAX_STALL_TICS, UNIT_TICS, buildMap, buildPk3, moverWords, loggerWords, poseStats, partStats, partFaults, describe, parseUzdoomLog, keysOf, statsFaults, judgeMachine, compareWithUzdoom } from "../scenarios/netskyfar.mjs";
 
 const run = (n, every = 1) => Array.from({ length: n }, (_, i) => ({ tic: 100 + i, key: String(Math.floor(i / every)) }));
 
@@ -72,6 +74,9 @@ test("a machine under half UZDoom's share or holding a pose too long fails", () 
   assert.match(statsFaults("far", { ...good, share: 0.3 }, good)[0], /under 50% of UZDoom's 100%/);
   assert.match(statsFaults("far", { ...good, stall: MAX_STALL_TICS + 1 }, good)[0], /held one pose/);
   assert.match(statsFaults("far", { ...good, steps: 3 }, null)[0], /only 3/);
+  const coarse = { ...good, share: 1 / UNIT_TICS, stall: UNIT_TICS + MAX_STALL_TICS };
+  assert.equal(statsFaults("far", coarse, good).length, 1, "a step of a whole unit and what the smoothing bridges");
+  assert.match(statsFaults("far", { ...coarse, stall: coarse.stall + 1 }, good)[1], /held one pose 9 tics, over 8/);
 });
 
 test("a machine missing a viewpoint or holding two rows of it fails", () => {
@@ -79,7 +84,25 @@ test("a machine missing a viewpoint or holding two rows of it fails", () => {
   assert.equal(judgeMachine("m", { byTid, extra: new Map() }, null).failed, 0);
   byTid.set(VIEWPOINTS[0].tid, []);
   const r = judgeMachine("m", { byTid, extra: new Map([[VIEWPOINTS[1].tid, 2]]) }, null);
-  assert.match(r.line, /near: no SkyViewpoint row.*mid: 2 rows/);
+  assert.deepEqual(r, { lines: ["FAIL m: near: no SkyViewpoint row", "FAIL m: mid: 2 rows"], failed: 1 });
+});
+
+// [MGOOOOOO] The known fault beside each kind of new one: the list takes the first alone and lets none of the others pass for it.
+test("a new fault on a machine with a known one is not taken for it", () => {
+  const entries = parseExpectFail(fs.readFileSync(new URL("../expect-fail.txt", import.meta.url), "utf8"));
+  const pose = (a, x) => Array.from({ length: SAMPLE_TICS + 1 }, (_, i) => ({ tic: 100 + i, angle: String(Math.floor(i / a)), x: String(Math.floor(i / x)) }));
+  const reference = new Map(VIEWPOINTS.map((v) => [v.tid, partStats(pose(1, 1))]));
+  const kind = (near, mid = [1, 1], far = [1, 1], extra = []) => {
+    const byTid = new Map(VIEWPOINTS.map((v, i) => [v.tid, [near, mid, far][i] ? pose(...[near, mid, far][i]) : []]));
+    return classifyOutcome("netskyfar", { code: 1, lines: judgeMachine("MAP01 snap3 player player 0", { byTid, extra: new Map(extra) }, reference).lines }, entries).kind;
+  };
+  const known = [1, 4];
+  assert.equal(kind(known), "expected");
+  assert.equal(kind(known, known, known), "expected", "every sky moves in whole units");
+  assert.equal(kind(known, [1, 1], [1000, 1]), "unexpected", "the far sky's angle stands still");
+  assert.equal(kind(known, null), "unexpected", "the mid sky is missing");
+  assert.equal(kind([1, 40]), "unexpected", "the near sky stands still for 40 tics");
+  assert.equal(kind(known, [1, 1], [1, 1], [[VIEWPOINTS[2].tid, 2]]), "unexpected", "the far sky is there twice");
 });
 
 test("UZDoom's numbers reach every netgame's judge, and both sides' lines are kept", async () => {

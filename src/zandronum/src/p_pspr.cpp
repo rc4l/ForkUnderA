@@ -360,6 +360,37 @@ void P_NewPspriteTick(player_t *player)
 
 //---------------------------------------------------------------------------
 //
+// PROC P_SetPspriteLook
+//
+// [MGOOOOOO] The picture and place a state gives a layer, which keeps what the state doesn't name.
+//
+//---------------------------------------------------------------------------
+
+void P_SetPspriteLook (pspdef_t *psp, const FState *state)
+{
+	if (state->sprite != SPR_FIXED)
+	{ // okay to change sprite and/or frame
+		if (!state->GetSameFrame())
+		{ // okay to change frame
+			psp->frame = state->GetFrame();
+		}
+		if (state->sprite != SPR_NOCHANGE)
+		{ // okay to change sprite
+			psp->sprite = state->sprite;
+		}
+	}
+	if (state->GetMisc1())
+	{ // Set coordinates.
+		psp->sx = state->GetMisc1()<<FRACBITS;
+	}
+	if (state->GetMisc2())
+	{
+		psp->sy = state->GetMisc2()<<FRACBITS;
+	}
+}
+
+//---------------------------------------------------------------------------
+//
 // PROC P_SetPsprite
 //
 //---------------------------------------------------------------------------
@@ -392,17 +423,7 @@ void P_SetPsprite (player_t *player, int position, FState *state, bool nofunctio
 		if (position == ps_weapon && !nofunction)
 			zx::netsnapshot::NoteWeaponState (player, state);
 
-		if (state->sprite != SPR_FIXED)
-		{ // okay to change sprite and/or frame
-			if (!state->GetSameFrame())
-			{ // okay to change frame
-				psp->frame = state->GetFrame();
-			}
-			if (state->sprite != SPR_NOCHANGE)
-			{ // okay to change sprite
-				psp->sprite = state->sprite;
-			}
-		}
+		P_SetPspriteLook (psp, state);	// [MGOOOOOO] its picture and place
 		zx::subtic::NoteLayerEntered(psp);	// [Doruk-Aksoy] features/subtic: frames between tics
 
 
@@ -434,15 +455,6 @@ void P_SetPsprite (player_t *player, int position, FState *state, bool nofunctio
 		}
 		const int enteredTics = psp->tics;
 		const unsigned weaponSetsBefore = player->fua_weaponSets;
-
-		if (state->GetMisc1())
-		{ // Set coordinates.
-			psp->sx = state->GetMisc1()<<FRACBITS;
-		}
-		if (state->GetMisc2())
-		{
-			psp->sy = state->GetMisc2()<<FRACBITS;
-		}
 
 		// [BB] Some action functions rely on the fact that ReadyWeapon is not NULL.
 		// [Doruk-Aksoy] A layer the player's own states made runs them with the pawn as their owner, weapon or not, as UZDoom's Caller.
@@ -1856,7 +1868,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AInventory, A_OverlayTranslation)
 // the height of the intended target
 //
 
-angle_t P_BulletSlope (AActor *mo, AActor **pLineTarget, int flags)
+angle_t P_BulletSlope (AActor *mo, FTranslatedLineTarget *pLineTarget, int flags)
 {
 	static const int angdiff[15] = {
 		AUTOAIM_MINANGLE * -1, AUTOAIM_MINANGLE * 1, AUTOAIM_MINANGLE * -2, AUTOAIM_MINANGLE * 2,
@@ -1866,7 +1878,7 @@ angle_t P_BulletSlope (AActor *mo, AActor **pLineTarget, int flags)
 	int i;
 	angle_t an;
 	angle_t pitch;
-	AActor *linetarget;
+	FTranslatedLineTarget linetarget;
 	int endIndex = zacompatflags & ZACOMPATF_AUTOAIM ? 12 : 0; // [CK/TP] Our ending index depends on compatflags.
 
 	// [Spleen]

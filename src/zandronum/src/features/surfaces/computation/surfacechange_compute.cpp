@@ -3,6 +3,8 @@
 
 #include "features/surfaces/computation/surfacechange_compute.h"
 
+#include <algorithm>
+
 namespace zx { namespace surfaces {
 
 namespace {
@@ -12,6 +14,12 @@ bool LitDiffers(const SurfaceKey &a, const SurfaceKey &b)
 {
 	return a.litSector != b.litSector || a.litKind != b.litKind || a.litSideLight != b.litSideLight ||
 		a.litContrast != b.litContrast || a.litFlags != b.litFlags;
+}
+
+// [MGOOOOOO] Whether a glow, a gradient, a flooded gap's terms or a desaturation changed.
+bool PaintDiffers(const SurfaceKey &a, const SurfaceKey &b)
+{
+	return !std::equal(a.paint, a.paint + SurfaceKey::kPaintFloats, b.paint);
 }
 
 // [rc4l] Exact comparison, deliberately.
@@ -65,7 +73,7 @@ SurfaceChange ComputeSurfaceChange(const SurfaceKey &was, const SurfaceKey &now)
 	if (!Same(was.fogDensity, now.fogDensity)) return kSurfaceRepaint;
 	if (was.fogColor != now.fogColor) return kSurfaceRepaint;
 	if (was.fogMode != now.fogMode) return kSurfaceRepaint;
-	if (LitDiffers(was, now)) return kSurfaceRepaint;
+	if (LitDiffers(was, now) || PaintDiffers(was, now)) return kSurfaceRepaint;
 	// [rc4l] The normal decides which dynamic lights reach the surface, so a door that tilts or a
 	// slope that moves changes how it is lit without moving a single vertex of anything else.
 	if (!Same(was.normX, now.normX) || !Same(was.normY, now.normY) ||
@@ -85,7 +93,7 @@ unsigned ComputeRepaintCauses(const SurfaceKey &was, const SurfaceKey &now)
 	if (!Same(was.alpha, now.alpha)) causes |= kRepaintAlpha;
 	if (!Same(was.colorR, now.colorR) || !Same(was.colorG, now.colorG) || !Same(was.colorB, now.colorB) ||
 	    !Same(was.softLight, now.softLight) || !Same(was.fogDensity, now.fogDensity) ||
-	    was.fogColor != now.fogColor || was.fogMode != now.fogMode || LitDiffers(was, now)) causes |= kRepaintShading;
+	    was.fogColor != now.fogColor || was.fogMode != now.fogMode || LitDiffers(was, now) || PaintDiffers(was, now)) causes |= kRepaintShading;
 	if (!Same(was.normX, now.normX) || !Same(was.normY, now.normY) || !Same(was.normZ, now.normZ)) causes |= kRepaintNormal;
 	if (!Same(was.scrollU, now.scrollU) || !Same(was.scrollV, now.scrollV)) causes |= kRepaintScroll;
 	if (was.liftSlot != now.liftSlot) causes |= kRepaintLift;

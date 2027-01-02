@@ -39,6 +39,7 @@
 #include "doomdef.h"
 #include "doomstat.h"
 #include "p_local.h"
+#include "features/portals/portals.h"	// [Doruk-Aksoy] PortalRelocate
 #include "unlagged.h"	// [Kaori-Chani] UNLAGGED_BodyPlaced
 #include "p_3dmidtex.h"
 
@@ -1160,7 +1161,7 @@ void FPathTraverse::AddLineIntercepts(int bx, int by)
 		P_MakeDivline (ld, &dl);
 		frac = P_InterceptVector (&trace, &dl);
 
-		if (frac < 0) continue;	// behind source
+		if (frac < startfrac || ld == skipline) continue;	// behind source
 			
 		intercept_t newintercept;
 
@@ -1197,14 +1198,16 @@ void FPathTraverse::AddThingIntercepts (int bx, int by, FBlockThingsIterator &it
 		// [MGOOOOOO] features/hitshape: an attack trace meets a polygon hit shape at its faces, or with compatible where it passes level with its centre.
 		const int hitsides = usePassWidth ? thing->GetAttackSides() : zx::hitshape::kHitSidesBox;
 		// [Doruk-Aksoy] features/acs-traces: a thick trace meets the shape grown by its pad, where it is first entered across the ground.
-		if (padRadius > 0)
+		// [Doruk-Aksoy] features/portals: so does one past a portal, at the portal when that is inside the shape.
+		if (padRadius > 0 || (startfrac > 0 && !compatible))
 		{
 			const zx::acstraces::PadSpan span = zx::acstraces::ComputePaddedSpan(double((trace.x - thing->x).Raw()), double((trace.y - thing->y).Raw()),
 				double(trace.dx.Raw()), double(trace.dy.Raw()), double(thingradius.Raw()), hitsides, double(padRadius.Raw()));
-			if (span.hit && span.exit >= 0.0 && span.enter <= 1.0)
+			const double begin = FIXED2DBL(startfrac);
+			if (span.hit && span.exit >= begin && span.enter <= 1.0)
 			{
 				intercept_t newintercept;
-				newintercept.frac = FLOAT2FIXED(span.enter > 0.0 ? span.enter : 0.0);
+				newintercept.frac = FLOAT2FIXED(span.enter > begin ? span.enter : begin);
 				newintercept.isaline = false;
 				newintercept.done = false;
 				newintercept.d.thing = thing;
@@ -1216,7 +1219,7 @@ void FPathTraverse::AddThingIntercepts (int bx, int by, FBlockThingsIterator &it
 		{
 			const zx::hitshape::HitMeet meet = zx::hitshape::ComputeHitTraceMeet(double((trace.x - thing->x).Raw()), double((trace.y - thing->y).Raw()),
 				double(trace.dx.Raw()), double(trace.dy.Raw()), double(thingradius.Raw()), hitsides, compatible);
-			if (meet.hit)
+			if (meet.hit && FLOAT2FIXED(meet.frac) >= startfrac)
 			{
 				intercept_t newintercept;
 				newintercept.frac = FLOAT2FIXED(meet.frac);
@@ -1346,7 +1349,7 @@ void FPathTraverse::AddThingIntercepts (int bx, int by, FBlockThingsIterator &it
 				
 				frac = P_InterceptVector (&trace, &dl);
 
-				if (frac >= 0)
+				if (frac >= startfrac)
 				{
 					intercept_t newintercept;
 					newintercept.frac = frac;
@@ -1410,12 +1413,8 @@ FPathTraverse::FPathTraverse (fixed_t x1, fixed_t y1, fixed_t x2, fixed_t y2, in
 {
 	this->usePassWidth = usePassWidth;
 	this->padRadius = padRadius;
-	// [Doruk-Aksoy] features/acs-traces: a thick trace takes its things from the blocks its pad reaches once the line's are walked.
-	const bool padded = padRadius > 0;
-
-	int 		count;
-				
-	validcount++;
+	startfrac = 0;
+	skipline = NULL;
 	intercept_index = intercepts.Size();
 		
 	if ( ((x1-bmaporgx)&(MAPBLOCKSIZE-1)) == 0)
@@ -1437,8 +1436,41 @@ FPathTraverse::FPathTraverse (fixed_t x1, fixed_t y1, fixed_t x2, fixed_t y2, in
 		trace.dy = y2 - y1;
 	}
 
+	Walk(flags);
+}
+
+bool FPathTraverse::PortalRelocate(const intercept_t *in, int flags, FPortalPos &pos)
+{
+	if (!in->isaline || !P_LinePortalPassable(in->d.line)) return false;
+	if (P_PointOnLineSide(trace.x, trace.y, in->d.line) == 1) return false;
+
+	const FLinePortal &portal = *P_GetLinePortal(in->d.line);
+	const zx::portaltable::PortalMove move = P_LinePortalMove(portal);
+	const FPortalPos start = P_ThroughPortal(move, { trace.x, trace.y, 0, 0 });
+	const FPortalPos end = P_ThroughPortal(move, { trace.x + trace.dx, trace.y + trace.dy, 0, 0 });
+	pos = P_ThroughPortal(move, pos);
+	trace.x = start.x;
+	trace.y = start.y;
+	trace.dx = end.x - start.x;
+	trace.dy = end.y - start.y;
+	startfrac = in->frac;
+	skipline = portal.mDestination;
+	intercepts.Resize(intercept_index);
+	Walk(flags);
+	return true;
+}
+
+void FPathTraverse::Walk(int flags)
+{
+	// [Doruk-Aksoy] features/acs-traces: a thick trace takes its things from the blocks its pad reaches once the line's are walked.
+	const bool padded = padRadius > 0;
+	int 		count;
+
+	validcount++;
+	const fixed_t fromx = trace.x + FixedMul(trace.dx, startfrac), fromy = trace.y + FixedMul(trace.dy, startfrac);
+
 	// [Doruk-Aksoy] features/fixed64: at full width, since an end past 32768 units from the blockmap's origin was cut to 32 bits and the trace found nothing.
-	const zx::BlockWalk walk = zx::ComputeBlockWalk((trace.x - bmaporgx).Raw(), (trace.y - bmaporgy).Raw(),
+	const zx::BlockWalk walk = zx::ComputeBlockWalk((fromx - bmaporgx).Raw(), (fromy - bmaporgy).Raw(),
 		(trace.x + trace.dx - bmaporgx).Raw(), (trace.y + trace.dy - bmaporgy).Raw());
 	const int xt2 = walk.endx, yt2 = walk.endy;
 	const int mapxstep = walk.stepx, mapystep = walk.stepy;

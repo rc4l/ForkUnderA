@@ -1264,7 +1264,7 @@ CCMD (wdir)
 //-----------------------------------------------------------------------------
 CCMD(linetarget)
 {
-	AActor *linetarget;
+	FTranslatedLineTarget linetarget;
 
 	if (CheckCheatmode () || players[consoleplayer].mo == NULL) return;
 	// [AK] Added the ALF_FORCEALLYCHECK flag, as "linetarget" should always check for allies.
@@ -1289,7 +1289,7 @@ CCMD(linetarget)
 // As linetarget, but also give info about non-shootable actors
 CCMD(info)
 {
-	AActor *linetarget;
+	FTranslatedLineTarget linetarget;
 
 	if (CheckCheatmode () || players[consoleplayer].mo == NULL) return;
 	// [AK] Added the ALF_FORCEALLYCHECK flag, as "info" should always check for allies.

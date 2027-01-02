@@ -308,6 +308,8 @@ protected:
 class APowerRespawnInvulnerable : public APowerInvulnerable
 {
 	DECLARE_CLASS( APowerRespawnInvulnerable, APowerInvulnerable )
+public:
+	static fixed_t FlickerAlpha ();	// [MGOOOOOO] what a tic of the flicker shows, a mirror's too (net-snapshot)
 protected:
 	virtual void InitEffect ();
 	virtual void DoEffect ();

@@ -42,6 +42,7 @@
 #include "features/net-snapshot/movers.h"	// [Kaori-Chani] the capture and its holds
 #include "features/net-snapshot/capture.h"	// [Kaori-Chani] MoverServerStops
 #include "features/line-specials/computation/movers_compute.h"	// [Doruk-Aksoy] stair flags and crush
+#include "features/interpolation/computation/retire_compute.h"	// [MGOOOOOO] ComputeFloorInstant
 #include "network.h"
 #include "sv_commands.h"
 #include "features/net-replication/mapstate.h"
@@ -557,6 +558,14 @@ void DFloor::SetPerStepTime( int PerStepTime )
 	m_PerStepTime = PerStepTime;
 }
 
+bool DFloor::StopInterpolationIfInstant ()
+{
+	if (!zx::interpolation::ComputeFloorInstant<fixed_t>(m_Direction, m_Speed, m_Sector->floorplane.d, m_FloorDestDist))
+		return false;
+	StopInterpolation(true);
+	return true;
+}
+
 //==========================================================================
 //
 // HANDLE FLOOR TYPES
@@ -791,12 +800,8 @@ bool EV_DoFloor (DFloor::EFloor floortype, line_t *line, int tag,
 		// Do not interpolate instant movement floors.
 		bool silent = false;
 
-		if ((floor->m_Direction>0 && floor->m_FloorDestDist>sec->floorplane.d) ||	// moving up but going down
-			(floor->m_Direction<0 && floor->m_FloorDestDist<sec->floorplane.d) ||	// moving down but going up
-			(floor->m_Speed >= abs(sec->floorplane.d - floor->m_FloorDestDist)))	// moving in one step
+		if (floor->StopInterpolationIfInstant())
 		{
-			floor->StopInterpolation(true);
-
 			// [Graf Zahl]
 			// Don't make sounds for instant movement hacks but make an exception for
 			// switches that activate their own back side. 

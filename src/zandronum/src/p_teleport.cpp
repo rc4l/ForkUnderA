@@ -32,6 +32,7 @@
 #include "doomdef.h"
 #include "s_sound.h"
 #include "p_local.h"
+#include "features/portals/portalcross.h"	// [Doruk-Aksoy] the arrival fog through an interactive portal
 #include "cl_main.h"	// [rc4l] CLIENT_PREDICT_IsPredicting
 #include "p_terrain.h"
 #include "r_state.h"
@@ -249,8 +250,9 @@ bool P_Teleport (AActor *thing, fixed_t x, fixed_t y, fixed_t z, angle_t angle,
 			fixed_t fogDelta = thing->flags & MF_MISSILE ? 0 : TELEFOGHEIGHT;
 			an = angle >> ANGLETOFINESHIFT;
 			// [rc4l] uzdoom@30acb7200: arrival fog, likewise from the actor's property.
-			pFogs[1] = P_SpawnTeleportFog(thing, x + 20*finecosine[an],
-				y + 20*finesine[an], thing->z + fogDelta, false, true);
+			fixed_t fogx = x + 20*finecosine[an], fogy = y + 20*finesine[an];
+			P_PortalOffset(x, y, fogx, fogy);
+			pFogs[1] = P_SpawnTeleportFog(thing, fogx, fogy, thing->z + fogDelta, false, true);
 		}
 		if (thing->player)
 		{

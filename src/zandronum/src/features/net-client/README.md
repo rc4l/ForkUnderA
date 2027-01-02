@@ -62,6 +62,15 @@ What a client does with what arrives from its server.
 `cl_main.h` (the connection, the server tic it holds), `cl_commands.h` (what a client sends) and `netclient.h`
 (`CopyPackets`, the server packets applied that may change the render copy, which it refills on; `MapWrites`; `ParseClockMS`).
 
+- A stop of a player's sound channel (`A_StopSound`, `A_StopSounds`, `A_StopSoundEx`) is the server's to tell, in its
+  place among the sounds it tells: a client leaves every actor's to it but its own player's
+  (`LeavesStopToServer`), whose weapon it runs a ping ahead. Every client runs every player's weapon a tic or two
+  off the server's sounds, so its own stop cut the shot that followed.
+- What a client stopped itself on a player it notes (`NoteOwnStop`, for two seconds), and the server's word of the same
+  stop, a ping later, uses the note up (`ComputeTakeOwnStop`) and ends only the sounds the server started (`CHAN_TOLD`,
+  `S_StopToldSound`): before, it cut the shot the player's own weapon had fired since (`netownshot`, `netownloop`). A stop no state here
+  ran, as ACS `StopSound`'s, ends all.
+
 ## Files
 
 - `computation/packetheader_compute.{h,cpp}` with its `_test.cpp`.
@@ -78,7 +87,9 @@ What a client does with what arrives from its server.
   Zandronum 3.3; `cl_statistics.cpp`'s `NetGraph::Draw` only draws them) with its `_test.cpp`.
 - `computation/movedrain_compute.{h,cpp}` (`ComputeConsistentArrivals`, `ComputeMoveDrainOrder` on the server's own
   `ComputeRunsSecondMoveCmd`, `ComputeTickSavesPrevPosition`) with its `_test.cpp`.
-- `netclient.{h,cpp}` (the packets applied) and `rejoin.{h,cpp}` (the map command's reconnect).
+- `computation/ownstop_compute.{h,cpp}` (`ComputeNoteOwnStop`, `ComputeTakeOwnStop`) with its `_test.cpp`.
+- `netclient.{h,cpp}` (the packets applied), `rejoin.{h,cpp}` (the map command's reconnect) and `ownstops.{h,cpp}`
+  (who stops a player's sounds).
 
 ## In-engine hooks
 
@@ -107,3 +118,6 @@ What a client does with what arrives from its server.
   the server reads past an older client's `CLC_SETVIDEORESOLUTION` (`tools/fuactl/scenarios/netresize.mjs`).
 - `cl_main.cpp` `CLIENT_MoveThing` (the floor read again from the lines when blocked, then `ComputeServerHeldFloorZ`) and
   `CLIENT_SpawnThing` (`ComputeServerHeldFloorZ` after the 3D-floor pass).
+- `s_sound.cpp` `S_StopSound` on an actor (`NoteOwnStop`) and `S_StopToldSound` (`TakeOwnStop`), which `cl_main.cpp`
+  `ServerCommands::StopSound` calls; `cl_main.cpp` marks the actor sounds the server starts `CHAN_TOLD`.
+- `thingdef_codeptr.cpp` `StopSoundFromState` (`LeavesStopToServer`), and on a server the stop told once.

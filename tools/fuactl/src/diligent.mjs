@@ -12,7 +12,7 @@
 // See src/zandronum/src/features/hwrender/diligent/README.md.
 
 import { BridgeClient } from "./client.mjs";
-import { sleep } from "./capture.mjs";
+import { sleep, shotCommand } from "./capture.mjs";
 
 
 // [rc4l] Console output does not come back from `console.exec`, it goes to the engine log -- so the
@@ -50,13 +50,13 @@ export async function diligentRun({ port, token, frames = 500, shot = null, swee
 
     if (shot) {
       log(`reading swapchain back to ${shot}`);
-      await exec(`fua_diligent_shot ${shot}`, 4000);
+      await exec(shotCommand(shot), 4000);
     }
 
     for (const s of sweep) {
       log(`lightmode ${s.mode} -> ${s.file}`);
       await exec(`fua_dg_lightmode ${s.mode}`, 500);
-      await exec(`fua_diligent_shot ${s.file}`, 4000);
+      await exec(shotCommand(s.file), 4000);
     }
     if (sweep.length) await exec(`fua_dg_lightmode 1`, 500);
 

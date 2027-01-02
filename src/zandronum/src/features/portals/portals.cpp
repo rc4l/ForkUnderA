@@ -22,11 +22,15 @@
 #include "r_utility.h"
 #include "v_text.h"
 #include "actor.h"
+#include "features/net-session/netrole.h"
+#include "features/portals/portalcross.h"
+#include "features/portals/computation/portalcross_compute.h"
 
 using namespace zx::portaltable;
 
 TArray<FSectorPortal> sectorPortals;
 TArray<FLinePortal> linePortals;
+TArray<unsigned> interactivePortals;
 unsigned portalPlanesStamp = 0;
 
 // [Kaori-Chani] A wall showing `slot` from now on.
@@ -37,11 +41,12 @@ static void portals_SetWall(line_t &line, unsigned slot)
 	portalPlanesStamp++;
 }
 
-// [Doruk-Aksoy] Each line portal's destination and flags as map setup left them, for a map reset, kept apart from the table so a loaded game's table leaves them be.
+// [Doruk-Aksoy] Each line portal as map setup left it, for a map reset and a loaded game's types, kept apart from the table so a loaded game's table leaves them be.
 struct LinePortalSetup
 {
 	line_t *destination;
 	int flags;
+	int type, defFlags;
 };
 static TArray<LinePortalSetup> g_linePortalSetup;
 
@@ -78,6 +83,7 @@ void P_ClearPortals()
 {
 	sectorPortals.Clear();
 	linePortals.Clear();
+	interactivePortals.Clear();
 	g_linePortalSetup.Clear();
 	// [Doruk-Aksoy] Slot 0 holds the default skybox once one spawns; slot 1 never holds one.
 	portals_Add();
@@ -203,6 +209,21 @@ void P_MarkPortals()
 
 static void portals_NoteShown(const FLinePortal &p);
 
+static void portals_ListInteractive()
+{
+	interactivePortals.Clear();
+	for (unsigned i = 0; i < linePortals.Size(); i++)
+	{
+		if (linePortals[i].mDestination != NULL && (linePortals[i].mFlags & kPortfInteractive)) interactivePortals.Push(i);
+	}
+}
+
+sector_t *portals_SoundSector(const line_t *line)
+{
+	const FLinePortal *p = P_GetLinePortal(line);
+	return p != NULL && p->mDestination != NULL && (p->mFlags & kPortfSoundTraverse) ? p->mDestination->frontsector : NULL;
+}
+
 void P_SerializePortals(FArchive &arc)
 {
 	DWORD count = sectorPortals.Size();
@@ -224,9 +245,19 @@ void P_SerializePortals(FArchive &arc)
 		FLinePortal &p = linePortals[i];
 		if (arc.IsLoading()) p.Clear();
 		arc << p.mOrigin << p.mDestination << p.mXDisplacement << p.mYDisplacement << p.mType << p.mFlags << p.mDefFlags << p.mAlign << p.mAngleDiff;
+		// [Doruk-Aksoy] Its type is the map's under this build, since a save may come from one that capped it lower.
+		if (arc.IsLoading() && i < g_linePortalSetup.Size())
+		{
+			const LinePortalState saved = { p.mType, p.mFlags, p.mDefFlags };
+			const LinePortalState s = ComputeLoadedLinePortal(saved, g_linePortalSetup[i].type, g_linePortalSetup[i].defFlags, p.mDestination != NULL);
+			p.mType = s.type;
+			p.mFlags = s.flags;
+			p.mDefFlags = s.defFlags;
+		}
 		// [Doruk-Aksoy] A retargeted portal's line shows what the save says, not what the map set up.
 		if (arc.IsLoading() && p.mOrigin != NULL) portals_NoteShown(p);
 	}
+	if (arc.IsLoading()) portals_ListInteractive();
 }
 
 void P_TakeLegacySkyboxes(sector_t *sec, ASkyViewpoint *floorBox, ASkyViewpoint *ceilingBox)
@@ -303,7 +334,13 @@ bool P_LinePortalShows(const FLinePortal &p)
 	return ComputeLinePortalShows(p.mFlags, p.mDestination != NULL);
 }
 
-static PortalLineEnds portals_Ends(const line_t *line)
+bool portals_Passable(const line_t *line)
+{
+	const FLinePortal *p = P_GetLinePortal(line);
+	return p != NULL && ComputeLinePortalPassable(p->mFlags, p->mDestination != NULL);
+}
+
+PortalLineEnds P_LineEnds(const line_t *line)
 {
 	const PortalLineEnds e = { FIXED2DBL(line->v1->x), FIXED2DBL(line->v1->y), FIXED2DBL(line->v2->x), FIXED2DBL(line->v2->y) };
 	return e;
@@ -316,7 +353,7 @@ PortalMove P_LinePortalMove(const FLinePortal &p)
 	const double dz = ComputePortalZShift(p.mAlign,
 		FIXED2DBL(src->frontsector->floorplane.ZatPoint(src->v1)), FIXED2DBL(src->frontsector->ceilingplane.ZatPoint(src->v1)),
 		FIXED2DBL(dst->frontsector->floorplane.ZatPoint(dst->v2)), FIXED2DBL(dst->frontsector->ceilingplane.ZatPoint(dst->v2)));
-	return ComputePortalMove(portals_Ends(src), portals_Ends(dst), p.mType == kPorttLinked, dz);
+	return ComputePortalMove(P_LineEnds(src), P_LineEnds(dst), p.mType == kPorttLinked, dz);
 }
 
 static bool portals_OnPolyobj(const line_t *line)
@@ -366,11 +403,12 @@ void P_FinalizePortals()
 		p.mFlags = u.state.flags;
 		p.mDefFlags = u.state.defFlags;
 	}
+	const int supported = ComputeLinePortalTypeSupported(zx::net::IsServer() || zx::net::InClientMode());
 	for (unsigned i = 0; i < linePortals.Size(); i++)
 	{
 		FLinePortal &p = linePortals[i];
 		const LinePortalState in = { p.mType, p.mFlags, p.mDefFlags };
-		const LinePortalState s = ComputeSupportedLinePortal(in, kLinePortalTypeSupported);
+		const LinePortalState s = ComputeSupportedLinePortal(in, supported);
 		p.mType = s.type;
 		p.mFlags = s.flags;
 		p.mDefFlags = s.defFlags;
@@ -382,7 +420,10 @@ void P_FinalizePortals()
 	{
 		g_linePortalSetup[i].destination = linePortals[i].mDestination;
 		g_linePortalSetup[i].flags = linePortals[i].mFlags;
+		g_linePortalSetup[i].type = linePortals[i].mType;
+		g_linePortalSetup[i].defFlags = linePortals[i].mDefFlags;
 	}
+	portals_ListInteractive();
 }
 
 void P_ResetLinePortals(LinePortalRetargeted retargeted)
@@ -398,6 +439,7 @@ void P_ResetLinePortals(LinePortalRetargeted retargeted)
 		portals_NoteShown(p);
 		retargeted(p.mOrigin);
 	}
+	portals_ListInteractive();
 }
 
 bool P_ChangePortalLine(line_t *line, int destid)
@@ -422,6 +464,7 @@ bool P_SetLinePortalDestination(line_t *line, line_t *dst)
 	}
 	portals_SetRotation(*p);
 	portals_NoteShown(*p);
+	portals_ListInteractive();
 	return true;
 }
 

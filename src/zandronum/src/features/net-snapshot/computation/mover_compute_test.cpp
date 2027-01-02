@@ -183,6 +183,20 @@ TEST(SnapshotMover, ThePolyCompareKeyClearsThePhasesAndKeepsTheRest)
 	}
 }
 
+// [MGOOOOOO] A wait the record has room for goes as it is, a longer one as the longest, which a client leaves to the server, and none or a negative one as a wait that never ends by itself.
+TEST(ToldWait, ALongWaitIsLeftToTheServerRatherThanCut)
+{
+	EXPECT_EQ(105, ComputeToldWait(105));
+	EXPECT_EQ(0, ComputeToldWait(0));
+	EXPECT_EQ(32766, ComputeToldWait(32766));
+	EXPECT_EQ(SNAPMV_WAIT_LONGEST, ComputeToldWait(65536 + 70)) << "its low bits are 70 tics";
+	EXPECT_EQ(SNAPMV_WAIT_LONGEST, ComputeToldWait(2000000000));
+	EXPECT_EQ(-1, ComputeToldWait(-40000)) << "its low bits are 25,536 tics";
+	EXPECT_TRUE(ComputeWaitUntold(ComputeToldWait(200000)));
+	EXPECT_FALSE(ComputeWaitUntold(ComputeToldWait(32766)));
+	EXPECT_FALSE(ComputeWaitUntold(ComputeToldWait(-40000)));
+}
+
 // [Kaori-Chani] Nothing held gives nothing and leaves d; of two refused writes the newer stays,
 // which one GONE takes and a second does not find.
 TEST(HeldWrite, ANewerWriteReplacesTheHeldOneAndAGoneTakesItOnce)

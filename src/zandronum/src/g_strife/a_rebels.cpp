@@ -3,6 +3,7 @@
 #include "m_random.h"
 #include "a_action.h"
 #include "p_local.h"
+#include "features/portals/portalcross.h"	// [Doruk-Aksoy] things made and put beside an actor through an interactive portal
 #include "p_enemy.h"
 #include "s_sound.h"
 #include "gi.h"
@@ -134,7 +135,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_Beacon)
 	rebel->SetState (rebel->Cls().SeeState);
 	rebel->angle = self->angle;
 	an = self->angle >> ANGLETOFINESHIFT;
-	pFog = Spawn<ATeleportFog> (rebel->x + 20*finecosine[an], rebel->y + 20*finesine[an], rebel->z + TELEFOGHEIGHT, ALLOW_REPLACE);
+	pFog = P_SpawnBeside (rebel, RUNTIME_CLASS(ATeleportFog), rebel->x + 20*finecosine[an], rebel->y + 20*finesine[an], rebel->z + TELEFOGHEIGHT, ALLOW_REPLACE);
 	// [BC] Spawn the teleport fog.
 	if (( NETWORK_GetState( ) == NETSTATE_SERVER ) &&
 		( pFog )

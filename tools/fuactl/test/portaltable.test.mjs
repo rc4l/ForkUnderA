@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { PORTS, PORTSF_SKYFLATONLY, PORTF_VISIBLE, PLANEF, STACK_DX, LINE_STACK_DX, TAG, LINE_ID, PICKED_TID, EE_TID, SWAP_SCRIPT, BEHAVIOR, LAYOUT,
+import { PORTS, PORTSF_SKYFLATONLY, PORTF_TELEPORT, PORTF_INTERACTIVE, PLANEF, STACK_DX, LINE_STACK_DX, TAG, LINE_ID, PICKED_TID, EE_TID, SWAP_SCRIPT, BEHAVIOR, LAYOUT,
   buildPortalMap, buildPortalWad, readTables, judgeTables, judgeSwap, tableChanges } from "../scenarios/portaltable.mjs";
 import { SPECIAL, THING } from "../src/doomnums.mjs";
 
@@ -50,11 +50,11 @@ function goodTables() {
     { index: 8, type: 0, flags: 0, skybox: sky("SkyCamCompat", 0) },
   ];
   const line = [
-    { index: 0, origin: L.a, destination: L.b, type: 0, flags: PORTF_VISIBLE, defflags: PORTF_VISIBLE, angle: 180 },
-    { index: 1, origin: L.b, destination: L.a, type: 0, flags: PORTF_VISIBLE, angle: 180 },
+    { index: 0, origin: L.a, destination: L.b, type: 1, flags: PORTF_TELEPORT, defflags: PORTF_TELEPORT, angle: 180 },
+    { index: 1, origin: L.b, destination: L.a, type: 1, flags: PORTF_TELEPORT, angle: 180 },
     { index: 2, origin: L.lone, destination: -1, flags: 0 },
-    { index: 3, origin: L.q1, destination: L.q2, type: 0, flags: PORTF_VISIBLE },
-    { index: 4, origin: L.q2, destination: L.q1, type: 0, flags: PORTF_VISIBLE },
+    { index: 3, origin: L.q1, destination: L.q2, type: 2, flags: PORTF_INTERACTIVE },
+    { index: 4, origin: L.q2, destination: L.q1, type: 2, flags: PORTF_INTERACTIVE },
   ];
   const p = (floor, ceiling, floorflags = 0, ceilingflags = 0) => ({ floor, ceiling, floorflags, ceilingflags });
   const planes = { lower: p(0, 2), upper: p(3, 0), anchor: p(0, 4), reference: p(0, 0), copyFront: p(0, 4), copyTagged: p(0, 4),
@@ -76,7 +76,7 @@ test("the judge passes the right tables and names each wrong one", () => {
   assert.match(wrong((t) => { t.planes.anchor.floor = 7; }), /anchor's floor names slot 7/);
   assert.match(wrong((t) => { t.sector[5].type = PORTS.HORIZON; }), /EE plane: type 5, not 4/);
   assert.match(wrong((t) => { t.lineports.wallCopy.transferred = -1; }), /wall copy holds slot -1/);
-  assert.match(wrong((t) => { t.line[0].type = 1; }), /line a's portal: type 1, not 0/);
+  assert.match(wrong((t) => { t.line[0].type = 0; }), /line a's portal: type 0, not 1/);
   assert.match(wrong((t) => { t.lineports.lone.portal = -1; }), /line lone has no portal/);
   assert.match(wrong((t) => { t.sector[7].skybox.tid = 1; }), /picked ceiling shows/);
   assert.match(wrong((t) => { t.planes.picked.floor = 0; }), /picked floor is not the ceiling's slot/);

@@ -141,7 +141,9 @@ export function hudLines(texts, yTol = 3) {
 // with whatever sat beside it and would anchor at the wrong x.
 export function findHudLabel(texts, needle) {
   const want = String(needle).toLowerCase();
-  const frag = texts.find((t) => String(t.text).toLowerCase().includes(want));
+  // [MGOOOOOO] The label that is the needle ahead of one that only holds it, as a tab's name stands in a hint too.
+  const lower = (t) => String(t.text).toLowerCase();
+  const frag = texts.find((t) => lower(t).trim() === want.trim()) || texts.find((t) => lower(t).includes(want));
   if (frag) return { x: frag.x, y: frag.y, w: frag.w || 0, text: frag.text, cx: frag.x + Math.round((frag.w || 0) / 2) };
   const line = hudLines(texts).find((l) => l.text.toLowerCase().includes(want));
   return line ? { ...line, cx: line.x + Math.round((line.w || 0) / 2) } : null;

@@ -100,6 +100,9 @@ void ComputeLeadAhead(const SnapLeadStill& s, const SnapLeadTold& told, SnapLead
 	out.bAheadStands = ahead.bStands;
 }
 
+// [MGOOOOOO] How much of its next step a body whose newest record is drawn landed at `landsMS` will have gone by `endMS`, if the next record comes as it lands: all of it at most.
+double ComputeLeadShare(unsigned int landsMS, unsigned int endMS, int ticRate);
+
 // [Kaori-Chani] A player's height as their record tells it, from what they stand at: crouched by
 // its steps, and a quarter of it dead.
 fixed_t ComputeLeadHeight(fixed_t full, WORD misc);

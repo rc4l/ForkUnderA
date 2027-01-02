@@ -277,7 +277,7 @@ bool CheckIfExitIsGood (AActor *self, level_info_t *info)
 //
 //============================================================================
 
-bool P_ActivateLine (line_t *line, AActor *mo, int side, int activationType)
+bool P_ActivateLine (line_t *line, AActor *mo, int side, int activationType, const FPortalPos *from)
 {
 	int lineActivation;
 	INTBOOL repeat;
@@ -292,7 +292,7 @@ bool P_ActivateLine (line_t *line, AActor *mo, int side, int activationType)
 	if ( GAMEMODE_IsHandledSpecial (mo, line->special) == false )
 		return false;
 
-	if (!P_TestActivateLine (line, mo, side, activationType))
+	if (!P_TestActivateLine (line, mo, side, activationType, from))
 	{
 		return false;
 	}
@@ -372,7 +372,7 @@ bool P_ActivateLine (line_t *line, AActor *mo, int side, int activationType)
 //
 //============================================================================
 
-bool P_TestActivateLine (line_t *line, AActor *mo, int side, int activationType)
+bool P_TestActivateLine (line_t *line, AActor *mo, int side, int activationType, const FPortalPos *from)
 {
  	int lineActivation = line->activation;
 
@@ -412,7 +412,7 @@ bool P_TestActivateLine (line_t *line, AActor *mo, int side, int activationType)
 	}
 	if (activationType == SPAC_Use || activationType == SPAC_UseBack)
 	{
-		if (!P_CheckSwitchRange(mo, line, side))
+		if (!P_CheckSwitchRange(mo, line, side, from))
 		{
 			return false;
 		}
@@ -1635,6 +1635,12 @@ void P_SpawnSpecials (void)
 		sectors[i].SavedDamage = sectors[i].damage;
 		sectors[i].SavedCeilingReflect = sectors[i].reflect[sector_t::ceiling];
 		sectors[i].SavedFloorReflect = sectors[i].reflect[sector_t::floor];
+		sectors[i].SavedFogDensity = sectors[i].FogDensity;
+		for (int pos = sector_t::floor; pos <= sector_t::ceiling; pos++)
+		{
+			sectors[i].SavedGlowColor[pos] = sectors[i].planes[pos].GlowColor;
+			sectors[i].SavedGlowHeight[pos] = sectors[i].planes[pos].GlowHeight;
+		}
 	}
 
 	// [rc4l] And features/net-replication's baseline, at the same moment, before any open script runs.
@@ -2597,7 +2603,7 @@ void DPusher::Tick ()
 					xspeed = m_Xmag; // full force
 					yspeed = m_Ymag;
 				}
-				else if (thing->player->viewz < ht) // underwater
+				else if (thing->player && thing->player->viewz < ht) // underwater
 				{
 					xspeed = yspeed = 0; // no force
 				}

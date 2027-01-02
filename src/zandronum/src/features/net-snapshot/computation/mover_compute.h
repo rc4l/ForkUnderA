@@ -49,6 +49,17 @@ int ComputeLinkWriteOrder(int numSectors, const SnapLinkEdge* edges, unsigned in
 	int floorBits, int ceilingBits, int* order, BYTE* drivenPlanes);
 
 //*****************************************************************************
+//	WAITS
+
+// [MGOOOOOO] The longest wait a lift's record can say, in tics.
+#define SNAPMV_WAIT_LONGEST	32767
+
+// [MGOOOOOO] A lift's wait or its count as the record says it, a longer one the longest rather than cut to its low bits.
+SWORD ComputeToldWait(int tics);
+// [MGOOOOOO] Whether a told count may stand for a longer one, whose end only the server knows.
+bool ComputeWaitUntold(int count);
+
+//*****************************************************************************
 //	MOVER RECORDS
 
 // A mover class's name for the report, "?" for a class without one; the

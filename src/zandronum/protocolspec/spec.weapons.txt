@@ -67,6 +67,24 @@ Command WeaponRailgun
 	EndIf
 EndCommand
 
+# [MGOOOOOO] features/decals: the mark of a missile whose explosion no client runs: its class, the side it struck, or for a flat the sector whose floor or ceiling holds it, with its height over that plane and which way the missile went.
+Command FuaMissileMark
+	ExtendedCommand
+	Class missileType
+	Long index
+	Fixed x
+	Fixed y
+	Fixed z
+	Bool flat
+	If (flat)
+		Bool ceiling
+		Bool anchorCeiling
+		Short travelX
+		Short travelY
+		Short travelZ
+	EndIf
+EndCommand
+
 Command SetWeaponZoomFactor
 	ExtendedCommand
 	Player player with MoTest

@@ -55,6 +55,22 @@ static SnapGhostSample sampletest_Record(int tic, unsigned int ms, SDWORD x, SDW
 	return s;
 }
 
+TEST(NetSnapshotSampleCompute, TheAngleAfterATicIsTheNewestRecordsToldByThen)
+{
+	SnapGhostSample hist[CLENT_GHOST_HISTORY];
+	memset(hist, 0, sizeof(hist));
+	hist[CLENT_GHOST_HISTORY - 1].angleTic = 380;
+	hist[0].angleTic = 384;
+	hist[1].angleTic = 384;
+	hist[2].angleTic = 386;
+	EXPECT_EQ(2u, ComputeAngleRecord(hist, 2, 4, 385)) << "told a tic on, as every end of a tic is";
+	EXPECT_EQ(1u, ComputeAngleRecord(hist, 2, 4, 384)) << "one that brought none has the one before";
+	EXPECT_EQ(1u, ComputeAngleRecord(hist, 2, 4, 383));
+	EXPECT_EQ(CLENT_GHOST_HISTORY - 1u, ComputeAngleRecord(hist, 2, 4, 382)) << "round the ring's start";
+	EXPECT_EQ(CLENT_GHOST_HISTORY - 1u, ComputeAngleRecord(hist, 2, 4, 300)) << "the oldest, for one older still";
+	EXPECT_EQ(2u, ComputeAngleRecord(hist, 2, 1, 300)) << "the only one";
+}
+
 // [Kaori-Chani] A ghost over `hist`, its newest at index `head`, undated and drawn from its
 // arrival times.
 static SnapSampleGhost sampletest_Ghost(const SnapGhostSample* hist, unsigned int head,
@@ -77,6 +93,7 @@ static SnapSampleGhost sampletest_Ghost(const SnapGhostSample* hist, unsigned in
 	g.posAt = hist[head].posMS;
 	g.bDated = false;
 	g.haveTeleport = false;
+	g.haveLead = false;
 	g.teleportTic = 0;
 	g.bFlightOver = false;
 	return g;
@@ -1040,6 +1057,15 @@ TEST(SnapshotSample, APoseCarriesItsActorsSpawnAge)
 	EXPECT_EQ(0u, p.spawnAgeTics) << "no server tic";
 }
 
+// [MGOOOOOO] A step told on 4110 that comes after the height of 4111 still counts, unless an event placed the actor later.
+TEST(SnapshotSample, ALateRecordsPlaceIsDrawnUnlessAnEventPlacedItSince)
+{
+	const DWORD groups = SNAPGRP_POS | SNAPGRP_POSZ | SNAPGRP_ANG;
+	EXPECT_EQ(groups, ComputeLateShown(groups, 4110, 4100));
+	EXPECT_EQ(groups, ComputeLateShown(groups, 4110, 4110)) << "the event's own tic";
+	EXPECT_EQ((DWORD)SNAPGRP_ANG, ComputeLateShown(groups, 4110, 4111));
+}
+
 // [Kaori-Chani] A shot whose Death began on 4110, the record with its place captured on 4111.
 TEST(SnapshotSample, ADeadMissileIsAtItsDeathsPlaceFromItsStart)
 {
@@ -1212,6 +1238,77 @@ TEST(SnapshotSample, AnOlderPlaceBroughtLateLeavesTheOneBeforeItATic)
 }
 
 // [Kaori-Chani] A place between two records a teleport told of splits is the one on its side of it.
+// [MGOOOOOO] A missile's place left out of its records is worked out, a falling one's by the law.
+TEST(SnapshotSample, ARecordLeadsItsMissileOn)
+{
+	const double U = 65536.0;
+	double at[3];
+	SnapGhostSample was = sampletest_Record(100, 1000, 300, 40, 32, 8, -4, 16, SNAP_MISC_BALLISTIC);
+	const double x = (double)DequantPos(300), y = (double)DequantPos(40), z = (double)DequantPos(32);
+	const double vx = (double)DequantVel(8), vy = (double)DequantVel(-4), vz = (double)DequantVel(16);
+	ComputeLead(was.state, 5, 0, sampletest_LawYes, at);
+	EXPECT_EQ(x + 5 * vx, at[0]);
+	EXPECT_EQ(y + 5 * vy, at[1]);
+	EXPECT_EQ(z + 5 * vz, at[2]) << "a straight one";
+	was.state.misc = SNAP_MISC_BALLISTIC | SNAP_MISC_STEERING;
+	ComputeLead(was.state, 5, 3, sampletest_LawYes, at);
+	EXPECT_EQ(x + 5 * vx, at[0]);
+	EXPECT_EQ(z + 5 * (vz - 6 * U) - 20 * U, at[2]) << "fallen by the law";
+	ComputeLead(was.state, 5, 3, sampletest_LawNo, at);
+	EXPECT_EQ(z + 5 * vz, at[2]) << "a lookup that does not answer";
+	ComputeLead(was.state, 5, 3, NULL, at);
+	EXPECT_EQ(z + 5 * vz, at[2]);
+}
+
+// [MGOOOOOO] One whose places the server leaves out was there on the tic that was told, one that turns or climbs straight up on its record's own.
+TEST(SnapshotSample, APlaceIsOfTheTicItWasToldOnWhereNewerOnesAreLeftOut)
+{
+	SnapGhostSample s = sampletest_Record(100, 1000, 300, 40, 32, 8, -4, 16, SNAP_MISC_BALLISTIC);
+	s.gameTic = 109;
+	EXPECT_EQ(100, ComputePlacedTic(s));
+	s.state.misc = SNAP_MISC_BALLISTIC | SNAP_MISC_STEERING;
+	EXPECT_EQ(100, ComputePlacedTic(s));
+	s.state.misc = SNAP_MISC_STEERING;
+	EXPECT_EQ(109, ComputePlacedTic(s));
+	s.gameTic = 99;
+	EXPECT_EQ(100, ComputePlacedTic(s)) << "an event's place, newer than its record";
+}
+
+// [MGOOOOOO] Up to the tic it ended on a missile was where its record before leads, each tic of it, wherever it ended.
+TEST(SnapshotSample, AnEndedMissilesPathIsWhereItsRecordLed)
+{
+	SnapGhostSample h[CLENT_GHOST_HISTORY];
+	h[0] = sampletest_Record(80, 500, 100, 0, 0, 8, 0, 16, SNAP_MISC_BALLISTIC | SNAP_MISC_STEERING);
+	h[1] = sampletest_Record(100, 1000, 300, 0, 32, 8, 0, 16, SNAP_MISC_BALLISTIC | SNAP_MISC_STEERING);
+	h[2] = sampletest_Record(110, 1300, 900, 0, 32, 0, 0, 0, 0);
+	SnapSampleGhost g = sampletest_Ghost(h, 2, 3);
+	g.haveLead = true;
+	g.leadTo = 110;
+	g.leadVelTic = 100;
+	fixed_t x, y, z;
+	for (int tic = 101; tic < 110; ++tic)
+	{
+		double at[3];
+		ComputeLead(h[1].state, tic - 100, 0, sampletest_LawYes, at);
+		ASSERT_TRUE(ComputeGhostPathAt(g, NULL, tic, x, y, z, sampletest_LawYes));
+		EXPECT_EQ((fixed_t)at[0], x) << tic;
+		EXPECT_EQ((fixed_t)at[2], z) << tic;
+	}
+	ASSERT_TRUE(ComputeGhostPathAt(g, NULL, 110, x, y, z, sampletest_LawYes));
+	EXPECT_EQ(DequantPos(900), x) << "where it ended";
+	ASSERT_TRUE(ComputeGhostPathAt(g, NULL, 100, x, y, z, sampletest_LawYes));
+	EXPECT_EQ(DequantPos(300), x) << "where it was told";
+	ASSERT_TRUE(ComputeGhostPathAt(g, NULL, 90, x, y, z, sampletest_LawYes));
+	EXPECT_EQ(DequantPos(200), x) << "between two told before";
+	g.leadTo = 111;
+	ASSERT_TRUE(ComputeGhostPathAt(g, NULL, 105, x, y, z, sampletest_LawYes));
+	EXPECT_EQ(DequantPos(600), x) << "another end's";
+	g.leadTo = 110;
+	h[1].state.misc = 0;
+	ASSERT_TRUE(ComputeGhostPathAt(g, NULL, 105, x, y, z, sampletest_LawYes));
+	EXPECT_EQ(DequantPos(600), x) << "no missile";
+}
+
 TEST(SnapshotSample, APathIsNotDrawnAcrossATeleport)
 {
 	SnapGhostSample h[CLENT_GHOST_HISTORY];

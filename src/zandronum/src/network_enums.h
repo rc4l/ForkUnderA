@@ -460,6 +460,10 @@ BEGIN_ENUM( SVC2 )
 	ENUM_ELEMENT ( SVC2_FUAPLAYERBODY ),	// [Doruk-Aksoy] a player's body count, the generation its net refs carry (features/actor-refs)
 	ENUM_ELEMENT ( SVC2_FUASETLINEPORTALTARGET ),	// [Doruk-Aksoy] Line_SetPortalTarget, where a line's portal leads now (features/portals)
 	ENUM_ELEMENT ( SVC2_FUACONNECTCOOKIE ),	// [Doruk-Aksoy] what a connecting client asks again with (features/join-admission); not an SVCC_, which would move SVC_HEADER for older clients
+	ENUM_ELEMENT ( SVC2_FUATHINGENDED ),	// [MGOOOOOO] what an actor spawned in the tic it went (net-snapshot)
+	ENUM_ELEMENT ( SVC2_FUAMISSILEMARK ),	// [MGOOOOOO] the mark of a missile whose explosion no client runs (decals)
+	ENUM_ELEMENT ( SVC2_FUASETTHINGMASTER ),	// [MGOOOOOO] whose view a MASTERNOSEE actor is left out of (net-replication)
+	ENUM_ELEMENT ( SVC2_FUAPLAYERHEAD ),	// [MGOOOOOO] what a dead player looks from once their body let go of them (net-snapshot)
 
 	ENUM_ELEMENT ( NUM_SVC2_COMMANDS ),
 }
@@ -534,6 +538,8 @@ BEGIN_ENUM( CLC )
 	// [Kaori-Chani] features/net-snapshot: acknowledges the newest frame a client has applied.
 	// This one lands where our tree has it, since CLC_ACSUSERINFO ends both enums.
 	ENUM_ELEMENT( CLC_SNAPSHOTACK ),
+	// [MGOOOOOO] features/net-snapshot: where a client looks from while that isn't its own living body.
+	ENUM_ELEMENT( CLC_VIEWPOINT ),
 
 	ENUM_ELEMENT( NUM_CLIENT_COMMANDS )
 }

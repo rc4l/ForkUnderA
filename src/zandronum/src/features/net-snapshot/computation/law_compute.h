@@ -39,6 +39,10 @@ double ComputeGravityAccel(float levelGravity, float sectorGravity, fixed_t clas
 // How much velz may change a tic and still hold a heading: at most 6 units over
 // SNAP_BALLISTIC_MAX_TICS, where a quarter unit would pass weak gravity.
 #define SNAP_STRAIGHT_ZTOL	(FRACUNIT / 16)
+// [MGOOOOOO] How far a body's own step may leave its velocity in a tic, under a weave's least but at its turns.
+#define SNAP_STRAIGHT_STEP	(FRACUNIT / 8)
+// [MGOOOOOO] How much its plan velocity may change a tic, 1.5 units off over SNAP_BALLISTIC_MAX_TICS, where a missile that speeds up went 16 before it was sent.
+#define SNAP_STRAIGHT_VTOL	(FRACUNIT / 64)
 // The gravity test's second difference, exactly 0 on the server.
 #define SNAP_GRAV_ZTOL		(FRACUNIT / 4)
 
@@ -49,11 +53,13 @@ double ComputeGravityAccel(float levelGravity, float sectorGravity, fixed_t clas
 // One id's runs as the previous tic left them.
 struct SnapRunTrack
 {
-	WORD		lastDir;		// BAM >> 16, or 0xFFFF for 'was not moving'
-	fixed_t		lastVelZ;		// velz at the previous tic
-	fixed_t		lastDVelZ;		// velz's change at the previous tic
-	BYTE		straightRun;	// consecutive tics on the same heading
-	BYTE		gravRun;		// consecutive tics of constant acceleration
+	WORD		lastDir = 0xFFFF;	// BAM >> 16, or 0xFFFF for 'was not moving'
+	BYTE		straightRun = 0;	// consecutive tics on the same heading
+	BYTE		gravRun = 0;		// consecutive tics of constant acceleration
+	fixed_t		lastVelX = 0;		// [MGOOOOOO] the plan velocity at the previous tic
+	fixed_t		lastVelY = 0;
+	fixed_t		lastVelZ = 0;		// velz at the previous tic
+	fixed_t		lastDVelZ = 0;		// velz's change at the previous tic
 };
 
 // What one tic's step found.
@@ -67,9 +73,15 @@ struct SnapRunStep
 
 namespace zx { namespace netsnapshot {
 
+// [MGOOOOOO] Whether a body's own step this tic left the way its velocity goes, between the last tic's and this one's, as A_Weave takes it; never for the first moving tic nor one it stood through (a frozen level).
+bool ComputeStepOffCourse(const SnapRunTrack& track, fixed_t velx, fixed_t vely, fixed_t velz,
+	fixed_t stepx, fixed_t stepy, fixed_t stepz);
+
 // Advances one id's runs by this tic's velocity (capture.md): still in plan
 // they clear, and a turn records the run it ended and starts one of a tic.
-SnapRunStep ComputeRunStep(SnapRunTrack& track, fixed_t velx, fixed_t vely, fixed_t velz);
+// [MGOOOOOO] bOffCourse (ComputeStepOffCourse) ends both runs, whose extrapolation the step has left.
+SnapRunStep ComputeRunStep(SnapRunTrack& track, fixed_t velx, fixed_t vely, fixed_t velz,
+	bool bOffCourse = false);
 
 }} // namespace zx::netsnapshot
 

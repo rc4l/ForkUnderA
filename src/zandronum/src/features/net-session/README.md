@@ -5,10 +5,10 @@ shooter's own client held them.
 
 - `fua_unlagged_report [reset]` prints the shots kept as JSON (`ComputeShotLogJson`). On a server each shot
   holds the tic it ran in, the tic unlagged rewound to, the tic it put the other players on
-  (`drawn`, at snapshot level 3 the one the shooter's client drew them on, a fraction with it, and
+  (`drawn`, from snapshot level 2 the one the shooter's client drew them on, a fraction with it, and
   again on each player, who may have been told apart), whom it hit and every other player where the
   trace met them (rewound) and where they were (`restorePos`); on a client, its own shots with the
-  other players where it held them: at snapshot level 3 their mirrors, which it draws and traces
+  other players where it held them: from snapshot level 2 their mirrors, which it draws and traces
   against (`DrawnPlayerActor`, which `P_LineAttack` hands in), below it their pawns. A client's also
   holds what the shooter saw as they fired, by the last frame before the shot's command
   (`ShownAtCommand`): where it showed each other player (`sx`, `sy`, `sz`) and the shooter (`ox`,

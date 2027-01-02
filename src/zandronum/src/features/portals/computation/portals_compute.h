@@ -73,7 +73,6 @@ enum PortalAlign
 };
 
 // [Doruk-Aksoy] The strongest line portal type the engine can play, every stronger one demoted to it: nothing draws or crosses one yet, so a portal is only data.
-constexpr int kLinePortalTypeSupported = kPorttVisual;
 
 // [Doruk-Aksoy] What a Line_SetPortal or Line_QuickPortal line makes.
 enum class LinePortalSpawnKind

@@ -75,18 +75,16 @@ questions its own state used to answer, one call a site:
   whether a wait's sound is this client's to play, whether the wait itself is the server's to time,
   and the counts behind the line that reports it. `MoverClientSkipsWait` takes the class and leaves
   the wait to the server wherever `MoverSuppressesLegacy` is false, so a client below the gate times
-  none of its own.
+  none of its own. A lift passes its count too: a record says no wait past 32,767 tics
+  (`ComputeToldWait`), and one that long is the server's to end (`ComputeWaitUntold`).
 - `MoverClientDerivesReversal`: whether the client turns a ceiling around itself rather than waiting
   to be told, which takes the class for the same reason.
 - `MoverSkipsPlaneWrite`, `MoverSkipsMidtexY`: whether a legacy plane or midtexture write must stand
-  aside for what a record owns, counted apart (`MoverCountPlaneSuppressed`,
-  `MoverCountLinkSuppressed`, `MoverCountMidtexSuppressed`). A plane write the owner refused is
-  held for its GONE (`ComputeHoldWrite`), which writes it in place of its own plane in
+  aside for what a record owns, counted apart. A plane write the owner refused is held for its GONE (`ComputeHoldWrite`), which writes it in place of its own plane in
   `MoverApplyGonePlane` (`ComputeTakeHeldWrite`), counted on the `[snap] movers` line; a new owner,
   a map reset, a gate flip and a new stream drop it.
-- `MoverDiscardsSectorVeto`, `MoverDiscardsAttachedVeto`, `MoverCountNoBlock`,
-  `MoverCountAttachedVeto`: the vetoes a client overrides, since its movers must not stall on actors
-  it does not own, and the counts that say how often it did.
+- `MoverDiscardsSectorVeto`, `MoverDiscardsAttachedVeto`: the vetoes a client overrides, since its
+  movers must not stall on actors it does not own, counted as it does.
 - `MoverLegacyStandsAside`, `MoverMadeByLegacy`: whether this class's legacy handlers defer to
   records, and the mark a legacy-made mover carries so a gate flip knows which to drop.
 
@@ -110,8 +108,8 @@ The sink, the hold and the window:
 - `MoverResetBegin`, `MoverResetEnd`, `MoverInReset`, `DestroySectorMovers`.
 - `MoverApplyGonePlane`: a GONE's plane written where no local mover took it.
 - `MoverEvictForWaggle`: a legacy waggle taking a plane ends the tracked occupant there.
-- `MoverMoveAttached`: moves a corrected plane's 3D midtextures and linked sectors by the same
-  delta, as `DMover::MoveAttached` does.
+- `MoverMoveAttached`: moves what stands on or hangs from a corrected plane, its 3D midtextures and
+  linked sectors by the same delta, as `DMover::MoveAttached` and the legacy plane commands do.
 
 Ownership, which keeps the join's absolute writes off what a record owns:
 - `MoverOwnsPlane`, and per class `MoverPlatOwnsPlane`, `MoverCeilingOwnsPlane`,
@@ -151,7 +149,7 @@ Scrollers and pushers:
   DoPusher carried.
 
 Counters and names:
-- `MoverCount*` (16): the client's counts, each at the point where its event happens (a crush,
+- `MoverCount*` (11): the client's counts, each at the point where its event happens (a crush,
   a held tic, a wait, a vetoed block, a suppressed legacy write, a record's outcome).
 - `MoverClientStats`, `MoverStaleRecords`.
 
@@ -179,8 +177,8 @@ The movers' decisions (`computation/mover_compute.h`), also used by `polyobj.cpp
   thinker; it creates one only where none is there.
 - **Records apply in order per plane, held records included.** A held record keeps its own frame,
   and the stamp refuses it on replay if something newer took the plane.
-- **Every snapshot-path plane write carries attached geometry**, through `MoverMoveAttached`, since
-  every correction after the join is relative.
+- **Every snapshot-path plane write carries what stands in the sector and its attached geometry**,
+  through `MoverMoveAttached`, since every correction after the join is relative.
 - **A new class needs a line in each of** `snapmv_RecordClassOf`, `MoverPlanes`,
   `MoverSuppressesLegacy` and `MoverOwnsPlane`.
 - **The client never blocks.** Its movers do not stall on actors it does not own; blocked-ness
@@ -190,7 +188,14 @@ The movers' decisions (`computation/mover_compute.h`), also used by `polyobj.cpp
   stutter. The first record is the trigger rather than the thinker's creation, since legacy's
   `client_DoPlat` creates a plat at join, which would then never take the plane. An at-rest
   correction is about one tic of delivery lag times the mover's speed (1 unit at SPEED(8), 8 at
-  SPEED(64)), the size the client's `[snap] movers` line's at-rest corrections should read.
+  SPEED(64)), the size the client's `[snap] movers` line's at-rest corrections should read. A stair
+  waiting to go back down is at rest, its direction still the way it went. A ceiling is written on
+  one thing more, a record with a speed or a way the client hadn't taken itself: a slow crusher runs
+  at an eighth from where it met something, so a client told of it late stayed behind for good
+  (netlevel3movers).
+- **A mover without a slot still ends where the server's did.** The capture table holds 1,024; one
+  that finds none, or whose GONE gave its slot up unacknowledged, has its planes sent by the old
+  commands, once a second while it lives and at its end (`snap_MoverTellPlanes`).
 - **A plane and its TexZ move together**, `ChangePlaneTexZ` by the same delta, as every writer in
   the tree does. GL's flat vertex buffer is re-uploaded only when TexZ stops matching it, and only
   for a sector with no thinker, so a plane moved alone draws at its old height while collision uses

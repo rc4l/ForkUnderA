@@ -11,7 +11,7 @@ import { SPECIAL } from "../src/doomnums.mjs";
 import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
 import * as cap from "../src/capture.mjs";
 import { result, repliesEachTic } from "../src/netacs.mjs";
-import { atLevel3, LEGACY_SERVER_CVARS, readEngineLog, SNAP_SERVER_CVARS }
+import { LEGACY_SERVER_CVARS, playsPlayers, readEngineLog, LEVEL2_SNAP_CVARS, SNAP_SERVER_CVARS }
   from "../src/netplay.mjs";
 
 export const PLAYER_TID = 41, GET_VIEW_HEIGHT = 14, VIEW_SCRIPT = 2, TAG = "ZXVIEW ";
@@ -299,7 +299,7 @@ export async function judgeNetplay(set, label, { config }, deps = {}) {
   const sc = set.server.c;
   const player = set.clients.find((m) => m.role === "player");
   const observer = set.clients.find((m) => m.role === "observer");
-  const level3 = atLevel3(config), most = config.mostUneven ?? MAX_UNEVEN;
+  const played = playsPlayers(config), most = config.mostUneven ?? MAX_UNEVEN;
   const faults = numberFaults(player), lines = [];
   const both = { still: 0, steps: 0 };
   const read = async (tics) => (await Promise.all([sc, observer.c].map((c) =>
@@ -324,8 +324,8 @@ export async function judgeNetplay(set, label, { config }, deps = {}) {
     await takeShown(observer.c, player.player);
     const run = await read(config.runReads ?? RUN_READS);
     const shown = await takeShown(observer.c, player.player);
-    // [Kaori-Chani] At level 3 a client keeps a mirror of every player but the one it watches.
-    if (level3 && run[1].some((p) => p.mirror === watched))
+    // [Kaori-Chani] A client keeps a mirror of every player but the one it watches.
+    if (played && run[1].some((p) => p.mirror === watched))
       say([invalid(watched ? "the observer isn't watching the player" : "it drew no mirror")]);
     const drawn = drawnFigures(shown.frames, ...run);
     both.still += drawn.still;
@@ -342,7 +342,7 @@ export async function judgeNetplay(set, label, { config }, deps = {}) {
       + drawnText(drawn)
       + (shown.lost ? `, ${shown.lost} more not kept` : ""));
     const off = seenOff(readLog(observer).slice(logFrom), run[1]);
-    if (level3) say(leadFaults(drawn.told, off));
+    if (played) say(leadFaults(drawn.told, off));
     lines.push(`${watched ? "watched" : "not watched"} a script read the pawn `
       + (off === null ? "on no tic" : `${off.toFixed(2)} units behind where its tic left it`));
     for (const [name, keys, scale] of [["crouched", "+crouch", 0.5], ["standing", "-crouch", 1]]) {
@@ -351,7 +351,7 @@ export async function judgeNetplay(set, label, { config }, deps = {}) {
       say(poseFaults(name, scale, ...await read(POSE_READS), await viewHeight()));
     }
   }
-  if (level3 && config.mostStill !== undefined) faults.push(...stillFaults(both, config.mostStill));
+  if (played && config.mostStill !== undefined) faults.push(...stillFaults(both, config.mostStill));
   lines.push(`over both runs ${both.still} of ${both.steps} steps on the screen stood still`);
   const r = result(label, faults, "the pawn runs, stops and crouches as the server's does");
   return { ...r, line: `${r.line}; ${lines.join("; ")}` };
@@ -368,6 +368,9 @@ export const CONFIGS = [
   { name: "legacy", ...seats, serverCvars: LEGACY_SERVER_CVARS },
   { name: "legacyjitter", ...seats, ...jittered, serverCvars: LEGACY_SERVER_CVARS },
   { name: "legacymild", ...seats, jitter: `0,${MILD_JITTER_MS}`, serverCvars: LEGACY_SERVER_CVARS },
+  { name: "level2", ...seats, serverCvars: LEVEL2_SNAP_CVARS },
+  { name: "level2jitter", ...seats, ...jittered, serverCvars: LEVEL2_SNAP_CVARS },
+  { name: "level2mild", ...seats, jitter: `0,${MILD_JITTER_MS}`, serverCvars: LEVEL2_SNAP_CVARS },
   { name: "snap3", ...seats, serverCvars: level3Cvars },
   { name: "snap3jitter", ...seats, ...jittered, serverCvars: level3Cvars },
   { name: "snap3mild", ...seats, jitter: `0,${MILD_JITTER_MS}`, serverCvars: level3Cvars },

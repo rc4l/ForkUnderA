@@ -20,6 +20,7 @@
 #include "actor.h"
 #include "info.h"
 #include "p_local.h"
+#include "features/portals/portalcross.h"	// [Doruk-Aksoy] things made and put beside an actor through an interactive portal
 #include "p_spec.h"
 #include "s_sound.h"
 #include "a_action.h"
@@ -314,7 +315,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_KoraxCommand)
 	x = self->x + KORAX_COMMAND_OFFSET * finecosine[ang];
 	y = self->y + KORAX_COMMAND_OFFSET * finesine[ang];
 	z = self->z + KORAX_COMMAND_HEIGHT*FRACUNIT;
-	pBolt = Spawn("KoraxBolt", x, y, z, ALLOW_REPLACE);
+	pBolt = P_SpawnBeside(self, "KoraxBolt", x, y, z, ALLOW_REPLACE);
 
 	// [BC] Spawn the bolt to clients.
 	if (( NETWORK_GetState( ) == NETSTATE_SERVER ) &&
@@ -385,6 +386,7 @@ void KoraxFire (AActor *actor, const PClass *type, int arm)
 	x = actor->x + extension[arm] * finecosine[ang];
 	y = actor->y + extension[arm] * finesine[ang];
 	z = actor->z - actor->floorclip + armheight[arm];
+	P_PortalOffset (actor->x, actor->y, x, y);
 	P_SpawnKoraxMissile (x, y, z, actor, actor->target, type);
 }
 

@@ -4,6 +4,7 @@
 #include "a_artifacts.h"
 #include "gstrings.h"
 #include "p_local.h"
+#include "features/portals/portalcross.h"	// [Doruk-Aksoy] things made and put beside an actor through an interactive portal
 #include "p_enemy.h"
 #include "s_sound.h"
 */
@@ -44,7 +45,7 @@ void BlastActor (AActor *victim, fixed_t strength, fixed_t speed, AActor * Owner
 	x = victim->x + FixedMul (victim->radius+FRACUNIT, finecosine[ang]);
 	y = victim->y + FixedMul (victim->radius+FRACUNIT, finesine[ang]);
 	z = victim->z - victim->floorclip + (victim->height>>1);
-	mo = Spawn (blasteffect, x, y, z, ALLOW_REPLACE);
+	mo = P_SpawnBeside (victim, blasteffect, x, y, z, ALLOW_REPLACE);
 	if (mo)
 	{
 		mo->velx = victim->velx;

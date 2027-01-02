@@ -10,8 +10,14 @@ int ComputeSectorRebake(const SectorLook &before, const SectorLook &now)
 {
 	if (now.floorD != before.floorD || now.ceilD != before.ceilD) return kSectorMoved;
 	if (now.floorPic != before.floorPic || now.ceilPic != before.ceilPic) return kSectorRetextured;
-	if (now.light != before.light || now.colormap != before.colormap || now.fogDensity != before.fogDensity) return kSectorRelit;
-	return kSectorSame;
+	bool relit = now.light != before.light || now.colormap != before.colormap || now.fogDensity != before.fogDensity;
+	for (int p = 0; p < 2; p++)
+	{
+		const PlaneLook &was = before.eachPlane[p], &is = now.eachPlane[p];
+		if (is.glowColor != was.glowColor || is.glowHeight != was.glowHeight) return kSectorRetextured;
+		if (is.light != was.light || is.flags != was.flags || is.alpha != was.alpha || is.reflection != was.reflection) relit = true;
+	}
+	return relit ? kSectorRelit : kSectorSame;
 }
 
 bool ComputeBakeInPass(PassBake &last, unsigned pass, bool derive)

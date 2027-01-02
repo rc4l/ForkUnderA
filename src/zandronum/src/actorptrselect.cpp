@@ -4,6 +4,7 @@
 #include "p_pspr.h"
 // [AK] New #includes.
 #include "p_acs.h"
+#include "features/net-replication/actorstate.h"	// [MGOOOOOO] SendHiddenFrom
 
 //==========================================================================
 //
@@ -48,8 +49,8 @@ AActor *COPY_AAPTR(AActor *origin, int selector)
 			{
 			case AAPTR_PLAYER_GETTARGET:
 				{
-					AActor *gettarget = NULL;
-					P_BulletSlope(origin, &gettarget);
+					FTranslatedLineTarget gettarget;
+					P_BulletSlope(origin, &gettarget, ALF_PORTALRESTRICT);
 					return gettarget;
 				}
 			case AAPTR_PLAYER_GETCONVERSATION:
@@ -74,8 +75,8 @@ AActor *COPY_AAPTR(AActor *origin, int selector)
 		// [rc4l] uzdoom@c4f0f95ec: the aim target of ANY actor, not just a player's.
 		case AAPTR_GET_LINETARGET:
 			{
-				AActor *gettarget = NULL;
-				P_BulletSlope(origin, &gettarget);
+				FTranslatedLineTarget gettarget;
+				P_BulletSlope(origin, &gettarget, ALF_PORTALRESTRICT);
 				return gettarget;
 			}
 		case AAPTR_FRIENDPLAYER:
@@ -194,6 +195,7 @@ void ASSIGN_AAPTR(AActor *toActor, int toSlot, AActor *ptr, int flags)
 		case AAPTR_MASTER: 
 			toActor->master = ptr; 
 			if (!(PTROP_UNSAFEMASTER & (flags))) VerifyMasterChain(toActor); 
+			zx::netreplication::SendHiddenFrom(toActor);	// [MGOOOOOO]
 			break;
 
 		case AAPTR_TRACER: 

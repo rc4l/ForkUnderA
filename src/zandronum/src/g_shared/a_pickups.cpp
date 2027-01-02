@@ -36,6 +36,7 @@
 #include "a_keys.h"
 #include "d_dehacked.h"
 #include "features/net-snapshot/capture.h"	// [Kaori-Chani] ClientEffect
+#include "features/net-session/netrole.h"	// [MGOOOOOO] zx::net::IsServer
 #include "features/actor-hold/actorhold.h"	// [Doruk-Aksoy] Forget
 #include "features/mbf21/computation/dehthing_compute.h"	// [Doruk-Aksoy] ComputeHealthBonusMax
 #include "features/net-replication/playerstate.h"	// [Doruk-Aksoy] SendPlayerArmor
@@ -466,7 +467,9 @@ DEFINE_ACTION_FUNCTION(AActor, A_RestoreSpecialDoomThing)
 		// [Kaori-Chani] features/net-snapshot: at level 3 the client has no item for
 		// RespawnDoomThing to reach, so this fog comes from here instead.
 		AActor *pFog = Spawn ("ItemFog", self->x, self->y, self->z, ALLOW_REPLACE);
-		zx::netsnapshot::ClientEffect( pFog, true );
+		// [MGOOOOOO] Below level 3 each client makes the fog when told of the item, so the server's gives up its net id, or its record would be a second.
+		if (( zx::netsnapshot::ClientEffect( pFog, true ) == false ) && ( pFog != NULL ) && zx::net::IsServer( ))
+			pFog->FreeNetID( );
 	}
 }
 

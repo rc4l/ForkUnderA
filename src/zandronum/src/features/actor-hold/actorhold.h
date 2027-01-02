@@ -38,6 +38,9 @@ bool WakesLater(AActor *actor);
 FString SpriteOf(const AActor *actor, const char *state);
 char FrameOf(const AActor *actor, const char *state);
 
+// [MGOOOOOO] Puts the sprite on an actor that its class draws it in, as a scripted marine's, over the pose of a held one too, whose release still knows that and ends in the same sprite.
+void WearSprite(AActor *actor, int sprite);
+
 // [Doruk-Aksoy] Saves its rare fields, from kSaveVersion on.
 void Serialize(FArchive &arc, AActor *actor);
 

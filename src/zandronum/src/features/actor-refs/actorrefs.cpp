@@ -10,6 +10,7 @@
 #include "c_console.h"
 #include "farchive.h"
 #include "features/acs-handles/acshandles.h"
+#include "features/net-replication/statechange.h"
 #include "features/net-snapshot/capture.h"
 #include "p_lnspec.h"
 #include "version.h"
@@ -128,7 +129,11 @@ bool SetPointer(AActor *actor, int pointer, AActor *target, int flags)
 	if (!change.runs)
 		return false;
 	if (change.joins)
+	{
+		// [MGOOOOOO] Its new side reaches the copies clients collide with, as a script's property does.
+		const zx::netreplication::StateChangeScope toldScope(actor, g_bSnapDetourWatch);
 		DoSetMaster(actor, target);
+	}
 	ASSIGN_AAPTR(actor, pointer, change.clears ? nullptr : target, flags);
 	// [Doruk-Aksoy] ASSIGN_AAPTR drops a pointer that would close a loop.
 	return !change.clears && COPY_AAPTR(actor, pointer) == target;

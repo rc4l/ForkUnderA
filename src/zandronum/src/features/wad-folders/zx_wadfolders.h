@@ -6,6 +6,8 @@
 #ifndef ZX_WADFOLDERS_H
 #define ZX_WADFOLDERS_H
 
+#include "features/wad-folders/computation/wadfolders_compute.h"
+
 #include <cstddef>
 #include <string>
 #include <vector>
@@ -35,6 +37,9 @@ void FindAll(const char *name, std::vector<std::string> &out);
 
 // [rc4l] Before a lookup that decides a download: waits for a walk under way, and rebuilds an index that has not seen `name` and is a minute old.
 void PrepareLookup(const char *name);
+
+// [Doruk-Aksoy] One folder's entries from the disk, which a worker may call: no FString, no engine state.
+bool ListFolder(const std::string &dir, std::vector<WadFolderEntry> &out);
 
 // [rc4l] Rebuilds the FUAWadFolders option menu's items from the list.
 void RefreshMenu();

@@ -6,6 +6,7 @@
 #include "d_player.h"
 #include "a_action.h"
 #include "p_local.h"
+#include "features/portals/portalcross.h"	// [Doruk-Aksoy] things made and put beside an actor through an interactive portal
 #include "a_action.h"
 #include "p_pspr.h"
 #include "gstrings.h"
@@ -144,7 +145,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_CFlameMissile)
 			an = (i*ANG45)>>ANGLETOFINESHIFT;
 			// [EP] Remove unused variable, will be removed also in GZDoom
 			// an90 = (i*ANG45+ANG90)>>ANGLETOFINESHIFT;
-			mo = Spawn ("CircleFlame", BlockingMobj->x+FixedMul(dist, finecosine[an]),
+			mo = P_SpawnBeside (BlockingMobj, "CircleFlame", BlockingMobj->x+FixedMul(dist, finecosine[an]),
 				BlockingMobj->y+FixedMul(dist, finesine[an]), 
 				BlockingMobj->z+5*FRACUNIT, ALLOW_REPLACE);
 			if (mo)
@@ -159,7 +160,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_CFlameMissile)
 				if ( NETWORK_GetState( ) == NETSTATE_SERVER )
 					SERVERCOMMANDS_SpawnThingExact( mo );
 			}
-			mo = Spawn ("CircleFlame", BlockingMobj->x-FixedMul(dist, finecosine[an]),
+			mo = P_SpawnBeside (BlockingMobj, "CircleFlame", BlockingMobj->x-FixedMul(dist, finecosine[an]),
 				BlockingMobj->y-FixedMul(dist, finesine[an]), 
 				BlockingMobj->z+5*FRACUNIT, ALLOW_REPLACE);
 			if(mo)

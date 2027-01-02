@@ -4,6 +4,8 @@
 #include "m_fixed.h"
 #include "network.h" // [RK] Added include
 #include "features/net-replication/actorstate.h"
+#include "features/net-snapshot/capture.h"	// [MGOOOOOO] SuppressesLegacyAnim
+#include "features/portals/portalcross.h"	// [Doruk-Aksoy] things made and put beside an actor through an interactive portal
 
 static FRandom pr_dirt ("SpawnDirt");
 
@@ -38,6 +40,9 @@ AActor *P_SpawnDirt (AActor *actor, fixed_t radius, bool sends)
 	AActor *mo = NULL;
 	angle_t angle;
 
+	// [MGOOOOOO] Nor does a client make any where the snapshot has it run none of this actor's states.
+	sends = sends || zx::netsnapshot::SuppressesLegacyAnim( actor );
+
 	angle = pr_dirt()<<5;		// <<24 >>19
 	x = actor->x + FixedMul(radius,finecosine[angle]);
 	y = actor->y + FixedMul(radius,finesine[angle]);
@@ -48,7 +53,7 @@ AActor *P_SpawnDirt (AActor *actor, fixed_t radius, bool sends)
 	dtype = PClass::FindClass(fmt);
 	if (dtype)
 	{
-		mo = Spawn (dtype, x, y, z, ALLOW_REPLACE);
+		mo = P_SpawnBeside (actor, dtype, x, y, z, ALLOW_REPLACE);
 		if (mo)
 		{
 			// [RK] Clients spawn these on their own. In order to prevent the 

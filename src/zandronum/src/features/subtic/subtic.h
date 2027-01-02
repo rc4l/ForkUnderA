@@ -73,6 +73,8 @@ public:
 	bool Passes(const FState *state, bool rangeHolds = true);
 	// [Doruk-Aksoy] The tics state rests entered next, its shortest stay for a random one and -1 for good; the walk moves past it.
 	int Rests(const FState *state);
+	// [MGOOOOOO] The carry the next state is entered with, which is its place in its tic (g_enteredPlace).
+	int Carry() const { return carry; }
 
 private:
 	// [Doruk-Aksoy] The factor state is entered under, the walk's phase and run moving on to it.

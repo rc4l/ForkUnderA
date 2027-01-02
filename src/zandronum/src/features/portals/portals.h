@@ -141,6 +141,21 @@ bool P_ChangePortal(line_t *line, int thisid, int destid, LinePortalRetargeted r
 // [Doruk-Aksoy] Whether a line portal shows its far side now: a destination and the visible flag.
 bool P_LinePortalShows(const FLinePortal &p);
 
+// [Doruk-Aksoy] Whether things cross a line: it holds a portal with a destination and the passable flag.
+bool portals_Passable(const line_t *line);
+// [Doruk-Aksoy] A level without line portals answers from the table's size alone, so a walk of its lines reads nothing more.
+inline bool P_LinePortalPassable(const line_t *line) { return linePortals.Size() != 0 && portals_Passable(line); }
+
+// [Doruk-Aksoy] The sector a noise reaching a line goes on in through its portal, NULL for none.
+sector_t *portals_SoundSector(const line_t *line);
+inline sector_t *P_PortalSoundSector(const line_t *line) { return linePortals.Size() != 0 ? portals_SoundSector(line) : NULL; }
+
+// [Doruk-Aksoy] The slots in linePortals of the interactive portals that lead somewhere now, empty on most levels.
+extern TArray<unsigned> interactivePortals;
+
+// [Doruk-Aksoy] A line's ends as the portal math takes them.
+zx::portaltable::PortalLineEnds P_LineEnds(const line_t *line);
+
 // [Doruk-Aksoy] What a line portal does to an eye or point now (ComputePortalEye applies it), its rise read from both lines' planes as they stand, as P_TranslatePortalZ reads them each time.
 zx::portaltable::PortalMove P_LinePortalMove(const FLinePortal &p);
 

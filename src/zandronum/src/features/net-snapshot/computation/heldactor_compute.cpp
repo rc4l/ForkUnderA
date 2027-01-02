@@ -27,9 +27,19 @@ bool ComputeMirrorHeld(bool flagged, bool died, int diedTic, int flagsTic)
 	return flagged && !(died && diedTic > flagsTic);
 }
 
+bool ComputeHeldRunsLast(int end, int told, bool removalTold, int unheard)
+{
+	return end <= told && (removalTold || end <= unheard);
+}
+
 int ComputeUnheldAge(int age, int heldTics, bool held)
 {
 	return held || age < heldTics ? 0 : age - heldTics;
+}
+
+bool ComputeHeldStateRan(bool newMirror, bool ran, int spawnAge, int owed)
+{
+	return newMirror && (ran || spawnAge <= 0 || spawnAge > owed);
 }
 
 int ComputeReleasedRun(int mirrorLeaves, int recordLeaves)

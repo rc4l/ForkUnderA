@@ -20,7 +20,7 @@ test("the netgame scenarios' maps build with the scripts that change them", () =
   assert.deepEqual(lumpNames(buildUnlaggedHitWad()), ["MAP01", "TEXTMAP", "BEHAVIOR", "ENDMAP"]);
   assert.deepEqual(lumpNames(buildNetBroadcastWad()), ["MAP01", "TEXTMAP", "BEHAVIOR", "ENDMAP"]);
   assert.deepEqual(lumpNames(buildWadDownloadWad()), ["MAP01", "TEXTMAP", "ENDMAP"]);
-  assert.deepEqual(DL_CONFIGS.map((c) => [c.players, c.downloaders]), [[0, 1], [0, 2]]);
+  assert.deepEqual(DL_CONFIGS.map((c) => [c.players, c.downloaders]), [[0, 1], [0, 2], [0, 1], [0, 1]]);
   const text = readWad(buildUnlaggedHitWad())[1].data.toString("latin1");
   assert.equal((text.match(/type = [1234];/g) || []).length, 4, "the four players' starts");
   assert.ok(SYNC_CONFIGS.some((c) => c.loss) && SYNC_CONFIGS.some((c) => c.lag));
@@ -31,6 +31,7 @@ test("the netgame scenarios' maps build with the scripts that change them", () =
   const facts = HIT_CONFIGS.map((c) => [c.name, c.serverCvars.fua_snap_nolegacy, !!c.threaded]);
   assert.deepEqual(facts, [
     ["legacylan", 0, false], ["legacyping100", 0, false], ["legacyjitter", 0, false],
+    ["level2lan", 2, false], ["level2ping100", 2, false], ["level2jitter", 2, false], ["level2fast", 2, false],
     ["snap3lan", 3, false], ["snap3ping100", 3, false], ["snap3jitter", 3, false],
     ["snap3lanthreaded", 3, true], ["snap3ping100threaded", 3, true],
     ["snap3jitterthreaded", 3, true], ["legacystrafe60", 0, false], ["snap3strafe60", 3, false],
@@ -116,14 +117,16 @@ test("every scenario with a netgame runs one at snapshot level 3, but for the le
   assert.deepEqual(without.sort(), LEGACY_ONLY);
 });
 
-test("unlaggedhit judges as level 3 what runs it, under the gate's --matrix too", async () => {
+test("unlaggedhit holds every level that plays the others to its bars, under the gate's --matrix too", async () => {
   const { CONFIGS } = await import("../scenarios/unlaggedhit.mjs");
-  const { atLevel3 } = await import("../src/netplay.mjs");
+  const { atLevel3, playsPlayers } = await import("../src/netplay.mjs");
   const { matrixSets, withEverySideCvars } = await import("../src/template.mjs");
   const [set] = matrixSets("fua_snap_nolegacy=3");
   for (const configs of [CONFIGS, withEverySideCvars({ configs: CONFIGS }, set).configs]) {
-    for (const c of configs) assert.equal(atLevel3(c), c.name.startsWith("snap3"), c.name);
+    for (const c of configs) assert.equal(playsPlayers(c), !c.name.startsWith("legacy"), c.name);
   }
+  assert.deepEqual([{ fua_snap_nolegacy: "2" }, { fua_snap_nolegacy: 1 }, { fua_snap_nolegacy: 2, fua_snap: 0 }].map((serverCvars) => playsPlayers({ serverCvars })), [true, false, false]);
+  assert.equal(playsPlayers({}), true, "a config that names no level runs at the shared one");
   assert.equal(atLevel3({ serverCvars: { fua_snap_nolegacy: "2" } }), false);
   assert.equal(atLevel3({ serverCvars: { fua_snap_nolegacy: 3 } }), true, "the default is on");
   assert.equal(atLevel3({}), true, "a config that names no level runs at the shared one");

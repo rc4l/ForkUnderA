@@ -3,6 +3,7 @@
 #include "info.h"
 #include "m_random.h"
 #include "p_local.h"
+#include "features/portals/portalcross.h"	// [Doruk-Aksoy] things made and put beside an actor through an interactive portal
 #include "p_enemy.h"
 #include "s_sound.h"
 #include "statnums.h"
@@ -27,9 +28,9 @@ DEFINE_ACTION_FUNCTION(AActor, A_BrainPain)
 	S_Sound (self, CHAN_VOICE, "brain/pain", 1, ATTN_NONE);
 }
 
-static void BrainishExplosion (fixed_t x, fixed_t y, fixed_t z)
+static void BrainishExplosion (AActor *self, fixed_t x, fixed_t y, fixed_t z)
 {
-	AActor *boom = Spawn("Rocket", x, y, z, NO_REPLACE);
+	AActor *boom = P_SpawnBeside(self, "Rocket", x, y, z, NO_REPLACE);
 	if (boom != NULL)
 	{
 		// [BB] Clients spawn these on their own.
@@ -61,7 +62,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_BrainScream)
 		
 	for (x = self->x - 196*FRACUNIT; x < self->x + 320*FRACUNIT; x += 8*FRACUNIT)
 	{
-		BrainishExplosion (x, self->y - 320*FRACUNIT,
+		BrainishExplosion (self, x, self->y - 320*FRACUNIT,
 			128 + (pr_brainscream() << (FRACBITS + 1)));
 	}
 	S_Sound (self, CHAN_VOICE, "brain/death", 1, ATTN_NONE);
@@ -71,7 +72,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_BrainExplode)
 {
 	fixed_t x = self->x + pr_brainexplode.Random2()*2048;
 	fixed_t z = 128 + pr_brainexplode()*2*FRACUNIT;
-	BrainishExplosion (x, self->y, z);
+	BrainishExplosion (self, x, self->y, z);
 }
 
 DEFINE_ACTION_FUNCTION(AActor, A_BrainDie)
@@ -171,7 +172,8 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_BrainSpit)
 			S_Sound(self, CHAN_WEAPON, self->Ext().AttackSound, 1, ATTN_NONE);
 
 			// [BC] If we're the server, tell clients create the sound.
-			if ( NETWORK_GetState( ) == NETSTATE_SERVER )
+			// [MGOOOOOO] features/net-snapshot: unless a sound event has.
+			if (( NETWORK_GetState( ) == NETSTATE_SERVER ) && ( zx::netsnapshot::SoundTaken( self, CHAN_WEAPON, self->Ext().AttackSound ) == false ))
 				SERVERCOMMANDS_SoundPoint((LONG)( self->x), (LONG)self->y, (LONG)self->z, CHAN_WEAPON, self->Ext().AttackSound, 1, ATTN_NONE );
 		}
 		else
@@ -180,7 +182,8 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_BrainSpit)
 			S_Sound (self, CHAN_WEAPON, "brain/spit", 1, ATTN_NONE);
 
 			// [BC] If we're the server, tell clients create the sound.
-			if ( NETWORK_GetState( ) == NETSTATE_SERVER )
+			// [MGOOOOOO] features/net-snapshot: unless a sound event has.
+			if (( NETWORK_GetState( ) == NETSTATE_SERVER ) && ( zx::netsnapshot::SoundTaken( self, CHAN_WEAPON, S_FindSound( "brain/spit" )) == false ))
 				SERVERCOMMANDS_SoundPoint((LONG)( self->x), (LONG)self->y, (LONG)self->z, CHAN_WEAPON, "brain/spit", 1, ATTN_NONE );
 		}
 	}
@@ -217,13 +220,16 @@ static void SpawnFly(AActor *self, const PClass *spawntype, FSoundID sound)
 		fog = Spawn (spawntype, targ->x, targ->y, targ->z, ALLOW_REPLACE);
 		if (fog != NULL) S_Sound (fog, CHAN_BODY, sound, 1, ATTN_NORM);
 	}
+	// [MGOOOOOO] features/net-snapshot: whether a sound event has told the clients already.
+	const bool bHeard = zx::netsnapshot::SoundTaken( fog, CHAN_BODY, sound );
 
 	// [BC] If we're the server, spawn the fire, and tell clients to play the sound.
 	if (( NETWORK_GetState( ) == NETSTATE_SERVER ) && ( fog ))
 	{
 		if ( zx::netsnapshot::ClientEffect( fog, true ) == false )
 			SERVERCOMMANDS_SpawnThing( fog );
-		SERVERCOMMANDS_SoundPoint((LONG)( fog->x), (LONG)fog->y, (LONG)fog->z, CHAN_BODY, S_GetName( sound ), 1, ATTN_NORM );
+		if ( bHeard == false )
+			SERVERCOMMANDS_SoundPoint((LONG)( fog->x), (LONG)fog->y, (LONG)fog->z, CHAN_BODY, S_GetName( sound ), 1, ATTN_NORM );
 	}
 
 	FName SpawnName;

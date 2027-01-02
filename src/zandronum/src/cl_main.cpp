@@ -92,6 +92,7 @@
 #include "gamemode.h"
 #include "d_net.h"
 #include "p_local.h"
+#include "features/portals/portalcross.h"	// [Doruk-Aksoy] things made and put beside an actor through an interactive portal
 #include "s_sound.h"
 #include "gi.h"
 #include "i_net.h"
@@ -162,6 +163,7 @@
 #include "features/latency/latency.h"   // [rc4l] latency/ counters
 #include "features/net-protocol/lineflags.h"   // [rc4l] the line flags a server sends
 #include "features/net-client/netclient.h"   // [rc4l] the packets applied, for the render copy
+#include "features/sound-overlap/computation/sound_overlap_compute.h"	// [MGOOOOOO] ComputeNoStopSound
 #include "features/net-client/computation/parseclock_compute.h"   // [Doruk-Aksoy] ComputePongTime
 #include "features/net-client/rejoin.h"   // [rc4l] a player the map command sent back comes back playing
 #include "features/reverse-gravity/reversegravity.h"	// [MGOOOOOO] Reversed, the reverse gravity gate
@@ -845,6 +847,8 @@ void CLIENT_Tick( void )
 
 		// [AK] Execute any buffered commands, if possible.
 		CLIENT_TickCommandBuffers( );
+		// [MGOOOOOO] features/net-snapshot: and where the packets just read have everyone else.
+		zx::netsnapshot::PlaceCopies( );
 		break;
 
 	default:
@@ -1423,36 +1427,33 @@ void CLIENT_GetPackets( void )
 			const char		*pszPrefix3 = "172.16.";
 			const char		*pszPrefix4 = "192.168.";
 			const char		*pszAddressBuf;
-			NETADDRESS_s	AddressFrom;
+			NETADDRESS_s	AddressFrom = NETWORK_GetFromAddress( );
 			LONG			lCommand;
 			const char		*pszServerRegistryPort;
-			// [BB] This conversion potentially does a DNS lookup.
-			// There is absolutely no reason to call this at beginning of the while loop above (like done before). 
-			NETADDRESS_s ServerRegistryAddress ( fua_serverregistry_host );
+			bool			bFromServerRegistry = BROWSER_IsServerRegistryAddress( AddressFrom );
 
 			// Allow the user to specify which port the server registry is on.
 			pszServerRegistryPort = Args->CheckValue( "-serverregistryport" );
-			if ( pszServerRegistryPort )
-				ServerRegistryAddress.usPort = NETWORK_ntohs( atoi( pszServerRegistryPort ));
-			else 
-				ServerRegistryAddress.usPort = NETWORK_ntohs( DEFAULT_SERVERREGISTRY_PORT );
+			const USHORT usServerRegistryPort = NETWORK_ntohs( pszServerRegistryPort ? atoi( pszServerRegistryPort ) : DEFAULT_SERVERREGISTRY_PORT );
 
-
-			pszAddressBuf = NETWORK_GetFromAddress().ToString();
-
-			// Skulltag is receiving a message from something on the LAN.
-			if (( strncmp( pszAddressBuf, pszPrefix1, 9 ) == 0 ) || 
-				( strncmp( pszAddressBuf, pszPrefix2, 3 ) == 0 ) ||
-				( strncmp( pszAddressBuf, pszPrefix3, 7 ) == 0 ) ||
-				( strncmp( pszAddressBuf, pszPrefix4, 8 ) == 0 ))
+			// [MGOOOOOO] The name is looked up only for a packet from the registry's port, as a lookup holds up the game until the name server answers.
+			if (( bFromServerRegistry == false ) && ( AddressFrom.usPort == usServerRegistryPort ))
 			{
-				AddressFrom = ServerRegistryAddress;
+				NETADDRESS_s ServerRegistryAddress ( fua_serverregistry_host );
+				ServerRegistryAddress.usPort = usServerRegistryPort;
+				pszAddressBuf = AddressFrom.ToString();
 
-				// Keep the same port as the from address.
-				AddressFrom.usPort = NETWORK_GetFromAddress( ).usPort;
+				// Skulltag is receiving a message from something on the LAN.
+				if (( strncmp( pszAddressBuf, pszPrefix1, 9 ) == 0 ) || 
+					( strncmp( pszAddressBuf, pszPrefix2, 3 ) == 0 ) ||
+					( strncmp( pszAddressBuf, pszPrefix3, 7 ) == 0 ) ||
+					( strncmp( pszAddressBuf, pszPrefix4, 8 ) == 0 ))
+				{
+					AddressFrom = ServerRegistryAddress;
+				}
+
+				bFromServerRegistry = AddressFrom.Compare( ServerRegistryAddress );
 			}
-			else
-				AddressFrom = NETWORK_GetFromAddress( );
 
 			// If we're receiving info from the server registry...
 			//
@@ -1462,8 +1463,7 @@ void CLIENT_GetPackets( void )
 			// so pointing them at different hosts, which every local-registry test does, meant we
 			// sent to one registry and discarded its answer. The reachability cookie never arrived
 			// and INTERNET stayed white with nothing on screen to say why.
-			if ( AddressFrom.Compare( ServerRegistryAddress ) ||
-				BROWSER_IsServerRegistryAddress( NETWORK_GetFromAddress( )))
+			if ( bFromServerRegistry )
 			{
 				lCommand = pByteStream->ReadLong();
 				switch ( lCommand )
@@ -1539,7 +1539,7 @@ void CLIENT_GetPackets( void )
 							// COPIED rather than held, for the reason spelled out on SRSC_REACHCOOKIE
 							// above: ReadString hands back a pointer into one shared static buffer.
 							const FString cookie = pByteStream->ReadString( );
-							zx::PunchCookieArrived( cookie.GetChars( ));
+							zx::PunchCookieArrived( AddressFrom, cookie.GetChars( ));
 						}
 						else
 						{
@@ -3218,6 +3218,9 @@ void CLIENT_SendCmd( void )
 		return;
 	}
 
+	// [MGOOOOOO] features/net-snapshot: where we look from, by which the server culls our sounds and effects.
+	zx::netsnapshot::TellView( );
+
 	// Don't send movement information if we're spectating!
 	if ( players[consoleplayer].bSpectating )
 	{
@@ -3285,6 +3288,41 @@ void CLIENT_AuthenticateLevel( const char *pszMapName )
 
 //*****************************************************************************
 //
+// [MGOOOOOO] Draws the particles this client's options ask of a puff or blood the server made; true where they take its place.
+bool CLIENT_DrawnAsParticles( const PClass *pType, fixed_t X, fixed_t Y, fixed_t Z )
+{
+	// Handle sprite/particle display options.
+	if ( stricmp( pType->TypeName.GetChars( ), "blood" ) == 0 )
+	{
+		if ( cl_bloodtype >= 1 )
+		{
+			angle_t	Angle;
+
+			Angle = ( M_Random( ) - 128 ) << 24;
+			P_DrawSplash2( 32, X, Y, Z, Angle, 2, 0 );
+		}
+
+		// Just do particles.
+		if ( cl_bloodtype == 2 )
+			return true;
+	}
+
+	if ( stricmp( pType->TypeName.GetChars( ), "BulletPuff" ) == 0 )
+	{
+		if ( cl_pufftype )
+		{
+			angle_t	Angle;
+
+			Angle = ( M_Random( ) - 128 ) << 24;
+			P_DrawSplash2( 32, X, Y, Z, Angle, 1, 1 );
+			return true;
+		}
+	}
+	return false;
+}
+
+//*****************************************************************************
+//
 AActor *CLIENT_SpawnThing( const PClass *pType, fixed_t X, fixed_t Y, fixed_t Z, unsigned short netID, BYTE spawnFlags )
 {
 	AActor			*pActor;
@@ -3314,33 +3352,8 @@ AActor *CLIENT_SpawnThing( const PClass *pType, fixed_t X, fixed_t Y, fixed_t Z,
 		pActor->Destroy( );
 	}
 
-	// Handle sprite/particle display options.
-	if ( stricmp( pType->TypeName.GetChars( ), "blood" ) == 0 )
-	{
-		if ( cl_bloodtype >= 1 )
-		{
-			angle_t	Angle;
-
-			Angle = ( M_Random( ) - 128 ) << 24;
-			P_DrawSplash2( 32, X, Y, Z, Angle, 2, 0 );
-		}
-
-		// Just do particles.
-		if ( cl_bloodtype == 2 )
-			return ( NULL );
-	}
-
-	if ( stricmp( pType->TypeName.GetChars( ), "BulletPuff" ) == 0 )
-	{
-		if ( cl_pufftype )
-		{
-			angle_t	Angle;
-
-			Angle = ( M_Random( ) - 128 ) << 24;
-			P_DrawSplash2( 32, X, Y, Z, Angle, 1, 1 );
-			return ( NULL );
-		}
-	}
+	if ( CLIENT_DrawnAsParticles( pType, X, Y, Z ))
+		return ( NULL );
 
 	bool levelThing = ((spawnFlags & SPAWNFLAG_LEVELTHING) != 0);
 
@@ -3401,7 +3414,8 @@ AActor *CLIENT_SpawnThing( const PClass *pType, fixed_t X, fixed_t Y, fixed_t Z,
 	else
 		CLIENT_PrintWarning( "CLIENT_SpawnThing: Failed to spawn actor %s with id %u\n", pType->TypeName.GetChars( ), netID );
 
-	return ( pActor );
+	// [MGOOOOOO] features/net-snapshot: none for a thing a mirror drew and took away before its command came.
+	return ( zx::netsnapshot::TakeLateCopy( pActor ));
 }
 
 //*****************************************************************************
@@ -3452,6 +3466,9 @@ void CLIENT_SpawnMissile( const PClass *pType, fixed_t X, fixed_t Y, fixed_t Z, 
 
 	// [rc4l] features/net-snapshot: the missile's launch sound, or its shooter's under MF_SPAWNSOUNDSOURCE, unless the server sends it.
 	zx::netsnapshot::PlayLaunchSound( pActor );
+
+	// [MGOOOOOO] As in CLIENT_SpawnThing, a missile already over is heard launch and not seen again.
+	zx::netsnapshot::TakeLateCopy( pActor );
 }
 
 //*****************************************************************************
@@ -4262,7 +4279,8 @@ void ServerCommands::SpawnPlayer::Execute()
 
 		// Check to see if the console player is spectating through this player's eyes.
 		// If so, we need to reattach his camera to it when the player respawns.
-		if ( pOldActor->CheckLocalView( consoleplayer ))
+		// [MGOOOOOO] features/net-snapshot: or through the head their body let go of.
+		if ( pOldActor->CheckLocalView( consoleplayer ) || ( zx::netsnapshot::PlayerSeenFrom( players[consoleplayer].camera ) == static_cast<int>( ulPlayer )))
 			bWasWatchingPlayer = true;
 
 		// [AK] Check if the player's old body had NOMORPHLIMITATIONS enabled.
@@ -4279,6 +4297,8 @@ void ServerCommands::SpawnPlayer::Execute()
 			G_QueueBody (pOldActor);
 			pOldActor->player = NULL;
 			pOldActor->id = -1;
+			// [MGOOOOOO] features/net-snapshot: its mirror keeps the skin it wears.
+			zx::netsnapshot::NoteBodyLeft( pOldActor );
 		}
 		else
 		{
@@ -4321,6 +4341,7 @@ void ServerCommands::SpawnPlayer::Execute()
 	// If we were watching through this player's eyes, reattach the camera.
 	if ( bWasWatchingPlayer )
 		players[consoleplayer].camera = pPlayer->mo;
+	zx::netsnapshot::TakeHead( ulPlayer, 0 );	// [MGOOOOOO] a new body is looked from itself
 
 	// Set the network ID.
 	pPlayer->mo->NetID = netid;
@@ -4471,7 +4492,7 @@ void ServerCommands::SpawnPlayer::Execute()
 		unsigned an = pActor->angle >> ANGLETOFINESHIFT;
 		// [CK] Don't spawn fog for facing west spawners online, if compatflag is on.
 		if (!(pActor->angle == ANGLE_180 && (zacompatflags & ZACOMPATF_SILENT_WEST_SPAWNS)))
-			Spawn( "TeleportFog", pActor->x + 20 * finecosine[an],
+			P_SpawnBeside(pActor, "TeleportFog", pActor->x + 20 * finecosine[an],
 				pActor->y + 20 * finesine[an],
 				pActor->z + TELEFOGHEIGHT, ALLOW_REPLACE );
 	}
@@ -5712,7 +5733,7 @@ void ServerCommands::PlayerTaunt::Execute()
 
 	// Play the taunt sound!
 	if ( cl_taunts )
-		S_Sound( player->mo, CHAN_VOICE, "*taunt", 1, ATTN_NORM );
+		S_Sound( player->mo, CHAN_VOICE | CHAN_TOLD, "*taunt", 1, ATTN_NORM );
 }
 
 //*****************************************************************************
@@ -6169,6 +6190,14 @@ void ServerCommands::SetThingState::Execute()
 void ServerCommands::SetThingTarget::Execute()
 {
 	actor->target = target;
+}
+
+//*****************************************************************************
+//
+// [MGOOOOOO] The actor whose own view leaves this one out (MASTERNOSEE).
+void ServerCommands::FuaSetThingMaster::Execute()
+{
+	actor->master = master;
 }
 
 //*****************************************************************************
@@ -6815,7 +6844,7 @@ void ServerCommands::TeleportThing::Execute()
 		// Spawn the fog slightly in front of the thing's destination.
 		angle_t fineangle = angle >> ANGLETOFINESHIFT;
 
-		Spawn<ATeleportFog>( actor->x + ( 20 * finecosine[fineangle] ),
+		P_SpawnBeside( actor, RUNTIME_CLASS( ATeleportFog ), actor->x + ( 20 * finecosine[fineangle] ),
 			actor->y + ( 20 * finesine[fineangle] ),
 			actor->z + (( actor->flags & MF_MISSILE ) ? 0 : TELEFOGHEIGHT ),
 			ALLOW_REPLACE );
@@ -6855,6 +6884,7 @@ void ServerCommands::TeleportThing::Execute()
 //
 void ServerCommands::ThingActivate::Execute()
 {
+	const zx::netsnapshot::CopyActsScope acts( actor );
 	actor->Activate( activator );
 }
 
@@ -6862,6 +6892,7 @@ void ServerCommands::ThingActivate::Execute()
 //
 void ServerCommands::ThingDeactivate::Execute()
 {
+	const zx::netsnapshot::CopyActsScope acts( actor );
 	actor->Deactivate( activator );
 }
 
@@ -7616,6 +7647,16 @@ void ServerCommands::SpawnMissileExact::Execute()
 
 //*****************************************************************************
 //
+// [MGOOOOOO] features/decals: a missile's mark, whose explosion the snapshot shows.
+void ServerCommands::FuaMissileMark::Execute()
+{
+	const short travel[3] = { static_cast<short>( flat ? travelX : 0 ), static_cast<short>( flat ? travelY : 0 ), static_cast<short>( flat ? travelZ : 0 ) };
+	if ( gamestate == GS_LEVEL )
+		zx::decals::MarkTold( missileType, index, x, y, z, flat, flat && ceiling, flat && anchorCeiling, travel );
+}
+
+//*****************************************************************************
+//
 void ServerCommands::MissileExplode::Execute()
 {
 	line_t *line;
@@ -7644,7 +7685,7 @@ void ServerCommands::WeaponSound::Execute()
 	if ( player->mo->CheckLocalView( consoleplayer ) )
 		return;
 
-	S_Sound( player->mo, CHAN_WEAPON, sound, 1, ATTN_NORM );
+	S_Sound( player->mo, CHAN_WEAPON | CHAN_TOLD, sound, 1, ATTN_NORM );
 }
 
 //*****************************************************************************
@@ -7696,7 +7737,10 @@ void ServerCommands::WeaponRailgun::Execute()
 	angle_t angle = source->angle + angleOffset;
 	// [Kaori-Chani] features/net-snapshot: whose sound and decal, as the ready one may be behind.
 	const PClass *weapon = zx::netsnapshot::ShotWeaponClass( source->player );
-	P_DrawRailTrail( source, start, end, color1, color2, maxDiff, flags, spawnClass, angle,
+	TArray<FRailSegment> trail;
+	const FRailSegment straight = { start, end };
+	trail.Push( straight );
+	P_DrawRailTrail( source, trail, color1, color2, maxDiff, flags, spawnClass, angle,
 		duration, sparsity, drift, spiralOffset, weapon );
 
 	// [rc4l] Ported from zandronum@a8d26c5591fafdaa655603fc42e1198ecf860d5b: a rail this client did not predict marks where it stopped.
@@ -7709,6 +7753,19 @@ void ServerCommands::WeaponRailgun::Execute()
 void ServerCommands::SetWeaponZoomFactor::Execute()
 {
 	P_SetPlayerWeaponZoomFactor( player, zoom, flags );
+}
+
+//*****************************************************************************
+//
+// [MGOOOOOO] The 3D midtextures a plane carries, moved with a height the server wrote, as its own mover moved them there; a joiner's full update and a reset send their offsets whole after it.
+static void client_Carry3dMidtex( sector_t *sector, fixed_t move, bool ceiling )
+{
+	const extsector_t::midtex::plane &plane = ceiling ? sector->e->Midtex.Ceiling : sector->e->Midtex.Floor;
+	if (( move == 0 ) || ( plane.AttachedLines.Size( ) == 0 ) || ( g_ConnectionState != CTS_ACTIVE ))
+		return;
+
+	zx::netclient::NoteMapWrite( );
+	P_Scroll3dMidtex( sector, 0, move, ceiling );
 }
 
 //*****************************************************************************
@@ -7734,6 +7791,7 @@ void ServerCommands::SetSectorFloorPlane::Execute()
 
 	// Finally, adjust textures.
 	sector->SetPlaneTexZ(sector_t::floor, sector->GetPlaneTexZ(sector_t::floor) + sector->floorplane.HeightDiff( lastPos ) );
+	client_Carry3dMidtex( sector, -delta, false );
 
 	// [Kaori-Chani] features/net-snapshot: traced before the writes below, so a propagated
 	// one logs after its cause.
@@ -7770,6 +7828,7 @@ void ServerCommands::SetSectorCeilingPlane::Execute()
 
 	// Finally, adjust textures.
 	sector->SetPlaneTexZ(sector_t::ceiling, sector->GetPlaneTexZ(sector_t::ceiling) + sector->ceilingplane.HeightDiff( lastPos ) );
+	client_Carry3dMidtex( sector, delta, true );
 
 	// [Kaori-Chani] features/net-snapshot: the ceiling half of the trace above.
 	zx::netsnapshot::TracePlaneWrite( sector, sector_t::ceiling, "SetSectorCeilingPlane",
@@ -8336,9 +8395,25 @@ void ServerCommands::FuaACSScriptExecuteRefs::Execute()
 
 //*****************************************************************************
 //
+// [MGOOOOOO] features/net-snapshot: what a dead player looks from once their body let go of them.
+void ServerCommands::FuaPlayerHead::Execute()
+{
+	zx::netsnapshot::TakeHead( player, netID );
+}
+
+//*****************************************************************************
+//
 void ServerCommands::FuaPlayerBody::Execute()
 {
 	zx::actorrefs::TakePlayerBody( player, generation );
+}
+
+//*****************************************************************************
+//
+void ServerCommands::FuaThingEnded::Execute()
+{
+	const fixed_t at[3] = { x, y, z };
+	zx::netsnapshot::TakeEnded( (WORD)netID, type, (WORD)tic, at, still, states );
 }
 
 //*****************************************************************************
@@ -8387,7 +8462,7 @@ void ServerCommands::SoundActor::Execute()
 
 	// [Doruk-Aksoy] Not capped at 1 here, so S_StartSound applies the sound's own limit ($fua_allow_amplify).
 	// [rc4l] pitch: -1 means the server left it default, so the client computes its own.
-	S_Sound( actor, channel, sound, ComputeSoundVolumeFromWire( volume ), NETWORK_AttenuationIntToFloat ( attenuation ), false, pitch );
+	S_Sound( actor, channel | CHAN_TOLD, sound, ComputeSoundVolumeFromWire( volume ), NETWORK_AttenuationIntToFloat ( attenuation ), false, pitch );
 }
 
 //*****************************************************************************
@@ -8407,12 +8482,12 @@ void ServerCommands::SoundActorIfNotPlaying::Execute()
 	// [BB] Check whether the actor is already playing something.
 	// Note: The checking may not include CHAN_LOOP.
 	// [Doruk-Aksoy] The slot alone, since a flag left in (CHAN_OVERLAP or any other) never matches a playing sound's channel.
-	if ( S_IsActorPlayingSomething (actor, channel & 7, S_FindSound ( sound ) ) )
+	if ( S_IsActorPlayingSomething (actor, channel & 7, ComputeNoStopSound( channel, S_FindSound ( sound ))))
 		return;
 
 	// [Doruk-Aksoy] Not capped at 1 here, so S_StartSound applies the sound's own limit ($fua_allow_amplify).
 	// [rc4l] pitch: -1 means the server left it default, so the client computes its own.
-	S_Sound( actor, channel, sound, ComputeSoundVolumeFromWire( volume ), NETWORK_AttenuationIntToFloat ( attenuation ), false, pitch );
+	S_Sound( actor, channel | CHAN_TOLD, sound, ComputeSoundVolumeFromWire( volume ), NETWORK_AttenuationIntToFloat ( attenuation ), false, pitch );
 }
 
 //*****************************************************************************
@@ -8455,7 +8530,7 @@ void ServerCommands::StopSound::Execute()
 		return;
 	}
 
-	S_StopSound( actor, channel );
+	S_StopToldSound( actor, channel );
 }
 
 //*****************************************************************************
@@ -8765,10 +8840,17 @@ void ServerCommands::FuaSoundPitch::Execute()
 void ServerCommands::FuaSoundActorAt::Execute()
 {
 	client_NoteHeldSound( zx::netclient::ComputeStartSoundKind( channel, CHAN_LOOP ));
-	// [Doruk-Aksoy] As SoundActor and SoundActorIfNotPlaying, but started startTime seconds in.
-	if ( ifNotPlaying && S_IsActorPlayingSomething( actor, channel & 7, S_FindSound( sound )))
+	// [MGOOOOOO] features/net-snapshot: as SoundActor's, a loop kept for a mirror yet to enter, which plays it from its start as a later joiner does.
+	if ( actor == NULL )
+	{
+		zx::netsnapshot::KeepSoundStart( "FuaSoundActorAt", channel, sound.GetChars( ),
+			ComputeSoundVolumeFromWire( volume ), NETWORK_AttenuationIntToFloat( attenuation ), pitch );
 		return;
-	S_Sound( actor, channel, sound, ComputeSoundVolumeFromWire( volume ), NETWORK_AttenuationIntToFloat( attenuation ), false, pitch, ComputeStartTimeFromWire( startTime ));
+	}
+	// [Doruk-Aksoy] As SoundActor and SoundActorIfNotPlaying, but started startTime seconds in.
+	if ( ifNotPlaying && S_IsActorPlayingSomething( actor, channel & 7, ComputeNoStopSound( channel, S_FindSound( sound ))))
+		return;
+	S_Sound( actor, channel | CHAN_TOLD, sound, ComputeSoundVolumeFromWire( volume ), NETWORK_AttenuationIntToFloat( attenuation ), false, pitch, ComputeStartTimeFromWire( startTime ));
 }
 
 //*****************************************************************************
@@ -8784,6 +8866,7 @@ void ServerCommands::FuaThingBurrow::Execute()
 	run.uEntry = uEntry; run.uIn = uIn; run.uOutStart = uOutStart; run.uOut = uOut; run.uExit = uExit;
 	run.tIn = tIn; run.tOutStart = tOutStart; run.tOut = tOut; run.t = t;
 	run.flags = flags;
+	const zx::netsnapshot::CopyActsScope acts( actor );
 	zx::burrow::ApplyFromServer( actor, run );
 }
 
@@ -8797,6 +8880,7 @@ void ServerCommands::FuaThingStick::Execute()
 	stick.ref = ref; stick.line = line;
 	stick.ox = offsetX; stick.oy = offsetY; stick.oz = offsetZ;
 	stick.angle = static_cast<uint32_t>( angle ); stick.tics = tics;
+	const zx::netsnapshot::CopyActsScope acts( actor );
 	zx::sticky::ApplyFromServer( actor, stick );
 }
 
@@ -9400,8 +9484,11 @@ static void client_DoDoor( BYTESTREAM_s *pByteStream )
 		return;
 	}
 
+	// [MGOOOOOO] Without its opening sound when it only waits, as the timed doors a map reset builds again do.
+	const bool bSilent = ( g_ConnectionState != CTS_ACTIVE ) || ( lDirection == 0 ) || ( lDirection == 2 );
+
 	// Create the new door.
-	if ( (pDoor = new DDoor( pSector, (DDoor::EVlDoor)type, lSpeed, 0, lLightTag, g_ConnectionState != CTS_ACTIVE )) )
+	if ( (pDoor = new DDoor( pSector, (DDoor::EVlDoor)type, lSpeed, 0, lLightTag, bSilent )) )
 	{
 		pDoor->SetID( lDoorID );
 		// [Kaori-Chani] features/net-snapshot: legacy-made, so a mover gate-on drops it.
@@ -9544,6 +9631,7 @@ static void client_DoFloor( BYTESTREAM_s *pByteStream )
 	pFloor->SetFloorDestDist( FloorDestDist );
 	pFloor->SetSpeed( lSpeed );
 	pFloor->SetID( lFloorID );
+	pFloor->StopInterpolationIfInstant( );   // [MGOOOOOO] as where the server made it, or its jump is drawn sliding
 }
 
 //*****************************************************************************
@@ -9833,6 +9921,7 @@ static void client_DoCeiling( BYTESTREAM_s *pByteStream )
 	pCeiling->SetHexencrush( Hexencrush );
 	pCeiling->SetDirection( lDirection );
 	pCeiling->SetID( lCeilingID );
+	pCeiling->StopInterpolationIfInstant( );   // [MGOOOOOO] as the floor's
 }
 
 //*****************************************************************************
@@ -11391,6 +11480,9 @@ void ServerCommands::SnapMoverGate::Execute()
 void ServerCommands::SetThingNetID::Execute()
 {
 	AActor *pActor = g_ActorNetIDList.findPointerByID ( oldID );
+	// [MGOOOOOO] Put away where the records' word of its leaving came first, as after a loss of this one.
+	if (( pActor == NULL ) && ( newID != 0 ))
+		pActor = zx::netsnapshot::TakeBackBody( oldID );
 	if (( pActor == NULL ) || ( newID == 0 ) || ( newID == oldID ))
 		return;
 
@@ -11412,6 +11504,7 @@ void ServerCommands::SetThingNetID::Execute()
 	g_ActorNetIDList.freeID ( oldID );
 	pActor->NetID = newID;
 	g_ActorNetIDList.useID ( newID, pActor );
+	zx::netsnapshot::NoteBodyMoved( newID );
 }
 
 //*****************************************************************************

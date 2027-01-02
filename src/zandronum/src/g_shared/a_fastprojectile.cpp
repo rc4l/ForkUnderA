@@ -27,6 +27,13 @@ IMPLEMENT_CLASS(AFastProjectile)
 
 void AFastProjectile::Tick ()
 {
+	// [MGOOOOOO] features/net-snapshot: a hidden copy stands still through AActor::Tick, as its mirror flies and leaves the trail.
+	if ( STFlags & STFL_SNAPGHOSTHIDDEN )
+	{
+		Super::Tick( );
+		return;
+	}
+
 	int i;
 	fixed_t xfrac;
 	fixed_t yfrac;
@@ -134,6 +141,13 @@ void AFastProjectile::Tick ()
 
 					P_ExplodeMissile (this, BlockingLine, BlockingMobj);
 					return;
+				}
+				// [Doruk-Aksoy] features/portals: past a portal its steps turn with it, planned again from there.
+				if (tm.portalcrossed)
+				{
+					P_TurnPastPortal(tm, xfrac, yfrac);
+					oldz = z;
+					plan.loudAt = i;
 				}
 			}
 			z += zfrac;

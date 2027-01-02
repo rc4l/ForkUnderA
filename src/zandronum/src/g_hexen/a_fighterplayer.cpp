@@ -26,12 +26,12 @@ static FRandom pr_fpatk ("FPunchAttack");
 
 #define MAX_ANGLE_ADJUST (5*ANGLE_1)
 
-void AdjustPlayerAngle (AActor *pmo, AActor *linetarget)
+void AdjustPlayerAngle (AActor *pmo, const FTranslatedLineTarget &linetarget)
 {
 	angle_t angle;
 	int difference;
 
-	angle = pmo->AngleTo(linetarget);
+	angle = linetarget.AngleFrom(pmo);
 	difference = (int)angle - (int)pmo->angle;
 	if (abs(difference) > MAX_ANGLE_ADJUST)
 	{
@@ -61,7 +61,7 @@ void AdjustPlayerAngle (AActor *pmo, AActor *linetarget)
 static bool TryPunch(APlayerPawn *pmo, angle_t angle, int damage, fixed_t power)
 {
 	const PClass *pufftype;
-	AActor *linetarget;
+	FTranslatedLineTarget linetarget;
 	int slope;
 
 	slope = (int)(P_AimLineAttack (pmo, angle, 2*MELEERANGE, &linetarget));
@@ -83,7 +83,7 @@ static bool TryPunch(APlayerPawn *pmo, angle_t angle, int damage, fixed_t power)
 			if (linetarget->player != NULL || 
 				(linetarget->Mass != INT_MAX && (linetarget->flags3 & MF3_ISMONSTER)))
 			{
-				P_ThrustMobj (linetarget, angle, power);
+				P_ThrustMobj (linetarget, linetarget.Turned (angle), power);
 			}
 
 			// [BC] Apply spread.
@@ -92,13 +92,13 @@ static bool TryPunch(APlayerPawn *pmo, angle_t angle, int damage, fixed_t power)
 				P_LineAttack (pmo, angle + ( ANGLE_45 / 3 ), 2*MELEERANGE, slope, damage, NAME_Melee, pufftype, true);
 				if (linetarget->flags3&MF3_ISMONSTER || linetarget->player)
 				{
-					P_ThrustMobj (linetarget, angle, power);
+					P_ThrustMobj (linetarget, linetarget.Turned (angle), power);
 				}
 
 				P_LineAttack (pmo, angle - ( ANGLE_45 / 3 ), 2*MELEERANGE, slope, damage, NAME_Melee, pufftype, true);
 				if (linetarget->flags3&MF3_ISMONSTER || linetarget->player)
 				{
-					P_ThrustMobj (linetarget, angle, power);
+					P_ThrustMobj (linetarget, linetarget.Turned (angle), power);
 				}
 			}
 
@@ -147,7 +147,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_FPunchAttack)
 	// didn't find any creatures, so try to strike any walls
 	pmo->SetExt(&ZxActorExt::weaponspecial, 0);
 
-	AActor *linetarget;
+	FTranslatedLineTarget linetarget;
 	int slope = (int)(P_AimLineAttack (pmo, pmo->angle, MELEERANGE, &linetarget));
 	P_LineAttack (pmo, pmo->angle, MELEERANGE, slope, damage, NAME_Melee, PClass::FindClass("PunchPuff"), true);
 	

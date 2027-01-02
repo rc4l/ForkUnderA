@@ -16,6 +16,8 @@
 #include "features/smart-chase/smartchase.h"	// [Doruk-Aksoy]
 #include "doomdef.h"
 #include "p_local.h"
+#include "features/portals/portalcross.h"	// [Doruk-Aksoy] things made and put beside an actor through an interactive portal
+#include "features/portals/portals.h"	// [Doruk-Aksoy] P_LinePortalPassable
 #include "features/fixed64/computation/fixed64_scale_compute.h"
 #include "i_system.h"
 #include "w_wad.h"
@@ -38,6 +40,7 @@
 #include "features/net-snapshot/polyobj.h"   // [Kaori-Chani] PolyLink, PolyCapture
 #include "features/net-snapshot/capture.h"   // [Kaori-Chani] NewMoverGen, MoverServerStops
 #include "features/net-snapshot/movers.h"   // [Kaori-Chani] MoverPlaneStalled
+#include "features/net-session/netrole.h"   // [MGOOOOOO] IsServer
 #include "version.h"
 #include "sv_commands.h"
 #include "computation/polyexplicit_compute.h"
@@ -338,6 +341,8 @@ void DPolyAction::Stop()
 	// [Kaori-Chani] features/net-snapshot: stock sent nothing here, so a gated client's own
 	// sequence played on with no legacy command left to stop it.
 	zx::netsnapshot::PolySendStopSound( m_PolyObj );
+	// [MGOOOOOO] Nor did it end the slide a move to a place is told as.
+	zx::netsnapshot::PolySendSlideEnd( this );
 	Destroy();
 }
 
@@ -403,6 +408,8 @@ DRotatePoly::DRotatePoly (int polyNum)
 void DRotatePoly::UpdateToClient( ULONG ulClient )
 {
 	SERVERCOMMANDS_DoRotatePoly( m_Speed, m_PolyObj, ulClient, SVCF_ONLYTHISCLIENT );
+	// [MGOOOOOO] features/net-snapshot: a joiner's records turn it without a sound of their own.
+	zx::netsnapshot::PolySendStartSound( m_PolyObj, ulClient );
 }
 
 //==========================================================================
@@ -434,6 +441,8 @@ DMovePoly::DMovePoly (int polyNum)
 void DMovePoly::UpdateToClient( ULONG ulClient )
 {
 	SERVERCOMMANDS_DoMovePoly( (LONG)m_xSpeed, (LONG)m_ySpeed, m_PolyObj, ulClient, SVCF_ONLYTHISCLIENT );
+	// [MGOOOOOO] features/net-snapshot: as the rotate's.
+	zx::netsnapshot::PolySendStartSound( m_PolyObj, ulClient );
 }
 
 LONG DMovePoly::GetXSpeed ()
@@ -530,7 +539,8 @@ void DPolyDoor::UpdateToClient( ULONG ulClient )
 	else // [WS] Door is in motion, inform the client.
 	{
 		// [WS] Play the sound.
-		SERVERCOMMANDS_PlayPolyobjSound( m_PolyObj, 0 );
+		// [MGOOOOOO] For the joiner alone, as everyone else has heard it start.
+		SERVERCOMMANDS_PlayPolyobjSound( m_PolyObj, 0, ulClient, SVCF_ONLYTHISCLIENT );
 		SERVERCOMMANDS_DoPolyDoor( m_Type, (LONG)m_xSpeed, (LONG)m_ySpeed, m_Speed, m_PolyObj, ulClient, SVCF_ONLYTHISCLIENT );
 	}
 }
@@ -779,6 +789,19 @@ void DMovePoly::TickPoly ()
 
 //==========================================================================
 //
+// [MGOOOOOO] DMovePolyTo :: UpdateToClient
+//
+// Told as a sliding door, which a client slides on by the same speeds and without a sound, as this move has none; with no client named, to all.
+//
+//==========================================================================
+
+void DMovePolyTo::UpdateToClient( ULONG ulClient )
+{
+	zx::netsnapshot::PolySendSlide( m_PolyObj, (int)m_xSpeed, (int)m_ySpeed, m_Speed, ulClient < MAXPLAYERS ? (int)ulClient : -1 );
+}
+
+//==========================================================================
+//
 // EV_MovePoly
 //
 //==========================================================================
@@ -816,7 +839,11 @@ bool EV_MovePoly (line_t *line, int polyNum, int speed, angle_t angle,
 
 		// [BC] If we're the server, tell clients to create the move poly.
 		if ( NETWORK_GetState( ) == NETSTATE_SERVER )
+		{
 			SERVERCOMMANDS_DoMovePoly( (LONG)pe->m_xSpeed, (LONG)pe->m_ySpeed, pe->m_PolyObj );
+			// [MGOOOOOO] The end of this move would take a slide it overrides, that being the older on a client.
+			zx::netsnapshot::PolyResendSlides( poly );
+		}
 
 		// Do not interpolate very fast moving polyobjects. The minimum tic count is
 		// 3 instead of 2, because the moving crate effect in Massmouth 2, Hostitality
@@ -863,6 +890,9 @@ void DMovePolyTo::TickPoly ()
 				if ( m_SnapSeen )
 					return;
 
+				// [MGOOOOOO] The slide ends on each client where it ended here.
+				zx::netsnapshot::PolySendSlideEnd( this );
+
 				SN_StopSequence (poly);
 				Destroy ();
 			}
@@ -873,6 +903,9 @@ void DMovePolyTo::TickPoly ()
 				m_ySpeed = m_yTarget - poly->StartSpot.y;
 			}
 		}
+		// [MGOOOOOO] Something stands in its way, which a client's slide doesn't wait for.
+		else if ( zx::net::IsServer( ))
+			zx::netsnapshot::PolySendSlideSpot( m_PolyObj );
 	}
 }
 
@@ -913,6 +946,9 @@ bool EV_MovePolyTo(line_t *line, int polyNum, int speed, fixed_t targx, fixed_t 
 		pe->m_ySpeed = xs_RoundToInt(speed * dist.Y);
 		pe->m_xTarget = xs_RoundToInt((double)poly->StartSpot.x + distlen * dist.X);
 		pe->m_yTarget = xs_RoundToInt((double)poly->StartSpot.y + distlen * dist.Y);
+		// [MGOOOOOO] Below level 3 no record tells a client of it.
+		if ( zx::net::IsServer( ))
+			pe->UpdateToClient( MAXPLAYERS );
 		if ((pe->m_Dist / pe->m_Speed) <= 2)
 		{
 			pe->StopInterpolation();
@@ -1386,7 +1422,9 @@ void FPolyObj::ThrustMobj (AActor *actor, side_t *side)
 	actor->vely += thrustY;
 	if (crush && ( NETWORK_InClientMode() == false ))
 	{
-		if (bHurtOnTouch || !P_CheckMove (actor, actor->x + thrustX, actor->y + thrustY))
+		fixed_t x = actor->x + thrustX, y = actor->y + thrustY;
+		P_PortalOffset (actor->x, actor->y, x, y);
+		if (bHurtOnTouch || !P_CheckMove (actor, x, y))
 		{
 			int newdam = P_DamageMobj (actor, NULL, NULL, crush, NAME_Crush);
 			P_TraceBleed (newdam > 0 ? newdam : crush, actor);
@@ -1726,6 +1764,11 @@ bool FPolyObj::CheckMobjBlocking (side_t *sd)
 							continue;
 						}
 						if (box.BoxOnLineSide(ld) != -1)
+						{
+							continue;
+						}
+						// [Doruk-Aksoy] uzdoom: a moving portal line passes over what fits on both its sides.
+						if (P_LinePortalPassable(ld) && P_TestMobjLocation(mobj))
 						{
 							continue;
 						}

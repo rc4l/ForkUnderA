@@ -38,6 +38,7 @@
 #include "i_system.h"
 #include "doomdef.h"
 #include "p_local.h"
+#include "features/portals/portalcross.h"	// [Doruk-Aksoy] things made and put beside an actor through an interactive portal
 #include "m_bbox.h"
 #include "p_lnspec.h"
 #include "s_sound.h"
@@ -211,6 +212,12 @@ static void P_RecursiveSound(sector_t *sec, AActor *soundtarget, bool splash, AA
 	for (int i = 0; i < sec->linecount; i++)
 	{
 		line_t *check = sec->lines[i];
+		// [Doruk-Aksoy] features/portals: the noise also goes on where a portal leads, as in UZDoom.
+		if (sector_t *const beyond = P_PortalSoundSector(check))
+		{
+			NoiseMarkSector(beyond, soundtarget, splash, emitter, soundblocks, maxdist);
+		}
+
 		if (check->sidedef[1] == NULL ||
 			!(check->flags & ML_TWOSIDED))
 		{
@@ -483,7 +490,7 @@ bool AActor::SuggestMissileAttack (fixed_t dist)
 
 bool P_HitFriend(AActor * self)
 {
-	AActor *linetarget;
+	FTranslatedLineTarget linetarget;
 
 	if (self->flags&MF_FRIENDLY && self->target != NULL)
 	{
@@ -667,15 +674,30 @@ bool P_Move (AActor *actor)
 
 	tm.FromPMove = true;
 
+	// [Doruk-Aksoy] features/portals: the steps count from basex and basey, which a crossing moves to its far side with the rest of the move turned.
+	fixed_t basex = origx, basey = origy;
+	bool crossed = false;
+	const auto stepOn = [&](int i)
+	{
+		if (!P_TryMove (actor, basex + Scale(deltax, i, steps), basey + Scale(deltay, i, steps), dropoff, NULL, tm)) return false;
+		if (tm.portalcrossed)
+		{
+			crossed = true;
+			P_TurnPastPortal(tm, deltax, deltay);
+			basex = actor->x - Scale(deltax, i, steps);
+			basey = actor->y - Scale(deltay, i, steps);
+		}
+		return true;
+	};
 	try_ok = true;
 	for(int i=1; i < steps; i++)
 	{
-		try_ok = P_TryMove(actor, origx + Scale(deltax, i, steps), origy + Scale(deltay, i, steps), dropoff, NULL, tm);
+		try_ok = stepOn(i);
 		if (!try_ok) break;
 	}
 
 	// killough 3/15/98: don't jump over dropoffs:
-	if (try_ok) try_ok = P_TryMove (actor, tryx, tryy, dropoff, NULL, tm);
+	if (try_ok) try_ok = stepOn(steps);
 
 	// [Doruk-Aksoy] features/chase-trim: a wall is a refusal with no thing, no special line and no jump or float over it.
 	zx::chasetrim::AfterMove(actor, speed, try_ok, bent ? NULL : tm.hardblocker,
@@ -692,7 +714,7 @@ bool P_Move (AActor *actor)
 		actor->PrevZ = actor->z;
 	}
 
-	if (try_ok && friction > ORIG_FRICTION)
+	if (try_ok && friction > ORIG_FRICTION && !crossed)
 	{
 		actor->x = origx;
 		actor->y = origy;
@@ -3192,6 +3214,7 @@ bool P_CheckForResurrection(AActor *self, bool usevilestates, FState *customstat
 		const fixed_t absSpeed = abs (self->Speed);
 		fixed_t viletryx = self->x + FixedMul (absSpeed, xspeed[self->movedir]);
 		fixed_t viletryy = self->y + FixedMul (absSpeed, yspeed[self->movedir]);
+		P_PortalOffset (self->x, self->y, viletryx, viletryy);
 		AActor *corpsehit;
 
 		FBlockThingsIterator it(FBoundingBox(viletryx, viletryy, 32*FRACUNIT));
@@ -3680,7 +3703,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_MonsterRail)
 		return;
 
 	fixed_t saved_pitch = self->pitch;
-	AActor *linetarget;
+	FTranslatedLineTarget linetarget;
 
 	// [RH] Andy Baker's stealth monsters
 	if (self->flags & MF_STEALTH)
