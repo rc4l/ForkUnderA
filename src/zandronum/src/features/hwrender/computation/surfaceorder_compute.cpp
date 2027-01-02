@@ -109,27 +109,106 @@ void ComputeSortTranslucentOrder(std::vector<TranslucentOrder> &keys, std::vecto
 	keys.swap(moved);
 }
 
-int ComputeBlendLayers(const BlendSpan *spans, int n, float viewZ, int *layers, bool *planes)
+bool ComputeMayStandBetween(float x, float y, const FlatFootprint &item, const FlatFootprint &plane)
 {
-	std::vector<float> heights;
+	// [Doruk-Aksoy] What the eye sees the item through lies within the item's half width of the line to its middle, so that line is held against the plane's ground grown by as much.
+	const float halfX = 0.5f * (item.maxX - item.minX), halfY = 0.5f * (item.maxY - item.minY);
+	const float from[2] = { x, y }, by[2] = { item.minX + halfX - x, item.minY + halfY - y };
+	const float lo[2] = { plane.minX - halfX, plane.minY - halfY }, hi[2] = { plane.maxX + halfX, plane.maxY + halfY };
+	float enter = 0.f, leave = 1.f;
+	for (int a = 0; a < 2; a++)
+	{
+		if (by[a] == 0.f)
+		{
+			if (from[a] < lo[a] || from[a] > hi[a]) return false;
+			continue;
+		}
+		const float t1 = (lo[a] - from[a]) / by[a], t2 = (hi[a] - from[a]) / by[a];
+		enter = std::max(enter, std::min(t1, t2));
+		leave = std::min(leave, std::max(t1, t2));
+	}
+	return enter <= leave;
+}
+
+namespace {
+
+// [Doruk-Aksoy] A height some translucent planes lie at, and the ground they lie over between them.
+struct PlaneHeight { float h; FlatFootprint area; std::vector<int> planes; };
+
+// [Doruk-Aksoy] The most pairs of a plane and a draw a pass looks at for heights it need not split at, past which it splits at the rest.
+const size_t kHeightPairs = 16384;
+
+// [rc4l] A floor seen from above hides what is below it; a ceiling seen from below, what is above.
+bool Beyond(float lo, float hi, float h, float eyeZ)
+{
+	return eyeZ >= h ? hi <= h && lo < h : lo >= h && hi > h;
+}
+
+int LayerOf(float lo, float hi, float eyeZ, const std::vector<PlaneHeight> &heights)
+{
+	int layer = 0;
+	for (const PlaneHeight &k : heights) layer += Beyond(lo, hi, k.h, eyeZ) ? 1 : 0;
+	return layer;
+}
+
+// [Doruk-Aksoy] Whether planes at this height may stand in front of any part of any item.
+bool HidesAny(const PlaneHeight &k, const BlendSpan *spans, int n, const BlendEye &eye)
+{
+	for (int i = 0; i < n; i++)
+		if ((eye.z >= k.h ? spans[i].lo < k.h : spans[i].hi > k.h) && ComputeMayStandBetween(eye.x, eye.y, spans[i].area, k.area)) return true;
+	return false;
+}
+
+}
+
+int ComputeBlendLayers(const BlendSpan *spans, int n, const BlendEye &eye, size_t pieceLimit, int *layers, bool *planes, std::vector<BlendPiece> &pieces)
+{
+	pieces.clear();
+	std::vector<PlaneHeight> heights;
 	for (int i = 0; i < n; i++)
 	{
 		planes[i] = spans[i].surface && spans[i].lo == spans[i].hi;
-		if (planes[i] && std::find(heights.begin(), heights.end(), spans[i].lo) == heights.end())
-			heights.push_back(spans[i].lo);
+		if (!planes[i]) continue;
+		const FlatFootprint &a = spans[i].area;
+		const auto at = std::find_if(heights.begin(), heights.end(), [&](const PlaneHeight &k) { return k.h == spans[i].lo; });
+		if (at == heights.end()) heights.push_back({ spans[i].lo, a, { i } });
+		else
+		{
+			at->planes.push_back(i);
+			at->area = { std::min(at->area.minX, a.minX), std::max(at->area.maxX, a.maxX), std::min(at->area.minY, a.minY), std::max(at->area.maxY, a.maxY) };
+		}
 	}
+	heights.erase(std::remove_if(heights.begin(), heights.end(), [&](const PlaneHeight &k) { return !HidesAny(k, spans, n, eye); }), heights.end());
+	if (!heights.empty())
+	{
+		std::vector<BlendView> views(n);
+		for (int i = 0; i < n; i++) views[i] = ComputeBlendView(spans[i], eye);
+		size_t pairs = kHeightPairs;
+		heights.erase(std::remove_if(heights.begin(), heights.end(), [&](const PlaneHeight &k) {
+			if (ComputeHeightSplits(spans, views.data(), n, k.planes, eye, pairs)) return false;
+			// [Doruk-Aksoy] Left to distance, its planes lose the place ahead of their layer that only a height splitting the order has.
+			for (int p : k.planes) planes[p] = false;
+			return true;
+		}), heights.end());
+	}
+	std::sort(heights.begin(), heights.end(), [](const PlaneHeight &a, const PlaneHeight &b) { return a.h < b.h; });
 	for (int i = 0; i < n; i++)
 	{
-		int layer = 0;
-		for (size_t k = 0; k < heights.size(); k++)
+		const BlendSpan &s = spans[i];
+		layers[i] = LayerOf(s.lo, s.hi, eye.z, heights);
+		if (!s.cuts) continue;
+		size_t across = 0;
+		for (const PlaneHeight &k : heights) across += k.h > s.lo && k.h < s.hi ? 1 : 0;
+		if (across == 0 || pieces.size() + across + 1 > pieceLimit) continue;
+		layers[i] = -1;
+		float from = s.lo;
+		for (const PlaneHeight &k : heights)
 		{
-			const float h = heights[k];
-			// [rc4l] A floor seen from above hides what is below it; a ceiling seen from below, what is above.
-			const bool beyond = (viewZ >= h) ? (spans[i].hi <= h && spans[i].lo < h)
-			                                 : (spans[i].lo >= h && spans[i].hi > h);
-			if (beyond) layer++;
+			if (k.h <= s.lo || k.h >= s.hi) continue;
+			pieces.push_back({ i, from, k.h, LayerOf(from, k.h, eye.z, heights) });
+			from = k.h;
 		}
-		layers[i] = layer;
+		pieces.push_back({ i, from, s.hi, LayerOf(from, s.hi, eye.z, heights) });
 	}
 	return (int)heights.size();
 }
@@ -141,7 +220,8 @@ bool ComputePiecesBefore(const ScenePiece &a, const ScenePiece &b)
 	if (ba != bb) return ba < bb;
 	// Then batching: identical state adjacent, so it draws once.
 	if (a.material != b.material) return a.material < b.material;
-	return a.baseTex < b.baseTex;
+	if (a.baseTex != b.baseTex) return a.baseTex < b.baseTex;
+	return a.place < b.place;
 }
 
 } }   // namespace zx::hwrender

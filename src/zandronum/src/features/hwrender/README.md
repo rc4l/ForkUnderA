@@ -196,6 +196,10 @@ The working set dynamic pieces asked for in the last frame and the last 1, 2 and
 `features/telemetry` reads what the page holds by label (`gpu/page/`) beside the backend's own (`gpu/mem/tag/`).
 Every start, a `wad_reload` restart's included, calls `ForgetBackendTextures` (from `features/frame/framedriver.cpp`), so the caches keyed on the old textures and materials go before new ones can reuse their addresses.
 
+A piece that changes texture leaves its shared batch for one of its own on the end, and each later change is
+written over that one where it lies (`RefillOwnSlot`, `ComputeHoldsOneSlot`), so a surface a script keeps swapping
+never adds up to a whole-level rebuild (scenario `textureswaps`).
+
 At exit the backend shuts down before the static destructors (`ShutdownBackend`, an `atterm` in
 `diligent/dgwindow.cpp`): the swapchain goes while its window is still there, the frame fence while the console
 its destructor reports to is still there, and Diligent's messages stop reaching the console. A quit crashed when
@@ -238,6 +242,17 @@ coordinates moved, written behind the frame's words for that pass, so it batches
 is cut, camera-facing ones too, which UZDoom leaves whole; one that leans (an XY billboard, a rolled or flat sprite) goes
 by its centre in both. `fua_dg_blendcuts 0` cuts none, to measure against. Scenario `spritecuts`.
 
+A sprite or wall standing across the height of a see-through floor or ceiling is cut there too, as UZDoom's
+`SortSpriteIntoPlane` and `SortWallIntoPlane` do, or a tree behind a glass statue was drawn whole over its tops.
+`ComputeBlendLayers` orders the pass by the planes' heights, far side first, and hands out the pieces. A sprite's piece
+is made as above; a wall's triangles are clipped to the heights (`ComputeHeightSlab`, where they were baked, so the
+shader lifts them as it does the wall) into a small buffer of the pass's own.
+
+A height splits the pass only where it must (`ComputeHeightSplits`): something stands over or across the plane's ground,
+or distance would draw the pair the wrong way round. Every top of a statue lies wholly before or behind each of its
+walls, so near and far already have it right; cutting its 70 walls at all its heights turned 137 draws into 955 for
+nothing. The counter `scene/plane_pieces` is the pieces planes made. Scenario `planecuts`.
+
 Distance has nearly every such pair right (all but 2 in a hall of a hundred pools and six hundred sprites), so only a
 draw on the wrong side of a wall moves, with what must stay before it. Regrouping the whole list by its walls instead
 gave the same picture with 2.3 times the pipeline switches, as neighbours no longer batched. Scenario `wallorderload`
@@ -246,6 +261,8 @@ holds the switches near the distance sort's in halls crowded with pools, panes, 
 Only the faces towards the eye reach that sort. The walk marks a wall by the side it is seen from, so inside water its
 outward faces are never listed, nor its inward ones from outside; a flat is marked by its subsector, so the pass leaves
 out a surface seen from behind itself (`ComputeFacesAway`). `fua_dg_blendsides 0` turns both off, to measure against.
+A walk also takes no account of height, so a piece over or under the screen is left out by its box first (`PassReach`,
+`fua_dg_passcull 0` keeps them).
 
 Sprites in that pass write no depth, so a flat translucent model surface (a ground disc, a ring) sorted by its
 centre painted over the feet of every monster standing on it beyond that centre. The translucent pass
@@ -278,6 +295,15 @@ depth and normals, and its size, which the scene constants and the light grid ta
 a stacked view, the skybox and a camera texture each have a G-buffer of their own, so the decal pass marks what
 that view drew; it read the player's view's depth and normals before, and drew no floor mark in any other view.
 
+A pass with a walk of its own draws only the level's pieces that walk reached (`DrawWorldRun`,
+`computation/piecereach_compute`): the pieces are filed by the subsector or sidedef that shows them, the walk's
+marked ids name them, and their vertices go out as a few runs, gaps of up to `kReachBridge` vertices drawn through
+since the vertex shader drops what the walk missed anyway. The translucent batches are found the same way, and the
+walk bits are sent as the 4 KB blocks that changed (`ComputeTakeChangedBlocks`). On Ar Luminae MAP01, whose sky and
+stacked sectors each sent 2 million vertices a view, the GPU went from 6.6 to 1.9 ms a frame. A view with no walk
+(a mirror's) still draws the whole level. `fua_dg_reachdraws 0` draws everything, for comparison
+(scenario `reachdraws`, counters `draw/world_runs` and `draw/world_verts`).
+
 A frame's sprites, models and decals are laid out on the main thread (`computation/dynlayout_compute`, each
 slot found there, since finding one may make it) and their records and vertices written on the job pool in
 chunks of 64. On Sunder MAP10 with the monsters awake that took `BuildDynamic` from 0.13 to 0.09 ms.
@@ -285,6 +311,9 @@ chunks of 64. On Sunder MAP10 with the monsters awake that took `BuildDynamic` f
 `BuildLightClusters` bins the frame's dynamic lights into the cluster grid a band of cells at a time, each depth
 slice's rows in `kClusterRowGroups` bands on the job lanes, every band walking the lights in order and writing only its
 own cells, so each cell lists its lights as one pass would (`computation/lightbin_compute`).
+Lights reaching no more than 16,384 cells in all are binned on the main thread instead, touching only those cells
+(`SparseLightBins`): a grid of 1920x1080 has 18,432, and Ar Luminae's 190 lights reach 1,200 of them, so laying out the
+rest was most of a view's binning (`draw/clusters` 0.52 to 0.22 ms over three views).
 The lights' ranges are projected on the lanes too, and each band zeroes,
 caps, lays out and fills its own cells and table pairs from its start in the bands' running sum; only a frame whose
 runs would pass the index buffer is cut in one pass, as before. A view that moved since the last bin sends the grid
@@ -294,7 +323,7 @@ are stable radix sorts that skip the key bytes every key shares (`computation/ra
 
 The sector light table (`fua sector light`, `kSectorLightWords` a sector) holds each sector's light level, floor
 and ceiling lights and colormap, read from the render copy and its changed entries sent once a frame
-(`UpdateSectorLightTable`, `ComputeChangedRuns`), the entries read again only for the sectors the fills took since
+(`UpdateSectorLightTable`, `ComputeTakeChangedBlocks`), the entries read and compared again only for the sectors the fills took since
 (`features/gamecopy` `DrainTakenSectors`), and every entry after a level change (`ComputeCopyTableWhole`). A level surface its sector lights carries where its light comes
 from in its record (`computation/sectorlitrecord_compute`, `kTexFlagSectorLit`), and the scene and traced-mirror
 shaders shade it from the table each frame (`FUA_SECTORLIT_GLSL`, `ComputeSectorLitShade` its CPU twin), the

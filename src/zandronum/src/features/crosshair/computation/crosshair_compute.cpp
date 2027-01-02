@@ -70,4 +70,13 @@ CrosshairRect ComputeCrosshairRect(const CrosshairRectInput &in)
 	};
 }
 
+double ComputeCrosshairStart(int centre, int drawnSize, int imageSize, int imageOffset)
+{
+	// [Doruk-Aksoy] Whole pixels, so an image drawn at its own size lands exactly where stock puts it.
+	if (imageSize <= 0 || imageOffset * 2 + 1 == imageSize) {
+		return centre - drawnSize / 2;
+	}
+	return centre - static_cast<double>(imageOffset) * drawnSize / imageSize;
+}
+
 } } // namespace zx::crosshair

@@ -29,6 +29,9 @@ bool ComputeStaysInBatch(const void *pieceMaterial, const void *pieceBase, const
 enum class RebatchPlan { None, Append, Rebuild };
 RebatchPlan ComputeRebatchPlan(int pieces, bool overflowed);
 
+// [Doruk-Aksoy] Whether a batch is one slot of the scene buffer and nothing else, so a piece that changed material can keep its place and the batch change with it.
+bool ComputeHoldsOneSlot(unsigned batchFirst, unsigned batchCount, unsigned slotStart, unsigned slotCapacity);
+
 } // namespace hwrender
 
 #endif // ZX_HWRENDER_BATCH_COMPUTE_H

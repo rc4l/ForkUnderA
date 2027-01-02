@@ -206,17 +206,25 @@ void ComputeSpriteLine(const SpriteCorner c[4], float &ex, float &ey)
 	ey = upright ? 0.5f * (c[1].z - c[0].z) : 0.f;
 }
 
-void ComputeSpritePart(const SpriteCorner in[4], float from, float to, SpriteCorner out[4])
+static SpriteCorner Between(const SpriteCorner &a, const SpriteCorner &b, float t)
 {
+	const float s = 1.f - t;
+	return { a.x * s + b.x * t, a.y * s + b.y * t, a.z * s + b.z * t, a.u * s + b.u * t, a.v * s + b.v * t };
+}
+
+void ComputeSpritePart(const SpriteCorner in[4], const SpriteCut &cut, SpriteCorner out[4])
+{
+	// [Doruk-Aksoy] A flipped quad's first two corners are its foot.
+	const bool topFirst = in[0].y >= in[2].y;
+	const float row[2] = { topFirst ? 1.f - cut.high : cut.low, topFirst ? 1.f - cut.low : cut.high };
 	for (int k = 0; k < 4; k++)
 	{
-		const SpriteCorner &l = in[k & 2], &r = in[(k & 2) + 1];
-		const float t = k & 1 ? to : from, s = 1.f - t;
-		out[k] = { l.x * s + r.x * t, l.y * s + r.y * t, l.z * s + r.z * t, l.u * s + r.u * t, l.v * s + r.v * t };
+		const float across = k & 1 ? cut.to : cut.from;
+		out[k] = Between(Between(in[0], in[1], across), Between(in[2], in[3], across), row[k >> 1]);
 	}
 }
 
-void ComputeSpritePiece(const unsigned *words, unsigned ref, const SpriteFrameView &view, float from, float to, unsigned at, unsigned out[kSpriteWords], unsigned refs[kSpritePieceRefs])
+void ComputeSpritePiece(const unsigned *words, unsigned ref, const SpriteFrameView &view, const SpriteCut &cut, unsigned at, unsigned out[kSpriteWords], unsigned refs[kSpritePieceRefs])
 {
 	static const int kCorner[6] = { 0, 1, 2, 2, 1, 3 };
 	SpriteCorner in[4], part[4];
@@ -233,7 +241,7 @@ void ComputeSpritePiece(const unsigned *words, unsigned ref, const SpriteFrameVi
 			ComputeSpriteMotionCorners(in, m, view, moved);
 			std::memcpy(in, moved, sizeof(in));
 		}
-		ComputeSpritePart(in, from, to, part);
+		ComputeSpritePart(in, cut, part);
 		std::memcpy(out, w, kSpriteWords * sizeof(unsigned));
 		out[27] = 0u;
 		const unsigned sel = w[16] >> 24;
@@ -255,7 +263,7 @@ void ComputeSpritePiece(const unsigned *words, unsigned ref, const SpriteFrameVi
 		const unsigned *v = w + kVertex[k] * 6;
 		in[k] = { Float(v[0]), Float(v[1]), Float(v[2]), Float(v[3]), Float(v[4]) };
 	}
-	ComputeSpritePart(in, from, to, part);
+	ComputeSpritePart(in, cut, part);
 	for (int v = 0; v < 6; v++)
 	{
 		const SpriteCorner &c = part[kCorner[v]];
@@ -283,13 +291,6 @@ bool ComputeTicAtlasChanged(unsigned builtGen, bool builtActive, unsigned gen, b
 bool ComputeTicBuffersReplaced(const TicBuffers &sent, const TicBuffers &now)
 {
 	return sent.words != now.words || sent.refs != now.refs;
-}
-
-int ComputeClosedPlaces(const char *packed, int count, int *place)
-{
-	int kept = 0;
-	for (int k = 0; k < count; k++) place[k] = packed[k] ? kept++ : -1;
-	return kept;
 }
 
 }} // namespace zx::hwrender

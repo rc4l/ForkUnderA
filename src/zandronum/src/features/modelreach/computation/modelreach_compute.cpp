@@ -65,10 +65,15 @@ void ComputeAddFrameReach(const VertexReach &v, const FramePlacement &p, ModelRe
 		flatScaled = std::max(std::fabs(p.scale[0]), std::fabs(p.scale[2])) * v.flat + LengthFlat(p.offset);
 		flatFixed = p.rotating ? 2.f * LengthFlat(p.spinCenter) : 0.f;
 	}
-	into.flatScaled = std::max(into.flatScaled, flatScaled);
-	into.flatFixed = std::max(into.flatFixed, flatFixed);
-	into.fullScaled = std::max(into.fullScaled, fullScaled);
-	into.fullFixed = std::max(into.fullFixed, fullFixed);
+	ComputeAddReach({ flatScaled, flatFixed, fullScaled, fullFixed, 0.f, false }, into);
+}
+
+void ComputeAddReach(const ModelReach &r, ModelReach &into)
+{
+	into.flatScaled = std::max(into.flatScaled, r.flatScaled);
+	into.flatFixed = std::max(into.flatFixed, r.flatFixed);
+	into.fullScaled = std::max(into.fullScaled, r.fullScaled);
+	into.fullFixed = std::max(into.fullFixed, r.fullFixed);
 }
 
 void ComputeApplyRenderRadius(double renderRadius, ModelReach &r)
@@ -140,6 +145,22 @@ Box ComputeFootprintBox(double prevX, double prevY, double x, double y, double r
 	return b;
 }
 
+double ComputeReachSlack(double reach)
+{
+	return std::max(16., reach / 8);
+}
+
+Box ComputeWidenedBox(const Box &b, double by)
+{
+	return { b.left - by, b.bottom - by, b.right + by, b.top + by };
+}
+
+bool ComputeFootprintServes(const Box &found, const Box &box, double slack)
+{
+	const bool inside = box.left >= found.left && box.bottom >= found.bottom && box.right <= found.right && box.top <= found.top;
+	return inside && found.right - found.left <= box.right - box.left + 4 * slack && found.top - found.bottom <= box.top - box.bottom + 4 * slack;
+}
+
 bool ComputeBoxCrossesLine(const Box &b, double x1, double y1, double x2, double y2)
 {
 	if (std::max(x1, x2) <= b.left || std::min(x1, x2) >= b.right || std::max(y1, y2) <= b.bottom || std::min(y1, y2) >= b.top) return false;
@@ -180,13 +201,6 @@ void ComputeFootprintSectors(const FootLine *lines, int count, const Box &b, int
 		if (l.back >= 0) out.push_back(l.back);
 	}
 	SortUnique(out);
-}
-
-bool ComputeAnyReached(const int *sectors, int count, const unsigned *stamps, int stampCount, unsigned stamp)
-{
-	for (int i = 0; i < count; i++)
-		if (sectors[i] >= 0 && sectors[i] < stampCount && stamps[sectors[i]] == stamp) return true;
-	return false;
 }
 
 }} // namespace zx::modelreach

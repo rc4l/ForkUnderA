@@ -395,6 +395,7 @@ export async function judgeLaunch(c, inst, label) {
   return { line: `PASS ${label}: ${Object.keys(EXPECT).length} classes of shots, spawns and puffs mirror the half-turned body, and it sees past the ledge both ways`, failed: 0 };
 }
 
-export const SIDES = [{ name: "rgshots", launchCvars: { ...MUTE } }];
+// [Doruk-Aksoy] And again with every shot turned onto the crosshair, whose aim must turn over with the player too (features/accurate-aim).
+export const SIDES = [{ name: "rgshots", launchCvars: { ...MUTE } }, { name: "rgaccurate", launchCvars: { ...MUTE, sv_accuratecrosshair: 1 } }];
 
 runScenarioIfMain(import.meta.url, () => ({ name: "reversegravityshots", wad: buildShotsPk3(), maps: ["MAP01"], sides: SIDES, judgeLaunch }), compareEachLaunch);

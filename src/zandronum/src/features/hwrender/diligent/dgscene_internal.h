@@ -59,6 +59,7 @@
 #include "features/hwrender/diligent/dgshared.h"          // [rc4l] FUA_CONSTANTS_GLSL, the constant block every pass declares
 #include "features/levelmesh/projdecals.h"   // [rc4l] the marks the decal pass draws
 #include "features/hwrender/computation/surfaceorder_compute.h"   // the draw order, tested off-engine
+#include "features/hwrender/computation/piecereach_compute.h"   // [Doruk-Aksoy] PieceReach
 #include "features/hwrender/computation/batch_compute.h"   // [rc4l] ComputeStaysInBatch, for patching animated surfaces
 #include "features/hwrender/computation/passname_compute.h"   // [rc4l] ComputeWorldPassName, for the per-pass timings
 #include "features/hwrender/computation/mirrorsheen_compute.h"   // [rc4l] GL's sheen over a line mirror
@@ -313,7 +314,7 @@ struct SceneGeometry
 	// [rc4l] The sector light table (fuaSectorLit), kSectorLightWords a sector, bound statically like the piece buffer, and what it holds.
 	Diligent::RefCntAutoPtr<Diligent::IBuffer> sectorLightBuf;
 	unsigned int sectorLightCapacity = 0;           // [rc4l] in sectors
-	TArray<unsigned> sectorLightWords;
+	std::vector<unsigned> sectorLightWords;
 	// [Doruk-Aksoy] The lift table (Lifts), which the level's vertex shader moves lifted flats' and walls' baked vertices by, its capacity in entries and whether it holds the table yet.
 	Diligent::RefCntAutoPtr<Diligent::IBuffer> liftBuf;
 	unsigned int liftCapacity = 0;
@@ -321,6 +322,8 @@ struct SceneGeometry
 	TArray<SceneBatch> batches;
 	TArray<int>  blendBatches;                      // [rc4l] the translucent batches, in build order
 	// [rc4l] The stacked views' subsector bits (ComputeMarkStackVisible), ready once this frame's are uploaded.
+	zx::hwrender::PieceReach reach;   // [Doruk-Aksoy] each record's vertices by the id a walk reaches it by, kept with the pieces
+	zx::hwrender::PieceReach blendReach;   // [Doruk-Aksoy] blendBatches' places the same way
 	Diligent::RefCntAutoPtr<Diligent::IBuffer> stackVisBuf;
 	unsigned int stackVisCapacity = 0;
 	bool         stackVisReady = false;
@@ -366,7 +369,7 @@ struct SceneStats
 	int     geomUpdates = 0, geomRebuilds = 0;      // [rc4l] scene rebuilds this frame and since load, because the world moved
 	unsigned int lastDirtyLo = 0, lastDirtyHi = 0;
 	int     geomPatches = 0, geomPatchVerts = 0;    // [rc4l] patches and the vertices they moved, which tell nudged from rewritten
-	int     geomAppends = 0, appendNoSlot = 0, appendResized = 0, slotRevived = 0, appendRebatched = 0;   // [rc4l] pieces put on the end, and why
+	int     geomAppends = 0, appendNoSlot = 0, appendResized = 0, slotRevived = 0, appendRebatched = 0, slotRefilled = 0;   // [rc4l] pieces put on the end, and why
 	int     geomRepaints = 0, repaintRuns = 0;
 	int     fRepaints = 0, fRuns = 0, fPatchVerts = 0, fPatches = 0;   // [rc4l] what THIS frame did, so a p99 can be attributed
 	int     batchesDrawn = 0, worldDraws = 0;       // [rc4l] batches drawn, and the draw CALLS that took
@@ -554,6 +557,8 @@ void DrawSolidDyn(Diligent::IDeviceContext *ctx);
 void DrawMirrorFaceDecals(Diligent::IDeviceContext *ctx, int line);
 // [rc4l] Stereo 3D (dgstereo.cpp): vr_mode's eyes, the one being drawn (0 the middle), how it moves the camera and leans BuildMVP's frustum, and an anaglyph's eyes kept and blended.
 zx::hwrender::StereoMode CurrentStereoMode();
+// [Doruk-Aksoy] The level's reflective floors and ceilings among its batches, in whose pictures the player's actors are drawn from below or above the eye.
+const std::vector<unsigned> &ReflectiveBatches();
 void SetStereoEye(float shift);
 void ShiftCameraForEye(zx::hwrender::BackendCamera &c, float &ndcShift);
 void KeepEyePicture(Diligent::IDeviceContext *ctx, int eye);
@@ -572,6 +577,8 @@ int PieceActorShader(const zx::levelmesh::MeshPiece &p);
 PieceSlotSet PieceSlots(const zx::levelmesh::MeshPiece &p, int translation, bool inMesh);
 // [Doruk-Aksoy] Dynamic piece `index`'s slots as ReserveDynamicSlots found them for this sprite list, or found now when it found none.
 PieceSlotSet DynamicPieceSlots(int index, const zx::levelmesh::MeshPiece &p);
+// [Doruk-Aksoy] How many times the tic stream's slots have been found, unchanged while its pieces keep the slots they had; 0 when none were reserved for this sprite list.
+unsigned int TicSlotFinds();
 // [rc4l] FillPieceData with the slots already found, which only reads, so lanes can run it.
 void FillPieceDataWith(const zx::levelmesh::MeshPiece &p, const PieceSlotSet &slots, ScenePieceData &pd, bool inMesh);
 void ForgetBatchSRBs();

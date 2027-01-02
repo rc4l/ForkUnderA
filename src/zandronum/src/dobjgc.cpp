@@ -56,6 +56,7 @@
 
 // HEADER FILES ------------------------------------------------------------
 
+#include <cstddef>
 #include "dobject.h"
 #include "features/handoff/seam.h"   // [rc4l] gc seams
 #include "templates.h"
@@ -76,6 +77,8 @@
 #include "menu/menu.h"
 #include "intermission/intermission.h"
 #include "features/portals/portals.h"
+#include "features/gc-pace/computation/gcpace_compute.h"
+#include "features/telemetry/telemetry.h"
 
 // MACROS ------------------------------------------------------------------
 
@@ -157,6 +160,10 @@ size_t Dept;
 
 static DSectorMarker *SectorMarker;
 
+// [Doruk-Aksoy] features/gc-pace: the last collection's work, this one's so far and the tics it has run.
+static size_t LastCycleWork, CycleWork;
+static unsigned CycleTics;
+
 // CODE --------------------------------------------------------------------
 
 //==========================================================================
@@ -169,7 +176,7 @@ static DSectorMarker *SectorMarker;
 
 void SetThreshold()
 {
-	Threshold = (Estimate / 100) * Pause;
+	Threshold = zx::gcpace::ComputeThreshold(MIN<size_t>(Estimate, AllocBytes), Pause);	// [Doruk-Aksoy] features/gc-pace
 }
 
 //==========================================================================
@@ -334,7 +341,8 @@ static void MarkRoot()
 	}
 	else
 	{
-		SectorMarker->SecNum = 0;
+		// [Doruk-Aksoy] All three, or every collection after the first missed the polyobjects and sides before where that one ended.
+		SectorMarker->SecNum = SectorMarker->PolyNum = SectorMarker->SideNum = 0;
 	}
 	Mark(SectorMarker);
 	// Mark bot stuff.
@@ -433,6 +441,38 @@ static size_t SingleStep()
 	}
 }
 
+// [Doruk-Aksoy] features/gc-pace: SingleStep, adding up what this collection costs until it ends.
+static size_t CountedStep()
+{
+	const size_t work = SingleStep();
+	CycleWork += work;
+	if (State == GCS_Pause)
+	{
+		LastCycleWork = CycleWork;
+		CycleWork = 0;
+		CycleTics = 0;
+	}
+	return work;
+}
+
+// [Doruk-Aksoy] features/gc-pace: a tic's share of a collection, starting one when it is due.
+void StepTic()
+{
+	if (State == GCS_Pause && AllocBytes < Threshold)
+		return;
+	ZX_SEAM_UNTIMED ("gc/tic_collect", GameData);   // [Doruk-Aksoy] in a tic, after its thinkers
+	ZX_ZONE("gc/tic");   // [Doruk-Aksoy] a tic's share of a garbage collection
+	const size_t share = zx::gcpace::ComputeTicWork(LastCycleWork, CycleTics++);
+	size_t did = 0;
+	do
+	{
+		did += CountedStep();
+	} while (did < share && State != GCS_Pause);
+	if (State == GCS_Pause)
+		SetThreshold();
+	ZX_COUNT("gc/tic_work", "units", (int)did);
+}
+
 //==========================================================================
 //
 // Step
@@ -455,7 +495,7 @@ void Step()
 	do
 	{
 		olim = lim;
-		lim -= SingleStep();
+		lim -= CountedStep();
 	} while (olim > lim && State != GCS_Pause);
 	if (State != GCS_Pause)
 	{
@@ -501,10 +541,11 @@ void FullGC()
 	{
 		SingleStep();
 	}
+	CycleWork = 0;
 	MarkRoot();
 	while (State != GCS_Pause)
 	{
-		SingleStep();
+		CountedStep();
 	}
 	SetThreshold();
 }
@@ -652,7 +693,7 @@ size_t DSectorMarker::PropagateMark()
 			GC::Mark(sec->lightingdata);
 			for(int j=0;j<4;j++) GC::Mark(sec->interpolations[j]);
 		}
-		marked += i * sizeof(sector_t);
+		marked += i * 9 * sizeof(DObject *);	// [Doruk-Aksoy] features/gc-pace: the pointers read, not the whole sector, which took most of a collection's tics for none of its time
 		if (SecNum + i < numsectors)
 		{
 			SecNum += i;
@@ -665,7 +706,7 @@ size_t DSectorMarker::PropagateMark()
 		{
 			GC::Mark(polyobjs[PolyNum + i].interpolation);
 		}
-		marked += i * sizeof(FPolyObj);
+		marked += i * sizeof(DObject *);
 		if (PolyNum + i < po_NumPolyobjs)
 		{
 			PolyNum += i;
@@ -679,7 +720,7 @@ size_t DSectorMarker::PropagateMark()
 			side_t *side = &sides[SideNum + i];
 			for(int j=0;j<3;j++) GC::Mark(side->textures[j].interpolation);
 		}
-		marked += i * sizeof(side_t);
+		marked += i * 3 * sizeof(DObject *);
 		if (SideNum + i < numsides)
 		{
 			SideNum += i;

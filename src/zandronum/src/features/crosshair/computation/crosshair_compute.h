@@ -51,6 +51,9 @@ double ComputeCrosshairClampOffset(double percent);
 // [MobiusU9B] The crosshair's draw point and size, matching the stock fixed-point maths exactly at scale 1 and offset 0.
 CrosshairRect ComputeCrosshairRect(const CrosshairRectInput &in);
 
+// [Doruk-Aksoy] The screen pixel one axis of the image starts at; an offset naming the middle pixel puts that pixel's middle on the centre, any other (a tip) stays where stock draws it.
+double ComputeCrosshairStart(int centre, int drawnSize, int imageSize, int imageOffset);
+
 } } // namespace zx::crosshair
 
 #endif

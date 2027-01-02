@@ -9,22 +9,40 @@ using namespace zx::frame;
 
 TEST(CamerasSeen, ACameraIsSeenWhenAnyWalkedSurfaceShowsIt)
 {
-	const std::vector<int> cameras = { 40, 7, 99 };
-	std::vector<int> textures = { 12, 99, 3, 12, 40 };
-	std::vector<unsigned char> seen(9, 1);
-	ComputeCamerasSeen(cameras, textures, seen);
-	ASSERT_EQ(3u, seen.size());
-	EXPECT_EQ(1, seen[0]);
-	EXPECT_EQ(0, seen[1]);
-	EXPECT_EQ(1, seen[2]);
+	CamerasSeen seen;
+	seen.Begin({ 40, 7, 99 });
+	for (int t : { 12, 99, 3, 12, 40, 5000, -1 }) seen.Note(t);
+	EXPECT_TRUE(seen.Seen(40));
+	EXPECT_FALSE(seen.Seen(7));
+	EXPECT_TRUE(seen.Seen(99));
+	EXPECT_FALSE(seen.Seen(12)) << "a surface's texture that is no camera's";
+	EXPECT_FALSE(seen.Seen(5000));
+	EXPECT_FALSE(seen.Seen(-1));
 }
 
-TEST(CamerasSeen, NothingWalkedSeesNoCamera)
+TEST(CamerasSeen, ACameraIsAskedForUntilItIsSeen)
 {
-	const std::vector<int> cameras = { 5 };
-	std::vector<int> textures;
-	std::vector<unsigned char> seen;
-	ComputeCamerasSeen(cameras, textures, seen);
-	ASSERT_EQ(1u, seen.size());
-	EXPECT_EQ(0, seen[0]);
+	CamerasSeen seen;
+	seen.Begin({ 40 });
+	EXPECT_TRUE(seen.Asks(40));
+	EXPECT_FALSE(seen.Asks(12));
+	EXPECT_FALSE(seen.Asks(-1));
+	EXPECT_FALSE(seen.Asks(5000));
+	seen.Note(40);
+	EXPECT_FALSE(seen.Asks(40));
+}
+
+// [Doruk-Aksoy] The table is kept from frame to frame, so what one saw must not read as the next's.
+TEST(CamerasSeen, AFrameStartsWithNothingSeen)
+{
+	CamerasSeen seen;
+	seen.Begin({ 5, -1 });
+	seen.Note(5);
+	seen.Begin({ 5, 2 });
+	EXPECT_FALSE(seen.Seen(5));
+	seen.Note(2);
+	seen.Begin({});
+	seen.Note(2);
+	EXPECT_FALSE(seen.Seen(2));
+	EXPECT_FALSE(seen.Seen(5));
 }

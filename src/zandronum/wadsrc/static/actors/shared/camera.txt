@@ -11,6 +11,7 @@ ACTOR DoomBuilderCamera
 
 ACTOR SecurityCamera native 
 {
+	CameraHeight 0
 	+NOBLOCKMAP 
 	+NOGRAVITY
 	+DONTSPLASH

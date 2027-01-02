@@ -48,11 +48,13 @@
 #include "nodebuild.h"
 #include "templates.h"
 #include "tarray.h"
+#include "features/gamecopy/computation/polycut_compute.h"
 #include "m_bbox.h"
 #include "c_console.h"
 #include "r_state.h"
 
 const int MaxSegs = 64;
+const unsigned QuickSplitters = 6;	// [Doruk-Aksoy] the splitters a quick build tries a set
 const int SplitCost = 8;
 const int AAPreference = 16;
 
@@ -94,8 +96,10 @@ FNodeBuilder::~FNodeBuilder()
 	}
 }
 
-void FNodeBuilder::BuildMini(bool makeGLNodes)
+void FNodeBuilder::BuildMini(bool makeGLNodes, bool quick)
 {
+	Mini = true;
+	Quick = quick;
 	GLNodes = makeGLNodes;
 	GroupSegPlanesSimple();
 	BuildTree();
@@ -133,7 +137,7 @@ void FNodeBuilder::BuildTree ()
 	CreateSubsectorsForReal ();
 }
 
-int FNodeBuilder::CreateNode (DWORD set, unsigned int count, fixed_t bbox[4])
+int FNodeBuilder::CreateNode (DWORD set, unsigned int count, fixed_t bbox[4], unsigned int depth)
 {
 	node_t node;
 	int skip, selstat;
@@ -144,7 +148,12 @@ int FNodeBuilder::CreateNode (DWORD set, unsigned int count, fixed_t bbox[4])
 	// When building GL nodes, count may not be an exact count of the number of segs
 	// in the set. That's okay, because we just use it to get a skip count, so an
 	// estimate is fine.
-	if ((selstat = SelectSplitter (set, node, splitseg, skip, true)) > 0 ||
+	// [Doruk-Aksoy] Every splitter only once none of the few splits the set, and nothing is kept whole, since the caller names the subsectors' sector.
+	if (Quick) skip = int(count / QuickSplitters);
+	// [Doruk-Aksoy] A polyobject BSP stops well past the depth its walls need, since a lane's stack is short.
+	if (Mini && !zx::gamecopy::ComputeMaySplit (depth, Planes.Size())) return 0x80000000 | CreateSubsector (set, bbox);
+	if (Quick ? SelectSplitter (set, node, splitseg, skip, false) > 0 || (skip > 1 && SelectSplitter (set, node, splitseg, 1, false) > 0) || CheckSubsector (set, node, splitseg) :
+		(selstat = SelectSplitter (set, node, splitseg, skip, true)) > 0 ||
 		(skip > 0 && (selstat = SelectSplitter (set, node, splitseg, 1, true)) > 0) ||
 		(selstat < 0 && (SelectSplitter (set, node, splitseg, skip, false) > 0 ||
 						(skip > 0 && SelectSplitter (set, node, splitseg, 1, false)))) ||
@@ -158,8 +167,8 @@ int FNodeBuilder::CreateNode (DWORD set, unsigned int count, fixed_t bbox[4])
 		D(PrintSet (1, set1));
 		D(Printf (PRINT_LOG, "(%d,%d) delta (%d,%d) from seg %d\n", node.x>>16, node.y>>16, node.dx>>16, node.dy>>16, splitseg));
 		D(PrintSet (2, set2));
-		node.intchildren[0] = CreateNode (set1, count1, node.bbox[0]);
-		node.intchildren[1] = CreateNode (set2, count2, node.bbox[1]);
+		node.intchildren[0] = CreateNode (set1, count1, node.bbox[0], depth + 1);
+		node.intchildren[1] = CreateNode (set2, count2, node.bbox[1], depth + 1);
 		bbox[BOXTOP] = MAX (node.bbox[0][BOXTOP], node.bbox[1][BOXTOP]);
 		bbox[BOXBOTTOM] = MIN (node.bbox[0][BOXBOTTOM], node.bbox[1][BOXBOTTOM]);
 		bbox[BOXLEFT] = MIN (node.bbox[0][BOXLEFT], node.bbox[1][BOXLEFT]);
@@ -212,7 +221,6 @@ void FNodeBuilder::CreateSubsectorsForReal ()
 
 	sub.sector = NULL;
 	sub.polys = NULL;
-	sub.BSP = NULL;
 	sub.flags = 0;
 	sub.render_sector = NULL;
 
@@ -518,6 +526,17 @@ int FNodeBuilder::SelectSplitter (DWORD set, node_t &node, DWORD &splitseg, int 
 	return 1;
 }
 
+// [Doruk-Aksoy] ClassifyLine and where it cuts, but a polyobject's wall whose cut would be merged into its own end is on one side whole, or it would be cut forever.
+int FNodeBuilder::SideOfSeg (node_t &node, const FPrivSeg &seg, int sidev[2], double &frac)
+{
+	const FPrivVert &v1 = Vertices[seg.v1], &v2 = Vertices[seg.v2];
+	const int side = ClassifyLine (node, &v1, &v2, sidev);
+	if (side >= 0) return side;
+	frac = InterceptVector (node, seg);
+	if (!Mini) return side;
+	return zx::gamecopy::ComputeUncutSide (double(v1.x), double(v1.y), double(v2.x), double(v2.y), frac, sidev[0], VERTEX_EPSILON+1);
+}
+
 // Given a splitter (node), returns a score based on how "good" the resulting
 // split in a set of segs is. Higher scores are better. -1 means this splitter
 // splits something it shouldn't and will only be returned if honorNoSplit is
@@ -537,7 +556,7 @@ int FNodeBuilder::Heuristic (node_t &node, DWORD set, bool honorNoSplit)
 	int side;
 	bool splitter = false;
 	unsigned int max, m2, p, q;
-	double frac;
+	double frac = 0;
 
 	Touched.Clear ();
 	Colinear.Clear ();
@@ -552,7 +571,7 @@ int FNodeBuilder::Heuristic (node_t &node, DWORD set, bool honorNoSplit)
 		}
 		else
 		{
-			side = ClassifyLine (node, &Vertices[test->v1], &Vertices[test->v2], sidev);
+			side = SideOfSeg (node, *test, sidev, frac);
 		}
 		switch (side)
 		{
@@ -630,7 +649,6 @@ int FNodeBuilder::Heuristic (node_t &node, DWORD set, bool honorNoSplit)
 			}
 
 			// Splitters that are too close to a vertex are bad.
-			frac = InterceptVector (node, *test);
 			if (frac < 0.001 || frac > 0.999)
 			{
 				FPrivVert *v1 = &Vertices[test->v1];
@@ -779,6 +797,7 @@ void FNodeBuilder::SplitSegs (DWORD set, node_t &node, DWORD splitseg, DWORD &ou
 		int next = seg->next;
 
 		int sidev[2], side;
+		double frac = 0;
 
 		if (HackSeg == set)
 		{
@@ -789,7 +808,7 @@ void FNodeBuilder::SplitSegs (DWORD set, node_t &node, DWORD splitseg, DWORD &ou
 		}
 		else
 		{
-			side = ClassifyLine (node, &Vertices[seg->v1], &Vertices[seg->v2], sidev);
+			side = SideOfSeg (node, *seg, sidev, frac);
 			hack = false;
 		}
 
@@ -808,12 +827,11 @@ void FNodeBuilder::SplitSegs (DWORD set, node_t &node, DWORD splitseg, DWORD &ou
 			break;
 
 		default: // seg needs to be split
-			double frac;
 			FPrivVert newvert;
 			unsigned int vertnum;
 			int seg2;
 
-			if (seg->loopnum)
+			if (seg->loopnum && !Mini)
 			{
 				Printf ("   Split seg %u (%d,%d)-(%d,%d) of sector %td in loop %d\n",
 					set,
@@ -822,14 +840,13 @@ void FNodeBuilder::SplitSegs (DWORD set, node_t &node, DWORD splitseg, DWORD &ou
 					seg->frontsector - sectors, seg->loopnum);
 			}
 
-			frac = InterceptVector (node, *seg);
 			newvert.x = Vertices[seg->v1].x;
 			newvert.y = Vertices[seg->v1].y;
 			newvert.x += fixed_t(frac * double(Vertices[seg->v2].x - newvert.x));
 			newvert.y += fixed_t(frac * double(Vertices[seg->v2].y - newvert.y));
 			vertnum = VertexMap->SelectVertexClose (newvert);
 
-			if (vertnum == (unsigned int)seg->v1 || vertnum == (unsigned int)seg->v2)
+			if ((vertnum == (unsigned int)seg->v1 || vertnum == (unsigned int)seg->v2) && !Mini)
 			{
 				Printf("SelectVertexClose selected endpoint of seg %u\n", set);
 			}
