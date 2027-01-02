@@ -8,7 +8,7 @@ import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";
 import { AcsScript, ACSF, acsScripts, callFunc, callSpecial, PCD, SCRIPT } from "../src/acs.mjs";
 import { THING, SPECIAL } from "../src/doomnums.mjs";
 import { compareEachLaunch, runScenarioIfMain } from "../src/template.mjs";
-import { runUzdoom } from "../src/uzdoom.mjs";
+import { runUzdoomBeside } from "../src/uzdoom.mjs";
 import { tempDir } from "../src/tempdir.mjs";
 import * as cap from "../src/capture.mjs";
 
@@ -232,10 +232,10 @@ export function result(label, faults) {
   return { line: `${faults.length ? "FAIL" : "PASS"} ${label}: ${faults.join("; ") || `${LANES.length} lanes and a use through a portal went as they should`}`, failed: faults.length ? 1 : 0 };
 }
 
-export function uzdoomRun(data, run = runUzdoom) {
+export async function uzdoomRun(data, run = runUzdoomBeside) {
   const dir = tempDir("lineportalcross-uz-"), file = path.join(dir, "lineportalcross.wad");
   fs.writeFileSync(file, data);
-  return readLog(run({ pk3: file, map: "MAP01", chain: `wait ${START_DELAY + TICS + 20};+use;wait 5;-use;wait 10;quit`, dir: path.join(dir, "run"), backend: "gl" }));
+  return readLog(await run({ pk3: file, map: "MAP01", chain: `wait ${START_DELAY + TICS + 20};+use;wait 5;-use;wait 10;quit`, dir: path.join(dir, "run"), backend: "gl" }));
 }
 
 export async function judgeLaunch(c, inst, label, files = {}, { theirs = () => uzdoomRun(buildCrossWad()), read = (f) => fs.readFileSync(f, "latin1"), waitTics = cap.waitTics, exec = cap.exec } = {}) {
@@ -245,7 +245,7 @@ export async function judgeLaunch(c, inst, label, files = {}, { theirs = () => u
   await exec(c, "-use");
   await waitTics(c, 5);
   const ours = readLog(read(inst.log));
-  return result(label, [...judgeOurs(ours), ...judgeAgainst(ours, theirs())]);
+  return result(label, [...judgeOurs(ours), ...judgeAgainst(ours, await theirs())]);
 }
 
 runScenarioIfMain(import.meta.url, () => ({ name: "lineportalcross", wad: buildCrossWad(), maps: ["MAP01"], sides: [{ name: "vk", launchCvars: { sv_nomonsters: 0 } }], judgeLaunch }), compareEachLaunch);

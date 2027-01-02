@@ -173,7 +173,7 @@ export async function compareTemplate({ name, wad, maps, vantages, boxes, sides 
       for (const side of ComputeMatchedSides(sides)) {
         const filePath = side.wad ? writeTemplateFile(`${name}-${side.name}`, side.wad) : wadPath;
         if (side.uzdoom) {
-          const got = uzdoomFrames({ name, filePath, iwad, map, vantages, side: ComputeUzdoomSide(side, pinTics), size });
+          const got = await uzdoomFrames({ name, filePath, iwad, map, vantages, side: ComputeUzdoomSide(side, pinTics), size });
           for (const v of vantages) (frames[v.name] ||= {})[side.name] = decodePNG(got.files[v.name]);
           if (pinTics) tics = got.tics;
           continue;
