@@ -708,6 +708,7 @@ CUSTOM_CVAR (Int, zadmflags, 0, CVAR_SERVERINFO | CVAR_CAMPAIGNLOCK | CVAR_GAMEP
 
 CVAR (Flag, sv_noidentifytarget,			zadmflags, ZADF_NO_IDENTIFY_TARGET);
 CVAR (Flag, sv_fua_noidentifyactors,		zadmflags, ZADF_FUA_NO_IDENTIFY_ACTORS); // [MobiusU9B] features/crosshair
+CVAR (Flag, sv_accuratecrosshair,		zadmflags, ZADF_ACCURATE_CROSSHAIR); // [Doruk-Aksoy] features/accurate-aim
 CVAR (Flag, sv_applylmsspectatorsettings,	zadmflags, ZADF_ALWAYS_APPLY_LMS_SPECTATORSETTINGS);
 CVAR (Flag, sv_nocoopinfo,			zadmflags, ZADF_NO_COOP_INFO);
 CVAR (Flag, sv_unblockplayers,			zadmflags, ZADF_UNBLOCK_PLAYERS);
@@ -3764,6 +3765,13 @@ void D_DoomMain (void)
 			Printf ("D_CheckNetGame: Checking network game status.\n");
 			StartScreen->LoadingStatus ("Checking network game status.", 0x3f);
 			D_CheckNetGame ();
+		}
+		else
+		{
+			// [Doruk-Aksoy] The class numbers are the last files' own, so the player's is looked up by name again (features/playerclass-fallback).
+			for (int i = 0; i < MAXPLAYERS; ++i)
+				players[i].CurrentPlayerClass = 0;
+			D_SetupUserInfo ();
 		}
 
 		// [BC] 

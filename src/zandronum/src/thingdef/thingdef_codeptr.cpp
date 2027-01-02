@@ -141,6 +141,7 @@
 #include "features/decorate-uzdoom/clientside.h"   // [Doruk-Aksoy] UZDoom's client-side actors
 #include "features/effects/effects.h"   // [Doruk-Aksoy] StandInToken, an effect record's own inventory tokens
 #include "features/actor-refs/actorrefs.h"	// [Doruk-Aksoy] GivenTid
+#include "features/accurate-aim/accurateaim.h"	// [Doruk-Aksoy] HitscanZ
 
 static FRandom pr_camissile ("CustomActorfire");
 static FRandom pr_camelee ("CustomMelee");
@@ -5775,8 +5776,8 @@ bool zx::decorateuzdoom::CheckLOF(AActor *self, int flags, fixed_t range, fixed_
 
 		x1 = self->x;
 		y1 = self->y;
-		// [MGOOOOOO] From the feet, or by default from where a hitscan fires, P_RailShootZ's height.
-		z1 = (flags & CLOFF_FROMBASE) ? zx::reversegravity::AttackZ (self, offsetheight) : P_RailShootZ (self, offsetheight, 0);
+		// [MGOOOOOO] From the feet, or by default from where a hitscan fires.
+		z1 = (flags & CLOFF_FROMBASE) ? zx::reversegravity::AttackZ (self, offsetheight) : zx::accurateaim::HitscanZ (self, offsetheight);
 
 		if (target)
 		{

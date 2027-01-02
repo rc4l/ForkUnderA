@@ -341,6 +341,20 @@ TEST(FakePlaneCompute, FloodsCoverTheSameWhileEveryEdgeTheyReadComesOutAsItDid)
 	EXPECT_FALSE(ComputeSameFloods(true, entries, { { 0, 210, 3421 } }, { { 3, -1, kFloodBounded } }, g.segs.data(), n));
 }
 
+// [Doruk-Aksoy] More edges than they are fetched ahead by, the last of them the one that changed.
+TEST(FakePlaneCompute, ManyEdgesAreAllAskedAgain)
+{
+	Graph g;
+	g.Sub({ Edge(1, 216, 0) });
+	g.Sub({});
+	const std::vector<MissingEntry> entries = { { 0, 216, 3421 } };
+	std::vector<FloodCheck> checks(40, FloodCheck{ 0, 0, kFloodBounded });
+	const int n = (int)g.segs.size();
+	EXPECT_TRUE(ComputeSameFloods(true, entries, entries, checks, g.segs.data(), n));
+	checks.back().outcome = kFloodStops;
+	EXPECT_FALSE(ComputeSameFloods(true, entries, entries, checks, g.segs.data(), n));
+}
+
 // [Doruk-Aksoy] A move asks for the filing again only when what a wall files changed, and a tier it does not file has no height to change.
 TEST(FakePlaneCompute, AWallFilesTheSameWhateverAnUnfiledTiersHeight)
 {

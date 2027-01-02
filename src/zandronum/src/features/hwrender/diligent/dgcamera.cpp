@@ -136,12 +136,12 @@ Diligent::ITextureView *GetCameraSRV(const void *material)
 // viewx/viewy/viewz/viewangle/viewpitch because every other caller wants the player's view; swapping
 // them around this call is smaller and less error-prone than threading a viewpoint through the
 // matrix builder and every one of its callers, and they are restored before anything else can look.
-void RenderCameraTexture(const void *material, int w, int h, float aspect,
+bool RenderCameraTexture(const void *material, int w, int h, float aspect,
                          fixed_t px, fixed_t py, fixed_t pz, unsigned int pangle, int ppitch, float fovDeg)
 {
-	if (!GetDevice() || !g_scene.vb || !g_pso.world[kWpOpaque]) return;
+	if (!GetDevice() || !g_scene.vb || !g_pso.world[kWpOpaque]) return false;
 	CameraTarget *cam = GetCameraTarget(material, w, h);
-	if (!cam) return;
+	if (!cam) return false;
 
 	auto *ctx = GetContext();
 	// [Doruk-Aksoy] The camera's walk bits, before any of its passes, which cull to kCameraWalkSlot.
@@ -186,6 +186,7 @@ void RenderCameraTexture(const void *material, int w, int h, float aspect,
 	BindTargets(ctx, 1, &brtv, bdsv);
 	ctx->SetViewports(1, nullptr, 0, 0);
 	BuildMVP(g_mvp);
+	return true;
 }
 
 void ReleaseCameraTargets()

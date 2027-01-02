@@ -105,7 +105,7 @@ public:
 private:
 	template <class F> static void Trampoline(void *user, int index, int lane) { (*(F *)user)(index, lane); }
 
-	void WorkerMain(int lane);
+	void WorkerMain(int lane, unsigned seen);
 	// [rc4l] Poll for a job after generation `seen` or a stop for the spin's length: true if one came.
 	bool SpinFor(unsigned seen);
 	void Sleep(unsigned seen);

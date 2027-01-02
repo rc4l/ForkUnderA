@@ -4,6 +4,7 @@
 #include "tarray.h"
 #include "r_defs.h"
 #include "m_bbox.h"
+#include "features/gamecopy/computation/polysplit_compute.h"   // [Doruk-Aksoy] PolyBox
 
 
 struct FPolyVertex
@@ -65,6 +66,7 @@ struct FPolyObj
 	int			seqType;
 	fixed_t		size;			// polyobj size (area of POLY_AREAUNIT == size of FRACUNIT)
 	FPolyNode	*subsectorlinks;
+	unsigned	moveSerial = 0;	// [Doruk-Aksoy] another number each time its links are dropped, as where it stands changes
 	DPolyAction	*specialdata;	// pointer to a thinker, if the poly is moving
 	// [Kaori-Chani] features/net-snapshot: this polyobject's actions in creation order, which
 	// specialdata cannot give, holding only the newest. Defaulted so every polyobject starts
@@ -119,10 +121,11 @@ struct polyblock_t
 
 
 void PO_LinkToSubsectors();
-// [Doruk-Aksoy] Sorts polyobject segs to a partition's front (lists[0]) and back (lists[1]), splitting those it crosses, as linking does; a seg on it goes with (cx, cy).
 // [Doruk-Aksoy] A polyobject side as a seg between its ends' render copies, as CreateSubsectorLinks makes it from the live ends.
 FPolySeg PO_RenderSeg(side_t *side);
-void PO_SortSegsByPartition(const TArray<FPolySeg> &segs, const node_t *bsp, fixed_t cx, fixed_t cy, TArray<FPolySeg> lists[2]);
+zx::gamecopy::PolyBox PO_BoxOf(const TArray<FPolySeg> &segs);
+// [Doruk-Aksoy] The side of a partition polyobject segs in `box` all lie on, or kPolySegSplit with them sorted to its front (lists[0]) and back (lists[1]) and those it crosses cut, as linking does; a seg on it goes with (cx, cy).
+int PO_SplitByPartition(const TArray<FPolySeg> &segs, const zx::gamecopy::PolyBox &box, const node_t *bsp, fixed_t cx, fixed_t cy, TArray<FPolySeg> lists[2]);
 FArchive &operator<< (FArchive &arc, FPolyObj *&poly);
 FArchive &operator<< (FArchive &arc, const FPolyObj *&poly);
 

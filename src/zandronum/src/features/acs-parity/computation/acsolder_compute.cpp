@@ -25,6 +25,11 @@ double AcsToRadians(int32_t angle)
 
 } // namespace
 
+bool ComputeIsWideSpecial(int32_t nextWord, int stacked)
+{
+	return stacked >= 5 && nextWord >= kFirstWideSpecial && nextWord <= kLastWideSpecial;
+}
+
 int32_t ComputeAcsFixedDiv(int32_t a, int32_t b)
 {
 	const uint32_t absA = static_cast<uint32_t>(a < 0 ? -static_cast<int64_t>(a) : a);

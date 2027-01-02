@@ -2,6 +2,7 @@
 // Copyright (C) 2026 rc4l
 
 #include "features/levelmesh/computation/fakeplane_compute.h"
+#include "features/actor-layout/actorprefetch.h"   // [Doruk-Aksoy] PrefetchAhead
 
 #include <algorithm>
 
@@ -144,8 +145,11 @@ bool ComputeSameFloods(bool upper, const std::vector<MissingEntry> &was, const s
 	if (was.size() != now.size()) return false;
 	for (size_t i = 0; i < was.size(); i++)
 		if (was[i].sub != now[i].sub || was[i].model != now[i].model) return false;
-	for (const FloodCheck &k : checks)
+	const int count = (int)checks.size();
+	for (int i = 0; i < count; i++)
 	{
+		const FloodCheck &k = checks[(size_t)i];
+		zx::actorlayout::PrefetchAhead(i, count, sizeof(FillSeg), [&](int at) { return segs + checks[(size_t)at].seg; });
 		if (k.seg < 0 || k.seg >= segCount || k.entry < 0 || (size_t)k.entry >= now.size()) return false;
 		if (ComputeFloodOutcome(upper, segs[k.seg], now[(size_t)k.entry].planez) != k.outcome) return false;
 	}

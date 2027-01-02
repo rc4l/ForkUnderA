@@ -4,8 +4,10 @@
 #include <stddef.h>   // offsetof, for the cached-record guard
 #include "features/fakeflat/fakeflat.h"   // [rc4l] ViewDependent
 #include "features/levelmesh/wallcache.h"
-#include "features/gamecopy/select.h"   // [rc4l] LiveSel, CopySel
+#include "features/actor-layout/actorprefetch.h"   // [Doruk-Aksoy] PrefetchAhead
+#include "features/gamecopy/gamecopy.h"   // [Doruk-Aksoy] PlaneSerial, which says when vertex heights are stale
 #include "features/levelmesh/computation/wallcache_compute.h"   // [rc4l] SideLook, SectorLook
+#include "features/jobs/jobs.h"   // [Doruk-Aksoy] Pool, the lanes moved walls are lifted on
 #include "features/levelmesh/captureshading.h"
 #include "features/levelmesh/flatmesh.h"
 #include "features/levelmesh/fakeplanes.h"   // [rc4l] SideTexturesChanged, for the fills a switch can open or close
@@ -49,6 +51,8 @@ CVAR(Bool, fua_mesh_rescroll, true, CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
 CVAR(Bool, fua_mesh_liftflats, true, CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
 // [Doruk-Aksoy] Off bakes a moved sector's walls again instead of lifting them in the shader, the old cost and the pictures' reference.
 CVAR(Bool, fua_mesh_liftwalls, true, CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
+// [Doruk-Aksoy] Off lifts moved sectors' walls and flats one by one on the main thread instead of on the job lanes, the old cost.
+CVAR(Bool, fua_mesh_liftlanes, true, CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
 // [Doruk-Aksoy] Off keeps a lifted wall lifted once it stops instead of baking it once more, so a paused frame shows the lift itself.
 CVAR(Bool, fua_mesh_settle, true, CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
 
@@ -263,30 +267,17 @@ bool LineIsMirror(const seg_t *seg)
 	return ComputeIsMirrorWall(seg->linedef->rc.special, seg->backsector == NULL, r_mirrors);
 }
 
-// [rc4l] The heights of the planes meeting at v, from each sector's state as Sel picks it.
-template <class Sel> static void VertexHeightsFrom(vertex_t *v)
+void RecalcVertexHeights(vertex_t *v)
 {
 	static TArray<float> planes;
 	planes.Resize(v->numsectors * 2);
 	for (int i = 0; i < v->numsectors; i++)
 	{
-		const auto &s = Sel::Of(v->sectors[i]);
-		planes[2 * i] = FIXED2FLOAT(s.ceilingplane.ZatPoint(v));
-		planes[2 * i + 1] = FIXED2FLOAT(s.floorplane.ZatPoint(v));
+		planes[2 * i] = FIXED2FLOAT(v->sectors[i]->rc.ceilingplane.ZatPoint(v));
+		planes[2 * i + 1] = FIXED2FLOAT(v->sectors[i]->rc.floorplane.ZatPoint(v));
 	}
 	v->numheights = v->numsectors > 0 ? ComputeVertexHeights(&planes[0], v->numsectors * 2, v->heightlist) : 0;
-}
-
-void RecalcVertexHeights(vertex_t *v)
-{
-	VertexHeightsFrom<zx::gamecopy::CopySel>(v);
-	v->rcDirty = false;
-}
-
-void RecalcLiveVertexHeights(vertex_t *v)
-{
-	VertexHeightsFrom<zx::gamecopy::LiveSel>(v);
-	v->dirty = false;
+	v->rcHeightsAt = zx::gamecopy::PlaneSerial();
 }
 
 // [rc4l] The level's walls were last baked with r_seamless this way, so a change bakes them again.
@@ -313,8 +304,9 @@ static SeamSplits SeamSplitsOf(const seg_t *seg, float fracLeft, float fracRight
 	if (!r_seamless || !takes || (seg->sidedef->rc.Flags & WALLF_POLYOBJ)) return s;
 	vertex_t *v1 = seg->linedef->v1, *v2 = seg->linedef->v2;
 	if (seg->sidedef != seg->linedef->sidedef[0]) { vertex_t *t = v1; v1 = v2; v2 = t; }
-	if (v1->rcDirty) RecalcVertexHeights(v1);
-	if (v2->rcDirty) RecalcVertexHeights(v2);
+	const unsigned planes = zx::gamecopy::PlaneSerial();
+	if (v1->rcHeightsAt != planes) RecalcVertexHeights(v1);
+	if (v2->rcHeightsAt != planes) RecalcVertexHeights(v2);
 	s.leftHeights = v1->heightlist; s.leftCount = v1->numheights;
 	s.rightHeights = v2->heightlist; s.rightCount = v2->numheights;
 	const side_t *sd = seg->sidedef;
@@ -1566,8 +1558,16 @@ static bool BakeDueInPass(TArray<PassBake> &marks, unsigned i, unsigned count, b
 	return false;
 }
 
-// [Doruk-Aksoy] A moved sector's wall lifted in the shader instead of baked again; false when it must bake, its planes having changed order or it being one a lift cannot place.
-static bool LiftSeg(int idx)
+// [Doruk-Aksoy] What lifting walls leaves for the main thread to list: the entries changed, and the walls that had held no lift.
+struct WallLiftNotes
+{
+	std::vector<unsigned> slots;
+	std::vector<int> firstMoved;
+	int lifted = 0;
+};
+
+// [Doruk-Aksoy] A moved sector's wall lifted in the shader instead of baked again; false when it must bake, its planes having changed order or it being one a lift cannot place. Lanes may run it on walls of their own.
+static bool LiftSegInto(int idx, unsigned nowMs, WallLiftNotes &notes)
 {
 	SegCache &sc = g_cache[idx];
 	if (sc.lift < 0 || segs == NULL || idx >= numsegs) return false;
@@ -1599,11 +1599,58 @@ static bool LiftSeg(int idx)
 		}
 		e[k] = ComputeWallPartLift(pl.lift, h, top);
 	}
-	for (int k = 0; k < kMaxMapPieces; k++) if (wl.piece[k].source != kPieceUnused) ComputeSetLift(LevelLifts(), wl.piece[k].slot, e[k]);
-	if (!wl.moved) { wl.moved = true; g_liftsMoved.Push(idx); }
-	wl.lastLiftMs = I_MSTime();
-	ZX_COUNT("mesh/walls_lifted", "walls", 1);
+	for (int k = 0; k < kMaxMapPieces; k++)
+		if (wl.piece[k].source != kPieceUnused && ComputePutLift(LevelLifts(), wl.piece[k].slot, e[k])) notes.slots.push_back((unsigned)wl.piece[k].slot);
+	if (!wl.moved) { wl.moved = true; notes.firstMoved.push_back(idx); }
+	wl.lastLiftMs = nowMs;
+	notes.lifted++;
 	return true;
+}
+
+// [Doruk-Aksoy] The notes listed and emptied, on the main thread.
+static void TakeLiftNotes(WallLiftNotes &notes)
+{
+	ComputeNoteLifts(LevelLifts(), notes.slots);
+	for (const int idx : notes.firstMoved) g_liftsMoved.Push(idx);
+	ZX_COUNT("mesh/walls_lifted", "walls", notes.lifted);
+	notes.slots.clear();
+	notes.firstMoved.clear();
+	notes.lifted = 0;
+}
+
+static bool LiftSeg(int idx)
+{
+	static WallLiftNotes notes;
+	const bool lifted = LiftSegInto(idx, I_MSTime(), notes);
+	TakeLiftNotes(notes);
+	return lifted;
+}
+
+// [Doruk-Aksoy] The last pass whose lanes tried to lift each seg, and lifted every flat of each sector, so the pass itself neither tries them again.
+static TArray<unsigned> g_segAhead, g_flatAhead;
+static int g_liftsSpared = 0;   // [Doruk-Aksoy] asks this pass for a wall it had lifted, the lanes' own first ask of each not being one
+
+static bool AheadInPass(const TArray<unsigned> &marks, int i) { return g_bakePass != 0 && (unsigned)i < marks.Size() && marks[i] == g_bakePass; }
+
+const int kAheadWalls = 48;   // [Doruk-Aksoy] walls to a lane's run
+
+// [Doruk-Aksoy] The walls listed lifted on the job lanes, each named once, before the pass asks for them; one that cannot lift is left for the pass to bake.
+static void LiftWallsAhead(const TArray<int> &list)
+{
+	static std::vector<WallLiftNotes> runs;
+	const int count = (int)list.Size();
+	const int chunks = zx::jobs::ComputeChunkCount(count, kAheadWalls);
+	if ((int)runs.size() < chunks) runs.resize(chunks);
+	if (g_segPass.Size() < g_cache.Size()) g_segPass.Resize(g_cache.Size());
+	const unsigned nowMs = I_MSTime();
+	auto lift = [&list, count, nowMs](int chunk, int)
+	{
+		int lo, hi;
+		zx::jobs::ComputeChunkBounds(count, kAheadWalls, chunk, lo, hi);
+		for (int i = lo; i < hi; i++) if (LiftSegInto(list[i], nowMs, runs[chunk])) g_segPass[list[i]].liftedPass = g_bakePass;
+	};
+	zx::jobs::Pool().ParallelFor(chunks, lift);
+	for (int c = 0; c < chunks; c++) { g_liftsSpared -= runs[c].lifted; TakeLiftNotes(runs[c]); }
 }
 
 // [rc4l] Re-bake one seg whose sector or sidedef changed: re-light it when only the light moved, re-derive it otherwise.
@@ -1615,8 +1662,8 @@ static void RebakeChangedSeg(int idx, bool geometryChanged, bool moved = false)
 	{
 		if (g_segPass.Size() < g_cache.Size()) g_segPass.Resize(g_cache.Size());
 		PassBake &last = g_segPass[idx];
-		if (ComputeLiftedInPass(last, g_bakePass)) { ZX_COUNT("mesh/lifts_spared", "walls", 1); return; }
-		if (!ComputeDerivedInPass(last, g_bakePass) && LiftSeg(idx)) { last.liftedPass = g_bakePass; return; }
+		if (ComputeLiftedInPass(last, g_bakePass)) { g_liftsSpared++; return; }
+		if (!ComputeDerivedInPass(last, g_bakePass) && !AheadInPass(g_segAhead, idx) && LiftSeg(idx)) { last.liftedPass = g_bakePass; return; }
 	}
 	if (!BakeDueInPass(g_segPass, (unsigned)idx, g_cache.Size(), geometryChanged)) return;
 	SegCache &sc = g_cache[idx];
@@ -1679,7 +1726,7 @@ static void ForSectorAndTargets(int s, Fn fn)
 static void RebakeSectorFlats(int sector)
 {
 	if (sector < 0 || !BakeDueInPass(g_flatPass, (unsigned)sector, (unsigned)numsectors, true)) return;
-	zx::levelmesh::BakeFlatsForSector(sector);
+	if (!AheadInPass(g_flatAhead, sector)) zx::levelmesh::BakeFlatsForSector(sector);
 	zx::levelmesh::RebakeFakesModelledOn(sector);
 }
 
@@ -1760,8 +1807,11 @@ static void ForgetBakedLooks()
 	g_sectorFaces.Clear();
 }
 
-// [rc4l] A sector's change since the last look, re-baking its walls and flats and those of any sector it is a 3D floor in.
-static void InvalidateSector(int s, TArray<int> &fillMoved)
+// [Doruk-Aksoy] A sector whose look changed: whether its shape did, and whether its planes moved and nothing else did.
+struct ChangedSector { int sector; bool sectorMoved, onlyMoved; };
+
+// [rc4l] A sector's change since the last look, listed when it needs its walls and flats and those of any sector it is a 3D floor in baked again.
+static void TakeSectorChange(int s, TArray<ChangedSector> &changed)
 {
 	if (s < 0 || s >= numsectors || (unsigned)s >= g_sectorDirty.Size()) return;
 	if (!ComputeTakeChange(g_sectorDirty[s], ShapeChanges(sectors[s]))) return;
@@ -1775,7 +1825,46 @@ static void InvalidateSector(int s, TArray<int> &fillMoved)
 	if (change == kSectorSame) { g_dirtyNoChange++; return; }
 	if (change == kSectorMoved) g_dirtyGeometry++; else g_dirtyLightOnly++;
 	// A texture change alters UVs, so only a pure relight may take the reshade path.
-	const bool sectorMoved = change >= kSectorRetextured;
+	const ChangedSector c = { s, change >= kSectorRetextured, onlyMoved };
+	changed.Push(c);
+}
+
+// [Doruk-Aksoy] entry i marked for the pass under way; false when it already was.
+static bool MarkAhead(TArray<unsigned> &marks, int i, unsigned count)
+{
+	while (marks.Size() < count) marks.Push(0u);
+	if (marks[i] == g_bakePass) return false;
+	marks[i] = g_bakePass;
+	return true;
+}
+
+// [Doruk-Aksoy] The walls and flats of every sector that only moved lifted together on the job lanes, which leaves the pass the few that must bake.
+static void LiftMovedAhead(const TArray<ChangedSector> &changed)
+{
+	static TArray<int> walls, flats;
+	static TArray<unsigned char> whole;
+	walls.Clear();
+	flats.Clear();
+	for (unsigned i = 0; i < changed.Size(); i++)
+	{
+		if (!changed[i].onlyMoved) continue;
+		ForSectorAndTargets(changed[i].sector, [](int t) {
+			if (!MarkAhead(g_flatAhead, t, (unsigned)numsectors)) return;
+			flats.Push(t);
+			const TArray<int> &segList = g_sectorSegs[t];
+			for (unsigned k = 0; k < segList.Size(); k++)
+				if ((unsigned)segList[k] < g_cache.Size() && MarkAhead(g_segAhead, segList[k], g_cache.Size())) walls.Push(segList[k]);
+		});
+	}
+	LiftWallsAhead(walls);
+	zx::levelmesh::LiftFlatsAhead(flats, whole);
+	for (unsigned i = 0; i < flats.Size(); i++) if (!whole[i]) g_flatAhead[flats[i]] = 0;
+}
+
+static void RebakeChangedSector(const ChangedSector &c, TArray<int> &fillMoved)
+{
+	const int s = c.sector;
+	const bool sectorMoved = c.sectorMoved, onlyMoved = c.onlyMoved;
 	if (sectorMoved) fillMoved.Push(s);
 
 	// [rc4l] A 3D floor's control sector moves or relights the floors, sides and light bands of the sectors it sits in, so those go again with it.
@@ -1834,16 +1923,39 @@ void InvalidateMovedSectors(const WalkedThisFrame *walked)
 	}
 	// [rc4l] GL's missing-texture fills hang on the heights and textures round them, so a move or a texture change works them out again below.
 	TArray<int> fillMoved, fillSides;
+	static TArray<ChangedSector> changed;
+	changed.Clear();
+	g_liftsSpared = 0;
 	// [rc4l] With the walks' lists only what they reached is looked at, and the rest stays dirty until a walk reaches it.
 	const int sectorCount = walked != NULL ? walked->sectorCount : numsectors;
 	const int sideCount = walked != NULL ? walked->sideCount : numsides;
 	g_bakePass = ++g_bakePassSerial;
-	{ ZX_ZONE("mesh/inval_sectors"); for (int k = 0; k < sectorCount; k++) InvalidateSector(walked != NULL ? walked->sectors[k] : k, fillMoved); }
-	{ ZX_ZONE("mesh/inval_sides"); for (int k = 0; k < sideCount; k++) InvalidateSide(walked != NULL ? walked->sides[k] : k, fillSides); }
-	{ ZX_ZONE("mesh/inval_faces"); for (int k = 0; k < sectorCount; k++) InvalidateFaces(walked != NULL ? walked->sectors[k] : k); }
-	{ ZX_ZONE("mesh/replace_flats"); for (int k = 0; k < sectorCount; k++) ReplaceSectorFlats(walked != NULL ? walked->sectors[k] : k); }
+	// [Doruk-Aksoy] Each one's change count fetched ahead, which is all that is read of most.
+	const auto sectorAt = [walked](int k) { return walked != NULL ? walked->sectors[k] : k; };
+	const auto sideAt = [walked](int k) { return walked != NULL ? walked->sides[k] : k; };
+	{
+		ZX_ZONE("mesh/inval_sectors");
+		for (int k = 0; k < sectorCount; k++)
+		{
+			zx::actorlayout::PrefetchAhead(k, sectorCount, 1, [&](int at) { return &sectors[sectorAt(at)].rcShape; });
+			TakeSectorChange(sectorAt(k), changed);
+		}
+		if (fua_mesh_liftlanes) { ZX_ZONE("mesh/lift_ahead"); LiftMovedAhead(changed); }
+		for (unsigned i = 0; i < changed.Size(); i++) RebakeChangedSector(changed[i], fillMoved);
+	}
+	{
+		ZX_ZONE("mesh/inval_sides");
+		for (int k = 0; k < sideCount; k++)
+		{
+			zx::actorlayout::PrefetchAhead(k, sideCount, 1, [&](int at) { return &sides[sideAt(at)].rcShape; });
+			InvalidateSide(sideAt(k), fillSides);
+		}
+	}
+	{ ZX_ZONE("mesh/inval_faces"); for (int k = 0; k < sectorCount; k++) InvalidateFaces(sectorAt(k)); }
+	{ ZX_ZONE("mesh/replace_flats"); for (int k = 0; k < sectorCount; k++) ReplaceSectorFlats(sectorAt(k)); }
 	if (fillMoved.Size() > 0 || fillSides.Size() > 0) { ZX_ZONE("mesh/fake_planes"); zx::levelmesh::RefreshFakePlanes(fillMoved, fillSides); }
 	{ ZX_ZONE("mesh/settle_walls"); SettleLiftedWalls(); }
+	ZX_COUNT("mesh/lifts_spared", "walls", g_liftsSpared);
 	g_bakePass = 0;
 	invalClock.Unclock();
 	g_invalMs += invalClock.TimeMS();

@@ -201,6 +201,22 @@ struct Incoming
 	bool untouched;
 };
 
+// [Doruk-Aksoy] What belongs to the computer an ini was written on, which an ini carried to another leaves behind.
+const char *const kComputersPrefixes[] = {
+	"gl_", "r_", "vid_", "win_", "snd_", "midi_", "timidity_", "fluid_", "opl_", "spc_", "mod_", "wildmidi_", "gus_", "screenshot",
+};
+const char *const kComputersNames[] = { "defwidth", "defheight", "fullscreen", "cl_connectiontype", "cl_ticsperupdate", "cl_clientflags" };
+
+bool IsComputers(const std::string &name)
+{
+	if (SameName(name, "snd_sfxvolume") || SameName(name, "snd_musicvolume")) return false;
+	for (const char *prefix : kComputersPrefixes)
+		if (StartsWith(name, prefix)) return true;
+	for (const char *known : kComputersNames)
+		if (SameName(name, known)) return true;
+	return false;
+}
+
 // [Doruk-Aksoy] The values one old section scope holds, which the translations look up, rename and remove.
 class Scope
 {
@@ -238,23 +254,35 @@ private:
 	std::string m_game;
 };
 
-// [Doruk-Aksoy] GZDoom turns by motion * sensitivity * 16 on each axis and we by prescaled motion * sensitivity * 8 across and * 16 up, so each axis keeps its speed.
-void TranslateMouse(Scope &scope, double version, bool windows)
+// [Doruk-Aksoy] Sets our sensitivity and pitch so a mouse count turns as far as `across` and `up` did, which we reach by scaling it by 4 and 1 on Windows and by 3 and 2 elsewhere.
+void SetMouse(Scope &scope, double across, double up, bool windows, const char *from)
+{
+	const double sensitivity = across / (windows ? 4.0 : 3.0), pitch = scope.Number("m_pitch", 1);
+	if (sensitivity <= 0) return;
+	scope.Set("mouse_sensitivity", sensitivity, from);
+	scope.Set("m_pitch", pitch * up / (sensitivity * (windows ? 1.0 : 2.0)), from);
+	scope.Set("m_noprescale", 0, from);
+}
+
+// [Doruk-Aksoy] GZDoom since 2017 has a sensitivity per axis and scales no motion, where a turn across counts half of one up.
+void TranslateAxes(Scope &scope, double version, bool windows)
 {
 	const Incoming *x = scope.Find("m_sensitivity_x"), *y = scope.Find("m_sensitivity_y");
-	if (x == nullptr || y == nullptr) return;
-	const double turn = NumberOr(x->value, 2) * (version > 0 && version < 224 ? 0.5 : 1.0), look = NumberOr(y->value, 2);
-	const bool untouched = x->untouched && y->untouched;
-	const double acrossScale = windows ? 2.0 : 1.5, upScale = windows ? 1.0 : 2.0;
-	const double sensitivity = turn / acrossScale, pitch = scope.Number("m_pitch", 1);
-	scope.Remove("m_sensitivity_x");
-	scope.Remove("m_sensitivity_y");
-	scope.Remove("mouse_sensitivity");
-	scope.Remove("m_noprescale");
-	if (untouched || sensitivity <= 0) return;
-	scope.Set("mouse_sensitivity", sensitivity, "m_sensitivity_x");
-	scope.Set("m_pitch", pitch * look / (sensitivity * upScale), "m_sensitivity_y");
-	scope.Set("m_noprescale", 0, "m_sensitivity_x");
+	if (x == nullptr && y == nullptr) return;
+	const double turn = scope.Number("m_sensitivity_x", 2) * (version > 0 && version < 224 ? 1.0 : 2.0), look = scope.Number("m_sensitivity_y", 2);
+	const bool untouched = (x == nullptr || x->untouched) && (y == nullptr || y->untouched);
+	for (const char *name : { "m_sensitivity_x", "m_sensitivity_y", "mouse_sensitivity", "m_noprescale", "in_mouse" }) scope.Remove(name);
+	if (!untouched) SetMouse(scope, turn, look, windows, "m_sensitivity_x");
+}
+
+// [Doruk-Aksoy] Only Windows saves in_mouse, so an ini with one turned by Windows' scale.
+bool TranslateWindowsMouse(Scope &scope, bool windows)
+{
+	if (windows || scope.Find("in_mouse") == nullptr) return false;
+	scope.Remove("in_mouse");
+	const double sensitivity = scope.Number("mouse_sensitivity", 1);
+	if (scope.Number("m_noprescale", 0) == 0) SetMouse(scope, sensitivity * 4, sensitivity, windows, "mouse_sensitivity");
+	return true;
 }
 
 // [Doruk-Aksoy] We have no master volume, so the other two carry it.
@@ -338,8 +366,9 @@ void TranslateNumbers(Scope &scope, double version)
 
 void TranslateScope(Scope scope, const ImportSource &from, bool windows)
 {
+	if (from.kind == SourceKind::GZDoom) TranslateAxes(scope, from.version, windows);
+	TranslateWindowsMouse(scope, windows);
 	if (from.kind != SourceKind::GZDoom) return;
-	TranslateMouse(scope, from.version, windows);
 	TranslateVolume(scope);
 	TranslateWindow(scope);
 	TranslateBackend(scope);
@@ -475,7 +504,8 @@ void PlanSettings(ImportPlan &plan, const ConfigText &source, const ImportSource
 	for (const Incoming &in : all)
 	{
 		SettingInfo info;
-		if (IsDropped(from.kind, Entry{ in.name, in.value }) || !options.lookup(in.name, info) || info.home == SettingHome::None)
+		if (IsDropped(from.kind, Entry{ in.name, in.value }) || (options.carried && IsComputers(in.name))
+			|| !options.lookup(in.name, info) || info.home == SettingHome::None)
 		{
 			++plan.unavailable;
 			continue;
@@ -495,16 +525,13 @@ std::string KeyName(const std::string &key)
 	return StartsWith(key, "Key_") ? "#" + key.substr(4) : key;
 }
 
-// [Doruk-Aksoy] The old keys replace ours, but for a key of ours the old port left free and whose command only we have.
 void PlanKeys(ImportPlan &plan, const ConfigSectionText &keys, const ConfigText &current)
 {
 	ConfigSectionText &ours = PlanSection(plan, current, keys.name);
-	std::vector<Entry> merged;
-	for (const Entry &entry : keys.entries) merged.push_back(Entry{ KeyName(entry.key), entry.value });
-	plan.keys += merged.size();
-	for (const Entry &entry : ours.entries)
-		if (Lower(entry.value).find("fua_") != std::string::npos && FindEntry(merged, entry.key) == nullptr) merged.push_back(entry);
-	ours.entries = merged;
+	std::vector<Entry> imported;
+	for (const Entry &entry : keys.entries) imported.push_back(Entry{ KeyName(entry.key), entry.value });
+	plan.keys += imported.size();
+	ours.entries = ComputeMergedKeys(imported, ours.entries);
 }
 
 // [Doruk-Aksoy] Aliases are saved as Name and Command pairs, where an old one replaces ours of its name.
@@ -540,7 +567,7 @@ void PlanAliases(ImportPlan &plan, const ConfigSectionText &aliases, const Confi
 	}
 }
 
-void PlanGameSection(ImportPlan &plan, const ConfigSectionText &section, const std::string &rest, const ConfigText &current)
+void PlanGameSection(ImportPlan &plan, const ConfigSectionText &section, const std::string &rest, SourceKind kind, const ConfigText &current)
 {
 	if (EndsWith(rest, "Bindings"))
 	{
@@ -554,7 +581,7 @@ void PlanGameSection(ImportPlan &plan, const ConfigSectionText &section, const s
 		for (const Entry &entry : section.entries) SetValue(PlanSection(plan, current, section.name), entry.key, entry.value);
 		plan.modSettings += section.entries.size();
 	}
-	else if (SameName(rest, "PreferredWeaponOrder"))
+	else if (SameName(rest, "PreferredWeaponOrder") || (kind == SourceKind::Zandronum && EndsWith(rest, "WeaponSlots")))
 	{
 		for (const Entry &entry : section.entries) SetValue(PlanSection(plan, current, section.name), entry.key, entry.value);
 	}
@@ -595,20 +622,44 @@ std::string NameList(const std::vector<std::string> &names, size_t shown)
 
 } // namespace
 
-ImportSource ComputeImportSource(const ConfigText &text, const std::string &fileName)
+ImportSource ComputeImportSource(const ConfigText &text, const std::string &firstLine, const std::string &fileName)
 {
 	ImportSource source = { SourceKind::Unknown, 0 };
 	if (const std::string *version = FindValue(text, "LastRun", "Version")) source.version = std::atof(version->c_str());
 
+	const char *const line = "# This file was generated by ";
+	const std::string writer = StartsWith(firstLine, line) ? firstLine.substr(std::strlen(line)) : "";
 	const std::string name = Lower(fileName);
 	bool hasGame = false;
 	for (const ConfigSectionText &section : text) hasGame = hasGame || EndsWith(section.name, ".ConsoleVariables") || EndsWith(section.name, ".Bindings");
 
-	if (FindValue(text, "LastRun", "Version-fua") != nullptr) source.kind = SourceKind::Own;
-	else if (!hasGame) source.kind = SourceKind::Unknown;
-	else if (FindValue(text, "LastRun", "Version-ZANDRONUM") != nullptr || name.find("zandronum") != std::string::npos) source.kind = SourceKind::Zandronum;
-	else source.kind = SourceKind::GZDoom;
+	if (StartsWith(writer, "ForkUnderA")) source.kind = SourceKind::Own;
+	else if (StartsWith(writer, "Zandronum")) source.kind = SourceKind::Zandronum;
+	else if (StartsWith(writer, "UZDoom") || StartsWith(writer, "GZDoom")) source.kind = SourceKind::GZDoom;
+	else if (FindValue(text, "LastRun", "Version-fua") != nullptr || FindValue(text, "LastRun", "Version-FORKUNDERA") != nullptr) source.kind = SourceKind::Own;
+	else if (FindValue(text, "LastRun", "Version-ZANDRONUM") != nullptr) source.kind = SourceKind::Zandronum;
+	else if (name.empty()) source.kind = source.version >= 200 ? SourceKind::GZDoom : SourceKind::Unknown;
+	else if (hasGame) source.kind = name.find("zandronum") != std::string::npos ? SourceKind::Zandronum : SourceKind::GZDoom;
 	return source;
+}
+
+std::vector<configmerge::ConfigEntryText> ComputeMergedKeys(const std::vector<configmerge::ConfigEntryText> &imported, const std::vector<configmerge::ConfigEntryText> &ours)
+{
+	std::vector<Entry> merged = imported;
+	for (const Entry &entry : ours)
+		if (Lower(entry.value).find("fua_") != std::string::npos && FindEntry(merged, entry.key) == nullptr) merged.push_back(entry);
+	return merged;
+}
+
+bool ComputeMovedMouse(ConfigSectionText &global)
+{
+	std::vector<Incoming> all;
+	for (const Entry &entry : global.entries) all.push_back(Incoming{ "", entry.key, entry.value, entry.key, false });
+	Scope scope(all, "");
+	if (!TranslateWindowsMouse(scope, false)) return false;
+	global.entries.clear();
+	for (const Incoming &in : all) global.entries.push_back(Entry{ in.name, in.value });
+	return true;
 }
 
 bool ComputeSameSettingValue(const std::string &a, const std::string &b)
@@ -628,7 +679,7 @@ ImportPlan ComputeImportPlan(const ConfigText &source, const ImportSource &from,
 		if (SameName(section.name, "IWADSearch.Directories") || SameName(section.name, "FileSearch.Directories"))
 			PlanFolders(plan, section, current, options);
 		else if (SplitSection(section.name, game, rest))
-			PlanGameSection(plan, section, rest, current);
+			PlanGameSection(plan, section, rest, from.kind, current);
 	}
 	return plan;
 }

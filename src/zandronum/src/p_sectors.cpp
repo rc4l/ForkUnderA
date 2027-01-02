@@ -958,43 +958,6 @@ bool P_AlignFlat (int linenum, int side, int fc)
 
 //==========================================================================
 //
-// P_BuildPolyBSP
-//
-//==========================================================================
-static FNodeBuilder::FLevel PolyNodeLevel;
-static FNodeBuilder PolyNodeBuilder(PolyNodeLevel);
-
-void subsector_t::BuildPolyBSP()
-{
-	assert((BSP == NULL || BSP->bDirty) && "BSP computed more than once");
-
-	// Set up level information for the node builder.
-	PolyNodeLevel.Sides = sides;
-	PolyNodeLevel.NumSides = numsides;
-	PolyNodeLevel.Lines = lines;
-	PolyNodeLevel.NumLines = numlines;
-
-	// Feed segs to the nodebuilder and build the nodes.
-	PolyNodeBuilder.Clear();
-	PolyNodeBuilder.AddSegs(firstline, numlines);
-	for (FPolyNode *pn = polys; pn != NULL; pn = pn->pnext)
-	{
-		PolyNodeBuilder.AddPolySegs(&pn->segs[0], (int)pn->segs.Size());
-	}
-	PolyNodeBuilder.BuildMini(false);
-	if (BSP == NULL)
-	{
-		BSP = new FMiniBSP;
-	}
-	PolyNodeBuilder.ExtractMini(BSP);
-	for (unsigned int i = 0; i < BSP->Subsectors.Size(); ++i)
-	{
-		BSP->Subsectors[i].sector = sector;
-	}
-}
-
-//==========================================================================
-//
 //
 //
 //==========================================================================

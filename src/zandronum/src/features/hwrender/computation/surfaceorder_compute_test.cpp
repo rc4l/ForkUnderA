@@ -211,6 +211,17 @@ TEST(SurfaceOrder, EqualStateSortsTogether)
 	EXPECT_FALSE(ComputePiecesBefore(b, a));   // neither before the other: they may batch
 }
 
+// [Doruk-Aksoy] One batch's pieces lie in the buffer as they do on the map, so a view's walk reaches them in few runs; the place never splits a batch.
+TEST(SurfaceOrder, OneBatchsPiecesGoByPlace)
+{
+	ScenePiece near1 = Piece(0, kMatA, kTexA), far1 = Piece(0, kMatA, kTexA), other = Piece(0, kMatA, kTexB);
+	near1.place = 1; far1.place = 900; other.place = 0;
+	EXPECT_TRUE(ComputePiecesBefore(near1, far1));
+	EXPECT_FALSE(ComputePiecesBefore(far1, near1));
+	EXPECT_TRUE(ComputePiecesBefore(far1, other));
+	EXPECT_FALSE(ComputePiecesBefore(other, near1));
+}
+
 // [rc4l] Base texture is the secondary key and it is not cosmetic. Two surfaces with different base
 // textures can resolve to the SAME material at bake time, because an animation is at some frame when
 // the mesh is built -- and merged into one batch they are then re-resolved every frame from whichever
@@ -301,7 +312,8 @@ TEST(SurfaceOrder, LayersCountTheLevelPlanesBetweenAnItemAndAnEyeAboveThem)
 	};
 	int layers[6];
 	bool planes[6];
-	ComputeBlendLayers(spans, 6, 0.f, layers, planes);
+	std::vector<BlendPiece> pieces;
+	ComputeBlendLayers(spans, 6, { 0.f, 0.f, 0.f }, 0, layers, planes, pieces);
 	const int wantLayers[6] = { 0, 1, 1, 0, 0, 0 };
 	const bool wantPlanes[6] = { true, false, false, false, true, false };
 	for (int i = 0; i < 6; i++) { EXPECT_EQ(wantLayers[i], layers[i]) << i; EXPECT_EQ(wantPlanes[i], planes[i]) << i; }
@@ -317,7 +329,8 @@ TEST(SurfaceOrder, AnEyeUnderThePlaneCountsWhatIsAboveIt)
 	};
 	int layers[4];
 	bool planes[4];
-	ComputeBlendLayers(spans, 4, -120.f, layers, planes);
+	std::vector<BlendPiece> pieces;
+	ComputeBlendLayers(spans, 4, { 0.f, 0.f, -120.f }, 0, layers, planes, pieces);
 	EXPECT_EQ(1, layers[1]);
 	EXPECT_EQ(0, layers[2]);
 	EXPECT_EQ(1, layers[3]);
@@ -335,7 +348,8 @@ TEST(SurfaceOrder, OnlyLevelSurfacesAreSplittingPlanes)
 	};
 	int layers[4];
 	bool planes[4];
-	ComputeBlendLayers(spans, 4, 0.f, layers, planes);
+	std::vector<BlendPiece> pieces;
+	ComputeBlendLayers(spans, 4, { 0.f, 0.f, 0.f }, 0, layers, planes, pieces);
 	EXPECT_FALSE(planes[0]);
 	EXPECT_FALSE(planes[1]);
 	EXPECT_EQ(0, layers[2]);
@@ -349,8 +363,83 @@ TEST(SurfaceOrder, CoplanarPiecesCountOnce)
 	const BlendSpan spans[3] = { Span(-80.f, -80.f, true), Span(-80.f, -80.f, true), Span(-154.f, -130.f, false) };
 	int layers[3];
 	bool planes[3];
-	EXPECT_EQ(1, ComputeBlendLayers(spans, 3, 0.f, layers, planes));
+	std::vector<BlendPiece> pieces;
+	EXPECT_EQ(1, ComputeBlendLayers(spans, 3, { 0.f, 0.f, 0.f }, 0, layers, planes, pieces));
 	EXPECT_EQ(1, layers[2]);
+}
+
+// [Doruk-Aksoy] Ar Luminae's glass statue: a tree behind it reaches above and below its slabs, and drawn whole it covered them.
+TEST(SurfaceOrder, ASpriteAcrossPlanesIsCutAtEach)
+{
+	const FlatFootprint statue = { 90.f, 110.f, -10.f, 10.f }, tree = { 290.f, 310.f, -20.f, 20.f };
+	BlendSpan spans[4] = { { 110.f, 110.f, true, false, statue }, { 120.f, 120.f, true, false, statue }, { 100.f, 200.f, false, true, tree }, { 130.f, 200.f, false, true, tree } };
+	int layers[4];
+	bool planes[4];
+	std::vector<BlendPiece> pieces;
+	EXPECT_EQ(2, ComputeBlendLayers(spans, 4, { 0.f, 0.f, 137.f }, 8, layers, planes, pieces));
+	EXPECT_EQ(-1, layers[2]);
+	EXPECT_EQ(0, layers[3]);
+	ASSERT_EQ(3u, pieces.size());
+	const float wantLo[3] = { 100.f, 110.f, 120.f }, wantHi[3] = { 110.f, 120.f, 200.f };
+	const int wantLayer[3] = { 2, 1, 0 };
+	for (int i = 0; i < 3; i++)
+	{
+		EXPECT_EQ(2, pieces[i].item) << i;
+		EXPECT_FLOAT_EQ(wantLo[i], pieces[i].lo) << i;
+		EXPECT_FLOAT_EQ(wantHi[i], pieces[i].hi) << i;
+		EXPECT_EQ(wantLayer[i], pieces[i].layer) << i;
+	}
+	// [Doruk-Aksoy] With no room for its pieces it goes whole, on the eye's side.
+	ComputeBlendLayers(spans, 4, { 0.f, 0.f, 137.f }, 2, layers, planes, pieces);
+	EXPECT_EQ(0, layers[2]);
+	EXPECT_TRUE(pieces.empty());
+}
+
+// [Doruk-Aksoy] A plane off to the side or behind what is seen splits nothing, and under one that does the far floors count too.
+TEST(SurfaceOrder, APlaneInFrontOfNothingCutsNothing)
+{
+	const FlatFootprint aside = { 90.f, 110.f, 200.f, 220.f }, tree = { 290.f, 310.f, -20.f, 20.f };
+	const BlendSpan spans[2] = { { 110.f, 110.f, true, false, aside }, { 100.f, 200.f, false, true, tree } };
+	int layers[2];
+	bool planes[2];
+	std::vector<BlendPiece> pieces;
+	EXPECT_EQ(0, ComputeBlendLayers(spans, 2, { 0.f, 0.f, 137.f }, 8, layers, planes, pieces));
+	EXPECT_TRUE(planes[0]);
+	EXPECT_EQ(0, layers[1]);
+	EXPECT_TRUE(pieces.empty());
+}
+
+// [Doruk-Aksoy] Ar Luminae's glowing steps: a corpse on the ground past a step was painted over it, as the step kept a plane's place ahead of its layer though distance was left to order it.
+TEST(SurfaceOrder, APlaneLeftToDistanceCoversWhatLiesPastIt)
+{
+	const FlatFootprint step = { 90.f, 120.f, -16.f, 16.f }, past = { 190.f, 210.f, -10.f, 10.f };
+	BlendSpan spans[2] = { { 110.f, 110.f, true, false, step, 11000.f }, { 20.f, 50.f, false, true, past, 50000.f } };
+	spans[1].lined = true;
+	spans[1].line = { 200.f, -10.f, 200.f, 10.f };
+	int layers[2];
+	bool planes[2];
+	std::vector<BlendPiece> pieces;
+	EXPECT_EQ(0, ComputeBlendLayers(spans, 2, { 0.f, 0.f, 137.f }, 8, layers, planes, pieces));
+	EXPECT_FALSE(planes[0]);
+	TranslucentDraw glow = Sprite(spans[0].dist, 2, 0), corpse = Sprite(spans[1].dist, 1, 10);
+	glow.layer = layers[0]; glow.plane = planes[0];
+	corpse.layer = layers[1]; corpse.plane = planes[1];
+	EXPECT_TRUE(ComputeDrawsBefore(corpse, glow));
+	EXPECT_FALSE(ComputeDrawsBefore(glow, corpse));
+}
+
+TEST(SurfaceOrder, WhatMayStandBetweenIsOnTheWayToTheItem)
+{
+	const FlatFootprint item = { 90.f, 110.f, -10.f, 10.f };
+	EXPECT_TRUE(ComputeMayStandBetween(0.f, 0.f, item, { 40.f, 60.f, -5.f, 5.f }));
+	EXPECT_TRUE(ComputeMayStandBetween(0.f, 0.f, item, { 80.f, 85.f, 9.f, 30.f }));
+	EXPECT_TRUE(ComputeMayStandBetween(50.f, 0.f, item, { 0.f, 100.f, -100.f, 100.f }));
+	EXPECT_FALSE(ComputeMayStandBetween(0.f, 0.f, item, { 40.f, 60.f, 11.f, 30.f }));
+	EXPECT_FALSE(ComputeMayStandBetween(0.f, 0.f, item, { 121.f, 140.f, -5.f, 5.f }));
+	EXPECT_FALSE(ComputeMayStandBetween(0.f, 0.f, item, { -60.f, -40.f, -5.f, 5.f }));
+	EXPECT_FALSE(ComputeMayStandBetween(0.f, 0.f, { 90.f, 110.f, 90.f, 110.f }, { 70.f, 90.f, 0.f, 20.f }));
+	EXPECT_TRUE(ComputeMayStandBetween(100.f, 0.f, item, { 100.f, 100.f, 0.f, 0.f }));
+	EXPECT_FALSE(ComputeMayStandBetween(100.f, -50.f, item, { 121.f, 140.f, -60.f, 0.f }));
 }
 
 namespace { struct P3 { float x, y, z, u; }; }

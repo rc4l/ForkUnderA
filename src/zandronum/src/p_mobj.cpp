@@ -167,6 +167,7 @@
 #include "features/teleport-dests/teleportdests.h"	// [Doruk-Aksoy] the level's teleport exits
 #include "features/actor-refs/actorrefs.h"	// [Doruk-Aksoy] GivenTid, ActorOfRef, the index
 #include "features/actor-refs/netrefs.h"	// [Doruk-Aksoy] NoteNewBody
+#include "features/accurate-aim/accurateaim.h"	// [Doruk-Aksoy] sv_accuratecrosshair
 #include <cstring>
 
 // [Doruk-Aksoy] The old-save remap names today's bits by value, so each must still be the flag it says.
@@ -8852,6 +8853,13 @@ AActor *P_SpawnPlayerMissile (AActor *source, fixed_t x, fixed_t y, fixed_t z,
 		// Do not fire beneath the floor.
 		// [MGOOOOOO] Nor over the ceiling when reversed.
 		z = zx::reversegravity::SpawnClampZ (source, z, type);
+	}
+	// [Doruk-Aksoy] Ported from qzandronum@00b3f50b41ed12a24fd49211eba9179669b48cc1: under sv_accuratecrosshair the missile turns from its muzzle to what the eye sees along its aim.
+	if (zx::accurateaim::Active (source))
+	{
+		const zx::accurateaim::Aim turned = zx::accurateaim::MissileFromMuzzle (source, { an, pitch }, source->x + x, source->y + y, z, GetDefaultByType (type->GetReplacement ()));
+		an = turned.angle;
+		pitch = turned.pitch;
 	}
 	AActor *MissileActor = P_SpawnBeside (source, type, source->x + x, source->y + y, z, ALLOW_REPLACE);
 	if (pMissileActor) *pMissileActor = MissileActor;

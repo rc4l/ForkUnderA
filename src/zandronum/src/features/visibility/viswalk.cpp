@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <cstddef>
 #include "features/gamecopy/decals.h"   // [rc4l] which sides carry decals
+#include "features/jobs/computation/laneonce_compute.h"
 #include "features/gamecopy/polyobjs.h"   // [rc4l] the polyobject BSPs the fill copied
 #include "features/gamecopy/seen.h"   // [rc4l] the seen bits the walk marks
 #include "features/gamecopy/level.h"   // [rc4l] the level as the render copy holds it
@@ -21,7 +22,7 @@
 #include "features/visibility/computation/walkslices_compute.h"
 #include "features/jobs/jobs.h"   // [rc4l] the pool a sliced walk runs on
 #include "features/jobs/computation/sharedarray_compute.h"   // [rc4l] the marks a walk's lanes share
-#include "features/jobs/computation/joinparts_compute.h"   // [Doruk-Aksoy] Part, each chunk's ids on lines of its own
+#include "features/jobs/computation/orderedmarks_compute.h"   // [Doruk-Aksoy] the ranks several slices reached, in order
 #include "features/horizon/horizon.h"   // [rc4l] OwnsSky
 #include "features/levelmesh/wallcache.h"   // [rc4l] the backend's walk bits and sky surfaces
 #include "features/levelmesh/flatmesh.h"    // [rc4l] the stacked views, and the scene nesting a stacked view's sprites are captured in
@@ -65,7 +66,8 @@
 #include <string.h>
 #include <algorithm>
 #include <atomic>
-#include <map>
+#include <memory>
+#include <unordered_map>
 #include <vector>
 #include "features/telemetry/telemetry.h"
 
@@ -73,6 +75,8 @@
 CVAR(Int, fua_vis_slices, -1, CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
 // [rc4l] Move the player's walk's slice edges walk to walk so each slice has about the same work.
 CVAR(Bool, fua_vis_balance, true, CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
+// [Doruk-Aksoy] Slice the walks of camera textures, stacks, skyboxes, mirrors and line portals too, once one is big enough to be worth it.
+CVAR(Bool, fua_vis_viewslices, true, CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
 EXTERN_CVAR(Bool, r_noskyboxes)
 EXTERN_CVAR(Bool, r_mirrors)
 EXTERN_CVAR(Bool, r_mirror_envmap)
@@ -152,7 +156,19 @@ bool g_deriving = false;
 ClipRanges g_clip;
 const int kMaxSlices = 64;
 // [rc4l] The player's walk's slice edges as fractions of the open view, and the work each slice did last walk.
-std::vector<double> g_sliceEdges, g_sliceNext;
+std::vector<double> g_sliceNext;
+// [Doruk-Aksoy] What one view's walk leaves its next: its slices' edges, the segs it tried and the seg its view area switched at; and, for fua_vis_report, its walks since the last and what they took.
+struct ViewSlices
+{
+	std::vector<double> edges;
+	long long tried = 0;
+	seg_t *transfer = NULL;
+	int walks = 0, slices = 0;
+	double ms = 0, slowestMs = 0, sliceMs = 0;
+};
+ViewSlices g_playerSlices;
+// [Doruk-Aksoy] Every other view's, by ComputeViewKey.
+std::unordered_map<unsigned long long, ViewSlices> g_viewSlices;
 std::vector<long long> g_sliceWork;
 // [rc4l] Sectors in the order the walk first reached them, as GL's RenderThings takes them.
 std::vector<sector_t *> g_sectorOrder;
@@ -160,6 +176,8 @@ long long g_viewx = 0, g_viewy = 0;
 // [rc4l] Every walk's subsectors, sidedefs and sectors since the player's last derived walk, stamped with that walk's frame, and the sidedefs and sectors as lists in index order, made when first asked for.
 zx::jobs::SharedArray<unsigned> g_subSeen, g_sideSeen, g_sectorSeen;
 std::vector<int> g_seenSides, g_seenSectors;
+// [Doruk-Aksoy] Those stamped since the lists were last made, noted by each walk as it stamps them, where looking through every stamp of the level took longer than a small walk.
+zx::jobs::OrderedMarks g_sideNoted, g_sectorNoted;
 // [rc4l] The sidedefs with decals the last walk saw, each once, in index order.
 std::vector<int> g_decalSides;
 unsigned g_seenFrame = 1;
@@ -168,10 +186,6 @@ bool g_seenListsReady = false;
 std::vector<unsigned char> g_lineDone;
 const int kNoSkyDraw = 89;   // [rc4l] gl_sky.cpp's NoSkyDraw sector special
 
-// [rc4l] The player's walk's flats pass: subsectors GL processed (SSRF_PROCESSED), render sectors processed, and the stacked planes facing the eye.
-zx::jobs::SharedArray<unsigned char> g_subProcessed;
-std::vector<unsigned char> g_secProcessed;
-std::vector<sector_t *> g_planeStacks[2];
 // [rc4l] The portals the player's last derived walk looked into, and its eye.
 std::vector<PortalView> g_playerPortals;
 long long g_playerX = 0, g_playerY = 0;
@@ -179,10 +193,6 @@ long long g_playerX = 0, g_playerY = 0;
 std::vector<CoverageNode> g_coverageNodes;
 std::vector<unsigned char> g_covered, g_nodeCovered;
 std::vector<int> g_coveredList;   // [Doruk-Aksoy] the subsectors g_covered marks, once each, which the node marks climb from
-// [rc4l] ProcessSectorStacks' validcount, per subsector.
-std::vector<unsigned> g_subStamp;
-unsigned g_subStampNow = 0;
-
 // [rc4l] What the player's walks cost since the last report, the main view's and its portal views' apart, since a frame capped by vsync hides both.
 int g_timedWalks = 0;
 double g_walkMs = 0, g_walkMaxMs = 0, g_portalWalkMs = 0;
@@ -199,15 +209,16 @@ bool HasTexture(side_t *side, int part)
 }
 
 // [rc4l] A sector whose change re-bakes something a walk reached, and the control sectors of the 3D floors in it, which re-bake it with them.
-void SeeSector(const sector_t *s)
+void SeeSector(const sector_t *s, std::vector<int> &seen)
 {
 	if (s == NULL) return;
 	const int i = s->sectornum;
 	if (g_sectorSeen.Load(i) == g_seenFrame) return;
 	g_sectorSeen.Store(i, g_seenFrame);
+	seen.push_back(i);
 	const sector_t &real = sectors[i];
 	if (real.e == NULL) return;
-	for (unsigned k = 0; k < real.e->rcXFloor.ffloors.Size(); k++) SeeSector(real.e->rcXFloor.ffloors[k]->model);
+	for (unsigned k = 0; k < real.e->rcXFloor.ffloors.Size(); k++) SeeSector(real.e->rcXFloor.ffloors[k]->model, seen);
 }
 
 // [rc4l] gl_CheckClip's question, with the heights read from the planes as GL reads them.
@@ -616,7 +627,7 @@ struct DeriveCandidate
 	int first, count;
 };
 
-// [rc4l] One slice of a walk: a clipper open only over its share of the view, its own view area, the ranks it reached in order when it is the walk's only slice, its sky-wall candidates in walk order and their events, and what it counted.
+// [rc4l] One slice of a walk: a clipper open only over its share of the view, its own view area, the ranks it reached in order, its sky-wall candidates in walk order and their events, and what it counted.
 struct Slice
 {
 	ClipRanges clip;
@@ -626,6 +637,7 @@ struct Slice
 	std::vector<SkyEvent> events;
 	size_t cursor;
 	long long tried, facing, open;
+	double ms;
 	// [rc4l] The first line into a height transfer it saw, by walk key, which decides the walk's view area.
 	unsigned long long firstTransfer;
 	seg_t *firstTransferSeg;
@@ -633,44 +645,50 @@ struct Slice
 	std::vector<int> mapLines;
 	std::vector<int> drawnSubs;
 	std::vector<int> drawnSectors;
-	// [rc4l] The node children it passed over though a seg under them showed in it, and those it entered only because it was told to.
-	std::vector<LeakBox> leaks;
+	// [Doruk-Aksoy] The sidedefs it saw, each as often as a seg of it showed, and the sidedefs and sectors it was the first to see this frame, or among them.
+	std::vector<int> sides, seenSides, seenSectors;
 	// [rc4l] The sidedefs it saw that carry decals, each as often as a seg of it showed.
 	std::vector<int> decalSides;
 };
 
-// [rc4l] Each vertex's pseudo-angle on one lane this walk, stamped with the walk, the stamp beside the angle so a vertex costs one cache miss.
-struct VertAngle { unsigned stamp, angle; };
-std::vector<std::vector<VertAngle> > g_laneAngles;
+// [Doruk-Aksoy] What turns most segs down, packed: its ends (raw) and what it is; a seg, its vertices and its side are read only for one that shows.
+enum : unsigned char { kSegNoLine = 1, kSegMoves = 2 };   // [Doruk-Aksoy] a miniseg, and an end a polyobject carries, read where it stands
+struct WalkSeg { long long x1, y1, x2, y2; unsigned char kind; };
+std::vector<WalkSeg> g_segEnds;
+// [Doruk-Aksoy] A node as the walk reads it: its partition, its children's boxes (ComputeWalkBoxes), its children (a subsector as ~index) and their subsector counts.
+struct WalkNode { fixed_t x, y, dx, dy; int box[2][4], child[2], leaves[2]; };
+std::vector<WalkNode> g_walkNodes;
 std::vector<Slice> g_slices;
-// [rc4l] Per node its subsector count, which numbers a subsector by its place in the front-to-back order, and per subsector its sector.
-std::vector<int> g_leaves, g_subSector;
+// [rc4l] Per subsector its sector.
+std::vector<int> g_subSector;
 // [rc4l] Per node and per subsector the node above it and which of its children it is (parent * 2 + child), -1 at the root.
 std::vector<int> g_nodeUp, g_subUp;
 // [rc4l] The seg the player's last sliced walk switched its view area at, guessed to be where this one does.
 seg_t *g_lastTransfer = NULL;
 int g_transferReruns = 0;
-// [rc4l] Per rank the subsector there and the walk that last reached it; per subsector that walk, its flags and its view areas; per sidedef the walk that last saw it.
-zx::jobs::SharedArray<unsigned> g_rankWalked, g_subWalked, g_sideWalked;
+// [rc4l] Per rank the subsector there; per subsector its flags and its view areas that walk (SubState).
+zx::jobs::OrderedMarks g_ranks;   // [Doruk-Aksoy] the ranks a replay is about to visit
 // [rc4l] The walk a rank last had a sky or stacked wall candidate in, so the replay skips the ranks that have none without asking every slice.
 zx::jobs::SharedArray<unsigned> g_rankDerived;
 zx::jobs::SharedArray<int> g_rankSub;
-zx::jobs::SharedArray<unsigned char> g_subFlags, g_subAreaIn, g_subAreaOut;
+zx::jobs::SharedArray<unsigned> g_subState;
+unsigned SubState(unsigned char flags, area_t in, area_t out) { return flags | (unsigned)in << 8 | (unsigned)out << 16; }
 // [rc4l] Per linedef the walk key of the first seg a deriving walk saw of it, under the walk's epoch: GL builds a line's walls from that seg alone.
 zx::jobs::SharedArray<unsigned long long> g_lineFirst;
 unsigned g_walkStamp = 0;
-// [rc4l] Per node child (node * 2 + child) the segs under it with an end past its box (ComputeLeakySegs), whether it has any, whether slices enter it whatever the clipper says, and the walk that last entered it by its own test; and the children forced now.
-std::vector<int> g_leakStart, g_leakSegs;
-std::vector<unsigned char> g_boxWatch, g_boxForced;
-zx::jobs::SharedArray<unsigned> g_boxEntered;
-std::vector<int> g_forcedNow;
-int g_leakReruns = 0;
-
 // [rc4l] Per sector the walk that last put it in g_sectorOrder.
 std::vector<unsigned> g_sectorWalked;
-// [rc4l] Each polyobject subsector's segs numbered in the order its BSP is walked front to back from this walk's eye, so every slice keys them alike.
-std::map<int, std::vector<unsigned short> > g_polyPos;
-// [rc4l] The ids a sliced walk marked in its walk bits, for the slot's next clear.
+// [Doruk-Aksoy] A polyobject subsector's BSP and its segs numbered in the order it is walked front to back from this walk's eye, so every slice keys them alike.
+struct PolyWalk
+{
+	zx::jobs::LaneOnce once;
+	const FMiniBSP *bsp = NULL;
+	std::vector<unsigned short> pos;
+};
+// [Doruk-Aksoy] By gamecopy::PolyCellOf, each made by the first slice to enter its subsector; g_polyWalk numbers the walks.
+std::vector<std::unique_ptr<PolyWalk> > g_polyWalks;
+unsigned g_polyWalk = 0;
+// [rc4l] The subsectors, then the sidedefs, a walk reached, for its slot.
 std::vector<int> g_published;
 // [rc4l] The level the arrays above were sized for.
 int g_arraysFor[6] = { -1, -1, -1, -1, -1, -1 };
@@ -694,31 +712,43 @@ void SetSeen(zx::gamecopy::SeenKind kind, int index, bool direct, std::vector<in
 	else later.push_back(index);
 }
 
-// [rc4l] A slice's walk on one lane: the slice, the lane's vertex angles, and whether it is the walk's only slice, on the main thread, which marks what it sees itself and keeps its own view area; slices instead switch from `initial` to `switchTo` at `switchKey`, where the walk found its first line into a height transfer.
+// [rc4l] A slice's walk on one lane: the slice, and whether it is the walk's only slice, on the main thread, which marks what it sees itself and keeps its own view area; slices instead switch from `initial` to `switchTo` at `switchKey`, where the walk found its first line into a height transfer.
 struct ClipWalk
 {
 	Slice *slice;
-	VertAngle *angles;
 	bool direct;
 	unsigned long long switchKey;
 	area_t initial, switchTo;
+	int index, count;   // [Doruk-Aksoy] which slice of how many
 };
 
+unsigned EyeAngle(long long x, long long y) { return ComputePseudoAngle((double)(x - g_viewx), (double)(y - g_viewy)); }
+
 // [rc4l] From the copy's vertices, which a polyobject's blend moves.
-unsigned ClipAngle(const ClipWalk &w, vertex_t *v)
+unsigned VertexAngle(const vertex_t *v) { return EyeAngle(v->rc.x.Raw(), v->rc.y.Raw()); }
+
+// [Doruk-Aksoy] The pseudo-angles of the level's segs one after another, an end the last seg shared not worked out again, as a subsector's segs run on.
+struct SegAngles
 {
-	// [Doruk-Aksoy] By address, since a polyobject's split vertex lies outside vertexes and GCC divides v - vertexes as if it were inside.
-	const ptrdiff_t i = zx::gamecopy::ComputeIndexIn(v, vertexes, numvertexes);
-	if (i < 0)
-		return ComputePseudoAngle((double)(v->rc.x - g_viewx).Raw(), (double)(v->rc.y - g_viewy).Raw());
-	VertAngle &va = w.angles[i];
-	if (va.stamp != g_walkStamp)
+	long long x = 0, y = 0;
+	unsigned angle = 0;
+	bool have = false;
+	// [rc4l] From the seg's v2 to its v1, as the clipper takes a seg facing the eye.
+	void Of(int seg, unsigned &start, unsigned &end)
 	{
-		va.stamp = g_walkStamp;
-		va.angle = ComputePseudoAngle((double)(v->rc.x - g_viewx).Raw(), (double)(v->rc.y - g_viewy).Raw());
+		const WalkSeg &s = g_segEnds[seg];
+		if (s.kind & kSegMoves)
+		{
+			start = VertexAngle(segs[seg].v2);
+			end = VertexAngle(segs[seg].v1);
+			have = false;
+			return;
+		}
+		end = have && s.x1 == x && s.y1 == y ? angle : EyeAngle(s.x1, s.y1);
+		start = angle = EyeAngle(x = s.x2, y = s.y2);
+		have = true;
 	}
-	return va.angle;
-}
+};
 
 bool BoxVisible(const ClipRanges &clip, const fixed_t *bbox)
 {
@@ -752,40 +782,44 @@ void NoteLineSeg(int line, unsigned long long key, bool direct)
 	if (((old ^ key) & kKeyEpochMask) != 0 || key < old) g_lineFirst.Store(line, key);
 }
 
-// [rc4l] AddLine: whether the slice sees the seg, what a seen one hides, and what seeing it marks; `polyPass` is the polyobjects' own BSP, the level's segs leaving a polyobject's sides to it as GL's DoSubsector does.
-void ClipSeg(ClipWalk &w, seg_t *seg, bool polyPass, subsector_t *sub, sector_t *front, int rank, int pos, bool &drawn)
+// [Doruk-Aksoy] Whether a mirror's walk leaves the seg out; a miniseg has no line to test, so it goes by its own ends.
+bool MirrorSkipsSeg(const seg_t *seg) { return seg->linedef != NULL ? MirrorSkipsLine(seg->linedef) : BehindMirror(seg->v1) && BehindMirror(seg->v2); }
+
+// [Doruk-Aksoy] Whether a seg between these angles faces the eye and shows past the slice's clipper.
+bool SegShows(Slice &slice, unsigned startAngle, unsigned endAngle)
 {
-	// [Doruk-Aksoy] A miniseg has no line to test, so it goes by its own ends.
-	if (g_spec.mirror != NULL && (seg->linedef != NULL ? MirrorSkipsLine(seg->linedef) : BehindMirror(seg->v1) && BehindMirror(seg->v2))) return;
-	const unsigned startAngle = ClipAngle(w, seg->v2);
-	const unsigned endAngle = ClipAngle(w, seg->v1);
-	Slice &slice = *w.slice;
 	slice.tried++;
 	// [rc4l] Backface culling: GL draws a seg only from its front.
-	if (startAngle - endAngle < 0x80000000u) return;
+	if (startAngle - endAngle < 0x80000000u) return false;
 	slice.facing++;
+	return slice.clip.SafeCheckRange(startAngle, endAngle);
+}
+
+// [rc4l] AddLine: what a seg the slice sees (SegShows) hides, and what seeing it marks; `polyPass` is the polyobjects' own BSP, the level's segs leaving a polyobject's sides to it as GL's DoSubsector does.
+void SeeSeg(ClipWalk &w, seg_t *seg, unsigned startAngle, unsigned endAngle, bool polyPass, subsector_t *sub, sector_t *front, int rank, int pos, bool &drawn)
+{
+	Slice &slice = *w.slice;
 	if (!polyPass && seg->sidedef != NULL && (seg->sidedef->rc.Flags & WALLF_POLYOBJ)) return;
 	if (seg->sidedef == NULL)
 	{
-		if (!drawn && slice.clip.SafeCheckRange(startAngle, endAngle)) { drawn = true; SetSeen(zx::gamecopy::kSeenSubsector, int(sub - subsectors), w.direct, slice.drawnSubs); }
+		if (!drawn) { drawn = true; SetSeen(zx::gamecopy::kSeenSubsector, int(sub - subsectors), w.direct, slice.drawnSubs); }
 		return;
 	}
-	if (!slice.clip.SafeCheckRange(startAngle, endAngle)) return;
 	slice.open++;
 	if (!drawn) { drawn = true; SetSeen(zx::gamecopy::kSeenSubsector, int(sub - subsectors), w.direct, slice.drawnSubs); }
 	const int side = int(seg->sidedef - sides);
-	g_sideWalked.Store(side, g_walkStamp);
+	slice.sides.push_back(side);
 	int decals;
 	if (zx::gamecopy::SideDecals(side, decals) != NULL) slice.decalSides.push_back(side);
 	if (g_sideSeen.Load(side) != g_seenFrame)
 	{
 		g_sideSeen.Store(side, g_seenFrame);
-		SeeSector(seg->frontsector);
-		SeeSector(seg->backsector);
+		slice.seenSides.push_back(side);
+		SeeSector(seg->frontsector, slice.seenSectors);
+		SeeSector(seg->backsector, slice.seenSectors);
 		// [Doruk-Aksoy] The far sector cuts a one-sided window, so its move bakes this wall again.
-		if (zx::surfaces::IsPortalWindow(seg)) SeeSector(lines[seg->linedef->rc.portaldest].frontsector);
+		if (zx::surfaces::IsPortalWindow(seg)) SeeSector(lines[seg->linedef->rc.portaldest].frontsector, slice.seenSectors);
 	}
-	if (w.direct && g_spec.slot >= 0) zx::levelmesh::NoteSlotVisible(g_spec.slot, numsubsectors + side);
 	const bool polyobj = (seg->sidedef->rc.Flags & WALLF_POLYOBJ) != 0;
 	const unsigned long long key = WalkKey(rank, pos);
 	sector_t bs;
@@ -823,43 +857,87 @@ void ClipSeg(ClipWalk &w, seg_t *seg, bool polyPass, subsector_t *sub, sector_t 
 	g_rankDerived.Store(rank, g_walkStamp);
 }
 
+// [rc4l] Number a polyobject BSP's segs in the order it is walked front to back from the eye.
+void NumberPolySegs(void *node, const FMiniBSP *poly, std::vector<unsigned short> &pos, int &next)
+{
+	while (!((size_t)node & 1))
+	{
+		node_t *bsp = (node_t *)node;
+		const int side = R_PointOnSide(viewx, viewy, bsp);
+		NumberPolySegs(bsp->children[side], poly, pos, next);
+		node = bsp->children[side ^ 1];
+	}
+	const subsector_t *leaf = (subsector_t *)((BYTE *)node - 1);
+	for (DWORD i = 0; i < leaf->numlines; i++)
+		if (leaf->firstline[i].linedef) pos[leaf->firstline + i - &poly->Segs[0]] = (unsigned short)next++;
+}
+
+// [Doruk-Aksoy] A polyobject BSP's root as a node's child: its last node, or its one subsector.
+void *PolyRoot(const FMiniBSP &poly)
+{
+	return poly.Nodes.Size() == 0 ? (void *)((BYTE *)&poly.Subsectors[0] + 1) : (void *)&poly.Nodes.Last();
+}
+
+// [Doruk-Aksoy] A polyobject cell's BSP numbered from this walk's eye, by the first slice to ask.
+const PolyWalk &PolyWalkIn(int cell)
+{
+	PolyWalk &poly = *g_polyWalks[cell];
+	poly.once.Ensure(g_polyWalk, [&] {
+		poly.bsp = &zx::gamecopy::PolyBSPIn(cell);
+		poly.pos.assign(poly.bsp->Segs.Size() + 1, 0);
+		int next = 0;
+		NumberPolySegs(PolyRoot(*poly.bsp), poly.bsp, poly.pos, next);
+	});
+	return poly;
+}
+
+// [Doruk-Aksoy] Starts a walk's polyobject BSPs over, before any slice enters one.
+void PreparePolyobjs()
+{
+	g_polyWalk++;
+	while ((int)g_polyWalks.size() < zx::gamecopy::PolyCells()) g_polyWalks.emplace_back(new PolyWalk());
+}
+
 // [rc4l] UnclipSubsector: a subsector a stacked view's portal covers was seen from the other side, so the clipper opens over its segs.
 void UnclipSubsector(ClipWalk &w, subsector_t *sub)
 {
-	seg_t *seg = sub->firstline;
-	for (int count = sub->numlines; count--; seg++)
+	const int first = int(sub->firstline - segs);
+	SegAngles angles;
+	for (int i = 0; i < (int)sub->numlines; i++)
 	{
-		const unsigned startAngle = ClipAngle(w, seg->v2);
-		const unsigned endAngle = ClipAngle(w, seg->v1);
+		unsigned startAngle, endAngle;
+		angles.Of(first + i, startAngle, endAngle);
 		if (startAngle - endAngle >= 0x80000000u) w.slice->clip.SafeRemoveClipRange(startAngle, endAngle);
 	}
 }
 
-void ClipPolyNode(ClipWalk &w, void *node, subsector_t *sub, sector_t *front, int rank, const std::vector<unsigned short> &pos, bool &drawn)
+void ClipPolyNode(ClipWalk &w, void *node, subsector_t *sub, sector_t *front, int rank, const PolyWalk &poly, bool &drawn)
 {
 	while (!((size_t)node & 1))
 	{
 		node_t *bsp = (node_t *)node;
 		int side = R_PointOnSide(viewx, viewy, bsp);
-		ClipPolyNode(w, bsp->children[side], sub, front, rank, pos, drawn);
+		ClipPolyNode(w, bsp->children[side], sub, front, rank, poly, drawn);
 		side ^= 1;
 		if (!BoxVisible(w.slice->clip, bsp->bbox[side])) return;
 		node = bsp->children[side];
 	}
 	const subsector_t *leaf = (subsector_t *)((BYTE *)node - 1);
 	seg_t *line = leaf->firstline;
-	const FMiniBSP *const poly = zx::gamecopy::PolyBSPOf(int(sub - subsectors));
 	for (int count = leaf->numlines; count--; line++)
-		if (line->linedef) ClipSeg(w, line, true, sub, front, rank, pos[line - &poly->Segs[0]], drawn);
+	{
+		if (line->linedef == NULL || (g_spec.mirror != NULL && MirrorSkipsSeg(line))) continue;
+		const unsigned startAngle = VertexAngle(line->v2), endAngle = VertexAngle(line->v1);
+		if (SegShows(*w.slice, startAngle, endAngle)) SeeSeg(w, line, startAngle, endAngle, true, sub, front, rank, poly.pos[line - &poly.bsp->Segs[0]], drawn);
+	}
 }
 
-// [rc4l] The flats pass's part that needs no order: whether GL processes the subsector (SSRF_PROCESSED, read by ProcessSectorStacks), and whether its ordered part has anything to feed the stacked views.
+// [rc4l] The flats pass's part that needs no order: whether its ordered part has anything to feed the stacked views.
 bool FlatsPassFirst(const ClipWalk &w, subsector_t *sub, sector_t *sector, sector_t *front)
 {
 	if (sub->numlines <= 2 && !(sub->hacked & 1)) return false;
 	if (sector->heightsec && !(sector->heightsec->rc.MoreFlags & SECF_IGNOREHEIGHTSEC) && w.slice->area == area_default) return false;
-	g_subProcessed.Store(sub - subsectors, 1);
-	// [rc4l] One slice's view area can change as it goes, so walk order decides which subsector processes a render sector first.
+	// [rc4l] One slice's view area can change as it goes, so walk order decides what a subsector's height transfer shows.
 	if (w.direct) return true;
 	sector_t fake;
 	const sector_t *flat = sector != sub->render_sector ? zx::fakeflat::RcFakeFlat(sub->render_sector, &fake, w.slice->area, false) : front;
@@ -873,115 +951,99 @@ void ClipSubsector(ClipWalk &w, subsector_t *sub, int rank)
 	if (!(currentmapsection[sub->mapsection >> 3] & (1 << (sub->mapsection & 7)))) return;
 	const int si = int(sub - subsectors);
 	if (g_spec.covered != NULL && g_spec.covered[si]) UnclipSubsector(w, sub);
+	if (w.slice->clip.Blocked()) return;   // [Doruk-Aksoy] a stacked view seen from outside it, which nothing it covers has opened yet
 	if (g_spec.mirror != NULL && SubsectorBehindMirror(sub)) return;
 	Slice &slice = *w.slice;
 	if (!w.direct) slice.area = rank > KeyRank(w.switchKey) ? w.switchTo : w.initial;
 	g_rankSub.Store(rank, si);
-	g_rankWalked.Store(rank, g_walkStamp);
-	g_subWalked.Store(si, g_walkStamp);
-	g_subAreaIn.Store(si, (unsigned char)slice.area);
-	if (w.direct) slice.ranks.push_back(rank);
+	const area_t areaIn = slice.area;
+	slice.ranks.push_back(rank);
 	if (g_subSeen.Load(si) != g_seenFrame)
 	{
 		g_subSeen.Store(si, g_seenFrame);
-		SeeSector(sector);
-		SeeSector(sub->render_sector);
+		SeeSector(sector, slice.seenSectors);
+		SeeSector(sub->render_sector, slice.seenSectors);
 		int fills = 0;
 		const zx::levelmesh::FakePlane *fill = zx::levelmesh::FakePlanesFor(si, fills);
-		for (int k = 0; k < fills; k++) SeeSector(&sectors[fill[k].model]);
+		for (int k = 0; k < fills; k++) SeeSector(&sectors[fill[k].model], slice.seenSectors);
 	}
-	if (w.direct && g_spec.slot >= 0) zx::levelmesh::NoteSlotVisible(g_spec.slot, si);
 	SetSeen(zx::gamecopy::kSeenSector, int(sector - sectors), w.direct, slice.drawnSectors);   // [rc4l] which the automap reads
 	unsigned char flags = 0;
 	if (g_spec.particles != NULL && zx::gamecopy::FirstParticleIn(si) != NO_PARTICLE) flags |= kSubParticles;
 	sector_t fake;
 	sector_t *front = zx::fakeflat::RcFakeFlat(sector, &fake, slice.area, false);
 	bool drawn = zx::gamecopy::Seen(zx::gamecopy::kSeenSubsector, si);
-	// [rc4l] The render copy's polyobject BSP, which the fill linked and built between tics.
-	if (const FMiniBSP *const poly = zx::gamecopy::PolyBSPOf(si))
+	// [Doruk-Aksoy] The render copy's polyobject BSP.
+	const int cell = zx::gamecopy::PolyCellOf(si);
+	if (cell >= 0)
 	{
-		const std::vector<unsigned short> &pos = g_polyPos[si];
-		if (poly->Nodes.Size() == 0)
-		{
-			seg_t *line = poly->Subsectors[0].firstline;
-			for (int count = poly->Subsectors[0].numlines; count--; line++)
-				if (line->linedef) ClipSeg(w, line, true, sub, front, rank, pos[line - &poly->Segs[0]], drawn);
-		}
-		else ClipPolyNode(w, const_cast<node_t *>(&poly->Nodes.Last()), sub, front, rank, pos, drawn);
+		const PolyWalk &poly = PolyWalkIn(cell);
+		ClipPolyNode(w, PolyRoot(*poly.bsp), sub, front, rank, poly, drawn);
 	}
 	else
 	{
-		seg_t *seg = sub->firstline;
-		for (int i = 0; i < (int)sub->numlines; i++, seg++)
+		const int first = int(sub->firstline - segs);
+		SegAngles angles;
+		for (int i = 0; i < (int)sub->numlines; i++)
 		{
 			// [rc4l] A miniseg only marks its subsector seen, so once it is seen they are passed over.
-			if (seg->linedef == NULL && drawn) continue;
-			ClipSeg(w, seg, false, sub, front, rank, i, drawn);
+			if (drawn && (g_segEnds[first + i].kind & kSegNoLine)) continue;
+			if (g_spec.mirror != NULL && MirrorSkipsSeg(&segs[first + i])) continue;
+			unsigned startAngle, endAngle;
+			angles.Of(first + i, startAngle, endAngle);
+			if (SegShows(slice, startAngle, endAngle)) SeeSeg(w, &segs[first + i], startAngle, endAngle, false, sub, front, rank, i, drawn);
 		}
 	}
 	if (!w.direct) slice.area = w.switchKey != ~0ull && rank >= KeyRank(w.switchKey) ? w.switchTo : w.initial;
-	g_subAreaOut.Store(si, (unsigned char)slice.area);
 	if (FindsStacks() && FlatsPassFirst(w, sub, sector, front)) flags |= kSubFlats;
-	g_subFlags.Store(si, flags);
+	g_subState.Store(si, SubState(flags, areaIn, slice.area));
 }
 
-int LeavesUnder(void *node)
+// [rc4l] Whether the walk goes into child `side` of node `at`: GL's test of the child's box.
+bool EnterBox(ClipWalk &w, int at, int side)
 {
-	return ((size_t)node & 1) ? 1 : g_leaves[(node_t *)node - nodes];
-}
-
-// [rc4l] Whether the walk goes into child `side` of `bsp`: GL's test of the node's box, which keeps whole units; a slice notes the segs under a child it passes over that end past the box and show in it, whose subsectors one walk reaches when another slice does.
-bool EnterBox(ClipWalk &w, node_t *bsp, int side)
-{
-	const int b = int(bsp - nodes) * 2 + side;
-	if (BoxVisible(w.slice->clip, bsp->bbox[side]))
-	{
-		if (!w.direct && (g_boxWatch[b] || g_boxForced[b])) g_boxEntered.Store(b, g_walkStamp);
-		return true;
-	}
-	if (g_spec.nodeCovered != NULL && g_spec.nodeCovered[bsp - nodes]) return true;
-	if (w.direct) return false;
-	if (g_boxForced[b])
-	{
-		const LeakBox forced = { b, -1, true, false };
-		w.slice->leaks.push_back(forced);
-		return true;
-	}
-	for (int i = g_leakStart[b]; i < g_leakStart[b + 1]; i++)
-	{
-		seg_t *seg = segs + g_leakSegs[i];
-		const unsigned startAngle = ClipAngle(w, seg->v2), endAngle = ClipAngle(w, seg->v1);
-		if (startAngle - endAngle < 0x80000000u || !w.slice->clip.SafeCheckRange(startAngle, endAngle)) continue;
-		const LeakBox passed = { b, int(seg->Subsector - subsectors), false, false };
-		w.slice->leaks.push_back(passed);
-	}
+	const int *b = g_walkNodes[at].box[side];
+	const long long box[4] = { b[0] * 65536LL, b[1] * 65536LL, b[2] * 65536LL, b[3] * 65536LL };
+	unsigned start, end;
+	if (!ComputeBoxAngles(g_viewx, g_viewy, box, start, end) || w.slice->clip.SafeCheckRange(start, end)) return true;
+	if (g_spec.nodeCovered == NULL || !g_spec.nodeCovered[at]) return false;
+	if (ComputeCoveredEntered(w.slice->clip, g_clip, start, end, at, w.index, w.count)) return true;
+	w.slice->clip.Opened();
 	return false;
 }
 
-void ClipNode(ClipWalk &w, void *node, int rank)
+int PointOnSide(const WalkNode &n) { return R_PointOnPartition(viewx, viewy, n.x, n.y, n.dx, n.dy); }
+
+// [Doruk-Aksoy] The subsectors under `node`, or the one ~node is, from the eye outward.
+void ClipNode(ClipWalk &w, int node, int rank)
 {
-	while (!((size_t)node & 1))
+	while (node >= 0)
 	{
-		node_t *bsp = (node_t *)node;
-		int side = R_PointOnSide(viewx, viewy, bsp);
-		ClipNode(w, bsp->children[side], rank);
-		rank += LeavesUnder(bsp->children[side]);
+		const WalkNode &n = g_walkNodes[node];
+		int side = PointOnSide(n);
+		ClipNode(w, n.child[side], rank);
+		rank += n.leaves[side];
 		side ^= 1;
-		if (!EnterBox(w, bsp, side)) return;
-		node = bsp->children[side];
+		if (!EnterBox(w, node, side)) return;
+		node = n.child[side];
 	}
-	ClipSubsector(w, (subsector_t *)((BYTE *)node - 1), rank);
+	ClipSubsector(w, &subsectors[~node], rank);
 }
 
-// [rc4l] One slice's share of the walk, on lane `lane`.
-void ClipInto(Slice &slice, int lane, bool direct, unsigned long long switchKey, area_t switchTo)
+// [rc4l] One slice's share of the walk.
+void ClipInto(int index, int count, unsigned long long switchKey, area_t switchTo)
 {
-	ClipWalk w = { &slice, &g_laneAngles[lane][0], direct, switchKey, slice.area, switchTo };
-	if (numnodes == 0) ClipSubsector(w, subsectors, 0);
-	else ClipNode(w, nodes + numnodes - 1, 0);
+	Slice &slice = g_slices[index];
+	cycle_t clock;
+	clock.Reset();
+	clock.Clock();
+	ClipWalk w = { &slice, count == 1, switchKey, slice.area, switchTo, index, count };
+	ClipNode(w, numnodes == 0 ? ~0 : numnodes - 1, 0);
+	clock.Unclock();
+	slice.ms = clock.TimeMS();
 }
 
-// [rc4l] GL's flats pass for a subsector (DoSubsector, GLFlat::ProcessSector), as far as stacked views need it: the subsectors that open into a stacked plane, and the stacked planes that face the eye.
+// [rc4l] GL's flats pass for a subsector (DoSubsector, GLFlat::ProcessSector), as far as stacked views need it: the subsectors that open into a stacked plane.
 void FlatsPass(subsector_t *sub, sector_t *sector)
 {
 	if (sub->numlines <= 2 && !(sub->hacked & 1)) return;
@@ -989,15 +1051,6 @@ void FlatsPass(subsector_t *sub, sector_t *sector)
 	sector_t fake;
 	sector_t *flat = g_sector;
 	if (sector != sub->render_sector) flat = zx::fakeflat::RcFakeFlat(sub->render_sector, &fake, false);
-	const int rs = sub->render_sector->sectornum;
-	if (!g_secProcessed[rs])
-	{
-		g_secProcessed[rs] = 1;
-		const float vx = FIXED2FLOAT(viewx), vy = FIXED2FLOAT(viewy), vz = FIXED2FLOAT(viewz);
-		sector_t *real = &sectors[flat->sectornum];
-		if (flat->StackOf(sector_t::floor) != NULL && flat->rc.floorplane.ZatPoint(vx, vy) <= vz) g_planeStacks[sector_t::floor].push_back(real);
-		if (flat->StackOf(sector_t::ceiling) != NULL && flat->rc.ceilingplane.ZatPoint(vx, vy) >= vz) g_planeStacks[sector_t::ceiling].push_back(real);
-	}
 	if (flat->StackOf(sector_t::ceiling) != NULL) PortalFor(flat->StackOf(sector_t::ceiling), -1).subs.push_back(sub);
 	if (flat->StackOf(sector_t::floor) != NULL) PortalFor(flat->StackOf(sector_t::floor), -1).subs.push_back(sub);
 }
@@ -1061,6 +1114,7 @@ void NoteReflectors(int si)
 void ReplayRank(int rank, int count)
 {
 	const int si = g_rankSub.Load(rank);
+	if (g_spec.slot >= 0) g_published.push_back(si);
 	if (g_noteReflectors) NoteReflectors(si);
 	const int sec = g_subSector[si];
 	g_walkSubs++;
@@ -1069,12 +1123,13 @@ void ReplayRank(int rank, int count)
 		g_sectorWalked[sec] = g_walkStamp;
 		g_sectorOrder.push_back(&sectors[sec]);
 	}
-	const unsigned char flags = g_subFlags.Load(si);
+	const unsigned state = g_subState.Load(si);
+	const unsigned char flags = state & 0xff;
 	subsector_t *sub = subsectors + si;
 	sector_t fake;
 	if (flags)
 	{
-		in_area = (area_t)g_subAreaIn.Load(si);
+		in_area = (area_t)(state >> 8 & 0xff);
 		g_sector = zx::fakeflat::RcFakeFlat(sub->sector, &fake, false);
 		g_sub = sub;
 	}
@@ -1087,43 +1142,8 @@ void ReplayRank(int rank, int count)
 		for (int e = 0; e < c.count; e++) ApplySkyEvent(sl.events[c.first + e]);
 	}
 	if (!(flags & kSubFlats)) return;
-	in_area = (area_t)g_subAreaOut.Load(si);
+	in_area = (area_t)(state >> 16);
 	FlatsPass(sub, sub->sector);
-}
-
-// [rc4l] Ids (subsectors, then sidedefs) a chunk of the publish or seen-list scans covers; a multiple of the ids one word of walk bits holds.
-const int kScanChunk = 4096;
-// [Doruk-Aksoy] Parts, since lanes scan neighbouring chunks at once and each id found wrote a line both chunks' lists began in.
-std::vector<zx::jobs::Part<int> > g_chunkIds;
-
-// [rc4l] The ids [0, aCount) whose stamp in `a` is `stamp` and then aCount on those of `b` (bCount of them), scanned in chunks on the job pool into `out` in id order; with a slot, each chunk marks its ids' walk bits as it goes.
-void ScanStamped(const zx::jobs::SharedArray<unsigned> *a, int aCount, const zx::jobs::SharedArray<unsigned> *b, int bCount, unsigned stamp, int slot,
-	std::vector<int> &out)
-{
-	const int ids = aCount + bCount;
-	const int chunks = (ids + kScanChunk - 1) / kScanChunk;
-	if ((int)g_chunkIds.size() < chunks) g_chunkIds.resize(chunks);
-	struct Scan
-	{
-		const zx::jobs::SharedArray<unsigned> *a, *b;
-		int aCount, ids, slot;
-		unsigned stamp;
-		void operator()(int chunk, int) const
-		{
-			std::vector<int> &found = g_chunkIds[chunk].items;
-			found.clear();
-			const int end = (chunk + 1) * kScanChunk < ids ? (chunk + 1) * kScanChunk : ids;
-			for (int id = chunk * kScanChunk; id < end; id++)
-				if ((id < aCount ? a->Load(id) : b->Load(id - aCount)) == stamp) found.push_back(id);
-			if (slot >= 0 && !found.empty()) zx::levelmesh::MarkSlotBits(slot, &found[0], (int)found.size());
-		}
-	} scan = { a, b, aCount, ids, slot, stamp };
-	{
-		ZX_ZONE("vis/scan");   // [rc4l] the stamped scan's chunks across the pool
-		zx::jobs::Pool().ParallelFor(chunks, scan);
-	}
-	out.clear();
-	for (int c = 0; c < chunks; c++) out.insert(out.end(), g_chunkIds[c].items.begin(), g_chunkIds[c].items.end());
 }
 
 // [rc4l] The level's sectors with a height transfer, found once a level, whose transfer may still be switched off.
@@ -1134,37 +1154,6 @@ bool AnyTransferInForce()
 {
 	for (size_t i = 0; i < g_transferSectors.size(); i++) if (TransfersHeight(g_transferSectors[i])) return true;
 	return false;
-}
-
-// [rc4l] Number a polyobject BSP's segs in the order it is walked front to back from the eye.
-void NumberPolySegs(void *node, const FMiniBSP *poly, std::vector<unsigned short> &pos, int &next)
-{
-	while (!((size_t)node & 1))
-	{
-		node_t *bsp = (node_t *)node;
-		const int side = R_PointOnSide(viewx, viewy, bsp);
-		NumberPolySegs(bsp->children[side], poly, pos, next);
-		node = bsp->children[side ^ 1];
-	}
-	const subsector_t *leaf = (subsector_t *)((BYTE *)node - 1);
-	for (DWORD i = 0; i < leaf->numlines; i++)
-		if (leaf->firstline[i].linedef) pos[leaf->firstline + i - &poly->Segs[0]] = (unsigned short)next++;
-}
-
-// [rc4l] Every polyobject subsector's copied BSP with its segs numbered from this walk's eye, before any slice enters one.
-void PreparePolyobjs()
-{
-	g_polyPos.clear();
-	for (int si : zx::gamecopy::PolySubsectors())
-	{
-		const FMiniBSP *const poly = zx::gamecopy::PolyBSPOf(si);
-		std::vector<unsigned short> &pos = g_polyPos[si];
-		if (!pos.empty()) continue;
-		pos.assign(poly->Segs.Size() + 1, 0);
-		int next = 0;
-		if (poly->Nodes.Size() == 0) NumberPolySegs((BYTE *)&poly->Subsectors[0] + 1, poly, pos, next);
-		else NumberPolySegs(const_cast<node_t *>(&poly->Nodes.Last()), poly, pos, next);
-	}
 }
 
 // [rc4l] The per-level arrays sized and the BSP's coverage nodes, leaf counts and subsector sectors worked out, once a level.
@@ -1181,7 +1170,6 @@ void EnsureLevelArrays()
 			g_coverageNodes[i].child[c] = ((size_t)child & 1)
 				? ~int((subsector_t *)((BYTE *)child - 1) - subsectors) : int((node_t *)child - nodes);
 		}
-	ComputeLeafCounts(numnodes ? &g_coverageNodes[0] : NULL, numnodes, g_leaves);
 	g_nodeUp.assign(numnodes, -1);
 	g_subUp.assign(numsubsectors, -1);
 	for (int i = 0; i < numnodes; i++)
@@ -1206,34 +1194,57 @@ void EnsureLevelArrays()
 		subFirst[i] = int(subsectors[i].firstline - segs);
 		subCount[i] = int(subsectors[i].numlines);
 	}
-	ComputeLeakySegs(numnodes ? &g_nodeUp[0] : NULL, numsubsectors ? &g_subUp[0] : NULL, numsubsectors, numsubsectors ? &subFirst[0] : NULL,
-		numsubsectors ? &subCount[0] : NULL, numsegs ? &points[0] : NULL, numnodes ? &boxes[0] : NULL, numnodes * 2, g_leakStart, g_leakSegs);
-	g_boxWatch.assign(numnodes * 2, 0);
-	for (int b = 0; b < numnodes * 2; b++) g_boxWatch[b] = g_leakStart[b + 1] > g_leakStart[b];
-	g_boxForced.assign(numnodes * 2, 0);
-	g_forcedNow.clear();
-	g_boxEntered.Resize(numnodes * 2, 0);
+	std::vector<int> walkBoxes, leaves;
+	ComputeWalkBoxes(numnodes ? &g_nodeUp[0] : NULL, numsubsectors ? &g_subUp[0] : NULL, numsubsectors, numsubsectors ? &subFirst[0] : NULL,
+		numsubsectors ? &subCount[0] : NULL, numsegs ? &points[0] : NULL, numnodes ? &boxes[0] : NULL, numnodes * 2, walkBoxes);
+	ComputeLeafCounts(numnodes ? &g_coverageNodes[0] : NULL, numnodes, leaves);
+	g_walkNodes.resize(numnodes);
+	for (int i = 0; i < numnodes; i++)
+	{
+		WalkNode &n = g_walkNodes[i];
+		n.x = nodes[i].x; n.y = nodes[i].y; n.dx = nodes[i].dx; n.dy = nodes[i].dy;
+		memcpy(n.box, &walkBoxes[(size_t)i * 8], sizeof(n.box));
+		for (int c = 0; c < 2; c++)
+		{
+			n.child[c] = g_coverageNodes[i].child[c];
+			n.leaves[c] = n.child[c] < 0 ? 1 : leaves[n.child[c]];
+		}
+	}
+	std::vector<unsigned char> moves(numvertexes, 0);
+	for (int p = 0; p < po_NumPolyobjs; p++)
+		for (unsigned k = 0; k < polyobjs[p].Vertices.Size(); k++)
+		{
+			const ptrdiff_t v = zx::gamecopy::ComputeIndexIn(polyobjs[p].Vertices[k], vertexes, numvertexes);
+			if (v >= 0) moves[v] = 1;
+		}
+	g_segEnds.resize(numsegs);
+	for (int i = 0; i < numsegs; i++)
+	{
+		const long long *const p = &points[(size_t)i * 4];
+		const unsigned char kind = (segs[i].linedef == NULL ? kSegNoLine : 0) | (moves[segs[i].v1 - vertexes] || moves[segs[i].v2 - vertexes] ? kSegMoves : 0);
+		g_segEnds[i] = { p[0], p[1], p[2], p[3], kind };
+	}
+	g_playerSlices = ViewSlices();
+	g_viewSlices.clear();
 	g_lastTransfer = NULL;
 	g_subSector.assign(numsubsectors, 0);
 	for (int i = 0; i < numsubsectors; i++) g_subSector[i] = subsectors[i].sector ? subsectors[i].sector->sectornum : 0;
 	g_transferSectors.clear();
 	for (int i = 0; i < numsectors; i++) if (sectors[i].heightsec != NULL) g_transferSectors.push_back(&sectors[i]);
-	g_rankWalked.Resize(numsubsectors, 0);
+	g_ranks.Clear();
+	g_ranks.Grow(numsubsectors);
 	g_rankDerived.Resize(numsubsectors, 0);
 	g_rankSub.Resize(numsubsectors, 0);
-	g_subWalked.Resize(numsubsectors, 0);
-	g_subFlags.Resize(numsubsectors, 0);
-	g_subAreaIn.Resize(numsubsectors, 0);
-	g_subAreaOut.Resize(numsubsectors, 0);
-	g_subProcessed.Resize(numsubsectors, 0);
-	g_sideWalked.Resize(numsides, 0);
+	g_subState.Resize(numsubsectors, 0);
 	g_lineFirst.Resize(numlines, 0);
 	g_sectorWalked.assign(numsectors, 0);
 	g_subSeen.Resize(numsubsectors, 0);
 	g_sideSeen.Resize(numsides, 0);
 	g_sectorSeen.Resize(numsectors, 0);
-	const VertAngle unseen = { 0, 0 };
-	for (size_t l = 0; l < g_laneAngles.size(); l++) g_laneAngles[l].assign(numvertexes + 1, unseen);
+	g_sideNoted.Clear();
+	g_sideNoted.Grow(numsides);
+	g_sectorNoted.Clear();
+	g_sectorNoted.Grow(numsectors);
 }
 
 // [rc4l] The next walk's stamp; at a wrap of the stamp or its key epoch every mark goes, so an old one cannot read as this walk's.
@@ -1241,15 +1252,9 @@ void NextWalkStamp()
 {
 	if (++g_walkStamp == 0 || (g_walkStamp & 0xffffff) == 0)
 	{
-		g_rankWalked.Fill(0);
 		g_rankDerived.Fill(0);
-		g_subWalked.Fill(0);
-		g_sideWalked.Fill(0);
 		g_lineFirst.Fill(0);
-		g_boxEntered.Fill(0);
 		g_sectorWalked.assign(g_sectorWalked.size(), 0);
-		const VertAngle unseen = { 0, 0 };
-		for (size_t l = 0; l < g_laneAngles.size(); l++) g_laneAngles[l].assign(g_laneAngles[l].size(), unseen);
 		g_walkStamp++;
 	}
 }
@@ -1262,9 +1267,6 @@ area_t g_switchTo = area_default;
 void ClipSlices(int count, const unsigned *bounds)
 {
 	if ((int)g_slices.size() < count) g_slices.resize(count);
-	const int lanes = count > 1 ? zx::jobs::Pool().Lanes() : 1;
-	const VertAngle unseen = { 0, 0 };
-	while ((int)g_laneAngles.size() < lanes) g_laneAngles.push_back(std::vector<VertAngle>(numvertexes + 1, unseen));
 	for (int k = 0; k < count; k++)
 	{
 		Slice &s = g_slices[k];
@@ -1280,14 +1282,23 @@ void ClipSlices(int count, const unsigned *bounds)
 		s.mapLines.clear();
 		s.drawnSubs.clear();
 		s.drawnSectors.clear();
-		s.leaks.clear();
+		s.sides.clear();
+		s.seenSides.clear();
+		s.seenSectors.clear();
 		s.decalSides.clear();
 	}
-	if (count == 1) { ClipInto(g_slices[0], 0, true, ~0ull, in_area); return; }
-	struct Run { void operator()(int index, int lane) const { ClipInto(g_slices[index], lane, false, g_switchKey, g_switchTo); } } run;
+	if (count == 1) ClipInto(0, 1, ~0ull, in_area);
+	else
 	{
+		struct Run { int count; void operator()(int index, int) const { ClipInto(index, count, g_switchKey, g_switchTo); } } run = { count };
 		ZX_ZONE("vis/clip");   // [rc4l] every slice's clip across the pool
 		zx::jobs::Pool().ParallelFor(count, run);
+	}
+	// [Doruk-Aksoy] Kept now, since their stamps stand even when the slices are clipped again.
+	for (int k = 0; k < count; k++)
+	{
+		for (int i : g_slices[k].seenSides) g_sideNoted.Mark(i);
+		for (int i : g_slices[k].seenSectors) g_sectorNoted.Mark(i);
 	}
 }
 
@@ -1295,9 +1306,13 @@ void ClipSlices(int count, const unsigned *bounds)
 template <class F> void ForEachRank(int count, F visit)
 {
 	if (count == 1)
+	{
 		for (size_t i = 0; i < g_slices[0].ranks.size(); i++) visit(g_slices[0].ranks[i]);
-	else
-		for (int r = 0; r < numsubsectors; r++) if (g_rankWalked.Load(r) == g_walkStamp) visit(r);
+		return;
+	}
+	for (int k = 0; k < count; k++)
+		for (int r : g_slices[k].ranks) g_ranks.Mark(r);
+	g_ranks.ComputeTake([&visit](size_t r) { visit(int(r)); });
 }
 
 // [rc4l] A subsector's rank from this eye: the leaves of every front child it lies behind on the way up.
@@ -1306,9 +1321,9 @@ int RankOf(int si)
 	int rank = 0;
 	for (int up = g_subUp[si]; up >= 0; up = g_nodeUp[up / 2])
 	{
-		node_t *bsp = nodes + up / 2;
-		const int front = R_PointOnSide(viewx, viewy, bsp);
-		if ((up & 1) != front) rank += LeavesUnder(bsp->children[front]);
+		const WalkNode &n = g_walkNodes[up / 2];
+		const int front = PointOnSide(n);
+		if ((up & 1) != front) rank += n.leaves[front];
 	}
 	return rank;
 }
@@ -1317,60 +1332,27 @@ int RankOf(int si)
 bool TransferStillHolds(const seg_t *seg)
 {
 	return seg != NULL && seg >= segs && seg < segs + numsegs && seg->sidedef != NULL && !(seg->sidedef->rc.Flags & WALLF_POLYOBJ) &&
-		seg->backsector != NULL && seg->frontsector != seg->backsector && seg->Subsector != NULL && zx::gamecopy::PolyBSPOf(int(seg->Subsector - subsectors)) == NULL &&
+		seg->backsector != NULL && seg->frontsector != seg->backsector && seg->Subsector != NULL && zx::gamecopy::PolyCellOf(int(seg->Subsector - subsectors)) < 0 &&
 		EntersTransfer(seg);
 }
 
-// [rc4l] Force the node children `boxes` open for the next clip, and only them.
-void ForceBoxes(const std::vector<int> &boxes)
+// [rc4l] Clip the slices with the view area switching at `seg` (none: NULL), at its key from this walk's eye.
+void ClipSwitchingAt(int count, const unsigned *bounds, seg_t *seg)
 {
-	for (size_t i = 0; i < g_forcedNow.size(); i++) g_boxForced[g_forcedNow[i]] = 0;
-	g_forcedNow = boxes;
-	for (size_t i = 0; i < g_forcedNow.size(); i++) g_boxForced[g_forcedNow[i]] = 1;
-}
-
-std::vector<LeakBox> g_leakBoxes;
-std::vector<int> g_nextForced;
-
-// [rc4l] Clip the slices with the view area switching at `seg` (none: NULL), at its key from this walk's eye, with the node children one walk enters forced open, guessed to be the last walk's, and again with them worked out until the slices match one walk, which takes at most three clips; false when they never did.
-bool ClipSwitchingAt(int count, const unsigned *bounds, seg_t *seg)
-{
-	for (int attempt = 0; attempt < 3; attempt++)
+	NextWalkStamp();
+	g_switchKey = ~0ull;
+	g_switchTo = in_area;
+	if (seg != NULL)
 	{
-		NextWalkStamp();
-		g_switchKey = ~0ull;
-		g_switchTo = in_area;
-		if (seg != NULL)
-		{
-			subsector_t *sub = seg->Subsector;
-			const int si = int(sub - subsectors);
-			const FMiniBSP *const poly = zx::gamecopy::PolyBSPOf(si);
-			const int pos = poly != NULL ? g_polyPos[si][seg - &poly->Segs[0]] : int(seg - sub->firstline);
-			g_switchKey = WalkKey(RankOf(si), pos);
-			g_switchTo = AreaAcross(seg);
-		}
-		ClipSlices(count, bounds);
-		g_leakBoxes.clear();
-		for (int k = 0; k < count; k++)
-			for (size_t i = 0; i < g_slices[k].leaks.size(); i++)
-			{
-				LeakBox l = g_slices[k].leaks[i];
-				l.entered = l.forced ? g_boxEntered.Load(l.box) == g_walkStamp : g_subWalked.Load(l.sub) == g_walkStamp;
-				g_leakBoxes.push_back(l);
-			}
-		if (ComputeLeakForces(g_leakBoxes, numnodes ? &g_nodeUp[0] : NULL, &g_subUp[0], g_nextForced)) return true;
-		ForceBoxes(g_nextForced);
-		g_leakReruns++;
+		subsector_t *sub = seg->Subsector;
+		const int si = int(sub - subsectors);
+		const int cell = zx::gamecopy::PolyCellOf(si);
+		const PolyWalk *const poly = cell >= 0 ? &PolyWalkIn(cell) : NULL;
+		const int pos = poly != NULL ? poly->pos[seg - &poly->bsp->Segs[0]] : int(seg - sub->firstline);
+		g_switchKey = WalkKey(RankOf(si), pos);
+		g_switchTo = AreaAcross(seg);
 	}
-	return false;
-}
-
-// [rc4l] Clip in `count` slices, or in one when they never matched one walk; the slice count it ended with.
-int ClipOrOne(int count, const unsigned *bounds)
-{
-	if (ClipSwitchingAt(count, bounds, NULL)) return count;
-	ClipSwitchingAt(1, NULL, NULL);
-	return 1;
+	ClipSlices(count, bounds);
 }
 
 // [rc4l] The first line into a height transfer the slices saw, by walk key.
@@ -1389,7 +1371,7 @@ int ClipGuessingTransfer(int count, const unsigned *bounds)
 	seg_t *guess = TransferStillHolds(g_lastTransfer) ? g_lastTransfer : NULL;
 	for (int attempt = 0; attempt < 3; attempt++)
 	{
-		if (!ClipSwitchingAt(count, bounds, guess)) break;
+		ClipSwitchingAt(count, bounds, guess);
 		unsigned long long key;
 		seg_t *first = FirstTransfer(count, key);
 		if (key == g_switchKey)
@@ -1422,7 +1404,7 @@ void Walk(const WalkSpec &spec, int count = 1, const unsigned *bounds = NULL)
 	clock.Clock();
 	const area_t start = in_area;
 	if (count > 1 && start == area_default && AnyTransferInForce()) count = ClipGuessingTransfer(count, bounds);
-	else count = ClipOrOne(count, bounds);
+	else ClipSwitchingAt(count, bounds, NULL);
 	clock.Unclock();
 	g_clipMs += clock.TimeMS();
 	if (count > 1)
@@ -1435,18 +1417,20 @@ void Walk(const WalkSpec &spec, int count = 1, const unsigned *bounds = NULL)
 			for (int i : sl.drawnSubs) zx::gamecopy::MarkSeen(zx::gamecopy::kSeenSubsector, i);
 			for (int i : sl.drawnSectors) zx::gamecopy::MarkSeen(zx::gamecopy::kSeenSector, i);
 		}
-		if (spec.slot >= 0)
-		{
-			ScanStamped(&g_subWalked, numsubsectors, &g_sideWalked, numsides, g_walkStamp, spec.slot, g_published);
-			if (!g_published.empty()) zx::levelmesh::NoteSlotMarked(spec.slot, &g_published[0], (int)g_published.size());
-		}
 	}
+	g_published.clear();
 	// [rc4l] One slice keeps its own view area; slices end in the one they switched to.
 	const area_t after = count == 1 ? g_slices[0].area : g_switchKey != ~0ull ? g_switchTo : start;
 	for (int k = 0; k < count; k++) g_slices[k].cursor = 0;
 	{
 		ZX_ZONE("vis/replay");   // [rc4l] the serial replay of what only walk order decides
 		ForEachRank(count, [count](int r) { ReplayRank(r, count); });
+	}
+	if (spec.slot >= 0)
+	{
+		for (int k = 0; k < count; k++)
+			for (int side : g_slices[k].sides) g_published.push_back(numsubsectors + side);
+		if (!g_published.empty()) zx::levelmesh::NoteSlotMarked(spec.slot, &g_published[0], (int)g_published.size());
 	}
 	in_area = after;
 	g_decalSides.clear();
@@ -1467,89 +1451,68 @@ void HandDecals(const WalkHooks *hooks)
 	if (hooks != NULL && hooks->decals != NULL && !g_decalSides.empty()) hooks->decals(&g_decalSides[0], (int)g_decalSides.size());
 }
 
-// [rc4l] Whether a subsector's plane looks the same as the stacked plane's, as CollectSectorStacksCeiling and Floor ask.
-bool SameVisplane(sector_t *me, sector_t *anchor, int plane)
+// [Doruk-Aksoy] Walk in the slices `v` holds from the view's last walk, in one when that tried fewer than `least` segs, leaving there what the next one starts from; how many slices it took.
+int WalkSliced(const WalkSpec &spec, ViewSlices &v, int least)
 {
-	const bool ceiling = plane == sector_t::ceiling;
-	return me->rc.GetTexture(plane) == anchor->rc.GetTexture(plane) &&
-		!(ceiling ? me->rc.ceilingplane != anchor->rc.ceilingplane : me->rc.floorplane != anchor->rc.floorplane) &&
-		(ceiling ? me->rc.GetCeilingLight() == anchor->rc.GetCeilingLight() : me->rc.GetFloorLight() == anchor->rc.GetFloorLight()) &&
-		me->rc.ColorMap == anchor->rc.ColorMap && me->rc.FogDensity == anchor->rc.FogDensity &&
-		me->rc.GetXOffset(plane) == anchor->rc.GetXOffset(plane) && me->rc.GetYOffset(plane) == anchor->rc.GetYOffset(plane) &&
-		me->rc.GetXScale(plane) == anchor->rc.GetXScale(plane) && me->rc.GetYScale(plane) == anchor->rc.GetYScale(plane) &&
-		me->rc.GetAngle(plane) == anchor->rc.GetAngle(plane);
-}
-
-// [Doruk-Aksoy] The flats pass started afresh, for a walk that looks for stacks.
-void BeginFlatsPass()
-{
-	g_subProcessed.Fill(0);
-	g_secProcessed.assign(numsectors, 0);
-	g_planeStacks[0].clear();
-	g_planeStacks[1].clear();
-}
-
-void CollectStackSubs(subsector_t *sub, sector_t *anchor, int plane, std::vector<subsector_t *> &handled)
-{
-	g_subStamp[sub - subsectors] = g_subStampNow;
-	if (sub->render_sector->StackOf(plane) != NULL) return;
-	if (sub->numlines > 2 && !g_subProcessed.Load(sub - subsectors)) return;
-	sector_t fake;
-	if (!SameVisplane(zx::fakeflat::RcFakeFlat(sub->render_sector, &fake, false), anchor, plane)) return;
-	handled.push_back(sub);
-	for (DWORD j = 0; j < sub->numlines; j++)
+	EnsureLevelArrays();
+	const int count = ComputeSliceCount(fua_vis_slices, zx::jobs::Pool().Workers() == 0 ? 1 : zx::jobs::Pool().Lanes(), kMaxSlices, v.tried, least);
+	unsigned bounds[kMaxSlices + 1];
+	if (count > 1)
 	{
-		seg_t *seg = sub->firstline + j;
-		if (seg->PartnerSeg != NULL && g_subStamp[seg->PartnerSeg->Subsector - subsectors] != g_subStampNow)
-			CollectStackSubs(seg->PartnerSeg->Subsector, anchor, plane, handled);
-	}
-}
-
-// [rc4l] FDrawInfo::ProcessSectorStacks: the subsectors beside a stacked plane that look the same as it join its view's coverage, ceilings first.
-void ProcessSectorStacks()
-{
-	if ((int)g_subStamp.size() != numsubsectors) { g_subStamp.assign(numsubsectors, 0); g_subStampNow = 0; }
-	static const int order[2] = { sector_t::ceiling, sector_t::floor };
-	std::vector<subsector_t *> handled;
-	for (int o = 0; o < 2; o++)
-	{
-		const int plane = order[o];
-		if (++g_subStampNow == 0) { g_subStamp.assign(numsubsectors, 0); g_subStampNow = 1; }
-		for (size_t i = 0; i < g_planeStacks[plane].size(); i++)
+		if ((int)v.edges.size() != count + 1 || !fua_vis_balance)
 		{
-			sector_t fake;
-			sector_t *sec = zx::fakeflat::RcFakeFlat(g_planeStacks[plane][i], &fake, false);
-			FPortal *portal = sec->StackOf(plane);
-			if (portal == NULL) continue;
-			for (int k = 0; k < sec->subsectorcount; k++)
-			{
-				subsector_t *sub = sec->subsectors[k];
-				if (!g_subProcessed.Load(sub - subsectors)) continue;
-				handled.clear();
-				for (DWORD j = 0; j < sub->numlines; j++)
-				{
-					seg_t *seg = sub->firstline + j;
-					if (seg->PartnerSeg != NULL && g_subStamp[seg->PartnerSeg->Subsector - subsectors] != g_subStampNow)
-						CollectStackSubs(seg->PartnerSeg->Subsector, sec, plane, handled);
-				}
-				for (size_t h = 0; h < handled.size(); h++)
-				{
-					if (handled[h]->portalcoverage[plane].subsectors == NULL)
-						gl_BuildPortalCoverage(&handled[h]->portalcoverage[plane], handled[h], portal);
-					PortalFor(portal, -1).subs.push_back(handled[h]);
-				}
-			}
+			v.edges.resize(count + 1);
+			for (int k = 0; k <= count; k++) v.edges[k] = double(k) / count;
 		}
+		ComputeWalkSlices(viewangle, zx::viewsetup::CurrentView().frustumAngle, count, &v.edges[0], bounds);
+		g_lastTransfer = v.transfer;
 	}
+	cycle_t clock;
+	clock.Reset();
+	clock.Clock();
+	Walk(spec, count, bounds);
+	clock.Unclock();
+	v.walks++;
+	v.slices += count;
+	v.ms += clock.TimeMS();
+	double slowest = 0;
+	for (int k = 0; k < count; k++)
+	{
+		v.sliceMs += g_slices[k].ms;
+		if (g_slices[k].ms > slowest) slowest = g_slices[k].ms;
+	}
+	v.slowestMs += slowest;
+	// [Doruk-Aksoy] Every slice set up, though the walk may have fallen back to one.
+	g_sliceWork.assign(count, 0);
+	v.tried = 0;
+	for (int k = 0; k < count; k++) v.tried += g_sliceWork[k] = g_slices[k].tried;
+	if (count <= 1) return count;
+	v.transfer = g_lastTransfer;
+	if (!fua_vis_balance) return count;
+	g_sliceNext.resize(count + 1);
+	// [Doruk-Aksoy] Narrow enough for every slice to fit the window a stacked view is seen through.
+	ComputeBalancedSlices(&v.edges[0], &g_sliceWork[0], count, 0.02 / count, &g_sliceNext[0]);
+	v.edges.swap(g_sliceNext);
+	return count;
+}
+
+// [Doruk-Aksoy] The segs another view's walk must try before slicing it is worth waking the lanes for.
+const int kSliceLeast = 1500;
+
+// [Doruk-Aksoy] The walk of view `id` of `kind`, `depth` views deep, which is not the player's own.
+void WalkOtherView(const WalkSpec &spec, ViewKind kind, int id, int depth)
+{
+	if (!fua_vis_viewslices) { Walk(spec); return; }
+	// [Doruk-Aksoy] First, since a new level drops every view's slices.
+	EnsureLevelArrays();
+	WalkSliced(spec, g_viewSlices[ComputeViewKey(kind, id, depth)], kSliceLeast);
 }
 
 // [Doruk-Aksoy] A mirror's or a skybox's walk, with the stacks its picture shows found when the level has any.
-void WalkShowingStacks(WalkSpec &spec)
+void WalkShowingStacks(WalkSpec &spec, ViewKind kind, int id, int depth)
 {
 	spec.showsStacks = zx::levelmesh::StackViewCapacity() > 0;
-	if (spec.showsStacks) BeginFlatsPass();
-	Walk(spec);
-	if (spec.showsStacks) ProcessSectorStacks();
+	WalkOtherView(spec, kind, id, depth);
 }
 
 // [rc4l] The sprite view inside a derived portal view, standing in for GL's mCurrentPortal and mViewActor there: no actor of its own, and in a mirror the mirror's clip; the rest is the outer view's.
@@ -1680,7 +1643,7 @@ void WalkSkybox(const PortalView &p, const WalkHooks *hooks, long long seenX, lo
 			spec.lineViews = true;
 		}
 		spec.portals = &seen;
-		WalkShowingStacks(spec);
+		WalkShowingStacks(spec, kViewSkybox, p.skybox, depth);
 		if (spec.showsStacks) KeepSkyboxStacks(p.skybox, seen);
 		const int view = zx::levelmesh::PortalViewName();
 		const bool builds = hooks != NULL && hooks->sprite != NULL && std::find(g_skyboxActorsBuilt.begin(), g_skyboxActorsBuilt.end(), view) == g_skyboxActorsBuilt.end();
@@ -1733,18 +1696,18 @@ void WalkStack(const PortalView &p, const WalkHooks *hooks, long long seenX, lon
 	ComputeSeedPortal(g_clip, seenX, seenY, &p.lines[0], int(p.lines.size() / 4), 0, viewangle, zx::viewsetup::CurrentView().frustumAngle);
 	// [Doruk-Aksoy] A view with room for another below it runs the flats pass afresh, which the player's views already took theirs from.
 	const bool nests = p.slot >= 0 && depth < zx::levelmesh::kStackNestLevels;
-	if (nests) BeginFlatsPass();
 
 	const fixed_t sx = viewx, sy = viewy;
 	viewx += origin->xDisplacement;
 	viewy += origin->yDisplacement;
+	// [Doruk-Aksoy] uzdoom@9f9c1eb18a HWSectorStackPortal::Setup: an eye that lands outside what the view covers sees nothing until its subsectors open it, or a wall beside the stack stands in front of it.
+	if (numsubsectors > 0 && !g_covered[R_PointInSubsector(viewx, viewy) - subsectors]) g_clip.Block();
 	const int list = p.slot >= 0 ? zx::levelmesh::kSkyCaptureStack + p.slot : zx::levelmesh::kSkyCaptureNone;
 	if (list != zx::levelmesh::kSkyCaptureNone) zx::levelmesh::BeginViewSky(list);
 	std::vector<PortalView> skyboxes;
 	const WalkSpec spec = { zx::levelmesh::ComputeStackWalkSlot(p.slot), list, false, -1, &skyboxes, numsubsectors > 0 ? &g_covered[0] : NULL,
 		numnodes > 0 ? &g_nodeCovered[0] : NULL, NULL, NULL, nests ? &p : NULL, depth, p.slot >= 0, false, inSkybox };
-	Walk(spec);
-	if (nests) ProcessSectorStacks();
+	WalkOtherView(spec, kViewStack, p.slot, depth);
 
 	// [rc4l] The view's actors, as GL's walk hands them to ProcessSprite, and its decals, captured into the view's slot while its map sections still stand.
 	if (hooks != NULL && p.slot >= 0)
@@ -1809,7 +1772,7 @@ void WalkThroughLine(int line, line_t *glass, bool mirror, const WalkHooks *hook
 	{
 		// [Doruk-Aksoy] Named before its walk, whose stacks stand in it.
 		const zx::levelmesh::MirrorWalk walk(line, mirror);
-		WalkShowingStacks(spec);
+		WalkShowingStacks(spec, kViewLine, line, depth);
 		const zx::levelmesh::SceneScope scene;
 		zx::levelmesh::NameViewSky(zx::levelmesh::kSkyCaptureMirror, skyBefore);
 		if (hooks != NULL)
@@ -1908,8 +1871,26 @@ zx::portaltable::PortalMove LinePortalMove(const line_t *origin)
 	return zx::portaltable::ComputePortalMove(LineEnds(origin), LineEnds(dest), false, dz);
 }
 
+// [rc4l] A new frame of walks; at the wrap every stamp goes, so an old one cannot read as this frame's.
+static void BeginSeen()
+{
+	EnsureLevelArrays();
+	if (++g_seenFrame == 0)
+	{
+		g_subSeen.Fill(0);
+		g_sideSeen.Fill(0);
+		g_sectorSeen.Fill(0);
+		g_seenFrame = 1;
+	}
+	g_seenListsReady = false;
+	// [Doruk-Aksoy] What a frame noted after its lists were made, or never made them for, is not the next one's.
+	g_sideNoted.ComputeTake([](size_t) {});
+	g_sectorNoted.ComputeTake([](size_t) {});
+}
+
 void WalkView(bool publish, bool derive, const WalkHooks *hooks)
 {
+	ZX_ZONE("vis/view");   // [Doruk-Aksoy] the player's own walk, whole
 	cycle_t clock;
 	clock.Reset();
 	clock.Clock();
@@ -1918,54 +1899,22 @@ void WalkView(bool publish, bool derive, const WalkHooks *hooks)
 	if (publish) zx::levelmesh::BeginSlotVisibility(zx::levelmesh::kMainWalkSlot);
 	if (derive)
 	{
-		// [rc4l] A new frame of walks; at the wrap every stamp goes, so an old one cannot read as this frame's.
-		EnsureLevelArrays();
-		if (++g_seenFrame == 0)
-		{
-			g_subSeen.Fill(0);
-			g_sideSeen.Fill(0);
-			g_sectorSeen.Fill(0);
-			g_seenFrame = 1;
-		}
-		g_seenListsReady = false;
+		BeginSeen();
 		g_skyFadeSeen = false;
 		zx::levelmesh::BeginViewSky(zx::levelmesh::kSkyCaptureMain);
 		zx::levelmesh::BeginPortalViews();
 		g_playerPortals.clear();
-		BeginFlatsPass();
 		g_playerX = viewx.Raw();
 		g_playerY = viewy.Raw();
 	}
 	const unsigned frustum = zx::viewsetup::CurrentView().frustumAngle;
 	g_clip.Clear();
 	ComputeSeedFrustum(g_clip, viewangle, frustum);
-	int count = fua_vis_slices < 0 ? zx::jobs::Pool().Lanes() : fua_vis_slices < 1 ? 1 : *fua_vis_slices;
-	if (count > kMaxSlices) count = kMaxSlices;
-	if (zx::jobs::Pool().Workers() == 0) count = 1;
-	unsigned bounds[kMaxSlices + 1];
-	if (count > 1)
-	{
-		if ((int)g_sliceEdges.size() != count + 1 || !fua_vis_balance)
-		{
-			g_sliceEdges.resize(count + 1);
-			for (int k = 0; k <= count; k++) g_sliceEdges[k] = double(k) / count;
-		}
-		ComputeWalkSlices(viewangle, frustum, count, &g_sliceEdges[0], bounds);
-	}
-	Walk(spec, count, bounds);
-	if (count > 1 && fua_vis_balance)
-	{
-		g_sliceWork.resize(count);
-		g_sliceNext.resize(count + 1);
-		for (int k = 0; k < count; k++) g_sliceWork[k] = g_slices[k].tried;
-		ComputeBalancedSlices(&g_sliceEdges[0], &g_sliceWork[0], count, 0.25 / count, &g_sliceNext[0]);
-		g_sliceEdges.swap(g_sliceNext);
-	}
+	const int count = WalkSliced(spec, g_playerSlices, 0);
 	if (hooks != NULL && hooks->walked != NULL) hooks->walked();
 	HandDecals(hooks);
 	if (derive)
 	{
-		ProcessSectorStacks();
 		const zx::hwrender::SkyFog fog = zx::hwrender::ComputeSkyFog(skyfog, gl_fixedcolormap != CM_DEFAULT, g_skyFadeSeen ? g_skyFade : 0);
 		zx::visibility::SetSkyFog(fog.r, fog.g, fog.b, fog.a);
 	}
@@ -1980,6 +1929,8 @@ void WalkView(bool publish, bool derive, const WalkHooks *hooks)
 
 void WalkCameraView(const WalkHooks *hooks)
 {
+	// [Doruk-Aksoy] Its own lists, or each camera looked again at all the player's last walk and every camera before it reached.
+	BeginSeen();
 	zx::levelmesh::BeginViewSky(zx::levelmesh::kSkyCaptureCamera);
 	// [rc4l] Over the camera's own map section, as RenderViewpoint walks it, not the player's.
 	const MapSectionScope sections;
@@ -1990,10 +1941,8 @@ void WalkCameraView(const WalkHooks *hooks)
 		hooks != NULL ? hooks->particles : NULL };
 	// [Doruk-Aksoy] Its own slot, so its pass draws what it reached rather than the whole level.
 	zx::levelmesh::BeginSlotVisibility(zx::levelmesh::kCameraWalkSlot);
-	Walk(spec);
+	WalkOtherView(spec, kViewCamera, spec.viewRecord, 0);
 	zx::levelmesh::SetCameraVisibility(true);
-	// [Doruk-Aksoy] The seen lists scanned again, so they hold what the camera reached as well.
-	g_seenListsReady = false;
 	zx::modelreach::MarkReached(g_sectorOrder.empty() ? NULL : &g_sectorOrder[0], (int)g_sectorOrder.size());
 	zx::modelreach::BoundReached(g_sectorOrder.empty() ? NULL : &g_sectorOrder[0], (int)g_sectorOrder.size());
 	if (hooks != NULL && hooks->walked != NULL) hooks->walked();
@@ -2002,6 +1951,7 @@ void WalkCameraView(const WalkHooks *hooks)
 
 void WalkPortalViews(const WalkHooks *hooks)
 {
+	ZX_ZONE("vis/portal_views");   // [Doruk-Aksoy] every skybox, stack, mirror and line portal seen, walked on this thread
 	cycle_t clock;
 	clock.Reset();
 	clock.Clock();
@@ -2031,13 +1981,15 @@ void WalkPortalViews(const WalkHooks *hooks)
 	g_portalWalkMs += clock.TimeMS();
 }
 
-// [rc4l] The seen sectors and sidedefs as lists, scanned from their stamps once a frame.
+// [rc4l] The seen sectors and sidedefs as lists, in index order, once a frame.
 static void MakeSeenLists()
 {
 	if (g_seenListsReady) return;
 	g_seenListsReady = true;
-	ScanStamped(&g_sectorSeen, int(g_sectorSeen.Size()), NULL, 0, g_seenFrame, -1, g_seenSectors);
-	ScanStamped(&g_sideSeen, int(g_sideSeen.Size()), NULL, 0, g_seenFrame, -1, g_seenSides);
+	g_seenSectors.clear();
+	g_seenSides.clear();
+	g_sectorNoted.ComputeTake([](size_t i) { g_seenSectors.push_back((int)i); });
+	g_sideNoted.ComputeTake([](size_t i) { g_seenSides.push_back((int)i); });
 }
 
 const int *SectorsWalkedThisFrame(int &count)
@@ -2063,30 +2015,26 @@ void ForgetWalk()
 	g_seenSectors.clear();
 	g_seenListsReady = false;
 	g_sectorOrder.clear();
-	g_laneAngles.clear();
+	g_segEnds.clear();
+	g_walkNodes.clear();
+	g_sideNoted.Clear();
+	g_sectorNoted.Clear();
 	g_slices.clear();
-	g_leaves.clear();
 	g_subSector.clear();
 	g_transferSectors.clear();
 	g_nodeUp.clear();
 	g_subUp.clear();
 	g_lastTransfer = NULL;
-	g_rankWalked.Clear();
+	g_ranks.Clear();
 	g_rankDerived.Clear();
 	g_rankSub.Clear();
-	g_subWalked.Clear();
-	g_subFlags.Clear();
-	g_subAreaIn.Clear();
-	g_subAreaOut.Clear();
-	g_subProcessed.Clear();
-	g_sideWalked.Clear();
+	g_subState.Clear();
 	g_lineFirst.Clear();
 	g_sectorWalked.clear();
-	g_polyPos.clear();
+	g_polyWalks.clear();
 	for (int k = 0; k < 6; k++) g_arraysFor[k] = -1;
 	g_playerPortals.clear();
 	g_coverageNodes.clear();
-	g_subStamp.clear();
 }
 
 }} // namespace zx::visibility
@@ -2098,14 +2046,22 @@ DIAG_ONLY_CCMD( fua_vis_report )
 		walks ? zx::visibility::g_walkMs / walks : 0.0, zx::visibility::g_walkMaxMs, walks ? zx::visibility::g_portalWalkMs / walks : 0.0 );
 	if (walks) Printf( "  clipping %.3f ms a frame over every walk, the player's in %.1f slices, %d clipped again for a height transfer\n",
 		zx::visibility::g_clipMs / walks, double(zx::visibility::g_walkSlices) / walks, zx::visibility::g_transferReruns );
-	if (walks) Printf( "  %d clipped again for a node box one walk enters past what another slice saw\n", zx::visibility::g_leakReruns );
 	zx::visibility::g_transferReruns = 0;
-	zx::visibility::g_leakReruns = 0;
 	zx::visibility::g_clipMs = 0;
 	zx::visibility::g_walkSlices = 0;
 	if (walks) Printf( "  a frame's walks reach %lld subsectors and %lld segs, %lld facing the eye, %lld past the clipper\n",
 		zx::visibility::g_walkSubs / walks, zx::visibility::g_walkSegs / walks, zx::visibility::g_walkFacing / walks, zx::visibility::g_walkOpen / walks );
 	zx::visibility::g_walkSubs = zx::visibility::g_walkSegs = zx::visibility::g_walkFacing = zx::visibility::g_walkOpen = 0;
+	// [Doruk-Aksoy] And each other view walked since the last report, by what it is, which one and how many views deep.
+	static const char *const kinds[] = { "camera", "stack", "skybox", "line" };
+	for (auto &at : zx::visibility::g_viewSlices)
+	{
+		zx::visibility::ViewSlices &v = at.second;
+		if (v.walks > 0) Printf( "  %s %d, %d deep: %d walks, %.3f ms each in %.1f slices, the slowest %.3f ms of %.3f, %lld segs\n", kinds[at.first >> 48], (int)(unsigned)at.first, (int)(at.first >> 32 & 0xffff),
+			v.walks, v.ms / v.walks, double(v.slices) / v.walks, v.slowestMs / v.walks, v.sliceMs / v.walks, v.tried );
+		v.walks = v.slices = 0;
+		v.ms = v.slowestMs = v.sliceMs = 0;
+	}
 	zx::visibility::g_timedWalks = 0;
 	zx::visibility::g_walkMs = zx::visibility::g_walkMaxMs = zx::visibility::g_portalWalkMs = 0;
 }

@@ -1289,9 +1289,12 @@ void DBaseStatusBar::DrawCrosshair ()
 		palettecolor = ColorMatcher.Pick (RPART(color), GPART(color), BPART(color));
 	}
 
+	// [Doruk-Aksoy] The image's own offsets are counted in here, so a scaled one sits on the view's centre (features/crosshair).
 	screen->DrawTexture (CrosshairImage,
-		rect.x,
-		rect.y,
+		zx::crosshair::ComputeCrosshairStart (rect.x, rect.width, CrosshairImage->GetWidth (), CrosshairImage->LeftOffset),
+		zx::crosshair::ComputeCrosshairStart (rect.y, rect.height, CrosshairImage->GetHeight (), CrosshairImage->TopOffset),
+		DTA_LeftOffset, 0,
+		DTA_TopOffset, 0,
 		DTA_DestWidth, rect.width,
 		DTA_DestHeight, rect.height,
 		DTA_AlphaChannel, true,

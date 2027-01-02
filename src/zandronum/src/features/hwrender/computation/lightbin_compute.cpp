@@ -1,12 +1,22 @@
 // [Doruk-Aksoy] See lightbin_compute.h.
 #include "features/hwrender/computation/lightbin_compute.h"
 
+#include <cstddef>
+
 namespace zx { namespace hwrender {
 
 namespace {
 
 int Max(int a, int b) { return a > b ? a : b; }
 int Min(int a, int b) { return a < b ? a : b; }
+
+// [Doruk-Aksoy] How many cells of the grid a range covers.
+unsigned long long CellsIn(const ClusterGrid &g, const ClusterRange &r)
+{
+	if (r.empty) return 0;
+	const auto span = [](int from, int to, int most) { return (unsigned long long)Max(Min(to, most - 1) - Max(from, 0) + 1, 0); };
+	return span(r.x0, r.x1, g.tilesX) * span(r.y0, r.y1, g.tilesY) * span(r.z0, r.z1, g.slices);
+}
 
 // [Doruk-Aksoy] Each cell of r inside band and the grid, a row at a time from the row's first cell, numbered as ComputeClusterIndex numbers them.
 template <class F> void ForEachCell(const ClusterGrid &g, const ClusterRange &r, const ClusterBand &band, F f)
@@ -132,6 +142,40 @@ void ComputeLightBinBandFill(const ClusterGrid &g, const ClusterRange *ranges, i
 	}
 	ComputeLightBinFill(g, ranges, lightCount, band, counts, offsets, filled, indices);
 	for (int i = first; i < end; i++) { table[i * 2] = offsets[i]; table[i * 2 + 1] = counts[i]; }
+}
+
+bool SparseLightBins::Build(const ClusterGrid &g, const ClusterRange *ranges, int lightCount, unsigned perCell, unsigned most)
+{
+	unsigned long long refs = 0;
+	for (int l = 0; l < lightCount && refs <= most; l++) refs += CellsIn(g, ranges[l]);
+	if (refs > most) return false;
+	const size_t words = (size_t)Max(ComputeClusterCount(g), 0) * 2;
+	if (m_table.size() != words) m_table.assign(words, 0);
+	else
+		for (int cell : m_reached) m_table[(size_t)cell * 2] = m_table[(size_t)cell * 2 + 1] = 0;
+	m_reached.clear();
+	const ClusterBand whole = ComputeWholeGridBand(g);
+	for (int l = 0; l < lightCount; l++)
+		ForEachCell(g, ranges[l], whole, [this](int cell) { if (m_table[(size_t)cell * 2 + 1]++ == 0) m_reached.push_back(cell); });
+	m_total = 0;
+	m_truncated = 0;
+	for (int cell : m_reached)
+	{
+		unsigned *const pair = &m_table[(size_t)cell * 2];
+		if (pair[1] > perCell) { pair[1] = perCell; m_truncated++; }
+		pair[0] = m_total;
+		m_total += pair[1];
+		pair[1] = 0;
+	}
+	// [Doruk-Aksoy] Each count climbs again as its lights are written, stopping where its run ends.
+	if (m_indices.size() < m_total) m_indices.resize(m_total);
+	for (int l = 0; l < lightCount; l++)
+		ForEachCell(g, ranges[l], whole, [&](int cell)
+		{
+			unsigned *const pair = &m_table[(size_t)cell * 2];
+			if (pair[1] < perCell) m_indices[pair[0] + pair[1]++] = (unsigned)l;
+		});
+	return true;
 }
 
 }} // namespace zx::hwrender

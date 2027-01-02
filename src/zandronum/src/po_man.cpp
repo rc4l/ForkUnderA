@@ -2391,6 +2391,7 @@ bool PO_Busy (int polyobj)
 
 void FPolyObj::ClearSubsectorLinks()
 {
+	moveSerial++;
 	while (subsectorlinks != NULL)
 	{
 		assert(subsectorlinks->state == 1337);
@@ -2411,11 +2412,6 @@ void FPolyObj::ClearSubsectorLinks()
 		else
 		{
 			subsectorlinks->subsector->polys = subsectorlinks->pnext;
-		}
-
-		if (subsectorlinks->subsector->BSP != NULL)
-		{
-			subsectorlinks->subsector->BSP->bDirty = true;
 		}
 
 		subsectorlinks->state = -1;
@@ -2485,6 +2481,9 @@ static bool GetIntersection(FPolySeg *seg, node_t *bsp, FPolyVertex *v)
 // Determine the distance of a vertex to a node's partition line.
 //
 //==========================================================================
+
+// [Doruk-Aksoy] Within this of a partition an end counts as on it.
+static const double POLY_EPSILON = 0.3125;
 
 static double PartitionDistance(FPolyVertex *vt, node_t *node)
 {	
@@ -2560,9 +2559,8 @@ FPolySeg PO_RenderSeg(side_t *side)
 	return seg;
 }
 
-void PO_SortSegsByPartition(const TArray<FPolySeg> &segs, const node_t *bsp, fixed_t cx, fixed_t cy, TArray<FPolySeg> lists[2])
+static void SortSegsByPartition(const TArray<FPolySeg> &segs, const node_t *bsp, fixed_t cx, fixed_t cy, TArray<FPolySeg> lists[2])
 {
-	static const double POLY_EPSILON = 0.3125;
 	node_t *partition = const_cast<node_t *>(bsp);
 	const int centerside = R_PointOnSide(cx, cy, bsp);
 
@@ -2611,7 +2609,28 @@ void PO_SortSegsByPartition(const TArray<FPolySeg> &segs, const node_t *bsp, fix
 	}
 }
 
-static void SplitPoly(FPolyNode *pnode, void *node, fixed_t bbox[4])
+zx::gamecopy::PolyBox PO_BoxOf(const TArray<FPolySeg> &segs)
+{
+	zx::gamecopy::PolyBox box;
+	for (unsigned i = 0; i < segs.Size(); i++)
+	{
+		box.Take((double)segs[i].v1.x, (double)segs[i].v1.y);
+		box.Take((double)segs[i].v2.x, (double)segs[i].v2.y);
+	}
+	return box;
+}
+
+int PO_SplitByPartition(const TArray<FPolySeg> &segs, const zx::gamecopy::PolyBox &box, const node_t *bsp, fixed_t cx, fixed_t cy, TArray<FPolySeg> lists[2])
+{
+	const int whole = zx::gamecopy::ComputeBoxPartitionSide(box, (double)bsp->x, (double)bsp->y, (double)bsp->dx, (double)bsp->dy, bsp->len, POLY_EPSILON);
+	if (whole != zx::gamecopy::kPolySegSplit) return whole;
+	SortSegsByPartition(segs, bsp, cx, cy, lists);
+	if (lists[1].Size() == 0) return zx::gamecopy::kPolySegFront;
+	if (lists[0].Size() == 0) return zx::gamecopy::kPolySegBack;
+	return zx::gamecopy::kPolySegSplit;
+}
+
+static void SplitPoly(FPolyNode *pnode, void *node, fixed_t bbox[4], const zx::gamecopy::PolyBox &box)
 {
 	static TArray<FPolySeg> lists[2];
 
@@ -2619,16 +2638,11 @@ static void SplitPoly(FPolyNode *pnode, void *node, fixed_t bbox[4])
 	{
 		node_t *bsp = (node_t *)node;
 
-		PO_SortSegsByPartition(pnode->segs, bsp, pnode->poly->CenterSpot.x, pnode->poly->CenterSpot.y, lists);
-		if (lists[1].Size() == 0)
+		const int side = PO_SplitByPartition(pnode->segs, box, bsp, pnode->poly->CenterSpot.x, pnode->poly->CenterSpot.y, lists);
+		if (side != zx::gamecopy::kPolySegSplit)
 		{
-			SplitPoly(pnode, bsp->children[0], bsp->bbox[0]);
-			AddToBBox(bsp->bbox[0], bbox);
-		}
-		else if (lists[0].Size() == 0)
-		{
-			SplitPoly(pnode, bsp->children[1], bsp->bbox[1]);
-			AddToBBox(bsp->bbox[1], bbox);
+			SplitPoly(pnode, bsp->children[side], bsp->bbox[side], box);
+			AddToBBox(bsp->bbox[side], bbox);
 		}
 		else
 		{
@@ -2641,10 +2655,10 @@ static void SplitPoly(FPolyNode *pnode, void *node, fixed_t bbox[4])
 			pnode->segs = lists[0];
 		
 			// recurse back side
-			SplitPoly(newnode, bsp->children[1], bsp->bbox[1]);
+			SplitPoly(newnode, bsp->children[1], bsp->bbox[1], PO_BoxOf(newnode->segs));
 			
 			// recurse front side
-			SplitPoly(pnode, bsp->children[0], bsp->bbox[0]);
+			SplitPoly(pnode, bsp->children[0], bsp->bbox[0], PO_BoxOf(pnode->segs));
 
 			AddToBBox(bsp->bbox[0], bbox);
 			AddToBBox(bsp->bbox[1], bbox);
@@ -2712,7 +2726,7 @@ void FPolyObj::CreateSubsectorLinks()
 	}
 	if (!(i_compatflags & COMPATF_POLYOBJ))
 	{
-		SplitPoly(node, nodes + numnodes - 1, dummybbox);
+		SplitPoly(node, nodes + numnodes - 1, dummybbox, PO_BoxOf(node->segs));
 	}
 	else
 	{

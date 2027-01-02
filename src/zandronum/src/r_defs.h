@@ -100,13 +100,12 @@ struct vertex_t
 	float fx, fy;		// Floating point coordinates of this vertex (excluding polyoblect translation!)
 	angle_t viewangle;	// precalculated angle for clipping
 	int angletime;		// recalculation time for view angle
-	bool dirty;			// something has changed and needs to be recalculated
 	int numheights;
 	int numsectors;
 	sector_t ** sectors;
 	float * heightlist;
 	VertexState rc;   // [rc4l] features/gamecopy: as the renderer draws it
-	bool rcDirty;     // [rc4l] features/gamecopy: the heights round it moved in the copy, which the renderer clears once it has recomputed them
+	unsigned rcHeightsAt;   // [Doruk-Aksoy] the copy's PlaneSerial when the renderer last worked out the heights round it, 0 for never
 
 	vertex_t()
 	{
@@ -114,12 +113,11 @@ struct vertex_t
 		fx = fy = 0;
 		angletime = 0;
 		viewangle = 0;
-		dirty = true;
 		numheights = numsectors = 0;
 		sectors = NULL;
 		heightlist = NULL;
 		rc.x = rc.y = 0;
-		rcDirty = true;
+		rcHeightsAt = 0;
 	}
 
 	bool operator== (const vertex_t &other)
@@ -506,8 +504,6 @@ struct extsector_t
 		TArray<lightlist_t>				lightlist;
 	} rcXFloor;
 
-	TArray<vertex_t *> vertices;
-	
 	void Serialize(FArchive &arc);
 };
 
@@ -833,29 +829,10 @@ struct sector_t : SectorReads<sector_t>
 		NoteChanged();
 	}
 
-	void SetVerticesDirty()
-	{
-		for (unsigned i = 0; i < e->vertices.Size(); i++) e->vertices[i]->dirty = true;
-	}
-
-	void SetAllVerticesDirty()
-	{
-		SetVerticesDirty();
-		for (unsigned i = 0; i < e->FakeFloor.Sectors.Size(); i++) e->FakeFloor.Sectors[i]->SetVerticesDirty();
-		for (unsigned i = 0; i < e->XFloor.attached.Size(); i++) e->XFloor.attached[i]->SetVerticesDirty();
-	}
-
-	// [rc4l] dirtify defaults to false. This is called by init code (P_LoadSectors, UDMF
-	// ParseSector via memset'd temp sectors, P_BuildMap) *before* sec->e is allocated, so
-	// unconditionally calling SetAllVerticesDirty() here dereferenced a NULL extsector_t and
-	// crashed on map load. Faithful to upstream r_defs.h (GZDoom, the vertex-dirty commit):
-	// "This mainly gets used by init code. The only place where it must set the vertex to dirty
-	// is the interpolation code." Runtime moving floors dirty via ChangePlaneTexZ instead.
-	void SetPlaneTexZ(int pos, fixed_t val, bool dirtify = false)
+	void SetPlaneTexZ(int pos, fixed_t val)
 	{
 		planes[pos].TexZ = val;
 		fua_dirty++;	// [rc4l] features/levelmesh wall cache
-		if (dirtify) SetAllVerticesDirty();
 		NoteChanged();
 	}
 
@@ -863,7 +840,6 @@ struct sector_t : SectorReads<sector_t>
 	{
 		planes[pos].TexZ += val;
 		fua_dirty++;	// [rc4l] features/levelmesh wall cache
-		SetAllVerticesDirty();
 		NoteChanged();
 	}
 
@@ -1457,13 +1433,11 @@ struct subsector_t
 {
 	sector_t	*sector;
 	FPolyNode	*polys;
-	FMiniBSP	*BSP;
 	seg_t		*firstline;
 	sector_t	*render_sector;
 	DWORD		numlines;
 	int			flags;
 
-	void BuildPolyBSP();
 	// subsector related GL data
 	FLightNode *			lighthead;	// Light nodes (blended and additive)
 	int				validcount;
@@ -1506,8 +1480,6 @@ struct node_t
 
 struct FMiniBSP
 {
-	bool bDirty;
-
 	TArray<node_t> Nodes;
 	TArray<seg_t> Segs;
 	TArray<subsector_t> Subsectors;

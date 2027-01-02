@@ -19,7 +19,10 @@ never reads what that tic is changing.
   (`computation/linereshape_compute`), since the level mesh rebakes a wall only for its side's or sector's
   change; ZDCMP2's forcefield faded out by `TranslucentLine` kept the alpha it was first baked with.
 - `select.h`: code that reads either the live structures or the copy takes a `Sel`, `LiveSel` for the live
-  structures (the bake's vertex heights, the fake flats' live entry points) or `CopySel` for the backend's copy.
+  structures (the fake flats' live entry points) or `CopySel` for the backend's copy.
+- `PlaneSerial`: another number whenever any sector's planes in the copy changed. The wall bake works a vertex's
+  heights out again when they are from an older one (`vertex_t::rcHeightsAt`), where every moved plane used to mark
+  each vertex it and its 3D floors' sectors touch.
 
 ## In-engine hooks
 
@@ -116,7 +119,9 @@ never reads what that tic is changing.
     the lists read again.
   - Each sector's sky viewpoints (`FillSkyBoxes`), looked up again for the sectors noted since the last fill, and for
     all when the level's default moved. Every write goes through `sector_t::SetSkyBox`, which notes the sector, as does
-    `DObject::StaticPointerSubstitution`; a write that did not would leave a freed viewpoint in the copy.
+    `DObject::StaticPointerSubstitution`; a write that did not would leave a freed viewpoint in the copy. Their record
+    indices are looked up once for each run of sectors sharing one and written only where the index changed
+    (`computation/indexruns_compute`).
   - The subsectors' seen bits (`seen.cpp`). Only the frames' marks and a load set the live ones, so they are read
     whole only after `NoteMapLoaded`.
 - `actor.h`: `AActor::rcListed`, an actor's place in the list the tic's end made.
@@ -166,7 +171,8 @@ never reads what that tic is changing.
   kept beside them, and blended with their models' planes. After a level's first fill and blend, only the sectors
   reading a sector the fill took or the frames blended are copied again, and only those following a plane the blend
   moved are blended (`computation/groupindex_compute`; `fua_copy_prescan_check` copies the rest and reports any that
-  changed). `GetPlaneLight` and `HeightSecOf` read them.
+  changed). The copies are made across the lanes, except a sector whose 3D floors mix fog into their colormaps
+  (`computation/mixcolormap_compute`), since that lookup adds to a shared list. `GetPlaneLight` and `HeightSecOf` read them.
 - `lights.cpp`: every dynamic light and each subsector's light list, its links kept until a relink changes them
   (each record holds its carrier's record index, `targetRecord`, for the backend's per-pixel model lights),
   (`rcLinkGeneration`); the records are taken across `features/jobs`' pool, each lane writing only its own, as the
@@ -184,12 +190,28 @@ never reads what that tic is changing.
   fill (`computation/seenmerge_compute`), since the rest still hold the bits that fill took. A fill with no scan,
   as every client's is, reads every subsector's bit too, and a sector's or line's only when its own whole compare
   found it changed (`TakeChangedSeen`, `ComputeSeenSource`).
-- `polyobjs.cpp`: every polyobject linked and the BSP of each subsector one is in built between tics, then copied.
-  A frame that draws a polyobject away from where the tic left it splits its sides along the level's BSP there
-  (`PO_SortSegsByPartition`, shared with linking, and `computation/polysplit_compute`) and builds the BSPs of the
-  subsectors it leaves or enters again with a node builder of its own, as UZDoom relinks an interpolated
-  polyobject; moving the tic's BSP vertices instead left the halves of a door that met that tic as one wall,
-  and the walk culled what showed between them (scenario `polyobjseam`).
+- `polyobjs.cpp`: each polyobject split along the level's BSP where a frame draws it, as UZDoom relinks an
+  interpolated polyobject, and where the tic left it only once a frame draws it there. A polyobject turning is drawn
+  away from there in nearly every frame, and linking Ar Luminae's 21 anew for it took 0.31 ms of each tic (counter
+  `copy/poly_split`, scenario `polyobjhidden`); moving the tic's BSP vertices instead left the halves of a door that
+  met that tic as one wall, and the walk culled what showed between them (scenario `polyobjseam`). Splitting
+  (`PO_SplitByPartition`, shared with linking) tests a node against the box round the segs and sorts them one by one
+  only where the box meets the partition (`computation/polysplit_compute`).
+  A subsector's polyobject BSP is built by the first visibility walk to enter it, on that walk's lane
+  (`features/jobs` `LaneOnce`), and kept until its parts change (`computation/polyparts_compute`), so polyobjects
+  turning out of sight cost their split alone. Every one on the map was built each tic and again each frame, 4.4 ms a
+  frame and 2.3 a tic on Ar Luminae's 21 (scenario `polyobjhidden`, counter `copy/poly_built`).
+  It is built with few splitters tried (`FNodeBuilder::BuildMini`'s `quick`), which took Ar Luminae's largest from
+  0.89 ms to under 0.1 while another lane waited for it.
+  A wall whose cut would be merged into its own end stays whole on the side it mostly lies on
+  (`computation/polycut_compute`, hooked in `nodebuild.cpp` `SideOfSeg`). The builder merges points within 6/65536 of
+  a unit, and its guard only looked at cuts in the first or last thousandth of a wall, so a shorter one was cut into
+  itself until the lane's stack ran out (scenario `polyobjsliver`). `CreateNode` also stops a polyobject BSP at a depth
+  (`ComputeMaySplit`). UZDoom's builder has the same guard; a map's own nodes are built as before.
+- What frames blend is gathered from the live interpolations on `features/jobs`' `BesidePool` while the fill's other
+  steps run (`BeginBlendGather`), and the sectors and sides the fill takes are taken across the lanes.
+- `BlendMap` blends the moving planes on the lanes, sorted by sector at the fill so that each chunk holds whole
+  sectors (`features/jobs` `ComputeRunStart`), and then the 3D floors that follow them, each writing its own sector's copy.
 - Sky viewpoints (`SkyBoxOf`, `DefaultSkyBox`) and camera textures (`CameraTextures`) are records too.
 
 <!-- boundary:begin (python3 tools/boundary_tripwire.py --doc writes this section) -->
@@ -221,6 +243,7 @@ Seams:
 - `gc/collect` (GameData), `dobjgc.cpp`
 - `gc/full` (Handoff), `dobjgc.cpp`
 - `gc/object` (GameData), `dobject.cpp`
+- `gc/tic_collect` (GameData), `dobjgc.cpp`
 - `handoff/after_tic` (Handoff), `features/gameloop/loop.cpp`
 - `handoff/before_tic` (Handoff), `features/gameloop/loop.cpp`
 - `handoff/effects` (Handoff), `features/handoff/effects.cpp`

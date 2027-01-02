@@ -292,6 +292,9 @@ namespace GC
 	// Does one collection step.
 	void Step();
 
+	// [Doruk-Aksoy] features/gc-pace: a tic's share of a collection, starting one when it is due.
+	void StepTic();
+
 	// Does a complete collection.
 	void FullGC();
 

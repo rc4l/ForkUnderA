@@ -179,6 +179,8 @@ CVAR(Bool, fua_dg_bindless, true, CVAR_ARCHIVE)
 // [rc4l] Collapse adjacent batches into one draw. Only ever possible with bindless on, and separable
 // from it so "the array is wrong" and "the merge is wrong" can be told apart in one run.
 CVAR(Bool, fua_dg_mergedraws, true, CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
+// [Doruk-Aksoy] A pass with a walk of its own sends the pieces that walk reached; off sends the whole level, whose rest the vertex shader drops.
+CVAR(Bool, fua_dg_reachdraws, true, CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
 
 // [rc4l] The shader spells 32, 18 and 24 out since a GLSL string cannot read a C++ constant, so a grid change stops the build until the shader changes with it.
 static_assert(zx::hwrender::kClusterTilesX == 32 && zx::hwrender::kClusterTilesY == 18 && zx::hwrender::kClusterSlices == 24,
@@ -1470,11 +1472,16 @@ void DrawSceneOnce(bool present, bool pump)
 		BuildMVP(g_mvp);
 		BeginMirrorFrame();
 		BeginStackFrame();
-		RenderSkyPortal(ctx);
-		RenderSkyLooks(ctx);
-		RenderStackViews(ctx, -1, false, MirrorPassShown(-1), -1);
-		RenderPlaneMirrors(ctx);
-		RenderMirrors(ctx);
+		// [Doruk-Aksoy] The first eye's, as the world pass's.
+		const auto timedViews = [ctx, eye](GpuPass pass, auto draw)
+		{
+			if (eye == 0) BeginGpuPass(ctx, pass);
+			draw();
+			if (eye == 0) EndGpuPass(ctx, pass);
+		};
+		timedViews(kGpuSkyViews, [ctx] { RenderSkyPortal(ctx); RenderSkyLooks(ctx); });
+		timedViews(kGpuStackViews, [ctx] { RenderStackViews(ctx, -1, false, MirrorPassShown(-1), -1); });
+		timedViews(kGpuMirrorViews, [ctx] { RenderPlaneMirrors(ctx); RenderMirrors(ctx); });
 
 		// [rc4l] Colour and the G-buffer together, for the opaque world only. DrawWorld drops back to
 		// colour alone before the decals, which read the G-buffer rather than write it.
@@ -1672,6 +1679,24 @@ void PhaseReport(FString &out)
 }
 
 // [rc4l] The jobs every pass shares, once a frame: moved geometry, the light list, the bindless table, animated materials and the sprite stream, sorted from the player's eye rather than the first pass's.
+// [Doruk-Aksoy] The player's view's runs of the scene buffer, worked out on a lane beside the rest of PrepareFrame, which took 0.25 ms of each Ar Luminae frame; ready for the frame they were made in.
+struct ReachAhead
+{
+	std::vector<DrawRun> runs;
+	const int *ids;
+	int count;
+	bool ready;
+	void operator()(int, int);
+};
+static ReachAhead g_reachAhead = { {}, NULL, 0, false };
+// [Doruk-Aksoy] How far apart two reached runs may lie and still go as one, the vertices between costing less than another draw.
+static const unsigned kReachBridge = 128;
+void ReachAhead::operator()(int, int)
+{
+	ZX_ZONE("draw/reach_ahead");
+	g_scene.reach.ComputeRuns(ids, count, kReachBridge, runs);
+}
+
 static void PrepareFrame(Diligent::IDeviceContext *ctx)
 {
 	if (fua_dg_frameprep && g_preparedSerial == g_frame.serial) return;
@@ -1684,6 +1709,13 @@ static void PrepareFrame(Diligent::IDeviceContext *ctx)
 		g_phase.geometry.Clock();  RefreshMovedGeometry(ctx);   g_phase.geometry.Unclock();
 		// [Doruk-Aksoy] SKYDEFS' fire skies step with the level's clock, each that burned on written into its texture before anything draws it.
 		zx::skydefs::StepFires(zx::gamecopy::Level().maptime, RefreshTexturePixels);
+	}
+	// [Doruk-Aksoy] Once the refresh above has filed every piece under what reaches it, which nothing later this frame changes.
+	g_reachAhead.ready = fua_dg_reachdraws && g_scene.stackVisReady && zx::levelmesh::MainVisibility();
+	if (g_reachAhead.ready)
+	{
+		g_reachAhead.ids = zx::levelmesh::SlotMarkedIds(zx::levelmesh::kMainWalkSlot, g_reachAhead.count);
+		zx::jobs::BesidePool().Begin(1, g_reachAhead);
 	}
 	{
 		const zx::framephase::Scope lightsPhase(zx::framephase::kPhaseLights);
@@ -1739,6 +1771,7 @@ static void PrepareFrame(Diligent::IDeviceContext *ctx)
 		}
 	}
 	BuildDynamic(ctx);
+	if (g_reachAhead.ready) { ZX_ZONE("draw/reach_wait"); zx::jobs::BesidePool().Finish(); }
 	g_phase.animation.Unclock();
 	g_framePhase[0] += g_phase.geometry.TimeMS();
 	g_framePhase[1] += g_phase.lights.TimeMS();
@@ -1752,6 +1785,44 @@ static void BindWorldTargets(Diligent::IDeviceContext *ctx, bool normal)
 	Diligent::ITextureView *targets[2] = { g_pass.targets.color, g_pass.targets.normal };
 	BindTargets(ctx, normal && g_pass.targets.normal ? 2 : 1, targets, g_pass.targets.depth);
 	ApplyPassViewport(ctx);
+}
+
+// [Doruk-Aksoy] The runs of the scene buffer this pass's walk reached, or NULL when it has none and draws the level whole.
+static const std::vector<DrawRun> *PassReachedRuns()
+{
+	const int slot = fua_dg_reachdraws ? PassWalkSlot() : -1;
+	if (slot < 0) return NULL;
+	if (slot == zx::levelmesh::kMainWalkSlot && g_reachAhead.ready) return &g_reachAhead.runs;
+	static std::vector<DrawRun> runs;
+	ZX_ZONE("draw/reach");
+	int count = 0;
+	const int *ids = zx::levelmesh::SlotMarkedIds(slot, count);
+	g_scene.reach.ComputeRuns(ids, count, kReachBridge, runs);
+	return &runs;
+}
+
+// [Doruk-Aksoy] Vertices [first, first + count) under the state bound, only what `reached` holds of them when given.
+static void DrawWorldRun(Diligent::IDeviceContext *ctx, const std::vector<DrawRun> *reached, unsigned first, unsigned count)
+{
+	static std::vector<DrawRun> parts;
+	static std::vector<Diligent::MultiDrawItem> items;
+	parts.clear();
+	if (reached != NULL) ComputeRunsWithin(*reached, first, count, parts);
+	else parts.push_back({ first, count });
+	items.clear();
+	unsigned vertices = 0;
+	for (const DrawRun &r : parts)
+	{
+		items.push_back({ r.count, r.first });
+		vertices += r.count;
+	}
+	// [Doruk-Aksoy] The most draws one native multi-draw is sure to take (maxMultiDrawCount).
+	const size_t most = 1024;
+	for (size_t at = 0; at < items.size(); at += most)
+		ctx->MultiDraw({ (Diligent::Uint32)std::min(most, items.size() - at), &items[at], Diligent::DRAW_FLAG_VERIFY_ALL });
+	g_stats.worldDraws += (int)items.size();
+	ZX_COUNT("draw/world_runs", "draws", (double)items.size());
+	ZX_COUNT("draw/world_verts", "vertices", vertices);
 }
 
 void DrawWorld(Diligent::IDeviceContext *ctx)
@@ -1836,6 +1907,7 @@ void DrawWorld(Diligent::IDeviceContext *ctx)
 	// one, a culled one -- so this is exactly the old loop with the boundaries removed, and it stays
 	// correct when batch culling is on.
 	zx::hwrender::LoopCommits commits = zx::hwrender::ComputeLoopCommitsStart();
+	const std::vector<DrawRun> *const reached = PassReachedRuns();
 	for (int rep = 0; rep < g_frame.drawRepeat; rep++)
 	{
 		Diligent::IShaderResourceBinding *bound = NULL;
@@ -1886,12 +1958,7 @@ void DrawWorld(Diligent::IDeviceContext *ctx)
 
 			if (runCount != 0)
 			{
-				Diligent::DrawAttribs draw;
-				draw.NumVertices = runCount;
-				draw.StartVertexLocation = runFirst;
-				draw.Flags = Diligent::DRAW_FLAG_VERIFY_ALL;
-				ctx->Draw(draw);
-				g_stats.worldDraws++;
+				DrawWorldRun(ctx, reached, runFirst, runCount);
 				runCount = 0;
 			}
 			// [rc4l] A batch skipped draws nothing and binds nothing, so the binding stays committed across it; the sky pass skips most of the level.

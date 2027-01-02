@@ -14,13 +14,15 @@ export const PROPS = [
   { name: "Accuracy", text: "(3 << ZX_PC_SHIFT) | ZX_PC_OWN", want: 98307 },
   { name: "Mass", text: "ZX_PC_SPELL", want: 1024 },
   { name: "Health", text: "0x40|ZX_PC_MAGIC", want: 72 },
+  // [Doruk-Aksoy] An empty string is 0, over the parent's 5.
+  { name: "Threshold", text: '""', want: 0 },
 ];
 export const PASS = "ZxPcPass", FAIL = "ZxPcFail";
 
 export function propertyConstantsDecorate() {
   const consts = ["const int ZX_PC_FIRE = 32;", "const int ZX_PC_SHIFT = 15;", "enum { ZX_PC_MAGIC = 8, ZX_PC_SPELL = 1024 };"].join("\n") + "\n";
   // [Doruk-Aksoy] ZX_PC_OWN is the parent's own constant, and the -SOLID after the values must not be read as a subtraction.
-  const base = "actor ZxPcBase\n{\n\tconst int ZX_PC_OWN = 3;\n\t+SOLID\n}\n";
+  const base = "actor ZxPcBase\n{\n\tconst int ZX_PC_OWN = 3;\n\tThreshold 5\n\t+SOLID\n}\n";
   const test = PROPS.map((p) => `${p.name.toLowerCase()} == ${p.want}`).join(" && ");
   const check = actorDef(`ZxPcCheck : ZxPcBase`, [...PROPS.map((p) => `${p.name} ${p.text}`), "-SOLID", "+NOGRAVITY"],
     ["TNT1 A 2", 'TNT1 A 0 A_CheckFlag("SOLID", "Failed")', `TNT1 A 0 A_JumpIf(${test}, "Passed")`, "Goto Failed",

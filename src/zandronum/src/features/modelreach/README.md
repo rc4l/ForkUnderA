@@ -15,16 +15,23 @@ Here an actor's reach comes from its models, and `RenderRadius` can only widen i
 - `computation/modelreach_compute`: a model's reach from its vertices and its MODELDEF placement (scale,
   offsets, stretch, spin, tilt), split into what the actor's scale multiplies and what it does not; an actor's
   reach at its scale; whether it is wide (reach past its radius); the box of its footprint, the blockmap lines
-  under it, the sectors they and its centre touch, and whether a walk reached any of them.
+  under it, and the sectors they and its centre touch.
 - `modelreach.cpp`: once per fill, the sectors under each wide actor the copy's take noted (`WideActors`), kept for an actor that
   has not moved, found among the last fill's by sorted actor id with a cursor for records that kept their order
-  (`ComputeLastFootprintOf`); the sectors a walk reached (`MarkReached`), and the wide actors a walk that offers each
+  (`ComputeLastFootprintOf`); each footprint filed by its sectors, so the sectors a walk reached (`MarkReached`)
+  name the wide actors standing on them; and the wide actors a walk that offers each
   reached sector's actors left out (`EachWideMissed`); each sector's box, which bounds a camera texture's view
   (`BoundReached`), measured from the copy's line ends, since the first such view may be drawn beside a tic.
 
 Every model is built once when MODELDEF loads, to measure it, and let go again; the first draw builds it as
-before. The reach is per sprite, the largest of every class's model and VOXELDEF voxel on it, whatever
+before. The reach is per sprite and class (`ReachTable`), as the models themselves are: several classes may give one
+sprite different models, and the largest of them all made Ar Luminae's player, on the sprite its towers use, as wide as a
+tower, its sectors searched again every tic. An actor takes the reach of the class it draws its models as
+(`changemodel::FrameClassOf`, so `A_ChangeModel` counts), and any VOXELDEF voxel on the sprite, whatever
 `r_use_models` and `r_drawvoxels` say, so it only ever errs wide.
+
+A footprint is searched a little wider than the model (`ComputeReachSlack`), so an actor that moves less than that keeps
+its sectors. The counter `modelreach/searched` is the footprints a fill searched.
 
 Scenario `modelrenderradius` is the test: a slab whose centre is behind the view, and one poking through a wall
 from a room of its own, in GL and Vulkan.
