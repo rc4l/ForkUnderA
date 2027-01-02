@@ -24,4 +24,9 @@ const char *ComputePropertyConstantProblem(PropertyConstantKind kind)
 	return NULL;
 }
 
+bool ComputeIsEmptyPropertyNumber(const char *text)
+{
+	return text[0] == '\0';
+}
+
 } // namespace zx
