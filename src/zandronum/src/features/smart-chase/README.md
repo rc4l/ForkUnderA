@@ -155,6 +155,23 @@ bridges made of actors, and teleport lines that send monsters too.
 
 A closet nobody came out of has no such way, so it empties by the plain chase as before.
 
+## Mouths
+
+`SetPassages` (`passages.h`) takes the pairs of joined mouths there are once a tic, such as wormholes. Each is a sphere, and a
+walker that goes into one comes out of the other on the opposite side, its heading kept.
+
+- **Eight sides:** each side of a mouth a walker of the size can walk into, and stand where that leads, is one more way in
+  the maps (`FindMouthWay`), so they are followed like a teleport line nobody has to show. The pairs are looked at again when one
+  moved a cell on, at every eighth tic at the most, and every 5 seconds in case something else there moved. The first eight
+  pairs of a level are used.
+- **Who goes through:** walkers the maps send there (`GoThrough`, and `PassMouth` for `A_fua_Chase`). Any other monster walks past
+  or through a mouth as if it were not there, and nobody wakes, sees or attacks through one.
+- **Waiting:** one stays within the mouth while somebody stands where it comes out, with the same patience as at a teleport line.
+- **Moving mouths:** their ways go along each tic (`ComputeWaysMoved`). Each look that ends in other cells spreads the maps anew.
+- **Fast mouths:** one that moves faster than a monster walks is followed from behind, so the last of a group may take long.
+- **Infighting:** a monster angry at another one that went through gets the plain chase, as anybody whose target is no player does.
+- Flyers do not use them yet.
+
 ## What moves
 
 Everything that moves is read again at the next refresh, only round where it moved.
@@ -178,6 +195,7 @@ All are dev-mode tools left out of public builds.
 - `fua_dev_smartchase_trace <tid>` prints each choice of the monsters with that TID, and what they ask of each other.
 - `fua_dev_smartchase_crowd 0` turns right of way off.
 - `fua_dev_smartchase_ways 0` learns no ways from the players.
+- `fua_dev_smartchase_passage <x1> <y1> <x2> <y2> [radius] [swing] | off` joins two mouths for walkers alone, the first swinging to and fro.
 - `fua_dev_smartchase_budget`, `_refresh`, `_players` and `_early` set the cells a tic may settle, the tics between two
   refreshes, the players to build for, and whether a map ends once every monster using it is reached.
 - `fua_dev_smartchase_times` times each chase call and look and checks each walk for `stats`; it costs more than what it
@@ -197,7 +215,7 @@ All are dev-mode tools left out of public builds.
 - `p_lnspec.cpp` and `p_acs.cpp`, where a line's blocking changes: `LinesChanged`.
 - `features/fine-chase`: `A_fua_Chase` plans by these maps and settles its jams by `Step` and `P_NewChaseDir`; `Follows` counts its walkers without the flag.
 - `p_enemy.cpp`: `Turn` in `P_NewChaseDir`, `Holds` and `Step` for `P_SmartMove` in `A_DoChase`, `Bend` in `P_Move`, and `NoteWalk`.
-- `p_map.cpp`, `P_TeleportMove`: clears `FuaRoute`.
+- `p_map.cpp`, `P_TeleportMove`: clears `FuaRoute`, and what `A_fua_Chase` was headed for (`finechase::Moved`).
 - `p_mobj.cpp`, `AActor::Destroy`: `Forget`.
 - `g_level.h` / `g_mapinfo.cpp`: `level_info_t::fua_smartChase` and its map option; `gi.h` / `gi.cpp`: `gameinfo_t::fua_smartChase` and its key.
 - `actor.h`: `FUAF_SMARTCHASE`, `FUAF_NOSMARTCHASE`, `FuaRoute` and `FuaJam` (beside the chase counters, the memo index of `features/chase-trim`
@@ -206,7 +224,7 @@ All are dev-mode tools left out of public builds.
 ## Files
 
 `smartchase.cpp` builds the maps, `world.cpp` reads doors, 3D floors and lifts for it, `follow.cpp` turns monsters by
-them, `ways.cpp` learns ways from the players, `crowd.cpp` settles them with each other, `follow.h` holds what those two share, `tools.cpp` holds the dev tools and `maps.h` what they share.
+them, `ways.cpp` learns ways from the players and finds those through mouths, `crowd.cpp` settles them with each other, `follow.h` holds what those two share, `tools.cpp` holds the dev tools and `maps.h` what they share.
 
 ## Not read
 

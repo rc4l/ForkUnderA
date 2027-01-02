@@ -229,8 +229,8 @@ public:
 private:
 	// [Doruk-Aksoy] More than any step or jump costs.
 	static const unsigned kBuckets = 256;
-	// [Doruk-Aksoy] More than eight ways to four pockets each, the twins of a pocket's four cells on every other layer, and every jump there may be (kMostWays).
-	static const int kMostReached = 128;
+	// [Doruk-Aksoy] More than eight ways to four pockets each, the twins of a pocket's four cells on every other layer, and every jump there may be (kMostWays and sixteen for each of kMostPassages).
+	static const int kMostReached = 256;
 
 	int heads[kBuckets];			// each bucket's last one queued, -1 for none
 	std::vector<uint8_t> ways;		// the directions of the last steps of a node's shortest ways, a bit each

@@ -20,6 +20,7 @@
 #include "features/smart-chase/computation/areas_compute.h"
 #include "features/smart-chase/computation/flood_compute.h"
 #include "features/smart-chase/computation/follow_compute.h"
+#include "features/smart-chase/computation/passages_compute.h"
 #include "features/smart-chase/computation/stories_compute.h"
 #include "features/smart-chase/computation/walklinks_compute.h"
 #include "features/smart-chase/computation/ways_compute.h"
@@ -78,7 +79,7 @@ struct Group
 	NodeUse use, useFar;			// by cell, of the monsters with a way to their target and of those no near map serves
 	Spread far;						// empty while nobody needs it
 	std::vector<PlayerMaps> nears;	// by player
-	std::vector<Way> ways;			// learnt from the players
+	std::vector<Way> ways;			// learnt from the players, and those through mouths
 	unsigned entered = 0;			// goes up when a player comes to another area
 	// [Doruk-Aksoy] Another number whenever a monster that had no way may have one.
 	unsigned Openings() const { return entered + areas.Joined(); }
@@ -100,6 +101,8 @@ struct Stats
 	int64_t held, asked, yields, yieldRefused;
 	// [Doruk-Aksoy] Ways: walks of the players' that were news, those a walker got along, those dropped since, and steps along them and refused there.
 	int64_t found, learnt, lost, waySteps, wayWaits, wayRefused;
+	// [Doruk-Aksoy] Mouths: walkers that went through one, and how often their ways were looked at and how long that took.
+	int64_t passed, passageTests, passageNs, passageMostNs;
 	// [Doruk-Aksoy] By kind of chase call: how many, how many of them could fire, and the time their movement took.
 	int64_t calls[kChaseKinds], ready[kChaseKinds], callNs[kChaseKinds];
 };
@@ -199,6 +202,8 @@ void WatchTrails();
 // [Doruk-Aksoy] Goes on trying the ways found for this size of walker, with this one's body for the engine's checks.
 void TryWays(AActor *walker, int g);
 void DropWay(int g, const Way *way);
+// [Doruk-Aksoy] The pair of mouths a way leads through, or NULL.
+const Mouths *MouthsOf(const Way &way);
 #ifdef FUA_DIAGNOSTICS
 // [Doruk-Aksoy] Tries every teleport line players and monsters share with this body and prints how many could be ways.
 void TryLines(AActor *walker);
@@ -210,6 +215,10 @@ bool OnMap(const Group &group, const Cells &cells, const AActor *actor);
 // [Doruk-Aksoy] Adds the areas the ways lead from into these.
 void AddFeeding(const Group &group, std::vector<int32_t> &areas);
 void ForgetWays();
+#ifdef FUA_DIAGNOSTICS
+// [Doruk-Aksoy] tools.cpp, a pair set by hand, which may move.
+void TickToolPassage();
+#endif
 // [Doruk-Aksoy] One size was let go.
 void ForgetWays(int g);
 // [Doruk-Aksoy] The points a walker of this size crosses a teleport line by, before and behind it, from where it stands.

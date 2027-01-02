@@ -17,14 +17,17 @@ namespace zx { namespace smartchase {
 // [Doruk-Aksoy] A place on the way, in sixteenths.
 struct WayPoint { int64_t x, y, z; };
 
-// [Doruk-Aksoy] Ways one size of walker keeps at the most.
-const int kMostWays = 32;
+// [Doruk-Aksoy] Ways one size of walker learns at the most, and the pairs of mouths it goes through, by eight sides of each (passages_compute.h).
+const int kMostWays = 32, kMostPassages = 8;
 
 // [Doruk-Aksoy] Tics a landing spot stays taken before its way rests, how long the rest is, and a gap without a waiting walker that starts the count again.
 const int kMostHeld = 5 * 35, kWayRest = 10 * 35, kHeldGap = 35;
 
 // [Doruk-Aksoy] Since when walkers waited for a way's landing spot, when one last did, and until when the way rests.
 struct Hold { int since, last, until; };
+
+// [Doruk-Aksoy] Which side of which mouth of a pair a way leads into, id 0 for none.
+struct Through { int id, mouth, side; };
 
 struct Way
 {
@@ -35,6 +38,7 @@ struct Way
 	int wide, tall;		// the largest radius and height it was tried for, in map units
 	int refused;		// how often a monster found a wall on it since one last got along
 	Hold hold;
+	Through through;	// its path ends in that mouth's middle, and land is where it comes out
 };
 
 // [Doruk-Aksoy] Notes a walker that found the landing spot taken or free, and says whether it waits there.

@@ -187,9 +187,10 @@ void Plan(AActor *actor, Course &course, bool corners)
 	{
 		const Way &way = *look.way;
 		const WayPoint here = { look.x, look.y, Sixteenths(actor->z) };
-		const WayPoint to = way.line >= 0 ? CrossingFrom((int)(look.group - g_groups), way.line, here).second :
+		const WayPoint to = way.through.id != 0 ? way.path.back() : way.line >= 0 ? CrossingFrom((int)(look.group - g_groups), way.line, here).second :
 			way.path[(size_t)ComputeWayNext(way.path, look.wayAt, here.x, here.y, Sixteenths(actor->Speed) * chasetrim::StepScale())];
 		Set(course, to.x, to.y, true);
+		course.through = way.through.id != 0;
 		return;
 	}
 	Led led;
@@ -487,12 +488,25 @@ void Steer(AActor *actor, const Gait &gait)
 void Walk(AActor *actor, const Gait &gait)
 {
 	const int before = actor->movedir;
+	actor->FuaCourse.through = false;
 	{
 		const SpeedAs speed(actor, gait.speed);
 		Steer(actor, gait);
 	}
 	if (actor->movedir != before)
 		zx::netreplication::SendWalkerTurned(actor);
+	// [Doruk-Aksoy] Its way led into a mouth on this very call, as a way that tight is planned anew each time.
+	if (actor->FuaCourse.through)
+		PassMouth(actor);
+}
+
+void Moved(AActor *actor)
+{
+	Course &course = actor->FuaCourse;
+	course.calls = course.hold = 0;
+	course.detour = 0;
+	course.through = false;
+	EndDetour(actor);
 }
 
 void Watch(AActor *actor, const Gait &gait)

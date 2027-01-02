@@ -36,6 +36,9 @@ void Forget(AActor *actor);
 // [Doruk-Aksoy] P_SmartMove for a chase call, first turning a monster whose way bends here.
 bool Step(AActor *actor);
 
+// [Doruk-Aksoy] For one the maps sent into a mouth, after each of its steps: true when it came out of the other one, once nobody stood there.
+bool PassMouth(AActor *actor);
+
 // [Doruk-Aksoy] The walker lining up with a narrow gap, during its move alone.
 extern const AActor *g_aimed;
 void BendStep(int speed, fixed_t &deltax, fixed_t &deltay);

@@ -19,6 +19,8 @@
 #include "r_state.h"
 #include "features/chase-trim/chasetrim.h"
 #include "features/net-replication/actorstate.h"
+#include "features/net-session/netrole.h"
+#include "features/net-snapshot/capture.h"
 #include "features/slope-walk/slopewalk.h"
 #include "features/smart-chase/follow.h"
 #include "features/smart-chase/maps.h"
@@ -117,8 +119,8 @@ void FindWay(AActor *actor, Group &group, int player, Look &look)
 		if (actor->radius > way.wide * FRACUNIT || actor->height > way.tall * FRACUNIT || gametic < way.hold.until)
 			continue;
 		const int at = way.line < 0 ? ComputeWayPlace(way.path, look.x, look.y, Sixteenths(actor->z), kWayReach, 24 * kUnit) : PlaceAtLine(actor, (int)(&group - g_groups), way, look);
-		// [Doruk-Aksoy] At a walk's end the map goes on.
-		if (at < 0 || (way.line < 0 && at == (int)way.path.size() - 1))
+		// [Doruk-Aksoy] At a walk's end the map goes on, but in the middle of a mouth the way does.
+		if (at < 0 || (way.line < 0 && way.through.id == 0 && at == (int)way.path.size() - 1))
 			continue;
 		group.use.Note(way.to, gametic);
 		const Field field = FieldAt(group, way.to, player);
@@ -406,6 +408,43 @@ bool LandingTaken(const AActor *actor, const WayPoint &land)
 	return false;
 }
 
+// [Doruk-Aksoy] What came of a walker on its way through a mouth: not in it yet, waiting for who stands where it comes out, left to the plain chase after long, or through.
+enum Passing { kOutside, kHeldIn, kGivesUp, kThrough };
+Passing GoThrough(AActor *actor, Way &way)
+{
+	const Mouths *const pair = MouthsOf(way);
+	const WayPoint here = { Sixteenths(actor->x), Sixteenths(actor->y), Sixteenths(actor->z) };
+	if (pair == NULL || !ComputeInMouth(*pair, way.through.mouth, here, Sixteenths(actor->height)))
+		return kOutside;
+	// [Doruk-Aksoy] Just where it would come out, else where one from its side was found to stand.
+	const WayPoint exits[2] = { ComputeMouthExit(*pair, way.through.mouth, way.through.side, here.x, here.y), way.land };
+	bool taken = false;
+	for (const WayPoint &exit : exits)
+	{
+		const WayPoint to = { exit.x, exit.y, way.land.z };
+		if (LandingTaken(actor, to))
+		{
+			taken = true;
+			continue;
+		}
+		const fixed_t was = actor->z;
+		fixed_t floor = FromSixteenths(to.z);
+		FCheckPosition tm;
+		const bool stands = StandsAt(actor, to.x, to.y, actor->height, floor, true, tm);
+		actor->z = was;
+		if (!stands || !P_TeleportMove(actor, FromSixteenths(to.x), FromSixteenths(to.y), floor, false))
+			continue;
+		ComputeWaitsForLanding(way.hold, false, gametic);
+		if (zx::net::IsServer())
+			zx::netsnapshot::NoteTeleport(actor, false);
+		g_stats.passed++;
+		return kThrough;
+	}
+	if (taken && ComputeWaitsForLanding(way.hold, true, gametic))
+		return kHeldIn;
+	return kGivesUp;
+}
+
 // [Doruk-Aksoy] A step along the learnt way it is at, waiting behind others there, since beside it there may be nothing to stand on.
 Taken TakeWay(AActor *actor, const Look &look)
 {
@@ -421,7 +460,16 @@ Taken TakeWay(AActor *actor, const Look &look)
 	WayPoint to, nearer;
 	bool held = false;
 	const int64_t stride = Sixteenths(actor->Speed) * zx::chasetrim::StepScale();
-	if (way.line >= 0)
+	if (way.through.id != 0)
+	{
+		const Passing passing = GoThrough(actor, way);
+		if (passing == kThrough || passing == kGivesUp)
+			return passing == kThrough ? kTaken : kRefused;
+		held = passing == kHeldIn;
+		to = way.path.back();
+		nearer = way.path[(size_t)look.wayAt];
+	}
+	else if (way.line >= 0)
 	{
 		const std::pair<WayPoint, WayPoint> sides = CrossingFrom(g, way.line, here);
 		to = sides.second;
@@ -467,6 +515,8 @@ Taken TakeWay(AActor *actor, const Look &look)
 		if (actor->movedir != DI_NODIR)
 			actor->FuaRoute = 1;
 		zx::netreplication::SendWalkerTurned(actor);
+		if (way.through.id != 0)
+			GoThrough(actor, way);
 		return kTaken;
 	}
 	if (outcome == kByActor)
@@ -484,6 +534,29 @@ Taken TakeWay(AActor *actor, const Look &look)
 }
 
 } // namespace
+
+bool PassMouth(AActor *actor)
+{
+	const int g = GroupOf(actor);
+	if (g < 0)
+		return false;
+	const WayPoint here = { Sixteenths(actor->x), Sixteenths(actor->y), Sixteenths(actor->z) };
+	// [Doruk-Aksoy] By the side it is nearest to of the mouth it is in.
+	Way *best = NULL;
+	int64_t least = 0;
+	for (Way &way : g_groups[g].ways)
+	{
+		const Mouths *const pair = MouthsOf(way);
+		if (pair == NULL || actor->radius > way.wide * FRACUNIT || actor->height > way.tall * FRACUNIT || gametic < way.hold.until || !ComputeInMouth(*pair, way.through.mouth, here, Sixteenths(actor->height)))
+			continue;
+		const int64_t away = std::max(std::abs(way.path[0].x - here.x), std::abs(way.path[0].y - here.y));
+		if (best != NULL && away >= least)
+			continue;
+		best = &way;
+		least = away;
+	}
+	return best != NULL && GoThrough(actor, *best) == kThrough;
+}
 
 void BendStep(int speed, fixed_t &deltax, fixed_t &deltay)
 {
