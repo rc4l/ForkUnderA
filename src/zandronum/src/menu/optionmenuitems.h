@@ -640,7 +640,7 @@ public:
 		}
 		if (entering)
 		{
-			DTextEnterMenu::DrawMenuEntry(mTyped, overbar ? mDrawX + 3*CleanXfac_1 : mPlace.number, y, overbar ? mPlace.length : numberwidth + 7,
+			DTextEnterMenu::DrawMenuEntry(mTyped, overbar ? mDrawX + 3*CleanXfac_1 : mPlace.number, y, overbar ? mPlace.length : numberwidth + 2*zx::kMenuBoxSide,
 				number ? zx::MenuBoxLook::Typing : zx::MenuBoxLook::Wrong);
 		}
 		else if (mShowValue >= 0 && mPlace.numberFits)
@@ -649,7 +649,8 @@ public:
 			if (mPlace.number + SmallFont->StringWidth(text) * CleanXfac_1 > screen->GetWidth()) text.Format("%.*f", mShowValue, shown);
 			if (selected)
 			{
-				zx::DrawMenuBox(zx::MenuBoxLook::Chosen, mPlace.number - 3*CleanXfac_1, y, (MAX(numberwidth, SmallFont->StringWidth(text)) + 7) * CleanXfac_1);
+				zx::DrawMenuBox(zx::MenuBoxLook::Chosen, mPlace.number - zx::kMenuBoxSide*CleanXfac_1, y,
+					(MAX(numberwidth, SmallFont->StringWidth(text)) + 2*zx::kMenuBoxSide) * CleanXfac_1);
 			}
 			screen->DrawText(SmallFont, selected ? CR_WHITE : CR_DARKGRAY, mPlace.number, y, text, DTA_CleanNoMove_1, true, TAG_DONE);
 		}

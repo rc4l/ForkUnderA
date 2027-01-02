@@ -610,6 +610,7 @@ class FSliderItem : public FListMenuItemSelectable
 
 	void DrawSlider (int x, int y, int shown, bool selected);
 	int BarX () const;
+	int NumberWidth () const;
 	void OpenNumber (bool fromcontroller);
 
 public:

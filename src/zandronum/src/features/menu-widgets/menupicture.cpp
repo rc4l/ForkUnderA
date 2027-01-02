@@ -121,11 +121,11 @@ void DrawMenuBox( MenuBoxLook look, int x, int y, int w, int scale )
 TextBoxPlace MenuBoxPlace( int w )
 {
 	TextBoxPlace place( SmallFont, CR_WHITE );
-	place.x = -3;
+	place.x = -kMenuBoxSide;
 	place.y = -1;
 	place.w = w;
 	place.h = ComputeMenuBoxHeight( MenuLetterHeights( ));
-	place.room = w - 7;
+	place.room = w - 2 * kMenuBoxSide;
 	return place;
 }
 

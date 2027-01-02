@@ -182,8 +182,8 @@ void DTextEnterMenu::DrawMenuEntry(const char *buffer, int x, int y, int width, 
 {
 	const int scale = optionscale ? CleanXfac_1 : CleanXfac;
 	const int room = (screen->GetWidth() - x) / scale - 3;
-	width = MIN(room, MAX(width, SmallFont->StringWidth(buffer) + 8));
-	zx::DrawMenuBox(look, x - 3 * scale, y, width * scale, scale);
+	width = MIN(room, MAX(width, SmallFont->StringWidth(buffer) + 2 * zx::kMenuBoxSide));
+	zx::DrawMenuBox(look, x - zx::kMenuBoxSide * scale, y, width * scale, scale);
 	DrawEntry(buffer, std::make_shared<zx::CleanTextSurface>(x, y, optionscale), zx::MenuBoxPlace(width));
 }
 

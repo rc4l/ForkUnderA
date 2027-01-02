@@ -870,7 +870,7 @@ test("the options-search template finds the search row and fails a search row or
 });
 
 test("the option-widgets template reads the long menu's rows and names each reading that is off", async () => {
-  const { buildOptionWidgetsWad, menudef, rowsOf, spanOf, faultsOf, judgeOptionWidgetsFrom, sliderColours, colourBars, colourFaults, KNOB } = await import("../scenarios/optionwidgets.mjs");
+  const { buildOptionWidgetsWad, menudef, rowsOf, spanOf, faultsOf, judgeOptionWidgetsFrom, sliderColours, colourBars, colourFaults, boxWidth, KNOB } = await import("../scenarios/optionwidgets.mjs");
   assert.ok(readWad(buildOptionWidgetsWad()).some((l) => l.name === "CVARINFO"));
   assert.equal(menudef().match(/\tCommand "Row \d\d"/g).length, 60);
   const t = (y, text) => ({ x: 1, y, w: 10, text });
@@ -896,6 +896,7 @@ test("the option-widgets template reads the long menu's rows and names each read
   assert.equal(colourFaults(bars, colour), "");
   assert.equal(colourFaults(bars, [0, 255, 0]), "bar 0 shows 0,255,128, not 0,255,0, bar 0 shows 255,255,128, not 255,255,0, bar 1 shows 0,0,128, not 0,0,0, bar 1 shows 0,255,128, not 0,255,0, bar 2's knob is 43 along");
   assert.equal(colourFaults(colourBars(wide, []), colour), "0 colour bars");
+  assert.equal(boxWidth([{ name: "FUA_BOXR", x: 90 }, { name: "FUA_BOXR", x: 30 }, { name: "FUA_BOXR", x: 90 }, { name: "FUA_BOXR", x: 2 }, { name: "fua_boxt", x: 0 }], "fua_boxr", 3), 27);
   assert.match(colourFaults(colourBars(wide, images.filter((i) => i.name === "fua_colb")), colour), /knob is NaN along/);
   assert.match(judgeOptionWidgetsFrom("x", [["a", 1, 1]]).line, /^PASS x: 1 readings/);
   assert.deepEqual(judgeOptionWidgetsFrom("x", [["a", 1, 2]]), { line: "FAIL x: a: 1, not 2", failed: 1 });

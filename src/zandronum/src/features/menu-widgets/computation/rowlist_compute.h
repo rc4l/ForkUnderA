@@ -51,6 +51,9 @@ struct LetterHeights
 // [rc4l] A menu box's height, one pixel clear above and below the plain letters with a taller one still inside the frame.
 int ComputeMenuBoxHeight(const LetterHeights &letters);
 
+// [rc4l] The room on each side of the text in a menu box, which the caret past its end also fits in.
+const int kMenuBoxSide = 3;
+
 // [rc4l] The least an option menu's rows stand apart, which leaves a box clear of the rows beside it.
 int ComputeOptionRowHeight(int linespacing, const LetterHeights &letters);
 

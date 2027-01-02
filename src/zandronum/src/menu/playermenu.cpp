@@ -351,10 +351,7 @@ void FValueTextItem::Drawer(bool selected)
 //
 //=============================================================================
 
-// [rc4l] The room a colour slider's number takes.
-enum { NUMBER_WIDTH = 27 };
-
-// [rc4l] Where it starts from the bar's left, past the twelve cells of a mod's own characters too.
+// [rc4l] Where a colour slider's number starts from the bar's left, past the twelve cells of a mod's own characters too.
 static int NumberX()
 {
 	return zx::SlidersAreCharacters() ? 12*8 + 4 : zx::kSliderBar + 5;
@@ -402,7 +399,7 @@ bool FSliderItem::SetValue(int i, int value)
 	}
 	if (i == TRACK_LIMIT)
 	{
-		mNumberFits = (BarX() + NumberX() + NUMBER_WIDTH <= value);
+		mNumberFits = (BarX() + NumberX() + NumberWidth() + zx::kMenuBoxSide <= value);
 		return true;
 	}
 	return false;
@@ -467,6 +464,14 @@ bool FSliderItem::MenuEvent (int mkey, bool fromcontroller)
 int FSliderItem::BarX() const
 {
 	return SmallFont->StringWidth ("Handicap") + 8 + mXpos;
+}
+
+// [rc4l] The widest number's, so its box keeps its size.
+int FSliderItem::NumberWidth() const
+{
+	FString widest;
+	widest.Format("%d", mMaxrange);
+	return SmallFont->StringWidth(widest);
 }
 
 // [rc4l] Opens the number for typing, on the screen's letters for a controller.
@@ -603,18 +608,19 @@ void FSliderItem::Drawer(bool selected)
 	const bool number = !entering || mTyped[0] == 0 || zx::ComputeSliderTyped(mTyped, shown);
 	const int left = (x + (mNumberFits ? NumberX() : 3) - 160) * CleanXfac + screen->GetWidth() / 2;
 	const int top = (mYpos - 100) * CleanYfac + screen->GetHeight() / 2;
+	const int box = NumberWidth() + 2*zx::kMenuBoxSide;
 	if (!entering || mNumberFits)
 	{
 		DrawSlider (x, mYpos, int(clamp<double>(shown, mMinrange, mMaxrange)), selected);
 	}
 	if (entering)
 	{
-		DTextEnterMenu::DrawMenuEntry(mTyped, left, top, mNumberFits ? int(NUMBER_WIDTH) + 3 : zx::kSliderBar,
+		DTextEnterMenu::DrawMenuEntry(mTyped, left, top, mNumberFits ? box : zx::kSliderBar,
 			number ? zx::MenuBoxLook::Typing : zx::MenuBoxLook::Wrong, false);
 	}
 	else if (mNumberFits)
 	{
-		if (selected) zx::DrawMenuBox(zx::MenuBoxLook::Chosen, left - 3*CleanXfac, top, (NUMBER_WIDTH + 3) * CleanXfac, CleanXfac);
+		if (selected) zx::DrawMenuBox(zx::MenuBoxLook::Chosen, left - zx::kMenuBoxSide*CleanXfac, top, box * CleanXfac, CleanXfac);
 		FString value;
 		value.Format("%d", mSelection);
 		screen->DrawText(SmallFont, selected ? CR_WHITE : CR_DARKGRAY, x + NumberX(), mYpos, value, DTA_Clean, true, TAG_DONE);

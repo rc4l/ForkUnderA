@@ -91,6 +91,12 @@ export function colourBars(img, images) {
   });
 }
 
+// [rc4l] How many menu pixels wide the box of that picture is: its 7 are drawn at each end, and once stretched, from further left.
+export function boxWidth(images, name, s) {
+  const [right, left] = [...new Set(images.filter((i) => i.name.toLowerCase() === name).map((i) => i.x))].sort((a, b) => b - a);
+  return (right - left) / s + 7;
+}
+
 // [rc4l] What is off in those three bars for a colour: each runs from none to all of its part with the other two as they are, and its knob is where the part is.
 export function colourFaults(bars, colour) {
   if (bars.length !== 3) return `${bars.length} colour bars`;
@@ -233,6 +239,14 @@ async function colours(c, checks) {
   if (first.bars.length !== 3) return;
   const [red] = first.bars, x = red.knob.x + 3 * red.s, y = red.y + 3 * red.s;
   checks.push(["with the mod's knob on the chosen row", near(KNOB)(red.middle), true]);
+  // [rc4l] Three menu pixels on each side of the widest number, in both menus and while typing.
+  const widest = first.menu.texts.find((t) => t.text.trim() === "240").w / red.s + 6;
+  checks.push(["its number's box fits the widest one", boxWidth(first.menu.images, "fua_boxr", red.s), widest]);
+  await menuNav(c, ["enter"]);
+  await typeText(c, "240");
+  checks.push(["and is as wide while typing", boxWidth((await readMenu(c)).images, "fua_boxt", red.s), widest]);
+  await menuNav(c, ["back"]);
+  await settle();
 
   await c.rpc("input.event", mouseMoveEvent(x, y));
   await c.rpc("input.event", mouseButtonEvent(x, y, { down: true }));
@@ -255,6 +269,8 @@ async function colours(c, checks) {
   await click(c, green.x + 6, green.y + 6);
   await cap.sleep(150);
   await typeText(c, "20");
+  await cap.sleep(80);
+  checks.push(["in a box as wide as Select Color's", boxWidth((await readMenu(c)).images, "fua_boxt", player.bars[0].s), widest]);
   await menuNav(c, ["enter"]);
   await settle();
   checks.push(["a typed number sets the player's colour", await value(c, "color"), "40 14 f0"], ["and recolours the bars", colourFaults((await look("typed")).bars, [0x40, 20, 0xf0]), ""]);

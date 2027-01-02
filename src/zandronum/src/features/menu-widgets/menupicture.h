@@ -6,6 +6,7 @@
 #define ZX_MENU_MENUPICTURE_H
 
 #include "features/menu-widgets/computation/menuslider_compute.h"
+#include "features/menu-widgets/computation/rowlist_compute.h"
 #include "features/menu-widgets/textbox.h"
 
 struct PalEntry;
