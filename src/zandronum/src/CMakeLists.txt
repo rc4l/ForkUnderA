@@ -1732,6 +1732,7 @@ add_executable( zdoom WIN32
 	features/frame/framestall.cpp
 	features/tic-pacing/pacing.cpp
 	features/frame/debugorbit.cpp
+	features/accurate-aim/accurateaim.cpp
 	features/aimassist/aimassist.cpp
 	features/framephase/framephase.cpp
 	features/crash-summary/crashsummary.cpp
