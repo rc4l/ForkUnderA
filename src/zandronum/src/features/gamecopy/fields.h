@@ -117,6 +117,7 @@ ZX_ACTOR_DERIVED(int, nextInSector)          // [rc4l] the next record in its se
 ZX_ACTOR_DERIVED(int, shownSprite)           // [rc4l] the sprite and scale after a player's skin and crouch
 ZX_ACTOR_DERIVED(fixed_t, shownScaleX)
 ZX_ACTOR_DERIVED(fixed_t, shownScaleY)
+ZX_ACTOR_DERIVED(unsigned char, carried)     // [Doruk-Aksoy] how it goes with the local player's body this tic (features/own-eye's Carried)
 ZX_ACTOR_DERIVED(bool, visible)              // [rc4l] IsVisibleToPlayer
 ZX_ACTOR_DERIVED(bool, isPlayer)
 ZX_ACTOR_DERIVED(int, playerIndex)           // [rc4l] its player's number, -1 for none

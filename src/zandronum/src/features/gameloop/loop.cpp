@@ -10,6 +10,7 @@
 #include "features/gameloop/computation/threadedtic_compute.h"
 #include "features/gamecopy/gamecopy.h"
 #include "features/gamecopy/seen.h"
+#include "features/own-eye/owneye.h"   // [Doruk-Aksoy] the local player's view, ahead of the rest of the tic
 #include "features/telemetry/telemetry.h"
 #include "features/frame/framestall.h"   // [rc4l] DebugPlaysimStall
 #include "features/tic-pacing/pacing.h"   // [Kaori-Chani] fua_tictime_report's measurement
@@ -112,13 +113,14 @@ void PlaysimTic(bool drawn)
 {
 	ZX_SEAM("tic/playsim", GameThread);
 	const int64_t start = zx::telemetry::NowNs ();
-	zx::frame::DebugPlaysimStall ();
 	// [Kaori-Chani] features/net-snapshot: the ticker's cost for the client's ghostframe line, the
 	// playsim being the part of this tree's three-way G_Ticker the figure is about.
 	{
 		const zx::netsnapshot::CensusScope gtick( zx::netsnapshot::SNAPCENSUS_GTICKER );
 		G_TickerPlaysim ();
 	}
+	// [Doruk-Aksoy] After the ticker, as a heavy tic's time goes to monsters and scripts, which come after the player's move.
+	zx::frame::DebugPlaysimStall ();
 	g_lastPlaysimNs.store (zx::telemetry::NowNs () - start, std::memory_order_relaxed);
 	// [rc4l] Found while the frames still draw, so the handoff takes only what changed.
 	if (drawn) zx::gamecopy::ScanAtTicEnd ();
@@ -194,6 +196,7 @@ void FinishTic(bool fill)
 	zx::telemetry::Region (showDelay, g_startedNs, zx::telemetry::NowNs ());
 	SetGameRunning (false);
 	TakeBack ();
+	zx::owneye::TakeBack ();
 	// [Doruk-Aksoy] A client's packet waits for the next tic's start, carrying the take-back parse's acks with that tic's move.
 	CLIENT_HoldTicSend (true);
 	TickerEnd ();
@@ -320,6 +323,7 @@ bool GameThreadFrame()
 			if (!ComputeDrainOwed (g_drain, g_owed)) { ZX_COUNT ("handoff/owed_held", "tics", g_owed); g_owed = 0; }
 			ZX_COUNT ("handoff/threaded_tics", "tics", 1);
 			g_threadedTics++;
+			zx::owneye::Arm ();
 			SetGameRunning (true);
 			StartOnGameThread (Playsim);
 			DrawBesideTic ();

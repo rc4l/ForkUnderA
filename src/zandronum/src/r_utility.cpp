@@ -57,6 +57,7 @@
 #include "r_data/r_interpolate.h"
 #include "features/gamecopy/gamecopy.h"   // [rc4l] BlendMap
 #include "features/gamecopy/players.h"    // [rc4l] the records a view is set up from
+#include "features/own-eye/owneye.h"   // [Doruk-Aksoy] the local player's view ahead of their tic's end
 #include "features/gamecopy/xfloors.h"    // [rc4l] the copied light lists and height transfers
 #include "features/gamecopy/level.h"      // [rc4l] the copied level flags a view is held by
 #include "v_palette.h"
@@ -614,7 +615,7 @@ static void R_Shutdown ()
 EXTERN_CVAR (Bool, cl_noprediction)
 
 // [rc4l] features/gamecopy: from the camera's and its player's records, cam the camera's record and camIndex its index.
-static void R_InterpolateView (const zx::gamecopy::PlayerRecord *player, const zx::gamecopy::ActorRecord *cam, int camIndex, fixed_t frac, InterpolationViewer *iview)
+static void R_InterpolateView (const zx::gamecopy::PlayerRecord *player, const zx::gamecopy::ActorRecord *cam, int camIndex, fixed_t frac, InterpolationViewer *iview, const zx::owneye::View *own)
 {
 //	frac = tf;
 	if (NoInterpolateView)
@@ -677,7 +678,8 @@ static void R_InterpolateView (const zx::gamecopy::PlayerRecord *player, const z
 	{
 		// [rc4l] features/handoff: beside a running tic the copy is a tic behind, so the turn of the ticcmds built since it was taken is added, or the view would snap back each tic.
 		int pendingYaw = 0, pendingPitch = 0;
-		if (zx::handoff::TicInFlight ()) Net_PendingLocalTurn (zx::gamecopy::CopyTic (), pendingYaw, pendingPitch);
+		// [Doruk-Aksoy] features/own-eye: a view taken from that tic's own move has its turn in it.
+		if (zx::handoff::TicInFlight ()) Net_PendingLocalTurn (own != NULL ? own->turnsFrom : zx::gamecopy::CopyTic (), pendingYaw, pendingPitch);
 		viewangle = newangle + (LocalViewAngle & 0xFFFF0000) + pendingYaw;
 
 		fixed_t delta = player->centering ? 0 : -(signed)(LocalViewPitch & 0xFFFF0000) - pendingPitch;
@@ -721,6 +723,8 @@ static void R_InterpolateView (const zx::gamecopy::PlayerRecord *player, const z
 		viewangle = zx::InterpolateAngleBAM (oldangle, newangle, (int64_t)(frac));
 	}
 	
+	if (own != NULL) zx::owneye::TurnRiders (viewangle);	// [Doruk-Aksoy] before what only the view turns by
+	
 	// [Doruk-Aksoy] uzdoom@9f9c1eb18a: then the view angles, turning between tics for a camera that is no player or one whose action asked to.
 	const zx::viewsetup::ViewAngleSet offset = zx::viewsetup::ComputeViewAngleOffset(iview->oviewoffset, iview->nviewoffset, cam->absViewAngles,
 		player == NULL || (player->cheats & CF_INTERPVIEWANGLES), (int64_t)(frac));
@@ -740,13 +744,19 @@ static void R_InterpolateView (const zx::gamecopy::PlayerRecord *player, const z
 
 void R_ResetViewInterpolation ()
 {
+	// [Doruk-Aksoy] features/own-eye: the local player's own move made it, so it goes with their eye.
+	if (zx::owneye::KeepReset ()) return;
 	// [rc4l] features/handoff: the view's interpolation is the main thread's, so a tic on its own thread resets it in the handoff.
 	if (zx::handoff::QueuedForHandoff ({ [](intptr_t, intptr_t) { R_ResetViewInterpolation (); }, 0, 0 })) return;
 	NoInterpolateView = true;
+	zx::owneye::NoteReset ();
 }
 
 void R_AddViewCrossing (unsigned int id, const zx::portaltable::PortalViewCrossing &crossing)
 {
+	// [Doruk-Aksoy] Made by the local player's own move it goes with their eye (features/own-eye), and from a tic on its own thread it waits for the handoff.
+	if (zx::owneye::KeepCrossing (id, crossing)) return;
+	if (zx::handoff::Deferring ()) { zx::handoff::RunOrQueueFor ([id, crossing]() { R_AddViewCrossing (id, crossing); }); return; }
 	if (id == 0) return;
 	if (id != g_viewPathId) g_viewPath.Clear ();
 	g_viewPathId = id;
@@ -1038,6 +1048,25 @@ void R_SetupFrameFromRecord (int record, bool interpolateLive)
 		viewsector = R_PointInSubsector(iview->nviewx, iview->nviewy)->sector;
 	}
 
+	// [Doruk-Aksoy] features/own-eye: the local player's own view is drawn between the ends their moves gave, the records of them and what they carry already moved there.
+	const zx::owneye::View *const early = follow == zx::viewsetup::kCamOwnView && !r_showviewer ? zx::owneye::ViewFor (camIndex) : NULL;
+	if (early != NULL)
+	{
+		const zx::owneye::Place &from = early->track.from, &to = early->track.to;
+		iview->oviewx = fixed_t::FromRaw (from.x); iview->oviewy = fixed_t::FromRaw (from.y); iview->oviewz = fixed_t::FromRaw (from.viewz);
+		iview->nviewx = fixed_t::FromRaw (to.x); iview->nviewy = fixed_t::FromRaw (to.y); iview->nviewz = fixed_t::FromRaw (to.viewz);
+		iview->oviewangle = from.angle; iview->nviewangle = to.angle;
+		iview->oviewpitch = from.pitch; iview->nviewpitch = to.pitch;
+		static unsigned crossedFor = 0;
+		if (early->serial != crossedFor)
+		{
+			crossedFor = early->serial;
+			g_viewPath.Clear ();
+			g_viewPathId = iview->ViewId;
+			for (const zx::portaltable::PortalViewCrossing &c : early->crossings) g_viewPath.Add (c);
+		}
+	}
+
 	const bool freshView = iview->otic == -1;
 	if (iview->otic == -1 || r_NoInterpolate)
 	{
@@ -1054,7 +1083,7 @@ void R_SetupFrameFromRecord (int record, bool interpolateLive)
 	// [Doruk-Aksoy] A pinned fraction holds for actors too, paused or not.
 	if (fua_debug_ticfrac >= 0) r_ActorFrac = r_TicFrac = fixed_t::FromRaw (zx::frame::ComputePinnedTicFrac (fua_debug_ticfrac, r_TicFrac.Raw ()));
 
-	R_InterpolateView (player, cam, camIndex, r_TicFrac, iview);
+	R_InterpolateView (player, cam, camIndex, r_TicFrac, iview, early);
 	// [MGOOOOOO] features/reverse-gravity: a reversed camera's view turns upside down, eased, while its player keeps that view on.
 	viewroll += zx::reversegravity::FlipRoll (cam->id, freshView, cam->reversed);
 	// [Doruk-Aksoy] A dev camera nudge on the interpolated view.

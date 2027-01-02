@@ -8,6 +8,7 @@
 
 #include "actor.h"
 #include "features/gamecopy/computation/cullpoint_compute.h"
+#include "features/own-eye/computation/owneye_compute.h"   // [Doruk-Aksoy] Place
 #include "features/portals/computation/portals_compute.h"   // [Doruk-Aksoy] PortalHorizonKind
 
 namespace zx { namespace gamecopy {
@@ -59,6 +60,10 @@ unsigned FillCount();
 const int *WideActors(int &count);
 // [Doruk-Aksoy] The records of the last fill whose model reaches at all (ComputeReachIsSome), extra records included, in record order.
 const int *ReachingActors(int &count);
+// [Doruk-Aksoy] The records of the last fill that go with the local player's body (features/own-eye), in record order.
+const int *CarriedActors(int &count);
+// [Doruk-Aksoy] Record index (id as the fill took it) drawn from one place to another over the tic until the next fill, its cull point with it; the main thread's, before a frame's views.
+void PoseEnds(int index, unsigned int id, const zx::owneye::Place &from, const zx::owneye::Place &to);
 // [rc4l] The first record in a sector's actor list, as its thinglist orders them, -1 for none.
 int FirstActorIn(const sector_t *sector);
 // [rc4l] The record of the sky viewpoint a sector's floor or ceiling shows, as GetSkyBox finds it, -1 for none.

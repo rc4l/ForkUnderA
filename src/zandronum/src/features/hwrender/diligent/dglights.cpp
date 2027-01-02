@@ -295,7 +295,8 @@ void CollectDynamicLights(Diligent::IDeviceContext *ctx)
 {
 	std::vector<const std::vector<unsigned> *> &touched = g_collected.touched;
 	// [rc4l] Once per fill: lights change only in the ticker, and every pass of a frame (mirrors, stacked views, sky, camera textures) reads the same ones.
-	const int flags = (fua_dg_dynlights ? 1 : 0) | (fua_dg_lightlinks ? 2 : 0);
+	// [Doruk-Aksoy] Or the lights the local player carries were moved with their view (features/own-eye).
+	const int flags = (fua_dg_dynlights ? 1 : 0) | (fua_dg_lightlinks ? 2 : 0) | int(zx::gamecopy::LightsMoved() << 2);
 	bool newLevel = false;
 	if (!zx::hwrender::ComputeLightsDue(g_collected.stamp, zx::gamecopy::CopyTic(), zx::levelmesh::LevelGeneration(), flags, newLevel)) return;
 	g_lightCount = 0;
