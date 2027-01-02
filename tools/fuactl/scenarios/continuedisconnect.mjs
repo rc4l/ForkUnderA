@@ -1,4 +1,6 @@
-// [Doruk-Aksoy] Continue on a disconnect: a single-player game of Freedoom's MAP01 quits, leaving its Continue save in a user folder; a client sharing that folder joins a netgame on another map and disconnects. Exit 0 when the client comes back up in that save, standing where the game was left, rather than crashing loading it onto the netgame's WAD set before the restart onto Freedoom, and when a client the server refuses stays where it was instead of restarting into that save.
+// [Doruk-Aksoy] Continue on a disconnect: a single-player game of Freedoom's MAP01 quits, leaving its Continue save in a user folder; clients with copies of that folder join a netgame on another map, one kicked by the server and one disconnecting. Exit 0 when each comes back up in that save, standing where the game was left, rather than crashing loading it onto the netgame's WAD set before the restart onto Freedoom, and when a client the server refuses stays where it was instead of restarting into that save.
+//
+// [Doruk-Aksoy] The client plays a class only the netgame's file has, whose number the save's own files do not reach, which used to respawn it before the save's level existed.
 //
 // usage:  node scenarios/continuedisconnect.mjs
 import fs from "node:fs";
@@ -12,13 +14,18 @@ import * as cap from "../src/capture.mjs";
 import { scaled } from "../src/timeouts.mjs";
 import { tempDir } from "../src/tempdir.mjs";
 
+// [Doruk-Aksoy] The netgame's classes, the client playing the last.
+export const CLASSES = ["ZxContA", "ZxContB", "ZxContC", "ZxContD"];
+export const classesDecorate = () => CLASSES.map((c) => `actor ${c} : DoomPlayer { Player.DisplayName "${c}" }\n`).join("");
+export const classesKeyconf = () => ["clearplayerclasses", ...CLASSES.map((c) => `addplayerclass ${c}`)].join("\n") + "\n";
+
 // [Doruk-Aksoy] The netgame's map: one room, nothing like Freedoom's MAP01, so a save of that map loaded onto it links its actors to sectors it does not have.
 export function buildContinueDisconnectWad() {
   const m = new UdmfMap();
   m.room(0, 0, 512, 512, { heightfloor: 0, heightceiling: 128, texturefloor: "FLOOR4_8", textureceiling: "CEIL3_5", lightlevel: 192 },
     () => ({ side: { texturemiddle: "STARTAN2" } }));
   for (const [type, x] of [[1, 128], [2, 256], [3, 384]]) m.thing({ x, y: 64, angle: 90, type });
-  return wad(mapLumps("MAP01", m));
+  return wad([...mapLumps("MAP01", m), { name: "DECORATE", data: classesDecorate() }, { name: "KEYCONF", data: classesKeyconf() }]);
 }
 
 // [Doruk-Aksoy] How near the restored player must stand to where the single-player game was quit.
@@ -90,21 +97,34 @@ async function refusedJoin(set, userDir) {
   return judgeRefused(joined, log);
 }
 
+// [Doruk-Aksoy] The two ways out of the netgame that Continue follows with the saved game: the server drops the client, or the client leaves, as the console that runs each command.
+export const LEAVES = {
+  kicked: (set, client) => [set.server.c, `kick_idx ${client.player}`],
+  disconnected: (set, client) => [client.c, "disconnect"],
+};
+
+// [Doruk-Aksoy] Where a client with its own copy of the saved game's user folder ends up once it is out of the netgame.
+async function returnAfter(set, userDir, how, leave) {
+  const own = tempDir(`continuedisconnect-${how}-`);
+  fs.cpSync(userDir, own, { recursive: true });
+  const client = await addClient(set, { role: how, userDir: own, cvars: { ...set.clientCvars, playerclass: CLASSES[CLASSES.length - 1] } });
+  await cap.exec(...leave(set, client), cap.SLOW_COMMAND);
+  return waitForReturn(client.c);
+}
+
 export async function judgeNetplay(set, label, { iwad }) {
   const userDir = tempDir("continuedisconnect-");
   const saved = await leaveSavedGame(set.basePort + 9, iwad, userDir);
   if (!fs.existsSync(path.join(userDir, "continue", "offline.txt"))) return { lines: [`FAIL ${label}: the single-player quit left no Continue record in ${userDir}`], failed: 1 };
   const refused = await refusedJoin(set, userDir);
-  const returner = await addClient(set, { role: "returner", userDir });
-  await cap.exec(returner.c, "disconnect", cap.SLOW_COMMAND);
-  const faults = judgeReturn(await waitForReturn(returner.c), saved);
-  return {
-    lines: [
-      refused.length ? `FAIL ${label}: ${refused.join("; ")}` : `PASS ${label}: a refused join stays where it was`,
-      faults.length ? `FAIL ${label}: ${faults.join("; ")}` : `PASS ${label}: back in the saved game where it was left`,
-    ],
-    failed: (refused.length ? 1 : 0) + (faults.length ? 1 : 0),
-  };
+  const lines = [refused.length ? `FAIL ${label}: ${refused.join("; ")}` : `PASS ${label}: a refused join stays where it was`];
+  let failed = refused.length ? 1 : 0;
+  for (const [how, leave] of Object.entries(LEAVES)) {
+    const faults = judgeReturn(await returnAfter(set, userDir, how, leave), saved);
+    lines.push(faults.length ? `FAIL ${label} ${how}: ${faults.join("; ")}` : `PASS ${label} ${how}: back in the saved game where it was left`);
+    if (faults.length) failed++;
+  }
+  return { lines, failed };
 }
 
 export const CONFIGS = [{ name: "lan", players: 1, serverCvars: SNAP_SERVER_CVARS }];
