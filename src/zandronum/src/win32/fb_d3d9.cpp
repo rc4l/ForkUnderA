@@ -2761,7 +2761,7 @@ void D3DFB::Clear (int left, int top, int right, int bottom, int palcolor, uint3
 		Super::Clear(left, top, right, bottom, palcolor, color);
 		return;
 	}
-	if (!InScene)
+	if (!InScene || !ClipFill(left, top, right, bottom))
 	{
 		return;
 	}
@@ -2794,7 +2794,8 @@ void D3DFB::Dim (PalEntry color, float amount, int x1, int y1, int w, int h)
 		Super::Dim(color, amount, x1, y1, w, h);
 		return;
 	}
-	if (!InScene)
+	int x2 = x1 + w, y2 = y1 + h;
+	if (!InScene || !ClipFill(x1, y1, x2, y2))
 	{
 		return;
 	}
@@ -2802,7 +2803,7 @@ void D3DFB::Dim (PalEntry color, float amount, int x1, int y1, int w, int h)
 	{
 		amount = 1;
 	}
-	AddColorOnlyQuad(x1, y1, w, h, color | (int(amount * 255) << 24));
+	AddColorOnlyQuad(x1, y1, x2 - x1, y2 - y1, color | (int(amount * 255) << 24));
 }
 
 //==========================================================================

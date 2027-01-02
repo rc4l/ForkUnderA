@@ -2,7 +2,7 @@
 // Copyright (C) 2026 rc4l
 
 #include "gtest/gtest.h"
-#include "features/server-browser/computation/textinput_compute.h"
+#include "features/menu-widgets/computation/textinput_compute.h"
 
 using zx::Backspace;
 using zx::CaretEnd;
@@ -614,4 +614,14 @@ TEST( ArrowLeaves, ACaretPastTheEndStillCountsAsTheEnd )
 	overrun.anchor = 99;
 
 	EXPECT_TRUE( ArrowLeavesField( overrun, true, true, false ));
+}
+
+TEST(TextInputExtended, NamesTakeAccentedLettersWhereAskedTo)
+{
+	const TextInput typed = InsertChar(TextInput("a", 1), 0xE9, 8, true);
+	EXPECT_EQ("a\xE9", typed.text);
+	EXPECT_EQ("a", InsertChar(TextInput("a", 1), 0xE9, 8).text);
+	EXPECT_EQ("\xE9" "b", InsertText(TextInput(), "\xE9\n\x7F" "b", 8, true).text);
+	EXPECT_EQ("b", InsertText(TextInput(), "\xE9" "b", 8).text);
+	EXPECT_FALSE(IsTypable(256, true));
 }

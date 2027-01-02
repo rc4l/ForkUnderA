@@ -227,7 +227,8 @@ static void WheelMoved(event_t *event)
 			event->data1 = 0;
 			event->data3 = ((mod & KMOD_SHIFT) ? GKM_SHIFT : 0) |
 						  ((mod & KMOD_CTRL) ? GKM_CTRL : 0) |
-						  ((mod & KMOD_ALT) ? GKM_ALT : 0);
+						  ((mod & KMOD_ALT) ? GKM_ALT : 0) |
+						  ((mod & KMOD_GUI) ? GKM_META : 0);
 			D_PostEvent(event);
 		}
 	}
@@ -497,7 +498,8 @@ void MessagePump (const SDL_Event &sev)
 			event.subtype = sev.type == SDL_KEYDOWN ? EV_GUI_KeyDown : EV_GUI_KeyUp;
 			event.data3 = ((sev.key.keysym.mod & KMOD_SHIFT) ? GKM_SHIFT : 0) |
 						  ((sev.key.keysym.mod & KMOD_CTRL) ? GKM_CTRL : 0) |
-						  ((sev.key.keysym.mod & KMOD_ALT) ? GKM_ALT : 0);
+						  ((sev.key.keysym.mod & KMOD_ALT) ? GKM_ALT : 0) |
+						  ((sev.key.keysym.mod & KMOD_GUI) ? GKM_META : 0);
 
 			// [rc4l] SDL2 repeats keys itself, but the DownState table still distinguishes a
 			// genuine repeat from a fresh press, and honours sdl_nokeyrepeat.

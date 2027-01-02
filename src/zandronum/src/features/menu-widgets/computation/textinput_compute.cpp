@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 rc4l
 
-#include "features/server-browser/computation/textinput_compute.h"
+#include "features/menu-widgets/computation/textinput_compute.h"
 
 namespace zx
 {
@@ -29,12 +29,12 @@ size_t Step( size_t at, int delta, size_t length )
 }
 } // namespace
 
-bool IsTypable( int ch )
+bool IsTypable( int ch, bool extended )
 {
 	// Printable 7-bit ASCII, space included. Deliberately not isprint(): that is locale-dependent,
 	// and a field whose accepted characters change with the machine's locale is not a field anyone
 	// can reason about.
-	return ( ch >= 32 ) && ( ch < 127 );
+	return (( ch >= 32 ) && ( ch < 127 )) || ( extended && ( ch >= 128 ) && ( ch < 256 ));
 }
 
 size_t SelectionStart( const TextInput &in )
@@ -95,9 +95,9 @@ TextInput SetCaret( const TextInput &in, size_t pos, bool extend )
 	return out;
 }
 
-TextInput InsertChar( const TextInput &in, int ch, size_t maxLength )
+TextInput InsertChar( const TextInput &in, int ch, size_t maxLength, bool extended )
 {
-	if ( !IsTypable( ch ))
+	if ( !IsTypable( ch, extended ))
 		return NormaliseInput( in );
 
 	// Typing over a selection replaces it, which is the one behaviour every text field shares and the
@@ -113,7 +113,7 @@ TextInput InsertChar( const TextInput &in, int ch, size_t maxLength )
 	return out;
 }
 
-TextInput InsertText( const TextInput &in, const std::string &text, size_t maxLength )
+TextInput InsertText( const TextInput &in, const std::string &text, size_t maxLength, bool extended )
 {
 	TextInput out = DeleteSelection( in );
 
@@ -121,7 +121,7 @@ TextInput InsertText( const TextInput &in, const std::string &text, size_t maxLe
 	{
 		// Dropped, not refused. A clipboard routinely carries a trailing newline, and rejecting the
 		// whole paste over one would be a puzzle rather than a safeguard.
-		if ( !IsTypable( text[i] ))
+		if ( !IsTypable( static_cast<unsigned char>( text[i] ), extended ))
 			continue;
 		if ( out.text.size( ) >= maxLength )
 			break;

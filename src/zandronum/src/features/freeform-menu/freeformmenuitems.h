@@ -404,6 +404,7 @@ public:
 	virtual bool CopyTo(FFreeformMenuItem* other);
 
 	FString Represent();
+	void Draw(FFreeformMenuDescriptor *desc, int yoffset, bool selected);
 	bool MenuEvent(int mkey, bool fromcontroller);
 };
 

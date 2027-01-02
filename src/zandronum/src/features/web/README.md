@@ -25,6 +25,7 @@ The browser build's glue: the page's arguments, its frame loop, and its errors a
 - The SDL layer asks its host (`posix/sdl/sdlhost.h`) wherever a page differs from a desktop, and holds no browser conditions itself:
   - `i_main.cpp`: `main` starts the host with `call_terms` (the driver here, the crash catcher on a desktop) and adds its arguments.
   - `i_system.cpp`: `I_FatalError` shows the error on the page before it exits, and `I_PickIWad` asks no dialog.
+  - `i_system.cpp`: `I_PutInClipboard` and `I_GetFromClipboard` go through `web/clipboard.js`, since a browser gives a page the clipboard only while it handles the key pressed.
   - `i_input.cpp`: the mouse follows `features/mouse-capture`, held while the page has the pointer.
   - `hardware.cpp`: `I_SetMode` never makes an SDL fullscreen window, and `fullscreen` makes the canvas fullscreen instead of rebuilding the window. `fullscreen` and `vid_winscale` ask for no mode change at game start, which rebuilt the window on the first frame and sized the canvas to zero.
   - `sdlvideo.cpp`: `SDLFB::ScreenshotLater` has the page download the canvas after the frame, since WebGPU reads nothing back at once.

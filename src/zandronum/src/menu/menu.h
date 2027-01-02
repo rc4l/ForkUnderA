@@ -4,6 +4,7 @@
 
 
 
+#include <memory>
 #include <vector>
 #include "dobject.h"
 #include "d_player.h"
@@ -12,6 +13,8 @@
 #include "v_font.h"
 #include "version.h"
 #include "textures/textures.h"
+#include "features/menu-widgets/listscroll.h"
+#include "features/menu-widgets/menupicture.h"
 
 EXTERN_CVAR(Float, snd_menuvolume)
 EXTERN_CVAR(Int, m_use_mouse);
@@ -879,16 +882,30 @@ class DOptionMenu : public DMenu
 {
 	DECLARE_CLASS(DOptionMenu, DMenu)
 
-	bool CanScrollUp;
-	bool CanScrollDown;
-	int VisBottom;
 	FOptionMenuItem *mFocusControl;
+	zx::ListScroll mScroll;	// [rc4l] The rows below the fixed ones at the top, the descriptor's mScrollPos being the first of them in view.
+
+	void LayoutRows();
+	int FixedRows() const;
+	int RowAtPixel(int y) const;
+	int SelectableFrom(int row, int step) const;
+	void RevealSelected();
+	void Page(int direction);
 
 protected:
 	FOptionMenuDescriptor *mDesc;
 
 	// [Doruk-Aksoy] Where one row's label ends, the menu's own indent unless a subclass places rows one by one (features/controls-search).
 	virtual int RowIndent(FOptionMenuItem *item, int indent) { return indent; }
+
+	// [rc4l] One row with its cursor, its first pixel down at `y`.
+	virtual void DrawRow(int row, int y, int indent);
+
+	// [rc4l] Room above one row in menu pixels, for a subclass whose rows are in groups.
+	virtual int RowGap(int row) { return 0; }
+
+	// [rc4l] Shows the list from its top at once, for rows that are no longer the same ones.
+	void ScrollToTop() { mDesc->mScrollPos = 0; mScroll.Jump(); }
 
 public:
 	FOptionMenuItem *GetItem(FName name);
@@ -929,10 +946,16 @@ class DTextEnterMenu : public DMenu
 	DECLARE_ABSTRACT_CLASS(DTextEnterMenu, DMenu)
 
 	char *mEnterString;
-	unsigned int mEnterSize;
-	unsigned int mEnterPos;
+	unsigned int mEnterSize;	// [rc4l] The whole buffer's, its closing zero included.
 	int mSizeMode; // 1: size is length in chars. 2: also check string width
 	bool mInputGridOkay;
+	bool mInPlace;
+
+	// [rc4l] The text as it is edited, which mEnterString follows, and where its owner last drew it.
+	zx::TextInput mInput;
+	zx::TextBoxState mBox;
+	std::shared_ptr<const zx::TextSurface> mSurface;
+	zx::TextBoxPlace mPlace;
 
 	int InputGridX;
 	int InputGridY;
@@ -940,7 +963,23 @@ class DTextEnterMenu : public DMenu
 	// [TP]
 	bool AllowColors;
 
+	zx::TextRules Rules() const;
+	void InputChanged();
+	bool Finish();
+
 public:
+
+	// [rc4l] For a value typed over where it stands: it starts selected, and Enter on nothing or a press elsewhere closes it too.
+	void EditInPlace();
+
+	// [rc4l] Whether this buffer is being typed into now.
+	static bool Editing(const char *buffer);
+
+	// [rc4l] Draws the text being typed into this buffer, for its owner to call in place of drawing the value.
+	static void DrawEntry(const char *buffer, const std::shared_ptr<const zx::TextSurface> &surface, const zx::TextBoxPlace &place);
+
+	// [rc4l] The same in an option menu's box, its text at a pixel and the box `width` menu pixels across or wider for a longer text, up to the screen's edge.
+	static void DrawMenuEntry(const char *buffer, int x, int y, int width, zx::MenuBoxLook look);
 
 	// [TP] Added allowcolors
 	DTextEnterMenu(DMenu *parent, char *textbuffer, int maxlen, int sizemode, bool showgrid, bool allowcolors = false);
@@ -999,6 +1038,8 @@ bool M_StartControlPanel (bool makeSound, bool allowRedirect = true);
 // [rc4l] Release every latched menu key. Call it when something takes the keyboard away from the
 // menu's own translation -- see the definition for what goes wrong otherwise.
 void M_ReleaseMenuButtons ();
+// [rc4l] Presses a menu key as M_Responder does, repeats and the tab bar included, for a menu that took the key raw.
+void M_PressMenuKey (int mkey, int key, bool fromcontroller);
 void M_SetMenu(FName menu, int param = -1);
 void M_NotifyNewSave (const char *file, const char *title, bool okForQuicksave);
 void M_StartMessage(const char *message, int messagemode, FName action = NAME_None);

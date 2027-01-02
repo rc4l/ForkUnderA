@@ -724,7 +724,7 @@ bool DCanvas::ParseDrawTextureTags (FTexture *img, double x, double y, DWORD tag
 	}
 	va_end (tags);
 
-	if (parms->uclip >= parms->dclip || parms->lclip >= parms->rclip)
+	if (!ClipFill(parms->lclip, parms->uclip, parms->rclip, parms->dclip))
 	{
 		return false;
 	}
@@ -1158,7 +1158,7 @@ void DCanvas::Clear (int left, int top, int right, int bottom, int palcolor, uin
 	int x, y;
 	BYTE *dest;
 
-	if (left == right || top == bottom)
+	if (left == right || top == bottom || !ClipFill (left, top, right, bottom))
 	{
 		return;
 	}

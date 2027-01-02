@@ -1114,7 +1114,6 @@ set( ONLINE_SOURCES
 	features/server-browser/computation/registrystatus_compute.cpp
 	features/server-browser/computation/browserchrome_compute.cpp
 	features/server-browser/computation/choicerow_compute.cpp
-	features/server-browser/computation/pointerdrag_compute.cpp
 	features/server-browser/computation/browserfocus_compute.cpp
 	features/server-browser/computation/browserhit_compute.cpp
 	features/server-browser/computation/dialog_compute.cpp
@@ -1134,13 +1133,10 @@ set( ONLINE_SOURCES
 	features/server-browser/computation/geoiptable_compute.cpp
 	features/server-browser/computation/joinintent_compute.cpp
 	features/server-browser/computation/joinresume_compute.cpp
-	features/server-browser/computation/scrollbar_compute.cpp
 	features/server-browser/computation/replyrouting_compute.cpp
-	features/server-browser/computation/scrollview_compute.cpp
 	features/server-browser/computation/serversearch_compute.cpp
 	features/server-browser/computation/serversort_compute.cpp
 	features/server-browser/computation/versionrelation_compute.cpp
-	features/server-browser/computation/textinput_compute.cpp
 	features/server-browser/computation/tooltip_compute.cpp
 	features/server-browser/computation/stableline_compute.cpp
 	features/server-browser/computation/launcherfields_compute.cpp
@@ -1580,6 +1576,10 @@ add_executable( zdoom WIN32
 	features/menu-focus/zx_focusglow.cpp
 	features/menu-style/browserstyle.cpp
 	features/menu-style/menustyle.cpp
+	features/menu-widgets/listscroll.cpp
+	features/menu-widgets/menupicture.cpp
+	features/menu-widgets/menurate.cpp
+	features/menu-widgets/textbox.cpp
 	features/global-header/computation/globalheader_compute.cpp
 	features/global-header/computation/headerreach_compute.cpp
 	features/panel-menu/panelmenu.cpp

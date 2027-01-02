@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 rc4l
 
-#include "features/server-browser/computation/scrollbar_compute.h"
+#include "features/menu-widgets/computation/scrollbar_compute.h"
 
 namespace zx
 {
@@ -60,6 +60,38 @@ int ComputeFirstFromPointer(int pointerOffset, int trackHeight, int thumbHeight,
 	// Rounded rather than truncated: at the very bottom of the track a truncating divide lands one
 	// row short of the end, so the last row can never be reached by dragging.
 	return ((top * maxFirst) + (travel / 2)) / travel;
+}
+
+bool ScrollBarShown(const ScrollBarBox &box)
+{
+	return (box.height > 0) && (box.visible > 0) && (box.total > box.visible) && (box.maxFirst > 0);
+}
+
+ScrollThumb ComputeScrollThumb(const ScrollBarBox &box, int first)
+{
+	ScrollThumb out;
+	out.height = ComputeThumbHeight(box.height, box.visible, box.total, box.minThumb);
+	out.top = ComputeThumbTop(box.height, out.height, first, box.maxFirst);
+	return out;
+}
+
+bool OverScrollBar(const ScrollBarBox &box, int x, int y)
+{
+	return ScrollBarShown(box) && (x >= box.left - box.slack) && (x < box.left + box.width + box.slack) &&
+		(y >= box.top) && (y < box.top + box.height);
+}
+
+bool StepScrollBar(const ScrollBarBox &box, PointerEvent event, int x, int y, int &first, bool &dragging)
+{
+	const DragOutcome drag = StepDrag(dragging, event);
+	const bool bTaken = (event == PointerEvent::Press) && OverScrollBar(box, x, y);
+	dragging = bTaken || drag.dragging;
+
+	// [rc4l] The list may shrink to fit while the bar is held, which leaves nothing to scroll but keeps the grab.
+	if ((bTaken || drag.consumed) && ScrollBarShown(box))
+		first = ComputeFirstFromPointer(y - box.top, box.height, ComputeScrollThumb(box, first).height, box.maxFirst);
+
+	return bTaken || drag.consumed;
 }
 
 } // namespace zx

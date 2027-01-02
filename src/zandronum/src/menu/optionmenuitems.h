@@ -564,7 +564,12 @@ class FOptionMenuSliderBase : public FOptionMenuItem
 	double mMouseStep = 0;	// [rc4l] fua_MouseStep, 0 to drag freely
 	int mShowValue;
 	int mDrawX;
-	int mSliderShort;
+	zx::SliderPlace mPlace;		// [rc4l] as last drawn
+
+	// [rc4l] The number being typed, and as it opened, which closes without writing it back.
+	bool mNumberPressed = false;
+	char mTyped[24];
+	char mOpened[24];
 
 	// [rc4l] PROVENANCE: NO UPSTREAM COMMIT -- ours.
 	//   SUPERSEDED BY: nothing. Upstream's slider (optionmenuitems.zs, OptionMenuSliderBase::
@@ -590,7 +595,6 @@ public:
 		mStep = step;
 		mShowValue = showval;
 		mDrawX = 0;
-		mSliderShort = 0;
 		mDeferApply = deferApply;
 		mDragging = false;
 		mPendingValue = 0;
@@ -600,68 +604,80 @@ public:
 	virtual void SetSliderValue(double val) = 0;
 
 	//=============================================================================
-	//
-	// Draw a slider. Set fracdigits negative to not display the current value numerically.
-	//
-	//=============================================================================
-
-	void DrawSlider (int x, int y, double min, double max, double cur, int fracdigits, int indent)
-	{
-		char textbuf[16];
-		double range;
-		int maxlen = 0;
-		int right = x + (12*8 + 4) * CleanXfac_1;
-		int cy = y + (OptionSettings.mLinespacing-8)*CleanYfac_1;
-
-		range = max - min;
-		double ccur = clamp(cur, min, max) - min;
-
-		if (fracdigits >= 0)
-		{
-			mysnprintf(textbuf, countof(textbuf), "%.*f", fracdigits, max);
-			maxlen = SmallFont->StringWidth(textbuf) * CleanXfac_1;
-		}
-
-		mSliderShort = right + maxlen > screen->GetWidth();
-
-		if (!mSliderShort)
-		{
-			M_DrawConText(CR_WHITE, x, cy, "\x10\x11\x11\x11\x11\x11\x11\x11\x11\x11\x11\x12");
-			M_DrawConText(CR_ORANGE, x + int((5 + ((ccur * 78) / range)) * CleanXfac_1), cy, "\x13");
-		}
-		else
-		{
-			// On 320x200 we need a shorter slider
-			M_DrawConText(CR_WHITE, x, cy, "\x10\x11\x11\x11\x11\x11\x12");
-			M_DrawConText(CR_ORANGE, x + int((5 + ((ccur * 38) / range)) * CleanXfac_1), cy, "\x13");
-			right -= 5*8*CleanXfac_1;
-		}
-
-		if (fracdigits >= 0 && right + maxlen <= screen->GetWidth())
-		{
-			mysnprintf(textbuf, countof(textbuf), "%.*f", fracdigits, cur);
-			screen->DrawText(SmallFont, CR_DARKGRAY, right, y, textbuf, DTA_CleanNoMove_1, true, TAG_DONE);
-		}
-	}
-
-
-	//=============================================================================
 	int Draw(FOptionMenuDescriptor *desc, int y, int indent, bool selected)
 	{
 		// [TP] Support for graying
 		drawLabel(indent, y, selected? OptionSettings.mFontColorSelection : OptionSettings.mFontColor, Selectable() == false );
 		mDrawX = indent + CURSORSPACE;
 
+		// [rc4l] Negative digits show no number at all.
+		FString widest;
+		if (mShowValue >= 0) widest.Format("%.*f", mShowValue, mMax);
+		const int numberwidth = SmallFont->StringWidth(widest);
+		mPlace = zx::ComputeSliderPlace(mDrawX, screen->GetWidth(), CleanXfac_1, numberwidth);
+
 		// [rc4l] The pending value while a deferred drag is in progress, so the thumb follows the
 		// cursor even though the CVAR has not been written yet.
-		const double shown = mDragging ? mPendingValue : GetSliderValue();
-		DrawSlider (mDrawX, y, mMin, mMax, shown, mShowValue, indent);
+		double shown = mDragging ? mPendingValue : GetSliderValue();
+		const bool entering = DTextEnterMenu::Editing(mTyped);
+		const bool number = !entering || mTyped[0] == 0 || zx::ComputeSliderTyped(mTyped, shown);
+
+		// [rc4l] With no room for a number beside the bar, what is typed stands in the bar's place.
+		const bool overbar = entering && !mPlace.numberFits;
+		if (!overbar)
+		{
+			zx::DrawMenuSlider(mDrawX, y + (OptionSettings.mLinespacing-8)*CleanYfac_1, mPlace.length,
+				zx::ComputeSliderFraction(shown, mMin, mMax), selected);
+		}
+		if (entering)
+		{
+			DTextEnterMenu::DrawMenuEntry(mTyped, overbar ? mDrawX + 3*CleanXfac_1 : mPlace.number, y, overbar ? mPlace.length : numberwidth + 7,
+				number ? zx::MenuBoxLook::Typing : zx::MenuBoxLook::Wrong);
+		}
+		else if (mShowValue >= 0 && mPlace.numberFits)
+		{
+			FString text = zx::ComputeSliderText(shown, mShowValue).c_str();
+			if (mPlace.number + SmallFont->StringWidth(text) * CleanXfac_1 > screen->GetWidth()) text.Format("%.*f", mShowValue, shown);
+			if (selected)
+			{
+				zx::DrawMenuBox(zx::MenuBoxLook::Chosen, mPlace.number - 3*CleanXfac_1, y, (MAX(numberwidth, SmallFont->StringWidth(text)) + 7) * CleanXfac_1);
+			}
+			screen->DrawText(SmallFont, selected ? CR_WHITE : CR_DARKGRAY, mPlace.number, y, text, DTA_CleanNoMove_1, true, TAG_DONE);
+		}
 		return indent;
+	}
+
+	// [rc4l] Opens the number for typing, on the screen's letters for a controller.
+	void OpenNumber(bool fromcontroller)
+	{
+		S_Sound (CHAN_VOICE | CHAN_UI, "menu/choose", snd_menuvolume, ATTN_NONE);
+		mysnprintf(mOpened, countof(mOpened), "%s", zx::ComputeSliderEditText(GetSliderValue(), mShowValue).c_str());
+		mysnprintf(mTyped, countof(mTyped), "%s", mOpened);
+		DTextEnterMenu *input = new DTextEnterMenu(DMenu::CurrentMenu, mTyped, countof(mTyped), 2, fromcontroller);
+		input->EditInPlace();
+		M_ActivateMenu(input);
 	}
 
 	//=============================================================================
 	bool MenuEvent (int mkey, bool fromcontroller)
 	{
+		if (mkey == MKEY_Enter && mShowValue >= 0)
+		{
+			OpenNumber(fromcontroller);
+			return true;
+		}
+		if (mkey == MKEY_Input || mkey == MKEY_Abort)
+		{
+			// [rc4l] Anything but a number leaves the slider as it was.
+			double typed;
+			if (mkey == MKEY_Input && strcmp(mTyped, mOpened) != 0 && zx::ComputeSliderTyped(mTyped, typed))
+			{
+				SetSliderValue(clamp(typed, mMin, mMax));
+				S_Sound (CHAN_VOICE | CHAN_UI, "menu/change", snd_menuvolume, ATTN_NONE);
+			}
+			return true;
+		}
+
 		double value = GetSliderValue();
 
 		if (mkey == MKEY_Left)
@@ -693,16 +709,30 @@ public:
 			lm->ReleaseFocus();
 		}
 
-		int slide_left = mDrawX+8*CleanXfac_1;
-		int slide_right = slide_left + (10*8*CleanXfac_1 >> mSliderShort);	// 12 char cells with 8 pixels each.
+		// [rc4l] A click on the number opens it.
+		const bool overnumber = mShowValue >= 0 && mPlace.numberFits && x >= mPlace.number - 3*CleanXfac_1;
+		if (type == DMenu::MOUSE_Click && overnumber)
+		{
+			mNumberPressed = true;
+			lm->SetFocus(this);
+			return true;
+		}
+		if (mNumberPressed)
+		{
+			if (type == DMenu::MOUSE_Release)
+			{
+				mNumberPressed = false;
+				if (overnumber) OpenNumber(false);
+			}
+			return true;
+		}
 
 		if (type == DMenu::MOUSE_Click)
 		{
-			if (x < slide_left || x >= slide_right) return true;
+			if (x < mDrawX || x >= mDrawX + mPlace.length * CleanXfac_1) return true;
 		}
 
-		x = clamp(x, slide_left, slide_right);
-		double v = mMin + ((x - slide_left) * (mMax - mMin)) / (slide_right - slide_left);
+		double v = mMin + zx::MenuSliderFractionAt(x - mDrawX, mPlace.length) * (mMax - mMin);
 		v = zx::slidermousestep::ComputeSliderMouseValue(v, mMin, mMax, mMouseStep);	// [rc4l]
 
 		// [rc4l] Held rather than written, for a slider whose CVAR resizes what we are drawing on.
@@ -1135,14 +1165,14 @@ public:
 		FOptionMenuFieldBase ( label, menu, graycheck ),
 		mEntering ( false ) {}
 
-	FString Represent()
+	int Draw ( FOptionMenuDescriptor *desc, int y, int indent, bool selected ) override
 	{
-		FString text = mEntering ? mEditName : GetCVarString();
+		if ( !DTextEnterMenu::Editing( mEditName ))
+			return FOptionMenuFieldBase::Draw( desc, y, indent, selected );
 
-		if ( mEntering )
-			text += ( gameinfo.gametype & GAME_DoomStrifeChex ) ? '_' : '[';
-
-		return text;
+		drawLabel( indent, y, OptionSettings.mFontColorSelection );
+		DTextEnterMenu::DrawMenuEntry( mEditName, indent + CURSORSPACE, y, 120, zx::MenuBoxLook::Typing );
+		return indent;
 	}
 
 	bool MenuEvent ( int mkey, bool fromcontroller )
@@ -1150,7 +1180,7 @@ public:
 		if ( mkey == MKEY_Enter )
 		{
 			S_Sound( CHAN_VOICE | CHAN_UI, "menu/choose", snd_menuvolume, ATTN_NONE );
-			strcpy( mEditName, GetCVarString() );
+			mysnprintf( mEditName, countof( mEditName ), "%s", GetCVarString() );
 			mEntering = true;
 			DMenu* input = new DTextEnterMenu ( DMenu::CurrentMenu, mEditName, sizeof mEditName, 2, fromcontroller );
 			M_ActivateMenu( input );

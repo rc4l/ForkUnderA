@@ -68,14 +68,15 @@ CVAR(Bool, m_showinputgrid, false, CVAR_ARCHIVE|CVAR_GLOBALCONFIG)
 
 // [TP] Added allowcolors
 DTextEnterMenu::DTextEnterMenu(DMenu *parent, char *textbuffer, int maxlen, int sizemode, bool showgrid, bool allowcolors)
-: DMenu(parent)
+: DMenu(parent), mPlace(SmallFont, CR_WHITE)
 {
 	mEnterString = textbuffer;
 	mEnterSize = maxlen;
-	mEnterPos = (unsigned)strlen(textbuffer);
+	mInput = zx::CaretEnd(zx::TextInput(textbuffer, 0), false);
+	mInPlace = false;
 	mSizeMode = sizemode;
 	mInputGridOkay = showgrid || m_showinputgrid;
-	if (mEnterPos > 0)
+	if (!mInput.text.empty())
 	{
 		InputGridX = INPUTGRID_WIDTH - 1;
 		InputGridY = INPUTGRID_HEIGHT - 1;
@@ -106,57 +107,116 @@ bool DTextEnterMenu::TranslateKeyboardEvents()
 //
 //=============================================================================
 
+void DTextEnterMenu::EditInPlace()
+{
+	mInPlace = true;
+	mInput = zx::SelectAll(mInput);
+}
+
+//=============================================================================
+//
+//
+//
+//=============================================================================
+
+zx::TextRules DTextEnterMenu::Rules() const
+{
+	// [rc4l] A save's name takes nothing more once it is as wide as its list.
+	const bool full = mSizeMode == 1 && (size_t)SmallFont->StringWidth(mEnterString) >= (mEnterSize-1)*8;
+	zx::TextRules rules(full ? mInput.text.size() : mEnterSize - 1);
+	rules.extended = true;
+	return rules;
+}
+
+void DTextEnterMenu::InputChanged()
+{
+	mysnprintf(mEnterString, mEnterSize, "%s", mInput.text.c_str());
+}
+
+//=============================================================================
+//
+// [rc4l] Closes the menu and hands the text to its owner; false when there is none to hand over.
+//
+//=============================================================================
+
+bool DTextEnterMenu::Finish()
+{
+	const bool empty = mEnterString[0] == 0;
+	if (empty && !mInPlace)
+		return false;
+
+	// [TP] If we allow color codes, colorize the string now.
+	if (AllowColors)
+		V_ColorizeString(mEnterString);
+
+	DMenu *parent = mParentMenu;
+	Close();
+	parent->MenuEvent(empty ? MKEY_Abort : MKEY_Input, false);
+	return true;
+}
+
+//=============================================================================
+//
+//
+//
+//=============================================================================
+
+bool DTextEnterMenu::Editing(const char *buffer)
+{
+	return CurrentMenu != NULL && CurrentMenu->IsKindOf(RUNTIME_CLASS(DTextEnterMenu)) &&
+		static_cast<DTextEnterMenu *>(CurrentMenu)->mEnterString == buffer;
+}
+
+void DTextEnterMenu::DrawEntry(const char *buffer, const std::shared_ptr<const zx::TextSurface> &surface, const zx::TextBoxPlace &place)
+{
+	if (!Editing(buffer))
+		return;
+
+	DTextEnterMenu *const menu = static_cast<DTextEnterMenu *>(CurrentMenu);
+	menu->mSurface = surface;
+	menu->mPlace = place;
+	zx::DrawTextBox(*surface, place, menu->mInput, menu->mBox, true);
+}
+
+void DTextEnterMenu::DrawMenuEntry(const char *buffer, int x, int y, int width, zx::MenuBoxLook look)
+{
+	const int room = (screen->GetWidth() - x) / CleanXfac_1 - 3;
+	width = MIN(room, MAX(width, SmallFont->StringWidth(buffer) + 8));
+	zx::DrawMenuBox(look, x - 3 * CleanXfac_1, y, width * CleanXfac_1);
+	DrawEntry(buffer, std::make_shared<zx::CleanTextSurface>(x, y, true), zx::MenuBoxPlace(width));
+}
+
+//=============================================================================
+//
+//
+//
+//=============================================================================
+
 bool DTextEnterMenu::Responder(event_t *ev)
 {
 	if (ev->type == EV_GUI_Event)
 	{
-		// Save game and player name string input
-		if (ev->subtype == EV_GUI_Char)
+		if (ev->subtype == EV_GUI_Char) mInputGridOkay = false;
+
+		switch (zx::EditTextEvent(mInput, mBox, ev, Rules()))
 		{
-			mInputGridOkay = false;
-			if (mEnterPos < mEnterSize &&
-				(mSizeMode == 2/*entering player name*/ || (size_t)SmallFont->StringWidth(mEnterString) < (mEnterSize-1)*8))
-			{
-				mEnterString[mEnterPos] = (char)ev->data1;
-				mEnterString[++mEnterPos] = 0;
-			}
+		case zx::FieldKey::Unclaimed:
+			break;
+
+		case zx::FieldKey::Escape:
+		{
+			DMenu *parent = mParentMenu;
+			Close();
+			parent->MenuEvent(MKEY_Abort, false);
 			return true;
 		}
-		char ch = (char)ev->data1;
-		if ((ev->subtype == EV_GUI_KeyDown || ev->subtype == EV_GUI_KeyRepeat) && ch == '\b')
-		{
-			if (mEnterPos > 0)
-			{
-				mEnterPos--;
-				mEnterString[mEnterPos] = 0;
-			}
-		}
-		else if (ev->subtype == EV_GUI_KeyDown)
-		{
-			if (ch == GK_ESCAPE)
-			{
-				DMenu *parent = mParentMenu;
-				Close();
-				parent->MenuEvent(MKEY_Abort, false);
-				return true;
-			}
-			else if (ch == '\r')
-			{
-				if (mEnterString[0])
-				{
-					// [TP] If we allow color codes, colorize the string now.
-					if ( AllowColors )
-						V_ColorizeString( mEnterString );
 
-					DMenu *parent = mParentMenu;
-					Close();
-					parent->MenuEvent(MKEY_Input, false);
-					return true;
-				}
-			}
-		}
-		if (ev->subtype == EV_GUI_KeyDown || ev->subtype == EV_GUI_KeyRepeat)
-		{
+		case zx::FieldKey::Enter:
+			Finish();
+			return true;
+
+		default:
+			InputChanged();
 			return true;
 		}
 	}
@@ -171,6 +231,20 @@ bool DTextEnterMenu::Responder(event_t *ev)
 
 bool DTextEnterMenu::MouseEvent(int type, int x, int y)
 {
+	if (mSurface != NULL && zx::TextBoxMouse(*mSurface, mPlace, mInput, mBox, zx::PointerEventOf(type), x, y, false))
+		return true;
+
+	if (!mInputGridOkay)
+	{
+		// [rc4l] Not when the back button took the press, which is handed on as one above the screen.
+		if (mInPlace && type == MOUSE_Click && y >= 0)
+		{
+			Finish();
+			return false;
+		}
+		return Super::MouseEvent(type, x, y);
+	}
+
 	const int cell_width = 18 * CleanXfac;
 	const int cell_height = 12 * CleanYfac;
 	const int screen_y = screen->GetHeight() - INPUTGRID_HEIGHT * cell_height;
@@ -244,10 +318,8 @@ bool DTextEnterMenu::MenuEvent (int key, bool fromcontroller)
 			return true;
 
 		case MKEY_Clear:
-			if (mEnterPos > 0)
-			{
-				mEnterString[--mEnterPos] = 0;
-			}
+			mInput = zx::Backspace(mInput);
+			InputChanged();
 			return true;
 
 		case MKEY_Enter:
@@ -257,27 +329,18 @@ bool DTextEnterMenu::MenuEvent (int key, bool fromcontroller)
 				ch = InputGridChars[InputGridX + InputGridY * INPUTGRID_WIDTH];
 				if (ch == 0)			// end
 				{
-					if (mEnterString[0] != '\0')
-					{
-						DMenu *parent = mParentMenu;
-						Close();
-						parent->MenuEvent(MKEY_Input, false);
-						return true;
-					}
+					Finish();
+					return true;
 				}
 				else if (ch == '\b')	// bs
 				{
-					if (mEnterPos > 0)
-					{
-						mEnterString[--mEnterPos] = 0;
-					}
+					mInput = zx::Backspace(mInput);
 				}
-				else if (mEnterPos < mEnterSize &&
-					(mSizeMode == 2/*entering player name*/ || (size_t)SmallFont->StringWidth(mEnterString) < (mEnterSize-1)*8))
+				else
 				{
-					mEnterString[mEnterPos] = ch;
-					mEnterString[++mEnterPos] = 0;
+					mInput = zx::InsertChar(mInput, ch, Rules().maxLength);
 				}
+				InputChanged();
 			}
 			return true;
 

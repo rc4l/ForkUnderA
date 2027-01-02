@@ -25,7 +25,7 @@ const BTN = {
   middle: { down: SUB.mdown, up: SUB.mup, dbl: SUB.mdbl },
   right: { down: SUB.rdown, up: SUB.rup, dbl: SUB.rdbl },
 };
-const GK = { up: 11, down: 10, left: 5, right: 6, enter: 13, back: 27, backspace: 8 };
+const GK = { up: 11, down: 10, left: 5, right: 6, enter: 13, back: 27, backspace: 8, pgdn: 1, pgup: 2, home: 3, end: 4, tab: 9, del: 26 };
 
 // Raw (non-GUI) event types from d_event.h -- these carry keycodes, not GUI subtypes.
 export const EV_KEYDOWN = 1;
@@ -63,6 +63,17 @@ export function wheelEvent(x, y, dir) {
   const sub = dir === "up" ? SUB.wheelup : dir === "down" ? SUB.wheeldown : dir === "right" ? SUB.wheelright : dir === "left" ? SUB.wheelleft : (dir > 0 ? SUB.wheelup : SUB.wheeldown);
   return { evtype: EV_GUI_EVENT, subtype: sub, data1: x | 0, data2: y | 0 };
 }
+// [rc4l] The GKM_ bit each modifier's name stands for.
+const GKM = { shift: 1, ctrl: 2, alt: 4, meta: 8 };
+// [rc4l] A key pressed with its modifiers, as "ctrl+a" or "shift+home"; a letter goes as its capital, which is what a GUI key press carries.
+export function chordEvent(chord, subtype = SUB.keydown) {
+  const parts = chord.split("+"), key = parts.pop();
+  const data1 = Object.hasOwn(GK, key) ? GK[key] : key.length === 1 ? key.toUpperCase().charCodeAt(0) : null;
+  const data3 = parts.reduce((bits, m) => (Object.hasOwn(GKM, m) ? bits | GKM[m] : NaN), 0);
+  if (data1 === null || Number.isNaN(data3)) throw new Error(`unknown key: ${chord}`);
+  return { evtype: EV_GUI_EVENT, subtype, data1, data2: 0, data3 };
+}
+
 export const isNavKey = (k) => Object.prototype.hasOwnProperty.call(GK, k);
 
 // Controller button as a RAW key event (evtype 1/2, keycode in data1). subtype/data2 unused.
@@ -85,12 +96,22 @@ export async function menuNav(c, steps, { delay = 60 } = {}) {
   }
 }
 
+// [rc4l] Presses chords in turn, each with its release.
+export async function chords(c, list, { delay = 60 } = {}) {
+  for (const chord of list) {
+    await post(c, chordEvent(chord));
+    await post(c, chordEvent(chord, SUB.keyup));
+    await sleep(delay);
+  }
+}
+
 export async function click(c, x, y, { button = "left", double = false, delay = 40 } = {}) {
   await post(c, mouseMoveEvent(x, y)); // hover first, as a real pointer would
   await sleep(delay);
   await post(c, mouseButtonEvent(x, y, { button, down: true, dbl: double }));
   await sleep(delay);
   await post(c, mouseButtonEvent(x, y, { button, down: false }));
+  await sleep(delay); // [rc4l] The game takes input once a tic, and a menu in use draws several frames before the next one.
 }
 export const rightClick = (c, x, y, o = {}) => click(c, x, y, { ...o, button: "right" });
 export const middleClick = (c, x, y, o = {}) => click(c, x, y, { ...o, button: "middle" });

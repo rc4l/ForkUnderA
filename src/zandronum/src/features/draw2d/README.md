@@ -34,6 +34,8 @@ screen, as one record that the 2D capture (`record.h`) hands the backend.
   (`ComputePolyTexCoords`) and colour (`CapturePolyColor`) as GL works them, recorded as the fan's triangles
   (`ComputePolyTriangles`, records of kind `kQuadTri`), which the backend draws with the texture repeating.
 
+- `computation/cliprect_compute`: the rectangle `DCanvas::SetClipRect` keeps pictures, text and one-colour fills to, applied by
+  each canvas (`v_draw.cpp`, `win32/fb_d3d9.cpp`, `features/hwrender/backendvideo.cpp`). `ScreenClip` sets one and puts the last one back.
 - `computation/drawtags_compute`: what a 2D draw's tag list carries. `TagFixed` is the 32-bit int a 16.16
   tag (`DTA_Alpha`, `DTA_ShadowAlpha`) is passed and read as, and `ComputeTagAlpha` keeps it at most opaque.
   Reading those as the 64-bit `fixed_t` took the slot's upper half from whatever the stack held, so a status

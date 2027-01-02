@@ -63,17 +63,19 @@ TextInput SetCaret( const TextInput &in, size_t pos, bool extend );
 // Insert a whole string at the caret, replacing any selection. For paste. Characters IsTypable
 // rejects are DROPPED rather than refusing the paste: clipboards routinely carry a trailing newline,
 // and refusing the whole paste over it would be a puzzle rather than a safeguard.
-TextInput InsertText( const TextInput &in, const std::string &text, size_t maxLength );
+TextInput InsertText( const TextInput &in, const std::string &text, size_t maxLength, bool extended = false );
 
 // True for the characters a field accepts. Space is printable; control characters and anything
 // outside 7-bit ASCII are not -- the fonts this draws with have no glyphs for them, and a password
 // silently containing a character the server cannot receive is worse than one that refuses it.
-bool IsTypable( int ch );
+//
+// [rc4l] `extended` also takes 128 to 255, the accented letters a player's or a save's name may hold.
+bool IsTypable( int ch, bool extended = false );
 
 // Insert at the caret, REPLACING any selection, then step over what was inserted. Refuses to grow
 // past `maxLength` and refuses anything IsTypable rejects -- in both cases the state comes back
 // unchanged, so the caller does not need to pre-check.
-TextInput InsertChar( const TextInput &in, int ch, size_t maxLength );
+TextInput InsertChar( const TextInput &in, int ch, size_t maxLength, bool extended = false );
 
 // Erase the selection if there is one, otherwise the character BEFORE the caret. At the start of an
 // unselected field there is nothing before it, so nothing happens.

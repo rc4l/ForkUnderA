@@ -1,7 +1,7 @@
 // [Doruk-Aksoy] Tests for doubleclick_compute: two quick clicks on one target are a double, anything else is a single.
 #include <gtest/gtest.h>
 
-#include "features/server-browser/computation/doubleclick_compute.h"
+#include "features/menu-widgets/computation/doubleclick_compute.h"
 
 using zx::ClickClock;
 using zx::ComputeDoubleClick;

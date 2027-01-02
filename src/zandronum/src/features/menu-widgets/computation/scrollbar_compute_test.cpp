@@ -2,7 +2,7 @@
 // Copyright (C) 2026 rc4l
 
 #include "gtest/gtest.h"
-#include "features/server-browser/computation/scrollbar_compute.h"
+#include "features/menu-widgets/computation/scrollbar_compute.h"
 
 using zx::ComputeFirstFromPointer;
 using zx::ComputeThumbHeight;
@@ -174,4 +174,90 @@ TEST( ThumbHeight, NeverGrowsPastTheTrackItRunsIn )
 	// thumb longer than its own track cannot indicate a position.
 	EXPECT_EQ( 20, ComputeThumbHeight( 20, 1, 100, 50 ));
 	EXPECT_EQ( 20, ComputeThumbHeight( 20, 1, 100, 20 ));
+}
+
+// ---------------------------------------------------------------- a whole bar
+
+namespace
+{
+
+// [rc4l] Ten rows of thirty in a track a hundred high.
+zx::ScrollBarBox Bar()
+{
+	zx::ScrollBarBox box;
+	box.left = 50;
+	box.top = 200;
+	box.width = 4;
+	box.height = 100;
+	box.slack = 3;
+	box.visible = 10;
+	box.total = 30;
+	box.maxFirst = 20;
+	box.minThumb = 8;
+	return box;
+}
+
+} // namespace
+
+TEST(ScrollBarBox, IsThereOnlyWithSomethingToScroll)
+{
+	EXPECT_TRUE(zx::ScrollBarShown(Bar()));
+	zx::ScrollBarBox fits = Bar();
+	fits.total = 10;
+	EXPECT_FALSE(zx::ScrollBarShown(fits));
+	zx::ScrollBarBox flat = Bar();
+	flat.height = 0;
+	EXPECT_FALSE(zx::ScrollBarShown(flat));
+	EXPECT_FALSE(zx::OverScrollBar(fits, 51, 250));
+}
+
+TEST(ScrollBarBox, ThumbRunsFromTheTopToTheEnd)
+{
+	EXPECT_EQ(33, zx::ComputeScrollThumb(Bar(), 0).height);
+	EXPECT_EQ(0, zx::ComputeScrollThumb(Bar(), 0).top);
+	EXPECT_EQ(67, zx::ComputeScrollThumb(Bar(), 20).top);
+}
+
+TEST(ScrollBarBox, TakesAPressALittleToEitherSide)
+{
+	EXPECT_TRUE(zx::OverScrollBar(Bar(), 47, 200));
+	EXPECT_FALSE(zx::OverScrollBar(Bar(), 46, 200));
+	EXPECT_TRUE(zx::OverScrollBar(Bar(), 56, 299));
+	EXPECT_FALSE(zx::OverScrollBar(Bar(), 57, 299));
+	EXPECT_FALSE(zx::OverScrollBar(Bar(), 51, 300));
+}
+
+TEST(ScrollBarBox, FollowsTheHeldPointerAndLetsGo)
+{
+	int first = 0;
+	bool dragging = false;
+	EXPECT_TRUE(zx::StepScrollBar(Bar(), zx::PointerEvent::Press, 51, 250, first, dragging));
+	EXPECT_TRUE(dragging);
+	EXPECT_EQ(10, first);
+	EXPECT_TRUE(zx::StepScrollBar(Bar(), zx::PointerEvent::Move, 500, 900, first, dragging));
+	EXPECT_EQ(20, first);
+	EXPECT_TRUE(zx::StepScrollBar(Bar(), zx::PointerEvent::Release, 500, 900, first, dragging));
+	EXPECT_FALSE(dragging);
+	EXPECT_FALSE(zx::StepScrollBar(Bar(), zx::PointerEvent::Move, 51, 200, first, dragging));
+	EXPECT_EQ(20, first);
+}
+
+TEST(ScrollBarBox, APressElsewhereEndsALostDrag)
+{
+	int first = 3;
+	bool dragging = true;
+	EXPECT_FALSE(zx::StepScrollBar(Bar(), zx::PointerEvent::Press, 0, 0, first, dragging));
+	EXPECT_FALSE(dragging);
+	EXPECT_EQ(3, first);
+}
+
+TEST(ScrollBarBox, AListThatShrinksToFitKeepsTheGrabAndMovesNothing)
+{
+	zx::ScrollBarBox fits = Bar();
+	fits.total = 5;
+	int first = 3;
+	bool dragging = true;
+	EXPECT_TRUE(zx::StepScrollBar(fits, zx::PointerEvent::Move, 51, 290, first, dragging));
+	EXPECT_EQ(3, first);
+	EXPECT_TRUE(dragging);
 }

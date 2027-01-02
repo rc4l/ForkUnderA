@@ -24,6 +24,8 @@
 #ifndef ZX_SCROLLBAR_COMPUTE_H
 #define ZX_SCROLLBAR_COMPUTE_H
 
+#include "features/menu-widgets/computation/pointerdrag_compute.h"
+
 namespace zx
 {
 
@@ -40,6 +42,32 @@ int ComputeThumbTop(int trackHeight, int thumbHeight, int first, int maxFirst);
 // of ComputeThumbTop, centred: the thumb's middle lands under the pointer. Clamped to [0, maxFirst],
 // so dragging past either end of the track pins rather than running away.
 int ComputeFirstFromPointer(int pointerOffset, int trackHeight, int thumbHeight, int maxFirst);
+
+// [rc4l] A bar on screen, in pixels, over a list of `total` showing `visible` in a unit of its own; `maxFirst` is the furthest `first` goes, which may be in another.
+struct ScrollBarBox
+{
+	int left, top, width, height;
+	int slack;			// [rc4l] How far to either side of the bar a press still takes it.
+	int visible, total, maxFirst;
+	int minThumb;
+
+	ScrollBarBox() : left(0), top(0), width(0), height(0), slack(0), visible(0), total(0), maxFirst(0), minThumb(0) {}
+};
+
+struct ScrollThumb
+{
+	int top, height;	// [rc4l] `top` from the top of the track.
+};
+
+// [rc4l] Whether there is anything to scroll, and so a bar at all.
+bool ScrollBarShown(const ScrollBarBox &box);
+
+ScrollThumb ComputeScrollThumb(const ScrollBarBox &box, int first);
+
+bool OverScrollBar(const ScrollBarBox &box, int x, int y);
+
+// [rc4l] One mouse event on a bar: a press takes it, moves follow however far the pointer strays and the release lets go; true when it was the bar's.
+bool StepScrollBar(const ScrollBarBox &box, PointerEvent event, int x, int y, int &first, bool &dragging);
 
 } // namespace zx
 

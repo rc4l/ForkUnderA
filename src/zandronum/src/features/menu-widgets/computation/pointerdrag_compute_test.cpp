@@ -2,7 +2,7 @@
 // Copyright (C) 2026 rc4l
 
 #include "gtest/gtest.h"
-#include "features/server-browser/computation/pointerdrag_compute.h"
+#include "features/menu-widgets/computation/pointerdrag_compute.h"
 
 using zx::BeginDrag;
 using zx::DragOutcome;

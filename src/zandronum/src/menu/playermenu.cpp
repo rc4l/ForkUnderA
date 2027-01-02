@@ -184,26 +184,15 @@ void FPlayerNameBox::Drawer(bool selected)
 	}
 	else
 	{
-		size_t l = strlen(mEditName);
-		mEditName[l] = SmallFont->GetCursor();
-		mEditName[l+1] = 0;
-
-		// [AK] Check if the edited name's width is greater than the width of the namebox.
-		int nameWidth = SmallFont->StringWidth(mEditName);
-		if (nameWidth > mNameboxWidth)
-		{
-			// [AK] Find where we need to clip the text on the left side.
-			int clipleft = (x + mFrameSize - 160) * CleanXfac + (screen->GetWidth() >> 1);
-			screen->DrawText (SmallFont, CR_UNTRANSLATED, x + mFrameSize + (mNameboxWidth - nameWidth), mYpos, mEditName,
-				DTA_Clean, true, DTA_ClipLeft, clipleft, TAG_DONE);
-		}
-		else
-		{
-			screen->DrawText (SmallFont, CR_UNTRANSLATED, x + mFrameSize, mYpos, mEditName,
-				DTA_Clean, true, TAG_DONE);
-		}
-		
-		mEditName[l] = 0;
+		zx::TextBoxPlace place(SmallFont, CR_UNTRANSLATED);
+		place.x = place.y = -mFrameSize;
+		place.w = mNameboxWidth + 2 * mFrameSize;
+		place.h = SmallFont->GetHeight() + 2 * mFrameSize;
+		place.room = mNameboxWidth - 1;
+		// [rc4l] From where DTA_Clean puts it.
+		const int left = screen->GetWidth() / 2 + (x + mFrameSize - 160) * CleanXfac;
+		const int top = screen->GetHeight() / 2 + (mYpos - 100) * CleanYfac;
+		DTextEnterMenu::DrawEntry(mEditName, std::make_shared<zx::CleanTextSurface>(left, top, false), place);
 	}
 }
 
