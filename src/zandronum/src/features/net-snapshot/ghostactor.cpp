@@ -1132,11 +1132,13 @@ static BYTE g_restFill = 0;
 // [Kaori-Chani] The mirrors at rest, the rests begun, and for the counts those ended early and
 // those a model's blend kept from resting.
 static unsigned int g_restCount = 0, g_restTurn = 0, g_restWakes = 0, g_restModels = 0;
-// [Kaori-Chani] The tics to that clock the mirrors skipped for a freezer, each settled once, as the
-// clock first passes it (ComputeFreezeWalk), so they all skip the same ones.
+// [Kaori-Chani] The tics to that clock the mirrors skipped for a freezer, as told or guessed, each
+// wrong guess put right in every mirror once the server tells (ghost_MendFreeze).
 static SnapFreezeHist g_walkFreeze = { false, 0, 0, { 0 } };
-// [Kaori-Chani] The wrong ones among them still to be paid back (ComputeFreezeWalk).
-static SnapFreezeDebt g_walkDebt = { 0, 0 };
+// [Kaori-Chani] And those this client's level stood still on, whose wrong guesses are paid back by
+// later tics (ComputeFreezeWalk), as what it ran can't be taken back.
+static SnapFreezeHist g_levelFreeze = { false, 0, 0, { 0 } };
+static SnapFreezeDebt g_levelDebt = { 0, 0 };
 // [Kaori-Chani] The client's tics in the frame the clock was last taken on (ComputeMsRingRestarts).
 static int g_mirrorFrameTics = 0;
 // [Kaori-Chani] How far the server was past the mirrors' clock as the frame came, in its tics, as
@@ -3459,6 +3461,7 @@ void zx::netsnapshot::LevelUnloaded()
 	g_mirrorFrameTics = 0;
 	g_mirrorFrameBehind = 0;
 	ComputeFreezeReset(g_walkFreeze);
+	ComputeFreezeReset(g_levelFreeze);
 	if (g_mirrorBurrowing != NULL)
 		memset(g_mirrorBurrowing, 0, SNAP_MAXID);
 	if (g_mirrorDeathEntry != NULL)
@@ -12250,23 +12253,54 @@ bool zx::netsnapshot::ServerTellsFreeze()
 		&& (LegacyLevel() >= SNAPLEGACY_ANIM);
 }
 
-// [Kaori-Chani] Settles each tic the mirrors' clock has reached since, then gives the level
-// the newest one's freeze, which everything else this client runs goes by.
+// [Kaori-Chani] Puts right the tics walked on a guess the server has since told otherwise of: each
+// mirror's frame by those it walked itself, so none acts on a tic the server was held on.
+static void ghost_MendFreeze()
+{
+	const SnapFreezeHist & told = ClientFreeze();
+	const int from = ComputeFreezeDiffers(told, g_walkFreeze);
+	if (from == g_walkFreeze.last)
+		return;
+	ghost_WakeAll();
+	for (unsigned int k = 0; k < g_mirrorIds.Size(); ++k)
+	{
+		const unsigned int id = g_mirrorIds[k];
+		AActor * const pActor = g_mirror[id];
+		if ((pActor == NULL) || (g_wasHeld[id] != 0)
+			|| ghost_ClassFreezeExempt(id, pActor->GetClass()))
+			continue;
+		const MsRing * const pRing = ms_RingOf(id);
+		const int clock = (pRing != NULL) ? pRing->clockTic
+			: g_mirrorClock - ComputeWalkSince(g_mirrorClock, g_hot[id].animTic);
+		pActor->tics = ComputeFreezeMended(pActor->tics,
+			ComputeFreezeOwed(told, g_walkFreeze, from, MIN(clock, g_walkFreeze.last)));
+	}
+	ComputeFreezeRetake(g_walkFreeze, told, from);
+}
+
+// [Kaori-Chani] Takes each tic the mirrors' clock has reached since as told or guessed, and gives
+// the level the newest one's freeze, which everything else this client runs goes by.
 static void ghost_TakeFreeze()
 {
 	// [Kaori-Chani] A clock put back or far on is another stream's, whose tics start over.
 	if ((g_mirrorClock < g_walkFreeze.last)
 		|| (g_mirrorClock - g_walkFreeze.last > SNAP_STALL_MOST))
+	{
 		ComputeFreezeReset(g_walkFreeze);
+		ComputeFreezeReset(g_levelFreeze);
+	}
+	else
+		ghost_MendFreeze();
 	for (int tic = g_walkFreeze.bHave ? g_walkFreeze.last + 1 : g_mirrorClock;
 		tic <= g_mirrorClock; ++tic)
 	{
-		const bool bSkip = ComputeFreezeWalk(ClientFreeze(), g_walkFreeze, tic, g_walkDebt);
-		ComputeFreezeNote(g_walkFreeze, tic, bSkip);
+		ComputeFreezeNote(g_walkFreeze, tic, ComputeFreezeFrozen(ClientFreeze(), tic));
+		const bool bSkip = ComputeFreezeWalk(ClientFreeze(), g_levelFreeze, tic, g_levelDebt);
+		ComputeFreezeNote(g_levelFreeze, tic, bSkip);
 	}
 	if (ServerTellsFreeze() == false)
 		return;
-	if (ComputeFreezeFrozen(g_walkFreeze, g_mirrorClock))
+	if (ComputeFreezeFrozen(g_levelFreeze, g_mirrorClock))
 		level.flags2 |= LEVEL2_FROZEN;
 	else
 		level.flags2 &= ~LEVEL2_FROZEN;

@@ -469,14 +469,16 @@ client derives leaves those tics out, by server tic and not by when the record a
   and leaves its state and tics as they were (`ghost_AdvanceAnim`), so nothing is owed after the
   thaw (A14) and a later step still runs on its own tic. An exempt actor's walks on: one with
   `NOTIMEFREEZE`, or a player whose own or teammate's freezer it is (`ghost_ClassFreezeExempt`).
-- **One answer a tic.** The mirrors' clock may stand past the newest tic told, where a tic is
-  guessed as the last one told. Each tic is settled once, as the clock first passes it
-  (`ghost_TakeFreeze`), so every mirror skips the same ones, and a wrong guess, a freeze walked into
-  or a thaw waited out, is paid back a tic at a time by the tics after (`ComputeFreezeWalk`).
-  A tic walked into a freeze is owed until the thaw, however long that takes, as no tic of the
-  freeze can pay for it: forgotten after 64 tics, it left every mirror ahead of the server, and an
-  effect made on the mirror's own tic was made again as its record came. Only a skip too many is
-  forgotten, once 64 tics went by with it unpaid, as no tic pays for it before the next freeze.
+- **A wrong guess is put right at once.** The mirrors' clock may stand past the newest tic told,
+  where a tic is guessed as the last one told. Once the server tells of it otherwise
+  (`ghost_MendFreeze`), each mirror's frame gets back the frozen tics it ran, or loses those it
+  skipped, by the tics it walked itself. Paid back by every mirror's later tics instead, one waiting
+  on its last tic had acted before the payment, and acted again on its record after the thaw, and
+  one a record had set since paid for a guess that wasn't its own.
+- **The level pays later.** What ran on a wrong tic can't be taken back, so the level's own freeze
+  skips or runs one tic more for each (`ComputeFreezeWalk`). A tic run into a freeze is owed until
+  the thaw, however long that takes, as no tic of the freeze can pay for it; a skip too many is
+  forgotten once 64 tics went by with it unpaid, as no tic pays for it before the next freeze.
 - **A record's stay already counts them.** The tics a late record gives its state are those it had
   left plus its age, the frozen ones included, so a set counts frozen tics only past the capture
   that told it (`appearToldTics`), and the tic a told state ends moves back by those
@@ -1932,9 +1934,12 @@ tics' running counts of the frozen ones:
 - `ComputeFreezeMask`, `ComputeFreezeTake`: a record's 32 bits, and a client's history taking them
   over what it held or guessed, in whatever order records come.
 - `ComputeFreezeSends`: whether a client's guess since the record it holds is wrong.
-- `ComputeFreezeWalk`, `ComputeFreezeStep`: whether the mirrors skip a tic their clock comes to, a
-  wrong guess paid back (`SnapFreezeDebt`) unless it is a skip too many that `SNAP_FREEZE_OWED` (64)
-  tics went by with unpaid, and whether a step skips one.
+- `ComputeFreezeWalk`: whether the level skips a tic its clock comes to, a wrong guess paid back
+  (`SnapFreezeDebt`) unless it is a skip too many that `SNAP_FREEZE_OWED` (64) tics went by with.
+- `ComputeFreezeDiffers`, `ComputeFreezeOwed`, `ComputeFreezeMended`, `ComputeFreezeRetake`: where
+  the mirrors' walk first took a tic otherwise than told since, what a mirror is owed from there to
+  its own clock, its frame's tics with that, and the walk as told.
+- `ComputeFreezeStep`: whether a mirror's step skips a tic.
 - `ComputeFreezeLeaves`: a state's end put back by the tics it was held.
 - `ComputeFreezeAgeMS`, `ComputeFreezeThawed`: the frozen part of an age in ms, and a span of tics
   less its frozen ones, for the server's predictions.

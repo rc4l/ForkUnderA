@@ -259,6 +259,87 @@ TEST(SnapshotFreeze, ATicRunIntoAFreezeIsOwedTillTheThawHoweverLong)
 	}
 }
 
+// [Kaori-Chani] Mirrors a few tics ahead at a freeze's start and its blinks, each with a frame that
+// ends on a tic of its own, once told of it: none ends before the server's, nor over a lead and the
+// tic a frame on its last can't give back after.
+TEST(SnapshotFreeze, AFrameNeverEndsOnATicTheServerHeld)
+{
+	static const int FIRST = 1000;
+	const std::string tics = "...................##########....######..####....##.................";
+	const int count = (int)tics.size();
+	for (int lead = 1; lead <= 4; ++lead)
+	{
+		for (int left = 5; left <= 45; ++left)
+		{
+			SnapFreezeHist told, walked;
+			ComputeFreezeReset(told);
+			ComputeFreezeReset(walked);
+			int server = left, mirror = left, ended = -1, mirrorEnded = -1;
+			int clock = FIRST - 1, stepped = FIRST - 1;
+			for (int k = 0; (k < count) && ((ended < 0) || (mirrorEnded < 0)); ++k)
+			{
+				const int now = FIRST + k;
+				ComputeFreezeNote(told, now, tics[k] == '#');
+				if ((tics[k] != '#') && (--server == 0))
+					ended = now;
+				const int from = ComputeFreezeDiffers(told, walked);
+				if (walked.bHave && (from < walked.last))
+				{
+					mirror = ComputeFreezeMended(mirror,
+						ComputeFreezeOwed(told, walked, from, stepped));
+					ComputeFreezeRetake(walked, told, from);
+				}
+				while (clock < now + lead)
+				{
+					++clock;
+					ComputeFreezeNote(walked, clock, ComputeFreezeFrozen(told, clock));
+				}
+				while ((mirrorEnded < 0) && (stepped < ((mirror == 1) ? now : clock)))
+				{
+					++stepped;
+					if ((ComputeFreezeStep(walked, told, stepped) == false) && (--mirror == 0))
+						mirrorEnded = stepped;
+				}
+			}
+			ASSERT_GE(ended, FIRST);
+			EXPECT_GE(mirrorEnded, ended) << "lead " << lead << " left " << left;
+			EXPECT_LE(mirrorEnded - ended - ComputeFreezeCount(told, ended, mirrorEnded),
+				lead + 1) << "lead " << lead << " left " << left;
+		}
+	}
+}
+
+// [Kaori-Chani] From the first tic taken otherwise, none from before either history or too old, and
+// a frame put right by no more than it has.
+TEST(SnapshotFreeze, AWalkIsRetakenFromItsFirstWrongTic)
+{
+	const SnapFreezeHist told = freezetest_Of(10, "..###...");
+	SnapFreezeHist walked = freezetest_Of(10, "....###.");
+	EXPECT_EQ(11, ComputeFreezeDiffers(told, walked));
+	EXPECT_EQ(2, ComputeFreezeOwed(told, walked, 11, 14));
+	EXPECT_EQ(0, ComputeFreezeOwed(told, walked, 11, 17));
+	ComputeFreezeRetake(walked, told, 11);
+	EXPECT_EQ("..###...", freezetest_Read(walked, 10, 17));
+	EXPECT_EQ(17, ComputeFreezeDiffers(told, walked));
+	SnapFreezeHist first = freezetest_Of(12, ".##");
+	EXPECT_EQ(11, ComputeFreezeDiffers(told, first));
+	ComputeFreezeRetake(first, told, 11);
+	EXPECT_EQ("###", freezetest_Read(first, 12, 14)) << "the walk's own first tic";
+	EXPECT_EQ(19, ComputeFreezeDiffers(freezetest_Of(20, "."), freezetest_Of(10, "####......#")))
+		<< "nothing is told of the tics before";
+	EXPECT_EQ(17, ComputeFreezeDiffers(freezetest_Of(30, "."), walked)) << "told only past it";
+	SnapFreezeHist none;
+	ComputeFreezeReset(none);
+	EXPECT_EQ(17, ComputeFreezeDiffers(none, walked));
+	SnapFreezeHist old = freezetest_Of(10, "#");
+	ComputeFreezeNote(old, 11, false);
+	ComputeFreezeNote(old, 11 + SNAP_FREEZE_OWED, false);
+	EXPECT_EQ(old.last, ComputeFreezeDiffers(freezetest_Of(10, ".."), old)) << "too long ago";
+	EXPECT_EQ(-1, ComputeFreezeMended(-1, 3)) << "a frame with no end";
+	EXPECT_EQ(7, ComputeFreezeMended(4, 3));
+	EXPECT_EQ(1, ComputeFreezeMended(2, -3));
+}
+
 // [Kaori-Chani] Two freezers' blinks, one tic in twenty told late, walked by the mirrors' own clock
 // a hundred times over: each skips about the server's count, and none late in a thaw.
 TEST(SnapshotFreeze, LateRecordsNeverFreezeATicWellAfterTheThaw)

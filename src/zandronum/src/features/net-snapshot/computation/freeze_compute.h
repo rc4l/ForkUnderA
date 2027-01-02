@@ -9,7 +9,7 @@
 // side keeps by server tic, the record's bits, when a client needs one, and
 // what a mirror's walk, a state's end and a flight's age leave out. Pure:
 // capture.cpp and clienttrack.cpp hold the server's history, entities.cpp the
-// told one, and ghostactor.cpp the one its mirrors walk by.
+// told one, and ghostactor.cpp those its mirrors and its level go by.
 //
 //-----------------------------------------------------------------------------
 
@@ -62,12 +62,21 @@ struct SnapFreezeDebt
 	int		owed;
 };
 
-// [Kaori-Chani] Whether the mirrors skip `tic` as their clock first passes it: as told or guessed,
+// [Kaori-Chani] Whether the level skips `tic` as its clock first passes it: as told or guessed,
 // but for earlier guesses the server has since told otherwise, each paid back by a tic.
 // A tic run that the server froze is owed till the thaw, as no tic of the freeze can pay for it;
 // what was skipped too many is forgotten once SNAP_FREEZE_OWED tics went by with it unpaid.
 bool ComputeFreezeWalk(const SnapFreezeHist& told, const SnapFreezeHist& walked, int tic,
 	SnapFreezeDebt& debt);
+// [Kaori-Chani] The tic before the first of its last SNAP_FREEZE_OWED that `walked` took otherwise
+// than the server has told since, its last where there is none.
+int ComputeFreezeDiffers(const SnapFreezeHist& told, const SnapFreezeHist& walked);
+// [Kaori-Chani] The frozen tics past `from` to `to` that a walk ran, less those it skipped and the
+// server ran, and a frame's tics put right by them, one that ran out still to end.
+int ComputeFreezeOwed(const SnapFreezeHist& told, const SnapFreezeHist& walked, int from, int to);
+int ComputeFreezeMended(int tics, int owed);
+// [Kaori-Chani] Takes the tics past `from` as told.
+void ComputeFreezeRetake(SnapFreezeHist& walked, const SnapFreezeHist& told, int from);
 // [Kaori-Chani] Whether a mirror skips its step on `tic`: as the mirrors walked it, or as told.
 bool ComputeFreezeStep(const SnapFreezeHist& walked, const SnapFreezeHist& told, int tic);
 
