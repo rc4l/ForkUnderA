@@ -39,6 +39,8 @@ compiles DECORATE onto its ZScript VM; each is rewritten in C++ from its ZScript
 - A jump target that is no quoted label (uzdoom@db9f4c1385) is a state as it is, or a frame offset from the jumping
   frame: a constant one placed when the class's states are, any other counted when it runs and held to 0..32767
   (`CreateJumpOffset`, `ComputeStateByOffset`). `state(N)` counts the same way.
+- A jump to a label the actor lacks goes nowhere, as in UZDoom, which says nothing; ours prints it once per class and
+  label until the classes load again (`ComputeMissingJumpText`).
 - `States(Actor, Overlay, Weapon, Item)` names who a block's states run for, else a weapon's run for the weapon and a
   CustomInventory's for the item, as UZDoom's `DefaultStateUsage`. In such a state self is the player, so a variable
   only the weapon or item declares warns as UZDoom's `FxIdentifier` does, and reads checked: the declared slot when self

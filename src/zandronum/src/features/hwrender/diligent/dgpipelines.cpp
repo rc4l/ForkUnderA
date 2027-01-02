@@ -2154,7 +2154,7 @@ static bool EnsureLevelBuffers(FString &err, bool &replaced)
 	{
 		const unsigned sectorsHeld = zx::hwrender::ComputeLevelTableCapacity(numsectors);
 		g_scene.sectorLightBuf.Release();
-		g_scene.sectorLightWords.Clear();
+		g_scene.sectorLightWords.clear();
 		if (!CreateStructuredBuffer("fua sector light", 4, sectorsHeld * zx::levelmesh::kSectorLightWords, NULL, g_scene.sectorLightBuf))
 		{ err = "sector light buffer creation failed"; return false; }
 		g_scene.sectorLightCapacity = sectorsHeld;

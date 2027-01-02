@@ -4,12 +4,16 @@
 #include "features/gamecopy/xfloors.h"
 #include "features/gamecopy/computation/memberindex_compute.h"
 #include "features/gamecopy/computation/groupindex_compute.h"
+#include "features/gamecopy/computation/mixcolormap_compute.h"
+#include "features/jobs/jobs.h"
 #include "features/telemetry/telemetry.h"
 
 #include "p_3dfloors.h"
+#include "r_data/colormaps.h"   // [Doruk-Aksoy] FDynamicColormap's fog
 #include "r_state.h"
 #include "v_palette.h"
 
+#include <atomic>
 #include <cstddef>
 #include <cstring>
 #include <memory>
@@ -147,6 +151,15 @@ bool SameBand(const lightlist_t &a, const lightlist_t &b)
 		a.flags == b.flags && a.lightsource == b.lightsource && a.caster == b.caster && a.fromsector == b.fromsector;
 }
 
+// [Doruk-Aksoy] Whether copying a sector's 3D floors looks a mixed colormap up (GetColormap), which adds to a shared list and so keeps to the filling thread.
+bool MixesColormaps(const SectorXFloors &x)
+{
+	const extsector_t::xfloor &live = sectors[x.sector].e->XFloor;
+	for (unsigned k = 0; k < live.ffloors.Size(); k++)
+		if (ComputeMixesColormaps(live.ffloors[k]->target->ColorMap->Fade, live.ffloors[k]->model->ColorMap->Fade, (live.ffloors[k]->flags & (FF_FADEWALLS | FF_FOG)) != 0)) return true;
+	return false;
+}
+
 // [rc4l] Copies one sector's 3D floors and light list, reusing last fill's copies; whether any of it changed.
 bool FillSector(SectorXFloors &x)
 {
@@ -203,16 +216,39 @@ void KeysOf(const SectorXFloors &x, std::vector<int> &keys)
 	for (unsigned b = 0; b < copy.lightlist.Size(); b++) keys.push_back(x.bands[b].sector);
 }
 
-// [Doruk-Aksoy] Fills g_sectors' entry i, marking the index stale when the sectors it reads changed; whether its copy changed.
-bool FillEntry(int i)
+// [Doruk-Aksoy] Fills g_sectors' entry i, whether its copy changed, setting rekeyed when the sectors it reads did; from any lane, unless it mixes colormaps.
+bool FillEntry(int i, bool &rekeyed)
 {
-	static std::vector<int> keys;
+	static thread_local std::vector<int> keys;
 	SectorXFloors &x = g_sectors[i];
 	const bool changed = FillSector(x);
 	if (changed) sectors[x.sector].rcShape++;
 	KeysOf(x, keys);
-	if (keys != x.keys) { x.keys.swap(keys); g_indexStale = true; }
+	if (keys != x.keys) { x.keys.swap(keys); rekeyed = true; }
 	return changed;
+}
+
+// [Doruk-Aksoy] Sectors' 3D floors a lane copies at a time.
+const int kFillChunk = 8;
+
+// [Doruk-Aksoy] The entries listed, each once, filled across the lanes, as each writes its own sector's copy and reads planes the fill has taken; one by one Ar Luminae's moving ones took 0.63 ms of a tic.
+void FillEntries(const std::vector<int> &list)
+{
+	static std::vector<char> left;
+	left.assign(list.size(), 0);
+	std::atomic<bool> rekeyed(false);
+	auto fill = [&](int lo, int hi, int)
+	{
+		bool mine = false;
+		for (int i = lo; i < hi; i++)
+			if (MixesColormaps(g_sectors[list[i]])) left[i] = 1;
+			else FillEntry(list[i], mine);
+		if (mine) rekeyed.store(true, std::memory_order_relaxed);
+	};
+	zx::jobs::Pool().ParallelChunks((int)list.size(), kFillChunk, fill);
+	bool mixed = false;
+	for (size_t i = 0; i < list.size(); i++) if (left[i]) FillEntry(list[i], mixed);
+	g_indexStale |= mixed || rekeyed.load(std::memory_order_relaxed);
 }
 
 } // namespace
@@ -249,19 +285,19 @@ void FillXFloors(const int *changedSectors, int count, std::vector<int> *missed)
 {
 	// [Doruk-Aksoy] Only the entries reading a sector the fill took or the frames blended, since copying all 1,858 of ZDCMP2's took 5 ms of a tic where one moved.
 	if (changedSectors == NULL)
-		for (size_t i = 0; i < g_sectors.size(); i++) FillEntry((int)i);
+		for (size_t i = 0; i < g_sectors.size(); i++) FillEntry((int)i, g_indexStale);
 	else
 	{
 		static std::vector<int> refill;
 		if (g_fillVisit.size() != g_sectors.size()) g_fillVisit.assign(g_sectors.size(), 0);
 		refill.clear();
 		ComputeGroupMembers(changedSectors, count, g_followStart, g_followEntries, g_fillVisit, ++g_fillSerial, refill);
-		for (int i : refill) FillEntry(i);
+		FillEntries(refill);
 		ZX_COUNT("copy/xfloors_filled", "sectors", refill.size());
 		ZX_COUNT("copy/xfloor_fills", "fills", 1);   // [Doruk-Aksoy] beside the count, as a frame can hold more than one tic's fill
 		if (missed != NULL)
 			for (size_t i = 0; i < g_sectors.size(); i++)
-				if (g_fillVisit[i] != g_fillSerial && FillEntry((int)i)) missed->push_back(g_sectors[i].sector);
+				if (g_fillVisit[i] != g_fillSerial && FillEntry((int)i, g_indexStale)) missed->push_back(g_sectors[i].sector);
 	}
 	if (!g_indexStale) return;
 	g_indexStale = false;
@@ -288,6 +324,9 @@ static void BlendSector(SectorXFloors &x)
 	if (moved) sectors[x.sector].rcShape++;
 }
 
+// [Doruk-Aksoy] Sectors' 3D floors a lane blends at a time.
+static const int kBlendChunk = 64;
+
 void BlendXFloors(const int *movedSectors, int count)
 {
 	// [Doruk-Aksoy] Only what follows a plane the blend moved, since a pass over every 3D floor each frame was 7% of a ZDCMP2 frame where none moved.
@@ -304,7 +343,9 @@ void BlendXFloors(const int *movedSectors, int count)
 		if (g_blendVisit.size() != g_sectors.size()) g_blendVisit.assign(g_sectors.size(), 0);
 		visits.clear();
 		ComputeGroupMembers(movedSectors, count, g_followStart, g_followEntries, g_blendVisit, ++g_blendSerial, visits);
-		for (int entry : visits) BlendSector(g_sectors[entry]);
+		// [Doruk-Aksoy] Across the lanes, since each only reads the planes blended before this and writes its own sector's copy.
+		auto blend = [](int lo, int hi, int) { for (int i = lo; i < hi; i++) BlendSector(g_sectors[visits[i]]); };
+		zx::jobs::Pool().ParallelChunks((int)visits.size(), kBlendChunk, blend);
 		blended = (int)visits.size();
 	}
 	ZX_COUNT("copy/xfloors_blended", "sectors", blended);

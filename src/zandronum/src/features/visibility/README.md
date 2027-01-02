@@ -13,9 +13,10 @@ Each frame the player's walk also makes:
   sky from every linedef the walk reaches, the untextured one-sided walls the sky shows through, and
   the skybox they name;
 - the stacked views: each stacked plane's walls (`RENDERWALL_SECTORSTACK`), the subsectors that open
-  into it (GL's flats pass and `ProcessSectorStacks`), then a walk from the eye moved by the portal's
+  into it (GL's flats pass), then a walk from the eye moved by the portal's
   displacement over the map sections those subsectors cover, its clipper seeded from the walls as seen
-  from the player (`GLPortal::ClearClipper`), giving the view's walk bits, sky surfaces and sprites;
+  from the player (`GLPortal::ClearClipper`), closed whole until a covered subsector opens it when the moved eye
+  lands outside what the view covers (`ClipRanges::Block`), giving the view's walk bits, sky surfaces and sprites;
 - the skybox walks: from each skybox viewpoint the player's, the stacked views' and the mirrors' sky
   walls name, turned as GL turns it, into the skybox walk slot, giving that skybox's sprites once a frame
   (`zx::levelmesh::SkyboxCapture`), which only its picture draws, then once a frame the stacked views standing in it,
@@ -59,11 +60,12 @@ are tested rules.
 
 ## The sliced walk
 
-The player's walk runs on `features/jobs`' pool in one slice a lane (`fua_vis_slices`, -1): each slice's
-clipper is GL's seeded with the frustum and blocked outside its own share of the view, so the union of what
-the slices see is what one walk sees (`computation/walkslices_compute`, tested against one walk on random
-walls). Each subsector is numbered by its place in the front-to-back order from the eye (`ComputeLeafCounts`),
-and a slice marks what it reaches in shared stamp arrays rather than lists, so nothing needs merging. What only
+Every view's walk runs on `features/jobs`' pool in one slice a lane (`fua_vis_slices`, -1), a view other than the
+player's only once its last walk tried 1,500 segs (`ComputeSliceCount`, `fua_vis_viewslices`): each slice's
+clipper is GL's seeded with the frustum and blocked outside its own share of the view for good (`ClipRanges::KeepOut`,
+since a covered subsector opens a stacked view's clipper again), so the union of what the slices see is what one walk
+sees (`computation/walkslices_compute`, tested against one walk on random walls). Each subsector is numbered by its place in the front-to-back order from the eye (`ComputeLeafCounts`),
+and a slice marks what it reaches in shared stamp arrays, listing what it stamped first. What only
 walk order decides is applied afterwards on the main thread, rank by rank: the order sectors were first reached
 in, the particles, each line's first seen seg's sky and stacked walls (worked out on the lanes as events and
 only appended here), and the flats pass that feeds the stacked views. The edges move walk to walk so the slices
@@ -78,11 +80,9 @@ saw until the guess holds, at most three times (`fua_vis_report` counts these).
 
 A node's box keeps whole units, so a vertex between them can lie just outside it (WDIEX02 has one half a unit
 past). One walk enters such a box through any gap in it and then sees the seg that sticks out; a slice whose
-share holds only the part that sticks out passes the box over and sees past that seg. So a slice notes each seg
-past a box it passes over that shows in its share (`ComputeLeakySegs`), and if another slice reached that seg's
-subsector, the slices clip again with the boxes down to it forced open (`ComputeLeakForces`), until a forced box
-is one some slice entered by its own test. The forced boxes carry over to the next walk as its guess, so a still
-view clips once; turning on the spot, about one walk in 25 clips again.
+share holds only the part that sticks out would pass the box over. So the walk tests boxes of its own, made at
+load from every vertex under each node and rounded outward (`ComputeWalkBoxes`), and its nodes and seg ends are
+packed tables beside them (`WalkNode`, `WalkSeg`): on Ar Luminae's busiest place the player's walk went from 2.7 ms to 1.0 ms.
 
 On Sunder MAP10 at the start the walk went from about 1.15 ms to 0.42 ms, and the frame from 1.58 to 0.81 ms.
 It matched one walk across the saved spots and turning on the spot, stacked views, mirrors and height transfers
@@ -102,7 +102,7 @@ included, and GL's walk on all of them.
   its dome.
 - `features/levelmesh/wallcache.cpp` `InvalidateMovedSectors`: with the walks' lists, only what they reached, a camera
   texture's walk included, whose reach joins the lists (`camerareach`); a level-wide scan there cost ZDCMP2 30 ms a frame.
-- `features/levelmesh/flatmesh.cpp`: `BeginSlotVisibility`/`NoteSlotVisible`, the walk slots;
+- `features/levelmesh/flatmesh.cpp`: `BeginSlotVisibility`/`NoteSlotMarked`, the walk slots;
   `BeginViewSky`/`AddViewSkyQuad`/`AddViewSkyHole`, a view's sky surfaces; `BeginPortalViews`,
   `AddStackWall`, `AddWalkedMirror` and `AddMirrorSheen`, the portal views; `fua_particles`.
 - `features/hwrender/diligent/dgviews.cpp`: `WriteSceneConstants`, the player's pass takes the main walk

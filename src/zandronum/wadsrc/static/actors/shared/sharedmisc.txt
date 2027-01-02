@@ -46,6 +46,7 @@ ACTOR PatrolSpecial
 
 ACTOR MapSpot
 {
+	CameraHeight 0
 	+NOBLOCKMAP
 	+NOSECTOR
 	+NOGRAVITY

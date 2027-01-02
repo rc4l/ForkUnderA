@@ -592,6 +592,7 @@ void DrawDeferredDecals(Diligent::IDeviceContext *ctx)
 	// [Doruk-Aksoy] The eye this pass's projection looks from, which a mark's rectangle is cut for; without one every mark takes the whole screen, as all near ones once did.
 	float eye[3];
 	const bool haveEye = ComputeDecalEye(invMVP, eye);
+	const DecalView view = ComputeDecalView(SceneMVP());
 	const bool countCost = zx::telemetry::g_enabled && g_pass.mainView;
 	int wholeMarks = 0;
 	double markPixels = 0.0;
@@ -626,6 +627,8 @@ void DrawDeferredDecals(Diligent::IDeviceContext *ctx)
 		}
 		// [Doruk-Aksoy] The texel views paint before the run-out cuts anything, so they take the whole reach of the box.
 		const float radius = fua_dg_decaldebug > 3 ? std::max(paint[0], std::max(paint[1], paint[2])) : ComputeDecalPaintRadius(paint, d.right, d.up);
+		// [Doruk-Aksoy] Most of a level's marks are off the screen, which its sides say at a tenth of the rectangle's cost.
+		if (haveEye && !ComputeDecalInView(view, at, radius)) continue;
 		DecalScreenRect rect = { true, { -1.f, -1.f }, { 1.f, 1.f } };
 		if (haveEye) rect = ComputeDecalClippedRect(at, radius, eye, SceneMVP());
 		if (!ComputeDecalRectShows(rect)) continue;

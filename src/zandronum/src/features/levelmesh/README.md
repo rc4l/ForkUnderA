@@ -40,8 +40,8 @@ Load a map and run `fua_levelmesh_stats`. It prints side/sector/subsector counts
 vertices and their buffer size, the flat vertices `FFlatVertexBuffer` already reserves for
 comparison, and the mean/worst per side — the tail is what decides fixed ranges versus pooling.
 
-`MarkSlotBits` and `NoteSlotMarked` set a walk slot's bits from several lanes, each owning whole words, and
-keep the ids for the slot's next start; `CapturePolyColor` is `gl_SetColor`'s colour for a polygon.
+`NoteSlotMarked` sets a walk slot's bits from a walk's list of what it reached, and keeps the ids for the slot's
+next start; `CapturePolyColor` is `gl_SetColor`'s colour for a polygon.
 
 `LightListBottom` (`levelmesh.h`) is a 3D floor light list entry's lower edge at a point, for the sprites,
 the weapon and the screen tint alike.
@@ -50,6 +50,12 @@ the weapon and the screen tint alike.
 
 The level is baked from the map (`wallcache.cpp`, `flatmesh.cpp`), whole at load and again where a walk
 reaches something that moved, relit or scrolled.
+
+The bake may fill the arena (`staticmesh.cpp`) up to 50 million vertices, 1 GB. Once it is done
+(`MeshLevelBaked`) the arena may only grow by as much again, or to 2 million, so a leak is still stopped
+(`computation/meshceiling_compute`). An arena that is full says so once on the console and keeps rewriting what it
+holds. It ended at 2 million for every level, which left out ceilings and walls of Ar Luminae's 3.5 million
+(scenario `bigmesh`).
 
 A wall or flat whose light is its own sector's is lit from the GPU's sector light table rather than its
 baked shading. The bake names where it believes the light comes from (`WallLightGuess`: the front sector and
@@ -74,6 +80,9 @@ so a piece with one waits on them (`ComputeBoundPlanes`).
 `fua_mesh_liftflats 0`, `fua_mesh_liftwalls 0` and `fua_mesh_settle 0` give the old costs and the lift itself for
 an A/B. Scenarios `manymovers`, `manymovers3d`, `manymoversslopes`, `shaftlifts` and `unseenlifts`. A wall between two moved sectors lifts once a pass
 (`ComputeLiftedInPass`).
+The walls and flats of the sectors that only moved are lifted together on the job lanes before the pass
+(`LiftMovedAhead`): each lane sets entries of its own (`ComputePutLift`) and the main thread lists them after
+(`ComputeNoteLifts`), and what cannot lift is baked by the pass as before. `fua_mesh_liftlanes 0` lifts them one by one.
 
 GL's missing-texture fills (`fakeplanes.cpp`) hang on the walls that leave a gap. Those are kept in scan order
 (`ComputeNoteFiling`) and only the walls beside a moved sector are read again; while each files what it did

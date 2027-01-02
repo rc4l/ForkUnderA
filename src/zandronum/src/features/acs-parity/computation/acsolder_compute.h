@@ -12,6 +12,13 @@ namespace zx { namespace acsparity {
 // [Doruk-Aksoy] UZDoom's answer for GetPolyobjX/Y on a polyobject that is not there (32-bit FIXED_MAX).
 const int32_t kAcsNoPolyobj = 0x7FFFFFFF;
 
+// [Doruk-Aksoy] The special numbers UZDoom's LSPEC5EX is written for: those past the byte the older line-special p-codes carry.
+const int32_t kFirstWideSpecial = 256;
+const int32_t kLastWideSpecial = 511;
+
+// [Doruk-Aksoy] Whether p-code 381 is UZDoom's LSPEC5EX, five arguments stacked and a special past 255 as the next word, and not Zandronum's GetTeamPlayerCount, which another p-code follows.
+bool ComputeIsWideSpecial(int32_t nextWord, int stacked);
+
 // [Doruk-Aksoy] PCD_FIXEDDIV as UZDoom: a quotient past 32 bits (or a zero divisor) clamps to FIXED_MIN/FIXED_MAX by sign.
 int32_t ComputeAcsFixedDiv(int32_t a, int32_t b);
 

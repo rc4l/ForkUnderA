@@ -67,7 +67,7 @@ The `soak`, `wadsoak` and `wadsoaktitle` scenarios, the browser checks on reload
 - `features/gamecopy/`: the fill's `copy/` zones and counts (seen bits, sectors, sides and their scan and take,
   3D floors, polyobjects, actors with their list, take and links, lights with their records and subsector lists,
   particles, decals, views, interpolations,
-  sides taken, polyobject subsectors), `copy/prescan` (the tic-end scan, on the game thread when tics run there),
+  sides taken, polyobjects linked again, polyobject subsectors and those whose BSP was built), `copy/prescan` (the tic-end scan, on the game thread when tics run there),
   `copy/prescanned` (fills that used it), `copy/sectors_untracked`, `copy/sides_untracked` and `copy/lines_untracked` (those the scan's
   slice found changed that nothing noted, which should read 0), `copy/noted_list` (a client fill listing from the logs), `copy/stale_ids` and `copy/packets_unfilled` (a client's server packets of sounds alone, which
   took no fill, `cl_main.cpp`); `features/handoff/`: every seam's `group/name` timing, `handoff/threaded_tics`,
@@ -86,6 +86,7 @@ The `soak`, `wadsoak` and `wadsoaktitle` scenarios, the browser checks on reload
   - `dgframe.cpp` and `dgupload.cpp`: the `load/` zones, the present interval and `fua_frametimes`'s per-frame parts under `frame/` and `levelmesh/`, and the scene buffer's rebuilds.
   - `dggputimer.cpp`: each pass's GPU time under `gpu/`, from duration queries; the frame's is timed for `features/dynres` with telemetry off too;
     `gpu/decals_ms` and `gpu/sorted_ms` are the main view's deferred decals and sorted pass, inside its `gpu/world_ms`;
+    `gpu/sky_views_ms`, `gpu/stack_views_ms` and `gpu/mirror_views_ms` are the frame's other views of the level, drawn before it;
     `dgdecals.cpp`'s `gpu/decal_marks`, `gpu/decal_whole` and `gpu/decal_mpixels` count the main view's marks drawn, those over
     the whole screen, and the pixels their rectangles cover.
   - `dgmemory.cpp`: every texture and buffer made through `CreateDeviceTexture`/`CreateDeviceBuffer`, under `gpu/mem/` and the breakdown `gpu/mem/tag/`. At shutdown it reports what is still held.

@@ -1840,6 +1840,7 @@ add_executable( zdoom WIN32
 	features/horizon/computation/horizon_compute.cpp
 	# [rc4l] The decisions the Diligent backend used to make inline, where they can be tested.
 	features/hwrender/computation/surfaceorder_compute.cpp
+	features/hwrender/computation/heightsplit_compute.cpp
 	features/hwrender/computation/passname_compute.cpp
 	features/hwrender/computation/mirrorsheen_compute.cpp
 	features/hwrender/computation/desaturate_compute.cpp
