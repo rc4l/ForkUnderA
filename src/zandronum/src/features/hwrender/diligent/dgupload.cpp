@@ -779,17 +779,13 @@ bool SceneUpload(FString &report)
 	return true;
 }
 
-static bool AppendPiece(Diligent::IDeviceContext *ctx, const zx::levelmesh::MeshPiece &p,
-	const zx::levelmesh::MeshVertex *src)
+// [Doruk-Aksoy] A batch of the one piece p, its vertices at first, without what its record and written vertices tell (DescribeOwnBatch).
+static SceneBatch OwnBatchOf(const zx::levelmesh::MeshPiece &p, const zx::levelmesh::MeshVertex *src, unsigned int first)
 {
-	if (p.range.count == 0) return false;
-	if ((unsigned int)(g_scene.cpuVerts.Size() + p.range.count) > g_scene.vbCapacity) return false;
-	// [Doruk-Aksoy] A translucent piece goes on the end as a batch of its own, as the build makes it, which the translucent pass sorts every frame wherever it lies.
 	const int blend = zx::hwrender::ComputeBatchBlend(p.blendMode);
-
 	SceneBatch b;
 	b.material = p.material;
-	b.first = (unsigned int)g_scene.cpuVerts.Size();
+	b.first = first;
 	b.count = p.range.count;
 	b.masked = MaterialIsMasked(p.material);
 	b.baseTex = p.baseTex;
@@ -805,6 +801,32 @@ static bool AppendPiece(Diligent::IDeviceContext *ctx, const zx::levelmesh::Mesh
 	b.srb = NULL;
 	b.walkId = -1;
 	b.userShader = -1;
+	return b;
+}
+
+// [Doruk-Aksoy] The rest of it: the shader and walk id its record holds, and the box and wall line of its vertices in the mirror.
+static void DescribeOwnBatch(SceneBatch &b, const zx::levelmesh::MeshPiece &p, const ScenePieceData &pd)
+{
+	b.userShader = zx::hwshaders::ComputeUserShaderOf((int)(pd.warpStyle + 0.5f));
+	float mn[3], mx[3];
+	zx::hwrender::ComputeBoxOf(&g_scene.cpuVerts[b.first], b.count, mn, mx);
+	b.minX = mn[0]; b.minY = mn[1]; b.minZ = mn[2];
+	b.maxX = mx[0]; b.maxY = mx[1]; b.maxZ = mx[2];
+	if (b.blend == 0) return;
+	b.walkId = RecordWalkId(pd);
+	b.liftSlot = p.liftSlot;
+	b.wall = zx::hwrender::ComputeWallLine(&g_scene.cpuVerts[b.first], b.count);
+}
+
+static bool AppendPiece(Diligent::IDeviceContext *ctx, const zx::levelmesh::MeshPiece &p,
+	const zx::levelmesh::MeshVertex *src)
+{
+	if (p.range.count == 0) return false;
+	if ((unsigned int)(g_scene.cpuVerts.Size() + p.range.count) > g_scene.vbCapacity) return false;
+	// [Doruk-Aksoy] A translucent piece goes on the end as a batch of its own, as the build makes it, which the translucent pass sorts every frame wherever it lies.
+	const int blend = zx::hwrender::ComputeBatchBlend(p.blendMode);
+
+	SceneBatch b = OwnBatchOf(p, src, (unsigned int)g_scene.cpuVerts.Size());
 	// [Doruk-Aksoy] With the array to carry it, only the pipeline: a binding per batch made from a world pipeline is a 4096-descriptor set nothing reads, and NVIDIA's driver keeps its memory once freed.
 	if (BindlessWanted() ? BatchPSO(b.blend) == NULL : BatchSRB(b) == NULL) return false;   // [rc4l] no binding, no draw -- and a rebuild will do it properly
 	g_scene.batches.Push(b);
@@ -822,33 +844,19 @@ static bool AppendPiece(Diligent::IDeviceContext *ctx, const zx::levelmesh::Mesh
 	// undefined shading, and it would show up as one surface out of thousands looking wrong.
 	slot.pieceIndex = g_scene.pieces.Size();
 	if (slot.pieceIndex >= g_scene.pieceCapacity) return false;   // out of record space: let a rebuild size it
+	ScenePieceData pd;
+	FillPieceData(p, 0, pd, true);
 	{
-		ScenePieceData pd;
-		FillPieceData(p, 0, pd, true);
 		g_scene.pieces.Push(pd);
 		g_scene.reach.Add(slot.vbStart, slot.count, RecordWalkId(pd));
 		SendToBuffer(ctx, g_scene.pieceBuf, (Diligent::Uint64)slot.pieceIndex * sizeof(ScenePieceData),
 			sizeof(ScenePieceData), &pd);
-		g_scene.batches[slot.batch].userShader = zx::hwshaders::ComputeUserShaderOf((int)(pd.warpStyle + 0.5f));
-		if (blend != 0) g_scene.batches[slot.batch].walkId = RecordWalkId(pd);
 		if (blend != 0) g_scene.blendReach.Add(g_scene.blendBatches.Size() - 1, 1, RecordWalkId(pd));
-		if (blend != 0) g_scene.batches[slot.batch].liftSlot = p.liftSlot;
 	}
 	slot.blended = blend != 0;
 
-	for (unsigned int v = 0; v < p.range.count; v++)
-	{
-		const SceneVertex dv = ToSceneVertex(src[p.range.offset + v], slot.pieceIndex);
-		SceneBatch &nb = g_scene.batches[slot.batch];
-		if (dv.x < nb.minX) nb.minX = dv.x;
-		if (dv.y < nb.minY) nb.minY = dv.y;
-		if (dv.z < nb.minZ) nb.minZ = dv.z;
-		if (dv.x > nb.maxX) nb.maxX = dv.x;
-		if (dv.y > nb.maxY) nb.maxY = dv.y;
-		if (dv.z > nb.maxZ) nb.maxZ = dv.z;
-		g_scene.cpuVerts.Push(dv);
-	}
-	if (blend != 0) g_scene.batches[slot.batch].wall = zx::hwrender::ComputeWallLine(&g_scene.cpuVerts[slot.vbStart], slot.count);
+	for (unsigned int v = 0; v < p.range.count; v++) g_scene.cpuVerts.Push(ToSceneVertex(src[p.range.offset + v], slot.pieceIndex));
+	DescribeOwnBatch(g_scene.batches[slot.batch], p, pd);
 	SendToBuffer(ctx, g_scene.vb, (Diligent::Uint64)slot.vbStart * sizeof(SceneVertex),
 		(Diligent::Uint64)slot.count * sizeof(SceneVertex), &g_scene.cpuVerts[slot.vbStart]);
 
@@ -930,11 +938,36 @@ static bool ReviveSlot(Diligent::IDeviceContext *ctx, VBSlot &slot,
 	return true;
 }
 
+// [Doruk-Aksoy] A piece in a batch of its own that changed material written again where it lies, its batch with it: each texture swap left a batch behind, and the boss arena of Ar Luminae, at 150 swaps a second, rebuilt its level for 0.4 s every 47 s.
+static bool RefillOwnSlot(Diligent::IDeviceContext *ctx, const VBSlot &slot, const zx::levelmesh::MeshPiece &p, const zx::levelmesh::MeshVertex *src)
+{
+	if (slot.count == 0 || slot.count != p.range.count || slot.batch >= g_scene.batches.Size() || slot.pieceIndex >= g_scene.pieces.Size()) return false;
+	SceneBatch &b = g_scene.batches[slot.batch];
+	if (!::hwrender::ComputeHoldsOneSlot(b.first, b.count, slot.vbStart, slot.capacity) || b.blend != zx::hwrender::ComputeBatchBlend(p.blendMode)) return false;
+	ScenePieceData pd;
+	FillPieceData(p, 0, pd, true);
+	// [Doruk-Aksoy] The walk finds a translucent batch under the id it was filed by, so another piece's goes on the end.
+	if (b.blend != 0 && RecordWalkId(pd) != b.walkId) return false;
+	SceneBatch own = OwnBatchOf(p, src, b.first);
+	if (BindlessWanted() ? BatchPSO(own.blend) == NULL : BatchSRB(own) == NULL) return false;
+	for (unsigned int v = 0; v < slot.count; v++) g_scene.cpuVerts[slot.vbStart + v] = ToSceneVertex(src[p.range.offset + v], slot.pieceIndex);
+	DescribeOwnBatch(own, p, pd);
+	b = own;
+	g_scene.batchesGen++;
+	g_scene.pieces[slot.pieceIndex] = pd;
+	g_scene.reach.Move(slot.pieceIndex, RecordWalkId(pd));
+	SendToBuffer(ctx, g_scene.pieceBuf, (Diligent::Uint64)slot.pieceIndex * sizeof(ScenePieceData), sizeof(ScenePieceData), &pd);
+	SendToBuffer(ctx, g_scene.vb, (Diligent::Uint64)slot.vbStart * sizeof(SceneVertex), (Diligent::Uint64)slot.count * sizeof(SceneVertex), &g_scene.cpuVerts[slot.vbStart]);
+	g_stats.slotRefilled++;
+	return true;
+}
+
 // [rc4l] A piece that changed material or pass taken out of the batch it was built into and put on the end in one of its own, false when it cannot be appended and only a rebuild will do.
 static bool MovePieceToNewBatch(Diligent::IDeviceContext *ctx, const zx::levelmesh::MeshPiece &p,
 	const zx::levelmesh::MeshVertex *src)
 {
 	unsigned int *slotIdx = g_slotByOffset.CheckKey(p.range.offset);
+	if (slotIdx != NULL && *slotIdx < g_vbSlots.Size() && RefillOwnSlot(ctx, g_vbSlots[*slotIdx], p, src)) return true;
 	if (slotIdx != NULL && *slotIdx < g_vbSlots.Size() && g_vbSlots[*slotIdx].count > 0) RetireSlot(ctx, g_vbSlots[*slotIdx]);
 	if (p.range.count == 0) return true;
 	if (!AppendPiece(ctx, p, src)) return false;

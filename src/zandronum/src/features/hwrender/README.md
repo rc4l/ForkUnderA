@@ -195,6 +195,10 @@ The working set dynamic pieces asked for in the last frame and the last 1, 2 and
 `features/telemetry` reads what the page holds by label (`gpu/page/`) beside the backend's own (`gpu/mem/tag/`).
 Every start, a `wad_reload` restart's included, calls `ForgetBackendTextures` (from `features/frame/framedriver.cpp`), so the caches keyed on the old textures and materials go before new ones can reuse their addresses.
 
+A piece that changes texture leaves its shared batch for one of its own on the end, and each later change is
+written over that one where it lies (`RefillOwnSlot`, `ComputeHoldsOneSlot`), so a surface a script keeps swapping
+never adds up to a whole-level rebuild (scenario `textureswaps`).
+
 At exit the backend shuts down before the static destructors (`ShutdownBackend`, an `atterm` in
 `diligent/dgwindow.cpp`): the swapchain goes while its window is still there, the frame fence while the console
 its destructor reports to is still there, and Diligent's messages stop reaching the console. A quit crashed when
