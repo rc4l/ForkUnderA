@@ -182,7 +182,8 @@ kept (`DynamicPieceSlots`). A world binding's resources are checked once after e
 draw loop's commit, and a buffer, texture or camera target written since is made ready to read before the next one
 (`computation/resourcestate_compute`), which only a device with a material array tracks, since only a world commit lets go of what was written. A frame's slots are all settled
 before its fill and the table is sealed from the fill to the frame's end, so a recycled slot never changes under a
-binding a frame draws with. A fill on a retired binding writes only the slots changed since that binding was filled,
+binding a frame draws with. A slot outside the array reads slot 0 in the shaders (`ComputeHeldSlot`, `fuaHeldSlot`),
+as a read past the descriptors can hang a card. A fill on a retired binding writes only the slots changed since that binding was filled,
 and with the array live a translucent or animated batch draws with the world binding rather than a binding of its own,
 each of which held the whole array (scenario `slotrecycle`).
 A plain additive sprite draws on the translucent sprites' pipeline, whose shader leaves its colour multiplied by its

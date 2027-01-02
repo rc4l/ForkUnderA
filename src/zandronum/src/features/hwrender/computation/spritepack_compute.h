@@ -79,6 +79,11 @@ bool ComputeTicSpritesSupported(bool bindless, bool bindsEachMaterial);
 // [Doruk-Aksoy] Whether the tic stream must be packed again for the atlas: it was reset since (a new generation), or it came on or off (a texture filter change).
 bool ComputeTicAtlasChanged(unsigned builtGen, bool builtActive, unsigned gen, bool active);
 
+// [Doruk-Aksoy] The buffers a tic region was sent to, by their device ids (0 for none), which no later buffer shares, where a new one can take a freed one's address.
+struct TicBuffers { int words = 0, refs = 0; };
+// [Doruk-Aksoy] Whether the region must be sent again, as either buffer is another one now.
+bool ComputeTicBuffersReplaced(const TicBuffers &sent, const TicBuffers &now);
+
 // [Doruk-Aksoy] Each piece's place in a region packed at the pieces' own indices once it closes up past those that did not pack, -1 for those, and how many packed.
 int ComputeClosedPlaces(const char *packed, int count, int *place);
 

@@ -285,9 +285,17 @@ struct TicRegion
 	std::vector<std::array<zx::hwrender::SpriteCorner, 4>> corners;   // [Doruk-Aksoy] each run's stored corners (scene x, height, map y)
 	std::vector<zx::hwrender::SpriteMotion> motion;                     // [Doruk-Aksoy] ...and its motion, for its bounds each frame
 	std::vector<std::array<float, 3>> sort;                             // [Doruk-Aksoy] ...and its sort centre at the tic's end
-	const void *wordsBuf = NULL, *refsBuf = NULL;   // [Doruk-Aksoy] the buffers it went to, so a new buffer takes it again
+	zx::hwrender::TicBuffers sent;   // [Doruk-Aksoy] the buffers it went to, so a new buffer takes it again
 };
 static TicRegion g_tic;
+// [Doruk-Aksoy] The buffers the tic region sits in now.
+static zx::hwrender::TicBuffers TicBuffersNow()
+{
+	zx::hwrender::TicBuffers now;
+	if (g_scene.dynDataBuf) now.words = g_scene.dynDataBuf->GetUniqueID();
+	if (g_dynVB) now.refs = g_dynVB->GetUniqueID();
+	return now;
+}
 // [Doruk-Aksoy] Tic stream runs a camera texture's pass drew since fua_dg_ticstats last printed, which must stay 0.
 static unsigned g_cameraTicDraws = 0;
 
@@ -579,7 +587,7 @@ void BuildDynamic(Diligent::IDeviceContext *ctx)
 	const bool premul = fua_dg_premulblend;
 	// [Doruk-Aksoy] The tic region again when its stream, the blend setting, its slots, the atlas its page coordinates came from or a buffer it lives in changed.
 	bool ticRebuild = !g_tic.built || zx::levelmesh::DynTicGeneration() != g_tic.gen || premul != g_tic.premul || MaterialSlotTableId() != g_tic.table ||
-		g_scene.dynDataBuf.RawPtr() != g_tic.wordsBuf || g_dynVB.RawPtr() != g_tic.refsBuf ||
+		zx::hwrender::ComputeTicBuffersReplaced(g_tic.sent, TicBuffersNow()) ||
 		zx::hwrender::ComputeTicAtlasChanged(g_tic.atlasGen, g_tic.atlas, AtlasGeneration(), AtlasActive());
 	if (!ticRebuild) { ZX_ZONE("scene/tic_slotcheck"); ticRebuild = TicSlotsMoved(ticPieces, nTic); }   // [Doruk-Aksoy] every frame the tic stream stands
 	if (gen != builtGen || builtPremul != premul || ticRebuild)
@@ -966,8 +974,7 @@ void BuildDynamic(Diligent::IDeviceContext *ctx)
 		if (!g_scene.dynDataBuf || words.Size() > g_scene.dynDataCapacity) { ZX_COUNT("gpu/dyn_words_short", "frames", 1); g_tic.built = false; return; }
 		const unsigned wordsFrom = whole ? 0u : std::min(frameBase, words.Size());
 		if (words.Size() > wordsFrom) UpdateBufferInPages(ctx, g_scene.dynDataBuf, (unsigned long long)wordsFrom * sizeof(unsigned), (size_t)(words.Size() - wordsFrom) * sizeof(unsigned), &words[wordsFrom]);
-		g_tic.wordsBuf = g_scene.dynDataBuf.RawPtr();
-		g_tic.refsBuf = g_dynVB.RawPtr();
+		g_tic.sent = TicBuffersNow();
 		// ...and the records they index, into the back of the shared piece buffer.
 		if (g_scene.pieceBuf && dynPieces.Size() > 0 &&
 		    g_scene.pieces.Size() + dynPieces.Size() <= g_scene.pieceCapacity)

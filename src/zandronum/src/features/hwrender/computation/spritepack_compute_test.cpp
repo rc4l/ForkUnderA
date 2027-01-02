@@ -307,6 +307,14 @@ TEST(TicAtlasChanged, ResetOrSwitched)
 	EXPECT_TRUE(ComputeTicAtlasChanged(3, false, 3, true));
 }
 
+TEST(TicBuffersReplaced, EitherBufferIsAnotherOne)
+{
+	EXPECT_FALSE(ComputeTicBuffersReplaced({ 7, 9 }, { 7, 9 }));
+	EXPECT_TRUE(ComputeTicBuffersReplaced({ 7, 9 }, { 8, 9 }));
+	EXPECT_TRUE(ComputeTicBuffersReplaced({ 7, 9 }, { 7, 10 }));
+	EXPECT_TRUE(ComputeTicBuffersReplaced({}, { 7, 9 }));
+}
+
 TEST(SpritePack, ClosedPlacesSkipThoseThatDidNotPack)
 {
 	const char packed[] = { 1, 0, 1, 1, 0 };

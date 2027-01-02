@@ -280,6 +280,11 @@ bool ComputeTicAtlasChanged(unsigned builtGen, bool builtActive, unsigned gen, b
 	return builtGen != gen || builtActive != active;
 }
 
+bool ComputeTicBuffersReplaced(const TicBuffers &sent, const TicBuffers &now)
+{
+	return sent.words != now.words || sent.refs != now.refs;
+}
+
 int ComputeClosedPlaces(const char *packed, int count, int *place)
 {
 	int kept = 0;
