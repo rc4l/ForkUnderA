@@ -1554,6 +1554,7 @@ public:
 	fixed_t lastX, lastY, lastZ;
 	zx::finechase::Course FuaCourse;	// [Doruk-Aksoy] features/fine-chase: where A_fua_Chase has it headed
 	zx::finechase::Bank FuaBank;	// [Doruk-Aksoy] features/fine-chase: how far a flyer is drawn leaning
+	uint32_t FuaCarried;	// [Doruk-Aksoy] features/own-eye: how it went with the local player's body, and in which map tic (ComputeCarriedNote)
 	zx::smoothsteps::StepGlide FuaStep;	// [Doruk-Aksoy] features/smooth-steps: the step it is drawn along
 	zx::smoothsteps::TurnGlide FuaTurn;	// [Doruk-Aksoy] features/smooth-steps: the turn it is drawn along
 

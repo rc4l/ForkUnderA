@@ -186,6 +186,7 @@
 #include "features/framephase/framephase.h"   // [rc4l] FrameBoundary and the main loop's phases
 #include "features/handoff/seam.h"   // [rc4l] NoteMainThread
 #include "features/gamecopy/gamecopy.h"   // [rc4l] FillMap
+#include "features/own-eye/owneye.h"   // [Doruk-Aksoy] PrepareFrame
 #include "features/gamecopy/players.h"    // [rc4l] the eye's FOV
 #include "features/decorate-uzdoom/classprops.h"   // [Doruk-Aksoy] CameraFOV
 #include "features/gameloop/loop.h"       // [rc4l] FrameBegins, FrameEnds
@@ -1144,6 +1145,8 @@ void D_Display ()
 
 	// [Doruk-Aksoy] features/gamecopy: this frame's pose of the records, after any fill and before the views, inline or beside a tic.
 	zx::gamecopy::PoseFrame ();
+	// [Doruk-Aksoy] And the local player's own move, with what they carry, as the tic in flight made it.
+	zx::owneye::PrepareFrame ();
 
 	// [rc4l] features/hwrender: last frame's 2D is dead -- the HUD moves, text scrolls, menus open.
 	// Dropped here rather than after the render so that everything drawn this frame, including the

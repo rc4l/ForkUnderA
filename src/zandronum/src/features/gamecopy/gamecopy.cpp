@@ -577,7 +577,8 @@ struct RecordSet
 	std::vector<ActorCullPoint> cullPoints;
 	std::vector<int> wide;   // [Doruk-Aksoy] the records whose model reaches past their radius, in record order
 	std::vector<int> reaching;   // [Doruk-Aksoy] the records whose model reaches at all, in record order
-	std::vector<zx::jobs::Part<int>> wideParts, reachingParts;   // [Doruk-Aksoy] and each chunk's share of them as the take found them
+	std::vector<int> carried;   // [Doruk-Aksoy] the records that go with the local player's body (features/own-eye), in record order
+	std::vector<zx::jobs::Part<int>> wideParts, reachingParts, carriedParts;   // [Doruk-Aksoy] and each chunk's share of them as the take found them
 	std::vector<int> partStarts;   // [Doruk-Aksoy] where each chunk's share begins once joined
 };
 
@@ -859,6 +860,7 @@ void TakeRecords(const std::vector<AActor *> &list, const std::vector<int> &next
 	const int chunks = zx::jobs::ComputeChunkCount((int)list.size(), kActorChunk);
 	zx::jobs::ComputeEmptyParts(out.wideParts, chunks);
 	zx::jobs::ComputeEmptyParts(out.reachingParts, chunks);
+	zx::jobs::ComputeEmptyParts(out.carriedParts, chunks);
 	auto take = [&list, &next, &out, noteRecord](int lo, int hi, int) {
 		std::vector<int> &wide = out.wideParts[lo / kActorChunk].items;
 		std::vector<int> &reaching = out.reachingParts[lo / kActorChunk].items;
@@ -871,11 +873,13 @@ void TakeRecords(const std::vector<AActor *> &list, const std::vector<int> &next
 			TakeRecord(*list[i], next[i], out.actors[i], out.cullPoints[i]);
 			if (RecordIsWide(out.actors[i])) wide.push_back(i);
 			if (zx::modelreach::ComputeReachIsSome(out.actors[i].modelReach)) reaching.push_back(i);
+			if (out.actors[i].carried != zx::owneye::kNotCarried) out.carriedParts[lo / kActorChunk].items.push_back(i);
 		}
 	};
 	pool.ParallelChunks((int)list.size(), kActorChunk, take);
 	zx::jobs::ComputeJoinParts(out.wideParts, out.wide, out.partStarts);
 	zx::jobs::ComputeJoinParts(out.reachingParts, out.reaching, out.partStarts);
+	zx::jobs::ComputeJoinParts(out.carriedParts, out.carried, out.partStarts);
 }
 
 RecordSet g_preTaken;  // [Doruk-Aksoy] the records the game thread took at its tic's end, which the handoff swaps in
@@ -1366,6 +1370,8 @@ void TakeActor(AActor &live, ActorRecord &out)
 	out.type = live.GetClass();
 	out.target = live.target;
 	out.nextInSector = -1;
+	// [Doruk-Aksoy] The copy is taken once the ticker has moved the map's time on.
+	out.carried = (unsigned char)zx::owneye::ComputeCarriedAt(live.FuaCarried, level.maptime - 1, zx::owneye::kCarriedTics);
 	int sprite = live.sprite;
 	fixed_t scaleX = live.scaleX, scaleY = live.scaleY;
 	// [MGOOOOOO] The player whose body it is, a leftover one's included, and whose own body, which a snapshot mirror's flags and floor tint go by too.
@@ -1617,6 +1623,21 @@ unsigned FillCount()
 	return g_fills;
 }
 
+const int *CarriedActors(int &count)
+{
+	count = (int)g_records.carried.size();
+	return g_records.carried.data();
+}
+
+void PoseEnds(int index, unsigned int id, const zx::owneye::Place &from, const zx::owneye::Place &to)
+{
+	if (!ComputeHoldsRecord(index, (int)g_actors.size()) || g_actors[index].id != id) return;
+	ActorRecord &r = g_actors[index];
+	r.PrevX = fixed_t::FromRaw(from.x); r.PrevY = fixed_t::FromRaw(from.y); r.PrevZ = fixed_t::FromRaw(from.z); r.PrevAngle = from.angle;
+	r.x = fixed_t::FromRaw(to.x); r.y = fixed_t::FromRaw(to.y); r.z = fixed_t::FromRaw(to.z); r.angle = to.angle;
+	g_cullPoints[index] = CullPointOf(r);
+}
+
 const int *WideActors(int &count)
 {
 	count = (int)g_wide.size();
@@ -1663,6 +1684,7 @@ void InitLevel()
 	g_cullPoints.clear();
 	g_records.wide.clear();
 	g_records.reaching.clear();
+	g_records.carried.clear();
 	g_byIdBuilt = false;
 	g_level++;
 	g_firstIn.clear();

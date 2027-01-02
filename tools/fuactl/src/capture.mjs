@@ -184,7 +184,7 @@ export function ticOf(reply) {
   return n;
 }
 
-async function tic(c) {
+export async function tic(c) {
   return ticOf(await c.rpc("sim.tic", {}));
 }
 

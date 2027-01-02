@@ -37,6 +37,9 @@ struct LightRecord
 
 // [rc4l] Every dynamic light of the last fill, in thinker order.
 const LightRecord *Lights(int &count);
+// [Doruk-Aksoy] Light n of the last fill drawn at another point until the next fill, and how often that was done, for whoever keeps the lights between frames; the main thread's, before a frame's views.
+void MoveLight(int n, fixed_t x, fixed_t y, fixed_t z);
+unsigned LightsMoved();
 // [Doruk-Aksoy] The lights linked to a subsector by slot, in its light list's order, NULL when none.
 const int *SubsectorLights(int subsector, int &count);
 // [Doruk-Aksoy] One more than the highest slot a light of the last fill has.

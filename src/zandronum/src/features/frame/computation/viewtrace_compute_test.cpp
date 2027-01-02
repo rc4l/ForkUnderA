@@ -7,6 +7,7 @@
 
 #include <string.h>
 #include <string>
+#include <vector>
 
 using namespace zx::frame;
 
@@ -203,4 +204,54 @@ TEST(ViewTraceCsv, ASmallBufferIsCutAndTerminated)
 	ComputeViewTraceCsvHeader(full, sizeof(full));
 	EXPECT_EQ(15, ComputeViewTraceCsvHeader(small, sizeof(small)));
 	EXPECT_EQ(std::string(full, 15), std::string(small));
+}
+
+// [Doruk-Aksoy] A followed actor is at the same fraction between its ends as its sprite is drawn.
+TEST(ViewTraceWatched, APlaceIsBetweenTheRecordsEnds)
+{
+	const double from[3] = { 0, 10, -4 }, to[3] = { 8, 10, 4 };
+	const WatchedPlace p = ComputeWatchedPlace(from, to, 0.25);
+	EXPECT_TRUE(p.here);
+	EXPECT_DOUBLE_EQ(2.0, p.x);
+	EXPECT_DOUBLE_EQ(10.0, p.y);
+	EXPECT_DOUBLE_EQ(-2.0, p.z);
+}
+
+// [Doruk-Aksoy] A view that never turns has no turns to average.
+TEST(ViewTraceSummary, AStillViewHasNoTurns)
+{
+	std::vector<ViewTraceSample> still(3);
+	still[2].gametic = 1;
+	const ViewTraceSummary r = ComputeViewTraceSummary(still.data(), 3);
+	EXPECT_EQ(1, r.ticFrames);
+	EXPECT_EQ(0, r.turnedFrames);
+	EXPECT_EQ(0, r.mouseOnlyFrames);
+	EXPECT_DOUBLE_EQ(0.0, r.meanStepDeg);
+}
+
+// [Doruk-Aksoy] The ending alone names no class.
+TEST(ViewTraceWatched, ANameEndingInLightFollowsTheLight)
+{
+	EXPECT_EQ("Zombie", ComputeWatchedName("Zombie").type);
+	EXPECT_FALSE(ComputeWatchedName("Zombie").light);
+	EXPECT_EQ("Zombie", ComputeWatchedName("Zombie.light").type);
+	EXPECT_TRUE(ComputeWatchedName("Zombie.light").light);
+	EXPECT_EQ(".light", ComputeWatchedName(".light").type);
+	EXPECT_FALSE(ComputeWatchedName("Lamp.glow.").light);
+}
+
+// [Doruk-Aksoy] Following none leaves the file as it was.
+TEST(ViewTraceWatched, NoneAddNoColumns)
+{
+	EXPECT_EQ("", ComputeWatchedHeader(0));
+	EXPECT_EQ("", ComputeWatchedCells(5u, {}));
+}
+
+// [Doruk-Aksoy] Each followed actor has its three columns in the header and in a row, here or not.
+TEST(ViewTraceWatched, EachAddsItsColumns)
+{
+	WatchedPlace p;
+	p.x = 1.5; p.y = -2; p.z = 3; p.here = true;
+	EXPECT_EQ(",yaw,a0x,a0y,a0z,a1x,a1y,a1z", ComputeWatchedHeader(2));
+	EXPECT_EQ(",90.00000,1.500,-2.000,3.000,nan,nan,nan", ComputeWatchedCells(0x40000000u, { p, WatchedPlace() }));
 }

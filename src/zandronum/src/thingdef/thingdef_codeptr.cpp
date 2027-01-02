@@ -133,6 +133,7 @@
 #include "features/blockmap-filter/cellarrays.h"	// [Doruk-Aksoy] zx::cells::Refresh
 #include "features/decorate-blocks/blocks.h"	// [Doruk-Aksoy] a { } block's jumps
 #include "features/decorate-blocks/computation/blocks_compute.h"	// [Doruk-Aksoy] a { } block's native field writes
+#include "features/own-eye/owneye.h"	// [Doruk-Aksoy] Placed
 #include "features/warp/warp.h"	// [Doruk-Aksoy] ThingWarp, UZDoom's P_Thing_Warp
 #include "features/sticky/sticky.h"	// [MGOOOOOO] A_fua_Stick, A_fua_Unstick
 #include "p_effect.h"	// [Doruk-Aksoy] P_SpawnAcsParticle for A_SpawnParticle
@@ -8101,6 +8102,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_Warp)
 		ACTION_SET_RESULT(false);
 		return;
 	}
+	zx::owneye::Placed((flags & zx::warp::kMovePtr) ? reference : self);	// [Doruk-Aksoy] features/own-eye
 	// [Kaori-Chani] features/net-snapshot: a warp that clears the interpolation is a jump.
 	zx::netsnapshot::NoteWarp(self, reference, flags);
 

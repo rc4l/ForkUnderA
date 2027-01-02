@@ -73,6 +73,51 @@ int ComputeViewTraceCsvRow(char *out, int size, const ViewTraceSample *s, int n,
 	return l.Done();
 }
 
+WatchedPlace ComputeWatchedPlace(const double (&from)[3], const double (&to)[3], double frac)
+{
+	WatchedPlace p;
+	p.x = from[0] + (to[0] - from[0]) * frac;
+	p.y = from[1] + (to[1] - from[1]) * frac;
+	p.z = from[2] + (to[2] - from[2]) * frac;
+	p.here = true;
+	return p;
+}
+
+WatchedName ComputeWatchedName(const std::string &name)
+{
+	static const std::string kLight = ".light";
+	WatchedName out;
+	out.light = name.size() > kLight.size() && name.compare(name.size() - kLight.size(), kLight.size(), kLight) == 0;
+	out.type = out.light ? name.substr(0, name.size() - kLight.size()) : name;
+	return out;
+}
+
+std::string ComputeWatchedHeader(int actors)
+{
+	if (actors <= 0) return std::string();
+	std::string out = ",yaw";
+	for (int i = 0; i < actors; i++)
+	{
+		const std::string n = ",a" + std::to_string(i);
+		out += n + "x" + n + "y" + n + "z";
+	}
+	return out;
+}
+
+std::string ComputeWatchedCells(unsigned angle, const std::vector<WatchedPlace> &places)
+{
+	if (places.empty()) return std::string();
+	char cell[128];
+	snprintf(cell, sizeof(cell), ",%.5f", angle * (360.0 / 4294967296.0));
+	std::string out = cell;
+	for (const WatchedPlace &p : places)
+	{
+		if (p.here) snprintf(cell, sizeof(cell), ",%.3f,%.3f,%.3f", p.x, p.y, p.z);
+		out += p.here ? cell : ",nan,nan,nan";
+	}
+	return out;
+}
+
 int ComputeViewBackSteps(const ViewTraceSample *s, int n, float minMove)
 {
 	int back = 0;

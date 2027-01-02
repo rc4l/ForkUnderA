@@ -31,6 +31,7 @@
 #include "templates.h"
 #include "doomdef.h"
 #include "d_event.h"
+#include "features/own-eye/owneye.h"	// [Doruk-Aksoy] Moved
 #include "features/handoff/effects.h"   // [rc4l] RunOrQueue
 #include "p_local.h"
 #include "doomstat.h"
@@ -936,6 +937,7 @@ void APlayerPawn::Tick()
 	height = CrouchedHeight(player != NULL ? player->crouchfactor : fixed_t(FRACUNIT));
 	zx::reversegravity::KeepFeet(this, oldheight);
 	Super::Tick();
+	zx::owneye::Moved(this);	// [Doruk-Aksoy] features/own-eye
 }
 
 //===========================================================================

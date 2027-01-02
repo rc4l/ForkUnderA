@@ -1750,6 +1750,7 @@ add_executable( zdoom WIN32
 	features/jobs/jobs.cpp
 	features/handoff/seam.cpp
 	features/gameloop/loop.cpp
+	features/own-eye/owneye.cpp
 	features/gameloop/hud.cpp
 	features/handoff/effects.cpp
 	features/handoff/snapshot.cpp
