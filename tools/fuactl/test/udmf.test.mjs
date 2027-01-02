@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { UdmfMap, wad, mapLumps, readWad, parseUdmf, pk3, readPk3, fileText, teamInfo, hexenMapLumps, doomMapLumps, float } from "../src/udmf.mjs";
+import zlib from "node:zlib";
+import { UdmfMap, wad, mapLumps, readWad, parseUdmf, pk3, pk7, readPk3, fileText, teamInfo, hexenMapLumps, doomMapLumps, float } from "../src/udmf.mjs";
 import { THING, SPECIAL } from "../src/doomnums.mjs";
 import { PCD } from "../src/acs.mjs";
 import { binaryMap } from "../src/mapdata.mjs";
@@ -1075,4 +1076,17 @@ test("tiles draw lines only where two differ, solid ones as walls facing the ope
     assert.equal(m.sides[l.sidefront].sector, my < 64 ? a : b, `${p.x},${p.y} to ${q.x},${q.y}`);
     assert.ok(mx > 0 && mx < 128 && my > 0 && my < 128 && !(mx > 64 && my > 64), "its front is inside");
   }
+});
+
+test("pk7 packs the files back to back behind a start header whose sums are right, and names and sizes them", () => {
+  const files = [{ name: "iwadinfo.txt", data: "abc" }, { name: "b.wad", data: Buffer.alloc(200, 7) }], buf = pk7(files);
+  assert.equal(buf.toString("hex", 0, 8), "377abcaf271c0004");
+  const at = Number(buf.readBigUInt64LE(12)), size = Number(buf.readBigUInt64LE(20)), header = buf.subarray(32 + at);
+  assert.equal(buf.readUInt32LE(8), zlib.crc32(buf.subarray(12, 32)));
+  assert.deepEqual([at, header.length, buf.readUInt32LE(28)], [203, size, zlib.crc32(header)]);
+  assert.equal(buf.toString("latin1", 32, 35), "abc");
+  assert.ok(header.includes(Buffer.from("iwadinfo.txt\0b.wad\0", "utf16le")));
+  assert.ok(header.includes(Buffer.from([0xff, 203, 0, 0, 0, 0, 0, 0, 0])));
+  const one = pk7(files.slice(0, 1));
+  assert.ok(one.length < 32 + 3 + 80);
 });

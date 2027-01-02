@@ -13,6 +13,9 @@ Which IWAD a launch starts, how far it searches for it, and whether the IWAD dia
   says, preselecting the saved pick.
 - When everything is searched, an own IWAD new since the last pick (`fua_iwads_seen`) is offered once, and
   preselected over a saved Freedoom pick. A Freedoom pick made while doom2.wad was listed sticks.
+- A game under a name of its own is found in the same folders: an `.iwad`, `.ipk3` or `.ipk7` whose `IWADINFO`
+  says what it is, or a `.wad` marked as an IWAD that has a palette. HOST > NEW lists the same ones as games, not mods.
+- A file's own `IWADINFO` may hold settings only another port has, which are skipped.
 - `$PROGDIR` is in both search lists on every platform (Linux's defaults lacked it), and on case-sensitive
   disks a `DOOM2.WAD` answers for `doom2.wad`.
 
@@ -20,9 +23,12 @@ Which IWAD a launch starts, how far it searches for it, and whether the IWAD dia
 
 - `computation/iwadstartup_compute.{h,cpp}`: `ComputeSavedIwadSlots`, `ComputeFirstIwadMatch`, `ComputeIwadStartup`, `ComputeIwadSeenList`,
   `ComputeIsFreedoomIwad`, `ComputeFindNameIgnoringCase`; `computation/iwadstartup_compute_test.cpp`.
+- `zx_gamefiles.{h,cpp}`: lists the folders' own-named games, for the dialog at once and for HOST > NEW on a worker;
+  `computation/gamefile_compute.{h,cpp}`: `ComputeIwadDirectory`, `ComputeHasPalette`.
+- Scenarios `iwadsearch` and `gamefiles`.
 
 ## In-place engine edits
 
 - `d_iwad.cpp`: `fua_iwads_seen`; `IdentifyVersion` asks `FindOneIwad`, then `ComputeIwadStartup`; `FIwadFolder` lists a folder
-  for a name in another case off Windows.
+  for a name in another case off Windows; `CheckGameFiles` adds the own-named games when everything is searched.
 - `features/wad-download/zx_wadsearch.cpp`: `RegisterKnownWadDirectories` adds `$PROGDIR`.
