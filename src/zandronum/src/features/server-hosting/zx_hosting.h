@@ -77,9 +77,6 @@ bool HostIsActive( void );
 // Zero means we have never hosted.
 unsigned HostGeneration( void );
 
-// [MGOOOOOO] Whether that server of ours was ended from here, by a stop or by another in its place, rather than by itself.
-bool HostEndedByUs( unsigned generation );
-
 // True once the server is listening and the client may connect.
 bool HostIsReady( void );
 
@@ -87,6 +84,9 @@ bool HostIsReady( void );
 // because the caller's job is to join -- and a level would have it trying to join again on every
 // frame after that, on a connection it already has.
 bool HostTakeReadyEdge( void );
+
+// [rc4l] Joins the server just started once it listens, for whoever starts one without a menu that waits for it.
+void HostJoinWhenReady( void );
 
 // [MGOOOOOO] The player went somewhere else, so the server we are starting or have just started pulls nobody onto it.
 void HostDropReadyEdge( void );
@@ -106,10 +106,6 @@ const char *HostRecentOutput( void );
 
 // Config of the running (or last) host, for the UI to show what it started.
 const HostConfig &HostCurrentConfig( void );
-
-// [rc4l] Who hears that a hosted server started with config, which the continue tab does to offer it again; NULL for no one.
-typedef void ( *HostingListener )( const HostConfig &config );
-void SetHostingListener( HostingListener listener );
 
 } // namespace zx
 

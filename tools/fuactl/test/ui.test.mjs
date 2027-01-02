@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  EV_GUI_EVENT, keyDownEvent, keyUpEvent, charEvent, mouseMoveEvent, mouseButtonEvent, wheelEvent, isNavKey,
+  EV_GUI_EVENT, keyDownEvent, keyUpEvent, charEvent, mouseMoveEvent, mouseButtonEvent, wheelEvent, isNavKey, chordEvent, chords,
   padButtonEvent, padDpadEvent, padButtonKeycode, shotName,
 } from "../src/ui.mjs";
 
@@ -63,4 +63,20 @@ test("controller d-pad posts POV-hat keycodes", () => {
 test("a scenario's screenshot carries its launch's label, so renderers' runs side by side never share one file", () => {
   assert.equal(shotName("viewroll-level", "MAP01 vk"), "viewroll-level-MAP01_vk");
   assert.notEqual(shotName("acsranges", "MAP01 vk"), shotName("acsranges", "MAP01 ogl"));
+});
+
+test("a chord carries its key and its modifiers' bits", () => {
+  assert.deepEqual(chordEvent("ctrl+a"), { evtype: 4, subtype: 1, data1: 65, data2: 0, data3: 2 });
+  assert.deepEqual(chordEvent("ctrl+shift+left"), { evtype: 4, subtype: 1, data1: 5, data2: 0, data3: 3 });
+  assert.equal(chordEvent("meta+v").data3, 8);
+  assert.equal(chordEvent("home").data1, 3);
+  assert.equal(chordEvent("del").data3, 0);
+  assert.throws(() => chordEvent("ctrl+nokey"), /unknown key/);
+  assert.throws(() => chordEvent("hyper+a"), /unknown key/);
+});
+
+test("each chord is pressed and let go", async () => {
+  const sent = [];
+  await chords({ rpc: async (m, e) => sent.push([m, e.subtype, e.data1]) }, ["ctrl+a", "del"], { delay: 0 });
+  assert.deepEqual(sent, [["input.event", 1, 65], ["input.event", 3, 65], ["input.event", 1, 26], ["input.event", 3, 26]]);
 });

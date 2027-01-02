@@ -4,7 +4,9 @@
 #include "gtest/gtest.h"
 #include "features/global-header/computation/menuresume_compute.h"
 
+using zx::ComputeLeaveStep;
 using zx::ComputeMenuToOpen;
+using zx::LeaveStep;
 using zx::MenuResumeIn;
 using zx::MenuSection;
 
@@ -144,4 +146,18 @@ TEST( MenuResume, TheDefaultSessionOpensOnTheMainMenu )
 {
 	// A cold start has looked at nothing, joined nothing and is in nothing.
 	EXPECT_EQ( MenuSection::MainMenu, Session( ).Opens( ));
+}
+
+TEST( MenuResume, DisconnectOpensTheMainMenuOnceTheGameIsAtTheConsole )
+{
+	EXPECT_EQ( LeaveStep::Wait, ComputeLeaveStep( false, false, false, true ));
+	EXPECT_EQ( LeaveStep::Wait, ComputeLeaveStep( true, true, false, true ));
+	EXPECT_EQ( LeaveStep::Wait, ComputeLeaveStep( true, false, false, false ));
+	EXPECT_EQ( LeaveStep::Open, ComputeLeaveStep( true, false, false, true ));
+}
+
+TEST( MenuResume, AServerJoinedRightAfterDisconnectIsNotInterrupted )
+{
+	EXPECT_EQ( LeaveStep::Forget, ComputeLeaveStep( true, false, true, true ));
+	EXPECT_EQ( LeaveStep::Wait, ComputeLeaveStep( true, true, true, false ));
 }

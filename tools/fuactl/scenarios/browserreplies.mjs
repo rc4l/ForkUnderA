@@ -91,7 +91,7 @@ export const punchRegistry = (lost, heard) => (data) => {
 };
 
 // [MGOOOOOO] A server or a registry made up of one socket: every question it hears gets what `reply` gives, one datagram or a list of them, or nothing.
-async function madeUp(reply) {
+export async function madeUp(reply) {
   const s = await bound(socket(), 0);
   const server = { asked: 0, reply, address: `127.0.0.1:${s.address().port}`, close: () => s.close() };
   s.on("message", (data, from) => { server.asked++; for (const out of [server.reply(data) || []].flat()) s.send(out, from.port, from.address); });

@@ -16,4 +16,13 @@ MenuSection ComputeMenuToOpen(const MenuResumeIn &in)
 	return in.lastShown;
 }
 
+LeaveStep ComputeLeaveStep(bool leaving, bool actionPending, bool onServer, bool atConsole)
+{
+	if (!leaving || actionPending)
+		return LeaveStep::Wait;
+	if (onServer)
+		return LeaveStep::Forget;
+	return atConsole ? LeaveStep::Open : LeaveStep::Wait;
+}
+
 } // namespace zx

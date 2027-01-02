@@ -6,7 +6,7 @@ import { buildHeaderActionsWad, judgeHeaderActionsFrom, frameY, STYLE, MENUDEF, 
 const text = (t, y) => ({ x: 400, y, w: 60, text: t });
 const at = (t, y) => text(t, frameY(y, 720));
 const browser = [text("Servers", 40), text("Refresh", 600)];
-const good = { main: [at(ONLINE_LABEL, MAIN_Y + ROW)], mod: [at("Play Online", MOD_Y), at("Options", MOD_Y + ROW)], continueShown: false, browser, height: 720 };
+const good = { main: [at(ONLINE_LABEL, MAIN_Y + ROW)], mod: [at("Play Online", MOD_Y), at("Options", MOD_Y + ROW)], older: [at("Options", MOD_Y)], browser, height: 720 };
 
 test("the wad carries the style and the mod's menu", () => {
   const body = buildHeaderActionsWad().toString("latin1");
@@ -22,21 +22,17 @@ test("no bar, the tabs in the main menu and the hidden rows closed pass", () => 
   const r = judgeHeaderActionsFrom("MAP01 vk", good);
   assert.equal(r.failed, 0, r.line);
   assert.match(r.line, /^PASS MAP01 vk: no bar/);
-  const shown = { ...good, continueShown: true, main: [at("Continue", MAIN_Y), at(ONLINE_LABEL, MAIN_Y + 2 * ROW)],
-    mod: [at("Play Online", MOD_Y), at("Resume Game", MOD_Y + ROW), at("Options", MOD_Y + 2 * ROW)] };
-  assert.equal(judgeHeaderActionsFrom("x", shown).failed, 0);
 });
 
 test("the shown bar, missing or misplaced items, wrong states and no browser each fail", () => {
   const r = judgeHeaderActionsFrom("x", { main: [text("Main Menu", 20), text(ONLINE_LABEL, 20), at("Continue", MAIN_Y), at("Disconnect", MAIN_Y)],
-    mod: [at("Play Online", MOD_Y), at("Resume Game", MOD_Y + ROW), at("Leave Server", MOD_Y + 2 * ROW), at("Options", MOD_Y + 3 * ROW)],
-    continueShown: false, browser: [text("100", 10)], height: 720 });
+    mod: [at("Play Online", MOD_Y), at("Leave Server", MOD_Y + ROW), at("Options", MOD_Y + 2 * ROW)], older: [at("Resume Game", MOD_Y), at("Options", MOD_Y + ROW)],
+    browser: [text("100", 10)], height: 720 });
   assert.equal(r.failed, 1);
-  for (const f of ['the hidden bar drew "Main Menu"', `"${ONLINE_LABEL}" in the main menu is at y 20, not 317`, 'the main menu\'s "Continue" is drawn though Continue is not there',
-    'the main menu\'s "Disconnect" is drawn', '"Options" in the mod menu is at y 353, not 238', 'the mod menu\'s "Resume Game" does not follow Continue',
+  for (const f of ['the hidden bar drew "Main Menu"', `"${ONLINE_LABEL}" in the main menu is at y 20, not 317`, 'the main menu drew "Continue"',
+    'the main menu\'s "Disconnect" is drawn', '"Options" in the mod menu is at y 295, not 238', 'the older menu\'s "Resume Game" is drawn though nothing continues a game',
     'the mod menu\'s "Leave Server" is drawn', 'fua_PlayOnline did not open the browser ("100")']) assert.ok(r.line.includes(f), f);
   assert.match(judgeHeaderActionsFrom("x", { ...good, main: [], mod: [] }).line, new RegExp(`no "${ONLINE_LABEL}" in the main menu; .*no "Play Online" in the mod menu`));
-  assert.match(judgeHeaderActionsFrom("x", { ...good, continueShown: true }).line, /the main menu's "Continue" is missing while Continue is there/);
 });
 
 test("the FUAHEADR page's sample is the scenario's own lumps", () => {

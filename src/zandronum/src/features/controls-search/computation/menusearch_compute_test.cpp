@@ -168,7 +168,7 @@ TEST(MenuSearch, ARowOfANarrowMenuEndsAtTheColumn)
 	EXPECT_EQ(640, zx::ComputeMenuSearchRowIndent(640, 0, kScreen, kClean, kScale));
 }
 
-TEST(MenuSearch, ARowOfAWideMenuEndsWhereItsMenuPutsIt)
+TEST(MenuSearch, ARowWithALongLabelEndsWhereTheLabelFits)
 {
 	// [Doruk-Aksoy] 261 + 40 - 213 = 88 clean pixels past the middle.
 	EXPECT_EQ(640 + 88 * kScale, zx::ComputeMenuSearchRowIndent(640, 261, kScreen, kClean, kScale));
@@ -178,3 +178,41 @@ TEST(MenuSearch, ARowOfAWideMenuEndsWhereItsMenuPutsIt)
 }
 
 } // namespace
+
+TEST(SearchCompletion, FirstWordThatGoesOn)
+{
+	std::vector<zx::ControlRow> rows;
+	rows.push_back(zx::ControlRow(zx::ControlRowKind::Item, "Revolve", "snd_revolve"));
+	rows.push_back(zx::ControlRow(zx::ControlRowKind::Item, "Sounds volume", "snd_sfxvolume"));
+	rows.push_back(zx::ControlRow(zx::ControlRowKind::Item, "Volume model", "adl_volume"));
+
+	EXPECT_EQ("ume", zx::ComputeSearchCompletion(rows, "vol"));
+	EXPECT_EQ("ume", zx::ComputeSearchCompletion(rows, "  VOL"));
+	EXPECT_EQ("model", zx::ComputeSearchCompletion(rows, "volume "));
+	EXPECT_EQ("ds", zx::ComputeSearchCompletion(rows, "soun"));
+	EXPECT_EQ("evolve", zx::ComputeSearchCompletion(rows, "snd_r"));
+	EXPECT_EQ("fxvolume", zx::ComputeSearchCompletion(rows, "snd_s"));
+}
+
+TEST(SearchCompletion, NothingToAdd)
+{
+	const std::vector<zx::ControlRow> rows(1, zx::ControlRow(zx::ControlRowKind::Item, "Sounds volume", "snd_sfxvolume"));
+	EXPECT_EQ("", zx::ComputeSearchCompletion(rows, ""));
+	EXPECT_EQ("", zx::ComputeSearchCompletion(rows, "   "));
+	EXPECT_EQ("", zx::ComputeSearchCompletion(rows, "volume"));
+	EXPECT_EQ("", zx::ComputeSearchCompletion(rows, "sounds"));
+	EXPECT_EQ("", zx::ComputeSearchCompletion(rows, "olume"));
+	EXPECT_EQ("", zx::ComputeSearchCompletion(rows, "vol*"));
+	EXPECT_EQ("", zx::ComputeSearchCompletion(std::vector<zx::ControlRow>(), "vol"));
+}
+
+TEST(SearchSpans, KeepsToTheScreen)
+{
+	const zx::SearchSpan wide = zx::ComputeSearchSpan(960, 1016, 1920, 4);
+	EXPECT_EQ(200, wide.left);
+	EXPECT_EQ(1776, wide.right);
+
+	const zx::SearchSpan narrow = zx::ComputeSearchSpan(160, 174, 320, 1);
+	EXPECT_EQ(6, narrow.left);
+	EXPECT_EQ(306, narrow.right);
+}

@@ -51,6 +51,43 @@
 #define NO_IMP
 #include "menu/optionmenuitems.h"
 
+// [rc4l] One part of a colour, on a bar that shows the colour each place on it would give.
+class FOptionMenuColorSlider : public FOptionMenuSliderVar
+{
+	const float *mColor[3];
+	int mShift;
+public:
+	FOptionMenuColorSlider(const char *label, float *val, int shift, const float *red, const float *green, const float *blue)
+		: FOptionMenuSliderVar(label, val, 0, 255, 15, 0), mShift(shift)
+	{
+		mColor[0] = red;
+		mColor[1] = green;
+		mColor[2] = blue;
+	}
+
+	void SetSliderValue(double val) override
+	{
+		FOptionMenuSliderVar::SetSliderValue(floor(val + 0.5));
+	}
+
+	void DrawBar(int x, int y, int length, double fraction, bool selected) override
+	{
+		if (zx::SlidersAreCharacters())
+		{
+			FOptionMenuSliderVar::DrawBar(x, y, length, fraction, selected);
+			return;
+		}
+		zx::DrawColorSlider(x, y + (OptionSettings.mLinespacing-8)*CleanYfac_1, length, CleanXfac_1,
+			PalEntry(int(*mColor[0]), int(*mColor[1]), int(*mColor[2])), mShift, fraction, selected);
+	}
+
+	double BarFractionAt(int pixels, int length) override
+	{
+		if (zx::SlidersAreCharacters()) return FOptionMenuSliderVar::BarFractionAt(pixels, length);
+		return zx::ComputeSliderFractionAt(pixels, length, CleanXfac_1, zx::kColorKnob);
+	}
+};
+
 class DColorPickerMenu : public DOptionMenu
 {
 	DECLARE_CLASS(DColorPickerMenu, DOptionMenu)
@@ -83,9 +120,9 @@ public:
 		desc->mItems.Resize(mStartItem+8);
 		desc->mItems[mStartItem+0] = new FOptionMenuItemStaticText(name, false);
 		desc->mItems[mStartItem+1] = new FOptionMenuItemStaticText(" ", false);
-		desc->mItems[mStartItem+2] = new FOptionMenuSliderVar("Red", &mRed, 0, 255, 15, 0);
-		desc->mItems[mStartItem+3] = new FOptionMenuSliderVar("Green", &mGreen, 0, 255, 15, 0);
-		desc->mItems[mStartItem+4] = new FOptionMenuSliderVar("Blue", &mBlue, 0, 255, 15, 0);
+		desc->mItems[mStartItem+2] = new FOptionMenuColorSlider("Red", &mRed, 16, &mRed, &mGreen, &mBlue);
+		desc->mItems[mStartItem+3] = new FOptionMenuColorSlider("Green", &mGreen, 8, &mRed, &mGreen, &mBlue);
+		desc->mItems[mStartItem+4] = new FOptionMenuColorSlider("Blue", &mBlue, 0, &mRed, &mGreen, &mBlue);
 		desc->mItems[mStartItem+5] = new FOptionMenuItemStaticText(" ", false);
 		desc->mItems[mStartItem+6] = new FOptionMenuItemCommand("Undo changes", "undocolorpic");
 		desc->mItems[mStartItem+7] = new FOptionMenuItemStaticText(" ", false);
@@ -218,7 +255,7 @@ public:
 
 		if (mDesc->mSelectedItem == -1 || mDesc->mSelectedItem == mStartItem+7)
 		{
-			int y = (-mDesc->mPosition + BigFont->GetHeight() + mDesc->mItems.Size() * OptionSettings.mLinespacing) * CleanYfac_1;
+			int y = (-mDesc->mPosition + BigFont->GetHeight() + mDesc->mItems.Size() * zx::OptionRowHeight()) * CleanYfac_1;
 			int h = (screen->GetHeight() - y) / 16;
 			int fh = OptionSettings.mLinespacing * CleanYfac_1;
 			int w = fh;
@@ -265,7 +302,7 @@ public:
 		Super::Drawer();
 
 		if (mCVar == NULL) return;
-		int y = (-mDesc->mPosition + BigFont->GetHeight() + mDesc->mItems.Size() * OptionSettings.mLinespacing) * CleanYfac_1;
+		int y = (-mDesc->mPosition + BigFont->GetHeight() + mDesc->mItems.Size() * zx::OptionRowHeight()) * CleanYfac_1;
 		int h = (screen->GetHeight() - y) / 16;
 		int fh = OptionSettings.mLinespacing * CleanYfac_1;
 		int w = fh;

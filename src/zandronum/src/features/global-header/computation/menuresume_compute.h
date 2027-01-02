@@ -54,6 +54,12 @@ struct MenuResumeIn
 
 MenuSection ComputeMenuToOpen(const MenuResumeIn &in);
 
+// [rc4l] What becomes of a pressed Disconnect this frame.
+enum class LeaveStep { Wait, Open, Forget };
+
+// [rc4l] The main menu opens once the game has reached the console, and a player back on a server is left alone.
+LeaveStep ComputeLeaveStep(bool leaving, bool actionPending, bool onServer, bool atConsole);
+
 } // namespace zx
 
 #endif // ZX_MENURESUME_COMPUTE_H
