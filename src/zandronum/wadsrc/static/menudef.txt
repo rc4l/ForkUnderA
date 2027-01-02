@@ -479,13 +479,19 @@ OptionMenu "FUADamageTintOptions"
 	StaticText "Players standing in damaging floors take on the floor's color.", 1
 	StaticText " "
 	Slider	"Body glow strength",		"cl_damagetint",					0.0, 100.0, 5.0, 0
+	fua_MouseStep 2.5
 	Slider	"Body glow coverage",		"cl_damagetint_coverage",			0.0, 100.0, 5.0, 0
+	fua_MouseStep 2.5
 	StaticText " "
 	Slider	"Weapon tint strength",		"cl_damagetint_weapon",				0.0, 100.0, 5.0, 0
+	fua_MouseStep 2.5
 	Slider	"Weapon tint coverage",		"cl_damagetint_weapon_coverage",	0.0, 100.0, 5.0, 0
+	fua_MouseStep 2.5
 	StaticText " "
 	Slider	"Face tint strength",		"cl_damagetint_face",				0.0, 100.0, 5.0, 0
+	fua_MouseStep 2.5
 	Slider	"Face tint coverage",		"cl_damagetint_face_coverage",		0.0, 100.0, 5.0, 0
+	fua_MouseStep 2.5
 	StaticText " "
 	StaticText "Coverage: how far up each sprite the tint reaches (50 = half).", 1
 }
@@ -498,8 +504,10 @@ OptionMenu "FUASpeedometerOptions"
 	Option	"Include vertical speed",	"cl_fua_speedometer_vertical",	"OnOff",		"cl_fua_speedometer"
 	Option	"Text color",				"cl_fua_speedometer_color",		"TextColors",	"cl_fua_speedometer"
 	StaticText " "
-	Slider	"Horizontal position",		"cl_fua_speedometer_x",			0.0, 100.0, 0.5, 1
-	Slider	"Vertical position",		"cl_fua_speedometer_y",			0.0, 100.0, 0.5, 1
+	Slider	"Horizontal position",		"cl_fua_speedometer_x",			0.0, 100.0, 0.5, 2
+	fua_MouseStep 0.25
+	Slider	"Vertical position",		"cl_fua_speedometer_y",			0.0, 100.0, 0.5, 2
+	fua_MouseStep 0.25
 	StaticText " "
 	StaticText "Position is a percentage of the screen:", 1
 	StaticText "0 = left / top, 100 = right / bottom.", 1
@@ -512,10 +520,12 @@ OptionMenu "FUAFovOptions"
 {
 	Title "FIELD OF VIEW"
 	Slider	"Field of View",			"fov",					5.0, 179.0, 1.0, 2
+	fua_MouseStep 0.5
 	StaticText " "
 	// Degrees per tic the view moves toward the value above; the renderer tweens between tics,
 	// so this is the whole duration of a zoom, not its smoothness.
 	Slider	"Change speed",				"cl_fovchangespeed",	1.0, 100.0, 1.0, 2
+	fua_MouseStep 0.5
 }
 
 // [MGOOOOOO] Debug overlay drawing actor collision boxes, attack boxes (HitRadius/HitHeight) and
@@ -540,6 +550,7 @@ OptionMenu "HitboxVizOptions"
 	Option	"See through walls",			"cl_fua_hitbox_xray",		"OnOff",	"cl_fua_hitbox"
 	StaticText " "
 	Slider	"Line width",					"cl_fua_hitbox_linewidth",	1, 8, 1, 1
+	fua_MouseStep 0.5
 	ColorPicker "Collision box color",		"cl_fua_hitbox_color"
 	ColorPicker "Hurtbox color",			"cl_fua_hitbox_attackcolor"
 	ColorPicker "Explosion color",			"cl_fua_hitbox_blastcolor"
@@ -610,6 +621,7 @@ OptionMenu "ReplayOptions"
 	Option	"Capture rate",				"cl_fua_replay_fps",		"ReplayFps",		"cl_fua_replay"
 	Option	"Resolution",				"cl_fua_replay_maxheight",	"ReplayQuality",	"cl_fua_replay"
 	Slider	"Bitrate (Mbit/s)",			"cl_fua_replay_bitrate",	4, 50, 2, 0
+	fua_MouseStep 1
 	Option	"Encoder",					"cl_fua_replay_encoder",	"ReplayEncoderMode","cl_fua_replay"
 	Option	"Capture audio (experimental)",	"cl_fua_replay_audio",		"OnOff",			"cl_fua_replay"
 	StaticText " "
@@ -662,13 +674,13 @@ ListMenu "PlayerMenu"
 	}
 	IfGame(Doom, Heretic, Strife, Chex)
 	{
-		MouseWindow 0, 220
-		PlayerDisplay 220, 80, "20 00 00", "80 00 40", 1, "PlayerDisplay"
+		MouseWindow 0, 244
+		PlayerDisplay 246, 80, "20 00 00", "80 00 40", 1, "PlayerDisplay"
 	}
 	IfGame(Hexen)
 	{
-		MouseWindow 0, 220
-		PlayerDisplay 220, 80, "00 07 00", "40 53 40", 1, "PlayerDisplay"
+		MouseWindow 0, 244
+		PlayerDisplay 246, 80, "00 07 00", "40 53 40", 1, "PlayerDisplay"
 	}
 	
 	// [TP] Zandronum does not store team in userinfo
@@ -684,6 +696,7 @@ ListMenu "PlayerMenu"
 	ValueText "Gender", "Gender", "Gender"
 	ValueText "Autoaim", "Autoaim", "Autoaim"
 	Slider "Handicap", "Handicap", 0, 200, 5 // [TP]
+	fua_MouseStep 2.5
 	// [TP] This is moved to weapon setup
 	// ValueText "Switch on pickup", "Switch", "OffOn"
 	ValueText "Always Run", "AlwaysRun", "OnOff"
@@ -858,16 +871,22 @@ OptionMenu "MouseOptions"
 	{
 		Option "Mouse input type",		"in_mouse", "InputType"
 	}
-	Slider "Overall sensitivity",		"mouse_sensitivity", 0.5, 2.5, 0.1
-	Slider "Pointer speed in mod menus",	"fua_uicursor_speed", 0.25, 4.0, 0.25, 2 // [Doruk-Aksoy] features/acs-keyinput
+	Slider "Overall sensitivity",		"mouse_sensitivity", 0.5, 2.5, 0.1, 2
+	fua_MouseStep 0.05
+	Slider "Pointer speed in mod menus",	"fua_uicursor_speed", 0.25, 4.0, 0.25, 3 // [Doruk-Aksoy] features/acs-keyinput
+	fua_MouseStep 0.125
 	Option "Prescale mouse movement",	"m_noprescale", "NoYes"
 	Option "Smooth mouse movement",		"smooth_mouse", "YesNo"
 	Option "Old ST mouse smoothing",	"cl_useskulltagmouse", "YesNo" // [AK]
 	StaticText 	""
-	Slider "Turning speed",				"m_yaw", 0, 2.5, 0.1
-	Slider "Mouselook speed",			"m_pitch", 0, 2.5, 0.1
-	Slider "Forward/Backward speed",	"m_forward", 0, 2.5, 0.1
-	Slider "Strafing speed",			"m_side", 0, 2.5, 0.1
+	Slider "Turning speed",				"m_yaw", 0, 2.5, 0.1, 2
+	fua_MouseStep 0.05
+	Slider "Mouselook speed",			"m_pitch", 0, 2.5, 0.1, 2
+	fua_MouseStep 0.05
+	Slider "Forward/Backward speed",	"m_forward", 0, 2.5, 0.1, 2
+	fua_MouseStep 0.05
+	Slider "Strafing speed",			"m_side", 0, 2.5, 0.1, 2
+	fua_MouseStep 0.05
 	StaticText 	""
 	Option "Always Mouselook",			"freelook", "OnOff"
 	Option "Invert Mouse",				"invertmouse", "OnOff"
@@ -1027,16 +1046,20 @@ OptionMenu "VideoOptions"
 	StaticText " "
 	Slider "Screen size",				"screenblocks", 3.0, 12.0, 1.0, 0
 
-	Slider "Gamma correction",			"Gamma",						0.75, 3.0, 0.05, 2
-	Slider "Brightness",				"vid_brightness",				-0.8,0.8, 0.05
-	Slider "Contrast",					"vid_contrast",	   				0.1, 3.0, 0.1
+	Slider "Gamma correction",			"Gamma",						0.75, 3.0, 0.05, 3
+	fua_MouseStep 0.025
+	Slider "Brightness",				"vid_brightness",				-0.8,0.8, 0.05, 3
+	fua_MouseStep 0.025
+	Slider "Contrast",					"vid_contrast",	   				0.1, 3.0, 0.1, 2
+	fua_MouseStep 0.05
 
 	Option "Vertical Sync",				"vid_vsync", "OnOff"
 	// [Doruk-Aksoy] How much of a level's art Asset caching makes while the level loads; the rest loads the first time it is drawn (features/fua-caching).
 	Option "Texture precache budget",	"cl_fua_caching_budget", "FuaCachingBudgets"
 	Option "Blood uses max health",		"blood_fade_usemaxhealth", "OnOff" // [AK]
 	// [TP]
-	Slider "Blood brightness",			"blood_fade_scalar",			0.0, 1.0, 0.05
+	Slider "Blood brightness",			"blood_fade_scalar",			0.0, 1.0, 0.05, 3
+	fua_MouseStep 0.025
 
 	StaticText " "
 	Option "Screen wipe style",			"wipetype", "Wipes"
@@ -1056,6 +1079,7 @@ OptionMenu "VideoOptions"
 	Option "Blood Type",				"cl_bloodtype", "BloodTypes"
 	Option "Bullet Puff Type",			"cl_pufftype", "PuffTypes"
 	Slider "Number of particles",		"r_maxparticles", 100, 10000, 100, 0
+	fua_MouseStep 50
 	Option "Show player sprites",		"r_drawplayersprites", "OnOff"
 	Option "Death camera",				"r_deathcamera", "OnOff"
 	Option "Teleporter zoom",			"telezoom", "OnOff"
@@ -1185,9 +1209,12 @@ OptionMenu "FUACrosshairOptions"
 	Option "Crosshair shows health",	"crosshairhealth", "OnOff"
 	Option "Scale crosshair with resolution",	"crosshairscale", "OnOff"
 	StaticText " "
-	Slider	"Crosshair size",			"cl_fua_crosshair_scale",	0.25, 4.0, 0.05, 2
-	Slider	"Horizontal offset",		"cl_fua_crosshair_x",		-50.0, 50.0, 0.5, 1
-	Slider	"Vertical offset",			"cl_fua_crosshair_y",		-50.0, 50.0, 0.5, 1
+	Slider	"Crosshair size",			"cl_fua_crosshair_scale",	0.25, 4.0, 0.05, 3
+	fua_MouseStep 0.025
+	Slider	"Horizontal offset",		"cl_fua_crosshair_x",		-50.0, 50.0, 0.5, 2
+	fua_MouseStep 0.25
+	Slider	"Vertical offset",			"cl_fua_crosshair_y",		-50.0, 50.0, 0.5, 2
+	fua_MouseStep 0.25
 	StaticText " "
 	StaticText "Offsets are % of the view from its centre, + is right / down.", 1
 	StaticText "They move the crosshair, not where you shoot.", 1
@@ -1212,7 +1239,8 @@ OptionMenu "FUACrosshairOptions"
 	Option	"Measure projectiles",		"cl_fua_telemeter_projectiles",	"OnOff", "cl_fua_telemeter"
 	StaticText " "
 	StaticText "Next to the crosshair", 1
-	Slider	"Text size",				"cl_fua_xhairinfo_textsize",	0.5, 4.0, 0.1, 1
+	Slider	"Text size",				"cl_fua_xhairinfo_textsize",	0.5, 4.0, 0.1, 2
+	fua_MouseStep 0.05
 	Slider	"Name X offset",			"cl_fua_xhairinfo_name_x",		-200, 200, 1, 0
 	Slider	"Name Y offset",			"cl_fua_xhairinfo_name_y",		-200, 200, 1, 0
 	Slider	"Details X offset",			"cl_fua_xhairinfo_info_x",		-200, 200, 1, 0
@@ -1350,7 +1378,8 @@ OptionMenu "MiscOptions"
 	Option "Pause game in background",				"i_pauseinbackground", "OnOff" // [rc4l]
 	StaticText " "
 	Option "Cache nodes",							"gl_cachenodes", "OnOff"
-	Slider "Time threshold for node caching",		"gl_cachetime", 0.0, 2.0, 0.1
+	Slider "Time threshold for node caching",		"gl_cachetime", 0.0, 2.0, 0.1, 2
+	fua_MouseStep 0.05
 	SafeCommand "Clear node cache",					"clearnodecache"
 }
 
@@ -1673,7 +1702,8 @@ OptionMenu CustomizeScoreboardMenu
 	StaticText " "
 	Option "Customize background",		"sb_customizebackground", "YesNo"
 	ColorPicker "Background color",		"sb_backgroundcolor"
-	Slider "Background alpha",		"sb_backgroundalpha", 0.0, 1.0, 0.05
+	Slider "Background alpha",		"sb_backgroundalpha", 0.0, 1.0, 0.05, 3
+	fua_MouseStep 0.025
 	StaticText " "
 	Option "Customize row backgrounds",	"sb_customizerowbackgrounds", "YesNo"
 	Option "Show gaps",			"sb_showgapsinrowbackground", "YesNo"
@@ -1682,8 +1712,10 @@ OptionMenu CustomizeScoreboardMenu
 	ColorPicker "Light color",		"sb_lightrowbackgroundcolor"
 	ColorPicker "Dark color",		"sb_darkrowbackgroundcolor"
 	ColorPicker "Local color",		"sb_localrowbackgroundcolor"
-	Slider "Background alpha",		"sb_rowbackgroundalpha", 0.0, 1.0, 0.05
-	Slider "Dead Background alpha",		"sb_deadrowbackgroundalpha", 0.0, 1.0, 0.05
+	Slider "Background alpha",		"sb_rowbackgroundalpha", 0.0, 1.0, 0.05, 3
+	fua_MouseStep 0.025
+	Slider "Dead Background alpha",		"sb_deadrowbackgroundalpha", 0.0, 1.0, 0.05, 3
+	fua_MouseStep 0.025
 }
 
 OptionMenu ScoreboardOptions
@@ -1699,11 +1731,14 @@ OptionMenu ScoreboardOptions
 	Option "No countries if unavailable",	"cl_nocountriesifunavailable", "YesNo"
 	Option "Country code format",		"cl_usealpha3countrycode", "ZA_CountryCodeFormat"
 	Option "Limit string format",		"cl_showscoreleft", "ZA_LimitStringFormat"
-	Slider "Translucency",			"cl_scoreboardalpha", 0, 1, 0.05
+	Slider "Translucency",			"cl_scoreboardalpha", 0, 1, 0.05, 3
+	fua_MouseStep 0.025
 	Slider "Scroll speed",			"cl_scoreboardscrollspeed", 1, 64, 1
 	StaticText " "
-	Slider "Max width (%)",			"cl_maxscoreboardwidth", 0.1, 1.0, 0.05
-	Slider "Max height (%)",		"cl_maxscoreboardheight", 0.1, 1.0, 0.05
+	Slider "Max width (%)",			"cl_maxscoreboardwidth", 0.1, 1.0, 0.05, 3
+	fua_MouseStep 0.025
+	Slider "Max height (%)",		"cl_maxscoreboardheight", 0.1, 1.0, 0.05, 3
+	fua_MouseStep 0.025
 	StaticText " "
 	Option "Horizontal alignment",		"cl_scoreboardhorizalign", "ZA_HorizontalAlignment"
 	Option "Vertical alignment",		"cl_scoreboardvertalign", "ZA_VerticalAlignment"
@@ -1775,7 +1810,8 @@ OptionMenu GameplayOptions
 	//Indent 222
 	// [AK] "teamplay" is a latch CVar in Zandronum.
 	// Option "Teamplay",				"teamplay",	"OnOff"
-	Slider	"Team damage scalar",	"teamdamage", 0, 1, 0.05
+	Slider	"Team damage scalar",	"teamdamage", 0, 1, 0.05, 3
+	fua_MouseStep 0.025
 	StaticText " "
 	Option "Smart Autoaim",			"sv_smartaim", "SmartAim"
 	StaticText " "
@@ -1788,6 +1824,7 @@ OptionMenu GameplayOptions
 	Option "No monsters to exit",	"sv_killallmonsters", "YesNo"
 	// [TP] sv_killallmonsters_percentage
 	Slider "% of monsters to kill",	"sv_killallmonsters_percentage", 0, 100, 5
+	fua_MouseStep 2.5
 	Option "Monsters respawn",		"sv_monsterrespawn", "YesNo"
 	Option "No respawn",			"sv_norespawn", "YesNo"
 	Option "Items respawn",			"sv_itemrespawn", "YesNo"
@@ -2055,11 +2092,16 @@ OptionValue MidiDevices
 OptionMenu SoundOptions
 {
 	Title "SOUND OPTIONS"
-	Slider "Sounds volume",		"snd_sfxvolume", 0, 1, 0.05
-	Slider "Menu volume",		"snd_menuvolume", 0, 1, 0.05
-	Slider "Music volume",		"snd_musicvolume", 0, 1, 0.05
-	Slider "Footstep volume",	"snd_footstepvolume", 0, 1, 0.05 // [Doruk-Aksoy] uzdoom@b7c9675c9d
-	Slider "Announcer volume",	"snd_announcervolume", 0, 1, 0.05 // [TP]
+	Slider "Sounds volume",		"snd_sfxvolume", 0, 1, 0.05, 3
+	fua_MouseStep 0.025
+	Slider "Menu volume",		"snd_menuvolume", 0, 1, 0.05, 3
+	fua_MouseStep 0.025
+	Slider "Music volume",		"snd_musicvolume", 0, 1, 0.05, 3
+	fua_MouseStep 0.025
+	Slider "Footstep volume",	"snd_footstepvolume", 0, 1, 0.05, 3 // [Doruk-Aksoy] uzdoom@b7c9675c9d
+	fua_MouseStep 0.025
+	Slider "Announcer volume",	"snd_announcervolume", 0, 1, 0.05, 3 // [TP]
+	fua_MouseStep 0.025
 	Option "Announcer",			"cl_announcer", "ZA_Announcers" // [TP]
 	Option "MIDI device",		"snd_mididevice", "MidiDevices"
 	StaticText " "
@@ -2067,11 +2109,13 @@ OptionMenu SoundOptions
 	Slider "Underwater cutoff",	"snd_waterlp", 0, 2000, 50, 0
 	Option "Randomize pitches",	"snd_pitched", "OnOff"
 	Slider "Sound channels",	"snd_channels", 8, 256, 8, 0
+	fua_MouseStep 4
 	Option "Play connect sound", "cl_connectsound", "YesNo" // [TP]
 	Option "Multiple announcer sounds", "cl_allowmultipleannouncersounds", "YesNo" // [TP]
 	Option "Lock music",		"snd_lockmusic", "YesNo" // [AK]
 	Option "Precache level music", "snd_fua_musiccache", "OnOff" // [Doruk-Aksoy]
 	Slider "Level music cache (MB)", "snd_fua_musiccache_mb", 16, 256, 16, 0 // [Doruk-Aksoy]
+	fua_MouseStep 8
 	Option "Sound in background", "i_soundinbackground", "OnOff" // [rc4l]
 	StaticText " "
 	Command "Restart sound",	"snd_reset"
@@ -2105,7 +2149,8 @@ OptionMenu OpenALSoundItems
 	Option	"Resampler",			"snd_alresampler",		"Alresamplers"
 	StaticText " "
 	Option	"Music mode",			"snd_musicmode",		"MusicModes"
-	Slider	"Super stereo width",	"snd_superstereowidth",	0, 1, 0.05
+	Slider	"Super stereo width",	"snd_superstereowidth",	0, 1, 0.05, 3
+	fua_MouseStep 0.025
 	StaticText " "
 	Command	"Restart sound",		"snd_reset"
 }
@@ -2180,7 +2225,8 @@ OptionMenu ModReplayerOptions
 {
 	Title "MODULE REPLAYER OPTIONS"
 	Option "Module replayer",		"mod_preferred_player", "ModReplayers"
-	Slider "Master volume",			"mod_dumb_mastervolume", 0.25, 4, 0.1, 1
+	Slider "Master volume",			"mod_dumb_mastervolume", 0.25, 4, 0.1, 2
+	fua_MouseStep 0.05
 	Option "Sample rate",			"mod_samplerate", "SampleRates"
 	Option "Quality",				"mod_interp", "ModQuality"
 	Option "Volume ramping",		"mod_volramp", "ModVolumeRamps"
@@ -2235,10 +2281,12 @@ OptionMenu FluidsynthOptions
 {
 	Title "FLUIDSYNTH"
 	Option "Select configuration",	"fluid_patchset", "FluidPatchsets"
-	Slider "Gain",					"fluid_gain", 0, 10, 0.5, 1
+	Slider "Gain",					"fluid_gain", 0, 10, 0.5, 2
+	fua_MouseStep 0.25
 	Option "Reverb",				"fluid_reverb", "OnOff"
 	Option "Chorus",				"fluid_chorus", "OnOff"
 	Slider "MIDI voices",			"fluid_voices", 16, 4096, 16, 0
+	fua_MouseStep 8
 }
 
 OptionMenu TimidityOptions
@@ -2255,6 +2303,7 @@ OptionMenu GUSOptions
 	Title "GUS EMULATION"
 	Option "Select configuration",	"midi_config", "GusConfigs"
 	Slider "MIDI voices",			"midi_voices", 16, 256, 4, 0
+	fua_MouseStep 2
 	Option "Read DMXGUS lumps",		"midi_dmxgus", "OnOff"
 	Option "GUS memory size",		"gus_memsize", "GusMemory"
 }
@@ -2272,7 +2321,8 @@ OptionMenu OPLOptions
 	Title "OPL SYNTHESIS"
 	Option "OPL Emulator Core",		"opl_core", "OplCores"
 	Slider "Number of emulated OPL chips", "opl_numchips", 1, 8, 1, 0
-	Slider "Gain",					"opl_gain", 0, 10, 0.1, 1
+	Slider "Gain",					"opl_gain", 0, 10, 0.1, 2
+	fua_MouseStep 0.05
 	Option "Full MIDI stereo panning", "opl_fullpan", "OnOff"
 }
 
@@ -2351,7 +2401,8 @@ OptionValue OpnCores
 OptionMenu ADLOptions
 {
 	Title "ADLMIDI"
-	Slider "Gain",					"adl_gain", 0, 10, 0.1, 1
+	Slider "Gain",					"adl_gain", 0, 10, 0.1, 2
+	fua_MouseStep 0.05
 	Option "OPL Emulator Core",		"adl_emulator_id", "ADLOplCores"
 	Option "Run emulator at PCM rate", "adl_run_at_pcm_rate", "OnOff"
 	Slider "Number of emulated OPL chips", "adl_chips_count", 1, 32, 1, 0
@@ -2370,7 +2421,8 @@ OptionMenu ADLOptions
 OptionMenu OPNOptions
 {
 	Title "OPNMIDI"
-	Slider "Gain",					"opn_gain", 0, 10, 0.1, 1
+	Slider "Gain",					"opn_gain", 0, 10, 0.1, 2
+	fua_MouseStep 0.05
 	Option "OPN2 Emulator Core",	"opn_emulator_id", "OpnCores"
 	Option "Run emulator at PCM rate", "opn_run_at_pcm_rate", "OnOff"
 	Slider "Number of emulated OPN chips", "opn_chips_count", 1, 32, 1, 0
@@ -2569,7 +2621,8 @@ OptionMenu VideoModeMenu
 	Option "Scale mode",			"vid_scalemode", "ScaleModes"
 	// [rc4l] The trailing 1 holds the value until the mouse is released; this one resizes what the
 	// menu is drawn on, so applying mid-drag moves the thumb away from the cursor.
-	Slider "Scale factor",			"vid_scalefactor", 0.25, 2.0, 0.25, 2, 1
+	Slider "Scale factor",			"vid_scalefactor", 0.25, 2.0, 0.25, 3, 1
+	fua_MouseStep 0.125
 	StaticText " "
 	Option "Frame rate limit",		"vid_maxfps", "MaxFps"
 	// [rc4l] features/dynres: only the 3D scene scales, below the scale factor's size, and the HUD and menus stay sharp.
@@ -2579,13 +2632,15 @@ OptionMenu VideoModeMenu
 	{
 		Option "Target frame rate",		"vid_fua_dynres_target", "DynresTargetsWeb", "vid_fua_dynres"
 		// [rc4l] How long a window of frames each step is judged by, since a browser times no GPU.
-		Slider "Reaction time (seconds)",	"vid_fua_dynres_window", 0.05, 2.0, 0.05, 2
+		Slider "Reaction time (seconds)",	"vid_fua_dynres_window", 0.05, 2.0, 0.05, 3
+		fua_MouseStep 0.025
 	}
 	else
 	{
 		Option "Target frame rate",		"vid_fua_dynres_target", "DynresTargets", "vid_fua_dynres"
 	}
-	Slider "Lowest resolution",		"vid_fua_dynres_min", 0.25, 1.0, 0.125, 3
+	Slider "Lowest resolution",		"vid_fua_dynres_min", 0.25, 1.0, 0.125, 4
+	fua_MouseStep 0.0625
 	// [Doruk-Aksoy] Vulkan draws translucent and additive effects through one pipeline (fua_dg_premulblend), greyed out under GL.
 	Option "Batch translucency",	"fua_dg_premulblend", "OnOff", "vid_backend_launched"
 	// [Doruk-Aksoy] The scene and HUD in 16-bit float as UZDoom draws them (fua_dg_scene16), or in 8 bits, half the pixel traffic old graphics cards are short of.

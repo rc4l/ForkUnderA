@@ -55,10 +55,10 @@ bool GlobalHeader_ResumeBrowser();
 // Runs at the end of parsing, so a mod's own menus are shifted too.
 void GlobalHeader_ShiftMenusDown();
 
-// [Doruk-Aksoy] Runs fua_PlayOnline, fua_Continue or fua_Disconnect for M_SetMenu, answering false for any other menu name.
+// [Doruk-Aksoy] Runs fua_PlayOnline or fua_Disconnect for M_SetMenu, answering false for any other menu name.
 bool GlobalHeader_RunMenuAction(const char *menuName);
 
-// [Doruk-Aksoy] Whether a menu item opening `actionName` is hidden now: fua_Continue or fua_Disconnect while that action is not there.
+// [Doruk-Aksoy] Whether a menu item opening `actionName` is hidden now: fua_Disconnect while on no server, and fua_Continue always, which only older menus still name.
 bool GlobalHeader_HidesMenuItem(const char *actionName);
 
 // [Doruk-Aksoy] Reads every FUAHEADR lump into the bar's style; runs before the shift, which depends on the style's font and zoom.
@@ -74,6 +74,9 @@ bool GlobalHeader_HasFocus();
 // when Up leaves the top of a menu, and when the player leaves the bar again by going down.
 void GlobalHeader_TakeFocus();
 void GlobalHeader_ReleaseFocus();
+
+// [rc4l] Runs once a frame, and opens the main menu after a pressed Disconnect.
+void GlobalHeader_Tick();
 
 // The four navigation keys, offered to the bar first. Answers true when the bar consumed the key,
 // which is also how the caller knows not to pass it on to the menu underneath.

@@ -87,6 +87,8 @@ protected:
 	int commentRight;
 	int commentBottom;
 
+	zx::ListScroll mScroll;	// [rc4l]
+
 
 	static int InsertSaveNode (FSaveGameNode *node);
 	static void ReadSaveStrings ();
@@ -631,8 +633,16 @@ void DLoadSaveMenu::Drawer ()
 		return;
 	}
 
-	for (i = 0, j = TopItem; i < listboxRows && j < SaveGames.Size(); i++,j++)
+	// [rc4l] The bar sits just inside the box's right edge.
+	mScroll.Place(zx::ComputeRowList(std::vector<int>(SaveGames.Size(), 0), rowHeight, listboxRows * rowHeight),
+		listboxTop, listboxRight + zx::kMenuBarEdge * CleanXfac, CleanXfac);
+	mScroll.Step(TopItem);
+
+	ScreenClip clip(listboxLeft, listboxTop, listboxWidth, listboxHeight);
+	for (j = 0; j < SaveGames.Size(); j++)
 	{
+		if (!mScroll.RowShown(j)) continue;
+		const int y = mScroll.RowY(j);
 		int color;
 		node = SaveGames[j];
 		if (node->bOldVersion)
@@ -654,38 +664,34 @@ void DLoadSaveMenu::Drawer ()
 
 		if ((int)j == Selected)
 		{
-			screen->Clear (listboxLeft, listboxTop+rowHeight*i,
-				listboxRight, listboxTop+rowHeight*(i+1), -1,
-				mEntering ? MAKEARGB(255,255,0,0) : MAKEARGB(255,0,0,255));
 			didSeeSelected = true;
 			if (!mEntering)
 			{
-				screen->DrawText (SmallFont, color,
-					listboxLeft+1, listboxTop+rowHeight*i+CleanYfac, node->Title,
+				screen->Clear (listboxLeft, y, listboxRight, y+rowHeight, -1, MAKEARGB(255,0,0,255));
+				screen->DrawText (SmallFont, color, listboxLeft+1, y+CleanYfac, node->Title,
 					DTA_CleanNoMove, true, TAG_DONE);
 			}
 			else
 			{
-				screen->DrawText (SmallFont, CR_WHITE,
-					listboxLeft+1, listboxTop+rowHeight*i+CleanYfac, savegamestring,
-					DTA_CleanNoMove, true, TAG_DONE);
+				zx::DrawMenuPicture("fua_boxt", listboxLeft, y, listboxWidth, rowHeight, 3, 1, CleanXfac);
 
-				char curs[2] = { SmallFont->GetCursor(), 0 };
-				screen->DrawText (SmallFont, CR_WHITE,
-					listboxLeft+1+SmallFont->StringWidth (savegamestring)*CleanXfac,
-					listboxTop+rowHeight*i+CleanYfac, 
-					curs,
-					DTA_CleanNoMove, true, TAG_DONE);
+				zx::TextBoxPlace place(SmallFont, CR_WHITE);
+				place.y = -1;
+				place.w = listboxWidth / CleanXfac;
+				place.h = rowHeight / CleanYfac;
+				place.room = place.w - zx::kMenuBarWidth - 4;
+				DTextEnterMenu::DrawEntry(savegamestring, std::make_shared<zx::CleanTextSurface>(listboxLeft + 2*CleanXfac, y + CleanYfac, false), place);
 			}
 		}
 		else
 		{
 			screen->DrawText (SmallFont, color,
-				listboxLeft+1, listboxTop+rowHeight*i+CleanYfac, node->Title,
+				listboxLeft+1, y+CleanYfac, node->Title,
 				DTA_CleanNoMove, true, TAG_DONE);
 		}
 	}
-} 
+	mScroll.DrawBar();
+}
 
 //=============================================================================
 //
@@ -750,7 +756,7 @@ bool DLoadSaveMenu::MenuEvent (int mkey, bool fromcontroller)
 		{
 			if (TopItem == 0)
 			{
-				TopItem = SaveGames.Size() - listboxRows;
+				TopItem = MAX(0, (int)SaveGames.Size() - listboxRows);	// [rc4l] never above the first
 				if (Selected != -1) Selected = TopItem;
 			}
 			else
@@ -797,14 +803,16 @@ bool DLoadSaveMenu::MenuEvent (int mkey, bool fromcontroller)
 
 bool DLoadSaveMenu::MouseEvent(int type, int x, int y)
 {
+	if (mScroll.Mouse(zx::PointerEventOf(type), x, y, TopItem)) return true;	// [rc4l]
+
 	if (x >= listboxLeft && x < listboxLeft + listboxWidth && 
 		y >= listboxTop && y < listboxTop + listboxHeight)
 	{
-		int lineno = (y - listboxTop) / rowHeight;
+		const int row = mScroll.RowAt(y);
 
-		if (TopItem + lineno < (int)SaveGames.Size())
+		if (row >= 0)
 		{
-			Selected = TopItem + lineno;
+			Selected = row;
 			UnloadSaveData ();
 			ExtractSaveData (Selected);
 			if (type == MOUSE_Release)

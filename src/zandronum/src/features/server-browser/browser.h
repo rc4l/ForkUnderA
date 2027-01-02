@@ -364,8 +364,7 @@ void			BROWSER_RefreshListedServers( void );
 void			BROWSER_RecheckServer( ULONG ulServer );
 
 // [rc4l] Make a slot for an address the browser has not been told about, deduping against one it
-// already has. Exposed so a feature that knows an address -- Continue remembering a server -- can
-// ask about it through the browser's own query path rather than reimplementing the protocol.
+// already has. Exposed so whoever knows an address (the control bridge) can ask about it through the browser's own query path rather than reimplementing the protocol.
 void			BROWSER_AddServerToList( const NETADDRESS_s &Address );
 
 // [rc4l] The slot holding this address, or -1. Distinct from scanning BROWSER_GetAddress, which

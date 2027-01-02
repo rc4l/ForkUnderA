@@ -2,7 +2,6 @@
 // Copyright (C) 2026 rc4l
 
 #include "zx_globalheader.h"
-#include "features/continue/zx_continue.h"
 
 #include "doomtype.h"
 #include "v_video.h"
@@ -16,6 +15,11 @@
 #include "features/global-header/computation/headerstyle_compute.h"
 #include "features/global-header/computation/menuaction_compute.h"
 #include "features/net/zx_offline.h"   // [rc4l] OfflineLaunch
+#include "features/net-session/netrole.h"
+#include "cl_main.h"   // [rc4l] CLIENT_QuitNetworkGame
+#include "d_main.h"    // [rc4l] D_StartTitle
+#include "d_event.h"   // [rc4l] gameaction
+#include "doomstat.h"  // [rc4l] gamestate
 #include "features/global-header/computation/menuresume_compute.h"
 #include "features/server-browser/browser.h"
 #include "features/server-browser/zx_joinserver.h"
@@ -52,19 +56,19 @@ namespace
 const int HEADER_LAYOUT_W = 640;
 const int HEADER_LAYOUT_H = 400;
 
-const char *const kTabLabels[kHeaderTabCount] = { "Main Menu", "Play Online!", "Continue" };
+const char *const kTabLabels[kHeaderTabCount] = { "Main Menu", "Play Online!", "Disconnect" };
 
-// [rc4l] Continue is the only tab that comes and goes, so everything the bar does has to ask how
+// [rc4l] Disconnect is the only tab that comes and goes, so everything the bar does has to ask how
 // many tabs there are rather than assume. It is last in the enum and drawn first on the bar; see
 // globalheader_compute.h on why those two orders are allowed to differ.
 int TabCount( )
 {
-	return Continue_IsShown( ) ? kHeaderTabCount : kHeaderTabCountNoContinue;
+	return net::IsClient( ) ? kHeaderTabCount : kHeaderTabCountOffline;
 }
 
 int PinnedIndex( )
 {
-	return Continue_IsShown( ) ? static_cast<int>( HeaderTab::Continue ) : -1;
+	return net::IsClient( ) ? static_cast<int>( HeaderTab::Disconnect ) : -1;
 }
 
 // [Doruk-Aksoy] The bar's look, from the FUAHEADR lumps, and the fonts it names (NULL for SmallFont).
@@ -87,11 +91,6 @@ PalEntry ToPal( const PanelColor &c )
 	return PalEntry( static_cast<BYTE>( c.r ), static_cast<BYTE>( c.g ), static_cast<BYTE>( c.b ));
 }
 
-bool IsDisconnectTab( int tab )
-{
-	return ( tab == static_cast<int>( HeaderTab::Continue )) && Continue_IsDisconnect( );
-}
-
 // [Doruk-Aksoy] The shipped metrics grown to the style's font and pictures and set to its zoom, worked out when the style loads.
 HeaderMetrics g_StyledMetrics = ComputeStyledHeaderMetrics( g_Style, 0 );
 
@@ -106,24 +105,18 @@ int TallestLabel( )
 	int tallest = BarFont( )->GetHeight( );
 	for ( int i = 0; i < kHeaderTabCount; ++i )
 	{
-		for ( int d = 0; d < 2; ++d )
-		{
-			FTexture *tex = FindStylePicture( ComputeHeaderTabSizingPicture( g_Style, i, d != 0 ));
-			if (( tex != NULL ) && ( tex->GetScaledHeight( ) > tallest ))
-				tallest = tex->GetScaledHeight( );
-		}
+		FTexture *tex = FindStylePicture( ComputeHeaderTabSizingPicture( g_Style, i ));
+		if (( tex != NULL ) && ( tex->GetScaledHeight( ) > tallest ))
+			tallest = tex->GetScaledHeight( );
 	}
 	return tallest;
 }
 
-// [Doruk-Aksoy] The Continue pill asks the feature for its word, so online it reads Disconnect as it acts.
 const char *TabLabel( int tab )
 {
 	static FString s_Labels[kHeaderTabCount];
 
-	const bool bContinue = ( tab == static_cast<int>( HeaderTab::Continue ));
-	std::string label = ComputeHeaderTabLabel( g_Style, tab, bContinue && Continue_IsDisconnect( ),
-		bContinue ? Continue_Label( ) : kTabLabels[tab] );
+	const std::string label = ComputeHeaderTabLabel( g_Style, tab, kTabLabels[tab] );
 
 	// [Doruk-Aksoy] A label starting with $ is a LANGUAGE string, as everywhere else mods write text.
 	const char *localized = ( label[0] == '$' ) ? GStrings[label.c_str( ) + 1] : NULL;
@@ -139,6 +132,9 @@ bool g_HasFocus = false;
 
 // Whether the last menu session ended on the browser. See GlobalHeader_NoteMenusClosing.
 bool g_ResumeBrowser = false;
+
+// [rc4l] Disconnect was pressed, and the main menu is still to open.
+bool g_Leaving = false;
 
 // Hover, in tab index, and the pointer that produced it. Kept in screen pixels because that is what
 // the events carry and the tooltip has to be placed against the real screen.
@@ -263,9 +259,17 @@ void MeasureLabels( int *out )
 {
 	for ( int i = 0; i < TabCount( ); ++i )
 	{
-		FTexture *tex = FindStylePicture( ComputeHeaderTabSizingPicture( g_Style, i, IsDisconnectTab( i )));
+		FTexture *tex = FindStylePicture( ComputeHeaderTabSizingPicture( g_Style, i ));
 		out[i] = ( tex != NULL ) ? tex->GetScaledWidth( ) : BarFont( )->StringWidth( TabLabel( i ));
 	}
+}
+
+// [rc4l] What Disconnect does, from the bar and from a mod's own menu.
+void LeaveServer( )
+{
+	M_ClearMenus( );
+	CLIENT_QuitNetworkGame( NULL );
+	g_Leaving = true;
 }
 
 // [rc4l] Which tab is LIT, asked rather than remembered.
@@ -367,9 +371,8 @@ void DrawPill( int tab, const HeaderRect &r, const char *label, bool bLit, bool 
 	}
 
 	// [Doruk-Aksoy] A tab picture replaces the label, centred in the box its base picture sized, half faded while the tab cannot be used.
-	const bool bDisconnect = IsDisconnectTab( tab );
-	FTexture *pic = FindStylePicture( ComputeHeaderTabPicture( g_Style, tab, bDisconnect, bLit, bRaised ));
-	FTexture *sizing = FindStylePicture( ComputeHeaderTabSizingPicture( g_Style, tab, bDisconnect ));
+	FTexture *pic = FindStylePicture( ComputeHeaderTabPicture( g_Style, tab, bLit, bRaised ));
+	FTexture *sizing = FindStylePicture( ComputeHeaderTabSizingPicture( g_Style, tab ));
 	if (( pic != NULL ) && ( sizing != NULL ))
 	{
 		const int pw = sizing->GetScaledWidth( );
@@ -544,8 +547,8 @@ const char *TooltipFor( int tab, HeaderReach reach )
 	if ( tab == static_cast<int>( HeaderTab::PlayOnline ))
 		return HeaderReachTooltip( reach );
 
-	if ( tab == static_cast<int>( HeaderTab::Continue ))
-		return Continue_Tooltip( );
+	if ( tab == static_cast<int>( HeaderTab::Disconnect ))
+		return "Disconnect from this server\nand return to the main menu";
 
 	return "Single player, options and everything else";
 }
@@ -615,6 +618,12 @@ void GlobalHeader_Draw( )
 	// anything at all, so a hook there never fires and the answer goes stale in the other direction.
 	// The last frame that had a menu on it cannot be wrong about which menu that was.
 	g_ResumeBrowser = ( CurrentTab( ) == HeaderTab::PlayOnline );
+
+	// [rc4l] Disconnect goes away under the pointer or the keys when the server does.
+	if ( g_HotTab >= TabCount( ))
+		g_HotTab = -1;
+	if ( g_FocusTab >= TabCount( ))
+		g_FocusTab = static_cast<int>( CurrentTab( ));
 
 	const HeaderMetrics m = Metrics( );
 
@@ -753,8 +762,7 @@ void GlobalHeader_LoadStyle( )
 		&style.lit.left, &style.lit.middle, &style.lit.right,
 		&style.pictures[0].base, &style.pictures[0].hot, &style.pictures[0].lit,
 		&style.pictures[1].base, &style.pictures[1].hot, &style.pictures[1].lit,
-		&style.pictures[2].base, &style.pictures[2].hot, &style.pictures[2].lit,
-		&style.disconnectPicture };
+		&style.pictures[2].base, &style.pictures[2].hot, &style.pictures[2].lit };
 	for ( size_t i = 0; i < ( sizeof pictures / sizeof pictures[0] ); ++i )
 		CheckStylePicture( "FUAHEADR", *pictures[i] );
 
@@ -801,38 +809,36 @@ void GlobalHeader_AddMenuItems( )
 	}
 
 	TArray<FListMenuItem *> laid;
-	int continueIndex = -1;
+	int selected = -1;
 	for ( const MenuSlot &slot : slots )
 	{
 		if ( slot.source >= 0 )
 		{
 			FListMenuItem *item = desc->mItems[slot.source];
 			item->OffsetPositionY( slot.y - item->GetY( ));
+			if ( slot.source == desc->mSelectedItem )
+				selected = int( laid.Size( ));
 			laid.Push( item );
 			continue;
 		}
 
-		const int tab = ( slot.added == MenuAction::PlayOnline ) ? static_cast<int>( HeaderTab::PlayOnline ) : static_cast<int>( HeaderTab::Continue );
 		const bool bDisconnect = ( slot.added == MenuAction::Disconnect );
-		const std::string label = ComputeHeaderTabLabel( g_Style, tab, bDisconnect, bDisconnect ? "Disconnect" : kTabLabels[tab] );
+		const int tab = static_cast<int>( bDisconnect ? HeaderTab::Disconnect : HeaderTab::PlayOnline );
+		const std::string label = ComputeHeaderTabLabel( g_Style, tab, kTabLabels[tab] );
 		const char *shown = ( label[0] == '$' ) ? GStrings[label.c_str( ) + 1] : NULL;
 		const int hotkey = ComputeFreeHotkey(( shown != NULL ) ? shown : label.c_str( ), used.c_str( ));
 		if ( hotkey != 0 )
 			used += static_cast<char>( hotkey );
 
-		if ( slot.added == MenuAction::Continue )
-			continueIndex = int( laid.Size( ));
-		const char *name = ( slot.added == MenuAction::PlayOnline ) ? "fua_PlayOnline" : ( bDisconnect ? "fua_Disconnect" : "fua_Continue" );
 		laid.Push( new FListMenuItemText( x, slot.y, desc->mLinespacing, hotkey, label.c_str( ), desc->mFont,
-			desc->mFontColor, desc->mFontColor2, FName( name )));
+			desc->mFontColor, desc->mFontColor2, FName( bDisconnect ? "fua_Disconnect" : "fua_PlayOnline" )));
 	}
 
-	// [Doruk-Aksoy] Clear keeps the items alive, and the cursor starts on Continue, moved down by the drawer while it is hidden.
+	// [Doruk-Aksoy] Clear keeps the items alive, and the cursor stays on the item it was on.
 	desc->mItems.Clear( );
 	for ( unsigned i = 0; i < laid.Size( ); ++i )
 		desc->mItems.Push( laid[i] );
-	if ( desc->mSelectedItem >= 0 )
-		desc->mSelectedItem = continueIndex;
+	desc->mSelectedItem = selected;
 }
 
 bool GlobalHeader_RunMenuAction( const char *menuName )
@@ -841,10 +847,10 @@ bool GlobalHeader_RunMenuAction( const char *menuName )
 	if ( action == MenuAction::None )
 		return false;
 
-	// [Doruk-Aksoy] Refused out loud, as the bar refuses Play Online in an offline launch, and Continue when it is not there.
+	// [Doruk-Aksoy] Refused out loud, as the bar refuses Play Online in an offline launch, and Disconnect while on no server.
 	const bool bAvailable = ( action == MenuAction::PlayOnline )
 		? PlayOnlineSelectable( Reach( ))
-		: ComputeMenuActionShown( action, Continue_IsShown( ), Continue_IsDisconnect( ));
+		: ComputeMenuActionShown( action, net::IsClient( ));
 	if ( !bAvailable )
 	{
 		S_Sound( CHAN_VOICE | CHAN_UI, "menu/invalid", snd_menuvolume, ATTN_NONE );
@@ -854,18 +860,33 @@ bool GlobalHeader_RunMenuAction( const char *menuName )
 	if ( action == MenuAction::PlayOnline )
 		M_SetMenu( FName( "ZA_Browser" ), -1 );
 	else
-		Continue_Activate( );
+		LeaveServer( );
 	return true;
 }
 
 bool GlobalHeader_HidesMenuItem( const char *actionName )
 {
-	return !ComputeMenuActionShown( ComputeMenuActionFromName( actionName ), Continue_IsShown( ), Continue_IsDisconnect( ));
+	return !ComputeMenuActionShown( ComputeMenuActionFromName( actionName ), net::IsClient( ));
 }
 
 bool GlobalHeader_HasFocus( )
 {
 	return g_HasFocus;
+}
+
+void GlobalHeader_Tick( )
+{
+	const LeaveStep step = ComputeLeaveStep( g_Leaving, gameaction != ga_nothing, net::IsClient( ), gamestate == GS_FULLCONSOLE );
+	if ( step == LeaveStep::Wait )
+		return;
+
+	g_Leaving = false;
+	if ( step == LeaveStep::Forget )
+		return;
+
+	D_StartTitle( );
+	M_StartControlPanel( false );
+	M_SetMenu( NAME_Mainmenu, -1 );
 }
 
 void GlobalHeader_TakeFocus( )
@@ -983,17 +1004,14 @@ bool GoToTab( int tab )
 // the same Enter: letting one through is how Enter on the bar used to start a new game.
 bool PressTab( int tab, bool bDropFocus )
 {
-	// [rc4l] Continue is a button, not a place. It is never "where you are", so the already-here
-	// branch below would never fire for it, and it must act before that branch reads CurrentTab and
-	// decides it is somewhere to go. No confirmation: the decision was made when the button chose to
-	// exist, and asking again is a second decision about the same thing.
-	if ( tab == static_cast<int>( HeaderTab::Continue ))
+	// [rc4l] Disconnect is a button, not a place, so it acts before CurrentTab is asked where we are.
+	if ( tab == static_cast<int>( HeaderTab::Disconnect ))
 	{
 		if ( bDropFocus )
 			g_HasFocus = false;
 
 		S_Sound( CHAN_VOICE | CHAN_UI, "menu/choose", snd_menuvolume, ATTN_NONE );
-		Continue_Activate( );
+		LeaveServer( );
 		return true;
 	}
 

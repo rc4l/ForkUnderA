@@ -45,9 +45,8 @@ void DrawStylePicture( FTexture *tex, int x, int y, int w, int h, int alpha = in
 // [Doruk-Aksoy] The pieces of a picture, each cut to its own pixels.
 void DrawPictureDraws( FTexture *tex, const std::vector<PictureDraw> &draws, float alpha = 1.f );
 
-// [Doruk-Aksoy] A rounded vertical gradient in screen pixels, cut to the rows from `clipTop` to `clipBottom` when clipTop is not negative.
-void DrawRoundedGradient( int x, int y, int w, int h, int radius, const PanelColor &top, const PanelColor &bottom,
-	int clipTop = -1, int clipBottom = -1 );
+// [Doruk-Aksoy] A rounded vertical gradient in screen pixels.
+void DrawRoundedGradient( int x, int y, int w, int h, int radius, const PanelColor &top, const PanelColor &bottom );
 
 // [Doruk-Aksoy] The card behind the prompts and panel menus, which the menu tab bar's style sets.
 const MenuPanelLook &GetMenuPanelLook( );

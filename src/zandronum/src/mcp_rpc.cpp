@@ -38,7 +38,6 @@
 #include "mcp_simtrace.h"
 #include "mcp_acsprofile.h"
 #include "features/server-browser/browser.h"
-#include "features/continue/zx_continue.h"
 #include "features/identity/zx_identity.h"
 #include "version.h"
 #include "network.h"
@@ -432,7 +431,7 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 			"\"sim.tic\",\"sim.hash\",\"sim.seed\",\"sim.pause\",\"sim.resume\",\"sim.step\",\"sim.cheatat\",\"sim.pauseat\",\"browser.refresh\",\"browser.list\",\"browser.add\",\"browser.select\",\"net.hostdiag\",\"net.clients\",\"sim.rngdump\",\"sim.trace\","
 			"\"sim.snapshot\",\"sim.restore\",\"state.player\",\"state.actors\",\"input.event\",\"input.axis\",\"input.look\",\"input.windowpoint\","
 			"\"perf.capture\",\"perf.ticprof\",\"perf.counters\",\"net.bandwidth\","
-			"\"world.sectors\",\"player.setpos\",\"player.camera\",\"player.layers\",\"ui.continue\",\"perf.sample\",\"world.actors\",\"world.sectorstate\",\"world.sidestate\",\"world.linestate\",\"world.translation\",\"world.particles\",\"world.quakes\",\"net.state\",\"view.angle\""
+			"\"world.sectors\",\"player.setpos\",\"player.camera\",\"player.layers\",\"app.instance\",\"perf.sample\",\"world.actors\",\"world.sectorstate\",\"world.sidestate\",\"world.linestate\",\"world.translation\",\"world.particles\",\"world.quakes\",\"net.state\",\"view.angle\""
 			// [Kaori-Chani] And the camera textures' cameras.
 			",\"world.cameratextures\""
 			// [Kaori-Chani] And the live thinkers by class.
@@ -646,7 +645,7 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 	}
 	else if ( cmd == "browser.add" || cmd == "browser.select" )
 	{
-		// [rc4l] A server by address, as Continue probes one: add adds and queries it, select makes it the one fua_join_selected_server joins.
+		// [rc4l] A server by address: add adds and queries it, select makes it the one fua_join_selected_server joins.
 		std::string address;
 		NETADDRESS_s Address;
 		if ( !GetStr( args, "address", address ) || !Address.LoadFromString( address.c_str() ) ) { SendErr( id, cmd + " requires args.address, host:port" ); return; }
@@ -669,40 +668,10 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 		body += ",\"players\":" + I( (long long)SERVER_CountPlayers( false ) ) + "}";
 		SendOk( id, body );
 	}
-	else if ( cmd == "ui.continue" )
+	else if ( cmd == "app.instance" )
 	{
-		// [rc4l] What the Continue button is doing, so an E2E can assert on the decision rather than
-		// on pixels. Reports the record and whether the button is on the bar, which are separate
-		// facts: a perfectly good record is still hidden while a game is running.
-		std::string kind = "none";
-		if ( zx::Continue_RecordKind( ) == 1 ) kind = "single";
-		else if ( zx::Continue_RecordKind( ) == 2 ) kind = "server";
-		// [rc4l] Hosted was missing, so a perfectly good hosted record read back as "none" and every
-		// question asked of this surface about one started from a false answer.
-		else if ( zx::Continue_RecordKind( ) == 3 ) kind = "hosted";
-
-		const std::string escaped = zx::json::ComputeJsonEscape( zx::Continue_RecordTarget( ) );
-		const std::string tip = zx::json::ComputeJsonEscape( zx::Continue_Tooltip( ) );
-
-		std::string body = "{\"shown\":" + B( zx::Continue_IsShown( ) );
-		body += ",\"kind\":\"" + kind + "\"";
-		body += ",\"target\":\"" + escaped + "\"";
-		body += ",\"tooltip\":\"" + tip + "\"";
-		body += ",\"saveExists\":" + B( zx::Continue_DebugSaveExists( ) );
-		body += ",\"saveVersion\":" + I( (long long)zx::Continue_DebugSaveVersion( ) );
-		body += ",\"minSaveVersion\":" + I( (long long)MINSAVEVER );
-		body += ",\"busy\":" + B( zx::Continue_DebugBusy( ) );
-		body += ",\"probe\":" + I( (long long)zx::Continue_DebugProbe( ) );
-		body += ",\"probeSlot\":" + I( (long long)zx::Continue_DebugProbeSlot( ) );
-		// [rc4l] Which copy of the engine is answering. Records are per instance, so a test that
-		// writes one in instance 1 and reads in instance 2 sees an empty answer that looks exactly
-		// like a bug in the feature.
-		body += ",\"instance\":" + I( (long long)zx::Identity_Instance( ) );
-		body += ",\"departCalls\":" + I( (long long)zx::Continue_DebugDepartCalls( ) );
-		body += ",\"departReturns\":" + I( (long long)zx::Continue_DebugDepartReturns( ) );
-		body += ",\"returnPending\":" + B( zx::Continue_DebugReturnPending( ) );
-		body += "}";
-		SendOk( id, body );
+		// [rc4l] Which copy of the engine on this machine this is, which picks the account it plays as.
+		SendOk( id, "{\"instance\":" + I( (long long)zx::Identity_Instance( ) ) + "}" );
 	}
 	else if ( cmd == "net.hostdiag" )
 	{

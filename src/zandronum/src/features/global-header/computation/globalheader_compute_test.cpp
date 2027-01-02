@@ -529,9 +529,9 @@ TEST( GlobalHeader, HoldingUpCyclesFromTheTopRowThroughTheBarAndBackToTheMenu )
 namespace
 {
 
-// Continue is last in the enum and first on the screen; these are its label widths alongside the
+// Disconnect is last in the enum and first on the screen; these are its label widths alongside the
 // two that are always there.
-const int kPinnedWidths[3] = { 60, 90, 70 };	// Main Menu, Play Online!, Continue
+const int kPinnedWidths[3] = { 60, 90, 70 };	// Main Menu, Play Online!, Disconnect
 const int kPinned = 2;
 
 zx::HeaderMetrics WideBar()
@@ -554,7 +554,7 @@ TEST( HeaderPinned, ThePinnedTabSitsAtTheLeftEdge )
 
 TEST( HeaderPinned, TheOtherTabsDoNotMoveWhenItAppears )
 {
-	// The whole reason Continue was appended to the enum rather than inserted: the two tabs that are
+	// The whole reason Disconnect was appended to the enum rather than inserted: the two tabs that are
 	// always there must stay exactly where the player last saw them.
 	const zx::HeaderMetrics m = WideBar();
 
@@ -606,7 +606,7 @@ TEST( HeaderPinned, ClickingBesideThePinnedPillFindsNothing )
 
 TEST( HeaderPinned, TheArrowsStepInTheOrderTheEyeSees )
 {
-	// Left to right that is Continue, Main Menu, Play Online -- which is NOT the enum order.
+	// Left to right that is Disconnect, Main Menu, Play Online -- which is NOT the enum order.
 	EXPECT_EQ( 0, StepHeaderTabPinned( kPinned, 3, kPinned, +1 ));
 	EXPECT_EQ( 1, StepHeaderTabPinned( 0, 3, kPinned, +1 ));
 	EXPECT_EQ( 0, StepHeaderTabPinned( 1, 3, kPinned, -1 ));
@@ -662,7 +662,7 @@ TEST( HeaderPinned, AnOutOfRangePinnedIndexIsIgnoredRatherThanRead )
 
 TEST( HeaderPinned, ATabAfterThePinnedOneStillLandsInTheRightPlace )
 {
-	// Continue happens to be last today, so nothing is ever laid out past it. Pinning something in
+	// Disconnect happens to be last today, so nothing is ever laid out past it. Pinning something in
 	// the middle is what proves the walk actually skips the pinned pill rather than getting the
 	// right answer because it never had to.
 	const zx::HeaderMetrics m = WideBar();

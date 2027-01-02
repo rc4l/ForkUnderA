@@ -212,10 +212,14 @@ public:
 	}
 	void DrawLine(int x1, int y1, int x2, int y2, int palcolor, uint32 color) { m2D.Line(x1, y1, x2, y2, palcolor, color); }
 	void DrawPixel(int x, int y, int palcolor, uint32 color) { m2D.Pixel(x, y, palcolor, color); }
-	void Clear(int left, int top, int right, int bottom, int palcolor, uint32 color) { m2D.Clear(left, top, right, bottom, palcolor, color); }
+	void Clear(int left, int top, int right, int bottom, int palcolor, uint32 color) { if (ClipFill(left, top, right, bottom)) m2D.Clear(left, top, right, bottom, palcolor, color); }
 	// [rc4l] As GL's: the view's blend belongs to the view, so the screen dim ignores the colour.
 	void Dim(PalEntry) { Super::Dim(0); }
-	void Dim(PalEntry color, float damount, int x1, int y1, int w, int h) { m2D.Dim(color, damount, x1, y1, w, h); }
+	void Dim(PalEntry color, float damount, int x1, int y1, int w, int h)
+	{
+		int x2 = x1 + w, y2 = y1 + h;
+		if (ClipFill(x1, y1, x2, y2)) m2D.Dim(color, damount, x1, y1, x2 - x1, y2 - y1);
+	}
 	void FlatFill(int left, int top, int right, int bottom, FTexture *src, bool local_origin) { m2D.FlatFill(left, top, right, bottom, src, local_origin); }
 	// [rc4l] The textured automap's floors, recorded as the fan GL draws.
 	void FillSimplePoly(FTexture *tex, FVector2 *points, int npoints, double originx, double originy, double scalex, double scaley,

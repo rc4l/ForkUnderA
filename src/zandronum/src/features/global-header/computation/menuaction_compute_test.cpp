@@ -27,21 +27,18 @@ TEST(MenuAction, OtherNamesAreNotActions)
 	EXPECT_EQ(ComputeMenuActionFromName("ZA_Browser"), MenuAction::None);
 }
 
-TEST(MenuAction, ContinueAndDisconnectShowOnlyInTheirOwnMode)
+TEST(MenuAction, DisconnectShowsOnAServerAndContinueNever)
 {
-	EXPECT_TRUE(ComputeMenuActionShown(MenuAction::Continue, true, false));
-	EXPECT_FALSE(ComputeMenuActionShown(MenuAction::Continue, true, true));
-	EXPECT_FALSE(ComputeMenuActionShown(MenuAction::Continue, false, false));
-
-	EXPECT_TRUE(ComputeMenuActionShown(MenuAction::Disconnect, true, true));
-	EXPECT_FALSE(ComputeMenuActionShown(MenuAction::Disconnect, true, false));
-	EXPECT_FALSE(ComputeMenuActionShown(MenuAction::Disconnect, false, true));
+	EXPECT_FALSE(ComputeMenuActionShown(MenuAction::Continue, true));
+	EXPECT_FALSE(ComputeMenuActionShown(MenuAction::Continue, false));
+	EXPECT_TRUE(ComputeMenuActionShown(MenuAction::Disconnect, true));
+	EXPECT_FALSE(ComputeMenuActionShown(MenuAction::Disconnect, false));
 }
 
 TEST(MenuAction, PlayOnlineAndOtherItemsAreAlwaysShown)
 {
-	EXPECT_TRUE(ComputeMenuActionShown(MenuAction::PlayOnline, false, false));
-	EXPECT_TRUE(ComputeMenuActionShown(MenuAction::None, false, true));
+	EXPECT_TRUE(ComputeMenuActionShown(MenuAction::PlayOnline, false));
+	EXPECT_TRUE(ComputeMenuActionShown(MenuAction::None, true));
 }
 
 TEST(MenuAction, TheCursorMovesToTheNextSelectableItemWrapping)
@@ -87,35 +84,32 @@ std::vector<MenuRowInfo> DoomMenu()
 TEST(MenuAction, TheHiddenBarsTabsJoinTheMainMenuAroundItsFirstRow)
 {
 	const std::vector<MenuSlot> s = zx::ComputeHeaderMenuSlots(false, DoomMenu(), 16);
-	ASSERT_EQ(s.size(), 9u);
+	ASSERT_EQ(s.size(), 8u);
 	EXPECT_EQ(s[0].source, 0);
 	EXPECT_EQ(s[0].y, 2);
-	EXPECT_EQ(s[1].added, MenuAction::Continue);
+	EXPECT_EQ(s[1].added, MenuAction::Disconnect);
 	EXPECT_EQ(s[1].y, 72);
-	EXPECT_EQ(s[2].added, MenuAction::Disconnect);
+	EXPECT_EQ(s[2].source, 1);
 	EXPECT_EQ(s[2].y, 88);
-	EXPECT_EQ(s[3].source, 1);
+	EXPECT_EQ(s[3].source, -1);
+	EXPECT_EQ(s[3].added, MenuAction::PlayOnline);
 	EXPECT_EQ(s[3].y, 104);
-	EXPECT_EQ(s[4].source, -1);
-	EXPECT_EQ(s[4].added, MenuAction::PlayOnline);
+	EXPECT_EQ(s[4].source, 2);
 	EXPECT_EQ(s[4].y, 120);
-	EXPECT_EQ(s[5].source, 2);
-	EXPECT_EQ(s[5].y, 136);
-	EXPECT_EQ(s[8].source, 5);
-	EXPECT_EQ(s[8].y, 184);
+	EXPECT_EQ(s[7].source, 5);
+	EXPECT_EQ(s[7].y, 168);
 }
 
 TEST(MenuAction, StaticsBelowTheRowsStayAndOneRowUsesTheLineSpacing)
 {
 	const std::vector<MenuRowInfo> m = { { 50, true, MenuAction::None }, { 190, false, MenuAction::None } };
 	const std::vector<MenuSlot> s = zx::ComputeHeaderMenuSlots(false, m, 20);
-	ASSERT_EQ(s.size(), 5u);
+	ASSERT_EQ(s.size(), 4u);
 	EXPECT_EQ(s[0].y, 50);
 	EXPECT_EQ(s[1].y, 70);
 	EXPECT_EQ(s[2].y, 90);
-	EXPECT_EQ(s[3].y, 110);
-	EXPECT_EQ(s[4].source, 1);
-	EXPECT_EQ(s[4].y, 190);
+	EXPECT_EQ(s[3].source, 1);
+	EXPECT_EQ(s[3].y, 190);
 }
 
 TEST(MenuAction, NothingIsAddedWithTheBarShownTheTabsPlacedNoRowsOrNoSpacing)

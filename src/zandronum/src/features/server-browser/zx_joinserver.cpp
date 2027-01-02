@@ -48,6 +48,7 @@
 #include "features/server-browser/computation/stableline_compute.h"
 #include "features/server-browser/computation/downloadbar_compute.h"
 #include "features/menu-style/browserstyle.h"
+#include "features/server-hosting/zx_hosting.h"
 #include "features/updater/computation/promptpanel_compute.h"
 #include "i_system.h"
 #include "features/wad-download/computation/iwadsubstitute_compute.h"
@@ -57,16 +58,6 @@
 #include "features/wad-download/zx_waddownload.h"
 #include "features/wadreload/zx_wadreload.h"
 #include "features/net-session/netrole.h"
-
-namespace zx
-{
-
-// [rc4l] Who hears a local game being left (SetLeavingLocalGameListener).
-static void ( *g_LeavingLocalGameListener )( void ) = NULL;
-
-void SetLeavingLocalGameListener( void ( *listener )( void ) ) { g_LeavingLocalGameListener = listener; }
-
-} // namespace zx
 
 // [rc4l] Load Freedoom when the server's IWAD is a game you do not own. Only ever a fallback -- the
 // server's real IWAD wins whenever it can be found -- and only for the games Freedoom actually
@@ -466,10 +457,8 @@ bool AttemptJoin(const JoinPlan &plan, bool mayDownload)
 
 	// [rc4l] Marked BEFORE the reload, because the reload does not return: RequestReload throws
 	// CRestartException on the path that works. Anything recorded after it would never run.
-	// [rc4l] Snapshot what we are leaving before the reload takes it. This has to be here rather
-	// than anywhere nearer the connect: the reload restarts the engine, so by the time a connect is
-	// attempted the local game has already gone.
-	if ( zx::g_LeavingLocalGameListener != NULL ) zx::g_LeavingLocalGameListener( );
+	// [MGOOOOOO] And somewhere else was chosen, which a server of ours coming up a moment later must not undo.
+	zx::HostDropReadyEdge( );
 
 	zx::NoteJoinStarted(plan.serverName.GetChars());
 

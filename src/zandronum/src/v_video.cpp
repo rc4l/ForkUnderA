@@ -229,6 +229,19 @@ DCanvas *DCanvas::CanvasChain = NULL;
 //
 //==========================================================================
 
+ScreenClip::ScreenClip (int x, int y, int w, int h)
+	: Before (screen->GetClip ())
+{
+	zx::ClipRect clip = zx::ComputeClipRect (x, y + Before.shift, w, h, screen->GetWidth (), screen->GetHeight ());
+	clip.shift = Before.shift;
+	screen->SetClip (zx::ComputeClipWithin (Before, clip));
+}
+
+ScreenClip::~ScreenClip ()
+{
+	screen->SetClip (Before);
+}
+
 DCanvas::DCanvas (int _width, int _height)
 {
 	// Init member vars
@@ -362,8 +375,11 @@ void DCanvas::Dim (PalEntry color)
 
 void DCanvas::Dim (PalEntry color, float damount, int x1, int y1, int w, int h)
 {
-	if (damount == 0.f)
+	int x2 = x1 + w, y2 = y1 + h;
+	if (damount == 0.f || !ClipFill (x1, y1, x2, y2))
 		return;
+	w = x2 - x1;
+	h = y2 - y1;
 
 	DWORD *bg2rgb;
 	DWORD fg;

@@ -136,3 +136,12 @@ TEST(ControlFilter, ItemsBeforeAnyHeadingAndEmptySectionsAreHandled)
 }
 
 } // namespace
+
+TEST(ControlFilter, FoundByCommand)
+{
+	const ControlRow row(ControlRowKind::Item, "Sounds volume", "snd_sfxvolume");
+	EXPECT_TRUE(ComputeFoundByCommand(row, "snd_"));
+	EXPECT_FALSE(ComputeFoundByCommand(row, "volume"));
+	EXPECT_FALSE(ComputeFoundByCommand(row, "music"));
+	EXPECT_FALSE(ComputeFoundByCommand(row, " "));
+}

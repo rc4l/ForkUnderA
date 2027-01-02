@@ -74,14 +74,6 @@ bool HostAcceptsClients(HostState state)
 	return state == HostState::Running;
 }
 
-bool ComputeHostEndedByUs(unsigned generation, unsigned current, HostState state)
-{
-	if (generation == 0)
-		return false;
-
-	return (generation != current) || (state == HostState::Stopping) || (state == HostState::Stopped);
-}
-
 HostLifecycle StepHostLifecycle(const HostLifecycle &host, HostEvent event, const std::string &detail)
 {
 	// [rc4l] Terminal is terminal. Events keep arriving after a host has ended -- a pipe drains, an
