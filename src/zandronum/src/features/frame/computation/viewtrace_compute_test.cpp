@@ -7,6 +7,7 @@
 
 #include <string.h>
 #include <string>
+#include <vector>
 
 using namespace zx::frame;
 
@@ -216,7 +217,19 @@ TEST(ViewTraceWatched, APlaceIsBetweenTheRecordsEnds)
 	EXPECT_DOUBLE_EQ(-2.0, p.z);
 }
 
-// [Doruk-Aksoy] Following none leaves the file as it was.
+// [Doruk-Aksoy] A view that never turns has no turns to average.
+TEST(ViewTraceSummary, AStillViewHasNoTurns)
+{
+	std::vector<ViewTraceSample> still(3);
+	still[2].gametic = 1;
+	const ViewTraceSummary r = ComputeViewTraceSummary(still.data(), 3);
+	EXPECT_EQ(1, r.ticFrames);
+	EXPECT_EQ(0, r.turnedFrames);
+	EXPECT_EQ(0, r.mouseOnlyFrames);
+	EXPECT_DOUBLE_EQ(0.0, r.meanStepDeg);
+}
+
+// [Doruk-Aksoy] The ending alone names no class.
 TEST(ViewTraceWatched, ANameEndingInLightFollowsTheLight)
 {
 	EXPECT_EQ("Zombie", ComputeWatchedName("Zombie").type);
@@ -227,6 +240,7 @@ TEST(ViewTraceWatched, ANameEndingInLightFollowsTheLight)
 	EXPECT_FALSE(ComputeWatchedName("Lamp.glow.").light);
 }
 
+// [Doruk-Aksoy] Following none leaves the file as it was.
 TEST(ViewTraceWatched, NoneAddNoColumns)
 {
 	EXPECT_EQ("", ComputeWatchedHeader(0));
