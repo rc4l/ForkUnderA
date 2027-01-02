@@ -134,6 +134,11 @@ std::string ComputeMaterialShaderDefines(unsigned slots, bool array)
 	return d;
 }
 
+int ComputeHeldSlot(int slot, unsigned slots)
+{
+	return (unsigned)slot < slots ? slot : 0;
+}
+
 int ComputeSlotTranslation(int translation, int contentIndex)
 {
 	return translation == kBrightmapTranslation ? translation : -contentIndex;

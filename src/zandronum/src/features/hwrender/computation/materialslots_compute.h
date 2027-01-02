@@ -47,6 +47,9 @@ std::string ComputeShaderWithDefines(const char *source, const std::string &defi
 // [Doruk-Aksoy] ...and the scene draws with it (`array`), since a binding per material leaves a declared array unwritten.
 std::string ComputeMaterialShaderDefines(unsigned slots, bool array);
 
+// [Doruk-Aksoy] A slot as the shaders hold it inside an array of `slots` entries (fuaHeldSlot, line for line), 0 for one outside, since a card that reads past its descriptors can hang.
+int ComputeHeldSlot(int slot, unsigned slots);
+
 // [Doruk-Aksoy] A material slot's layer row: sixteen 16-bit entries (a GLDEFS material's layer slots, features/hwshaders MaterialLayer), two a word, the low half first, as FUA_MATERIAL_GLSL's fuaLayerSlot unpacks them.
 enum { kLayerRowEntries = 16, kLayerRowWords = 8, kLayerSpareEntry = 7 };
 

@@ -288,4 +288,9 @@ bool ComputeTicAtlasChanged(unsigned builtGen, bool builtActive, unsigned gen, b
 	return builtGen != gen || builtActive != active;
 }
 
+bool ComputeTicBuffersReplaced(const TicBuffers &sent, const TicBuffers &now)
+{
+	return sent.words != now.words || sent.refs != now.refs;
+}
+
 }} // namespace zx::hwrender

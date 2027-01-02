@@ -62,6 +62,17 @@ TEST(MaterialSlots, AScenePerMaterialLeavesTheArrayOut)
 	EXPECT_EQ("#define FUA_MAT_SLOTS 4096\n", ComputeMaterialShaderDefines(4096, false));
 }
 
+// [Doruk-Aksoy] Every slot of the array stays itself, and one past it or below it reads slot 0.
+TEST(MaterialSlots, ASlotOutsideTheArrayIsHeldToSlotZero)
+{
+	EXPECT_EQ(0, ComputeHeldSlot(0, 8192));
+	EXPECT_EQ(8191, ComputeHeldSlot(8191, 8192));
+	EXPECT_EQ(0, ComputeHeldSlot(8192, 8192));
+	EXPECT_EQ(0, ComputeHeldSlot(30000, 8192));
+	EXPECT_EQ(0, ComputeHeldSlot(-1, 8192));
+	EXPECT_EQ(0, ComputeHeldSlot(5, 1));
+}
+
 // [Doruk-Aksoy] A game translation is filed under its palette, so a redefined one gets a new key while its number stays.
 TEST(MaterialSlots, AGameTranslationIsKeyedByItsPalette)
 {
