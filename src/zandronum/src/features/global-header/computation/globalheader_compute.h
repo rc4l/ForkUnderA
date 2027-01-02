@@ -28,22 +28,22 @@ enum class HeaderTab
 {
 	MainMenu,
 	PlayOnline,
-	Continue,
+	Disconnect,
 };
 
-// [rc4l] Continue is LAST in this enum and FIRST on the screen, and the two orders are deliberately
+// [rc4l] Disconnect is LAST in this enum and FIRST on the screen, and the two orders are deliberately
 // allowed to disagree.
 //
 // Everything else about the bar is keyed on these values -- which tab is lit, which one the mouse
-// found, what the arrows step through -- so inserting Continue at the front would have renumbered
+// found, what the arrows step through -- so inserting Disconnect at the front would have renumbered
 // the two tabs that were already there and moved them for the sake of a third that is usually
 // absent. Appending leaves them exactly where they were, centred, and lets the LAYOUT say where the
 // new one is drawn. `pinnedIndex` below is how that is said.
 const int kHeaderTabCount = 3;
 
-// The count when there is nothing to continue, which is most of the time. The centred pair are
-// indices 0 and 1, so a shorter count simply stops before the pinned one exists.
-const int kHeaderTabCountNoContinue = 2;
+// The count while not on a server. The centred pair are indices 0 and 1, so a shorter count simply
+// stops before the pinned one exists.
+const int kHeaderTabCountOffline = 2;
 
 // The bar's own geometry, in whatever virtual space the caller draws in.
 //
@@ -113,7 +113,7 @@ struct HeaderRect
 
 // [rc4l] ONE TAB MAY BE PINNED TO THE LEFT EDGE while the rest stay centred.
 //
-// Continue is not a peer of the other tabs. It is a way back into a session, it comes and goes with
+// Disconnect is not a peer of the other tabs. It is the way off a server, it comes and goes with
 // whether there is one, and the two that are always there must not shuffle sideways every time it
 // appears. Pinning it to the left edge gives it a fixed home of its own and leaves the centred pair
 // exactly where the player last saw them.

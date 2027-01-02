@@ -20,7 +20,7 @@ export async function judgeLaunch(c, inst, label, { wadPath }, deps = {}) {
   const { exec = (cc, text) => cap.exec(cc, text, { quietMs: 600 }), sleep = cap.sleep, waitInLevel = cap.waitInLevel } = deps;
   const extra = path.join(tempDir("accountreload-"), "extra.pk3");
   fs.writeFileSync(extra, pk3([{ name: "zxaccount.txt", data: "a second file, so the reload changes the set\n" }]));
-  const copy = async () => (await c.rpc("ui.continue", {})).instance;
+  const copy = async () => (await c.rpc("app.instance", {})).instance;
   const copies = [await copy()];
   for (const set of reloadSets(wadPath, extra)) {
     await exec(c, reloadCommand(set));

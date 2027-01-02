@@ -6,6 +6,8 @@
 #ifndef ZX_SDLHOST_H
 #define ZX_SDLHOST_H
 
+#include <string>
+
 class DArgs;
 
 namespace zx { namespace sdlhost {
@@ -33,6 +35,10 @@ bool CanAskForIWad();
 
 // [rc4l] Whether the host saves this frame's picture as a PNG named like path once it is drawn: a page's canvas holds the frame only until its task ends, so the page copies it after the frame, where a desktop reads it back at once.
 bool CaptureFrameLater(const char *path);
+
+// [rc4l] The system's clipboard: SDL's on a desktop built without GTK, the page's in a browser.
+void PutInClipboard(const char *text);
+std::string GetFromClipboard();
 
 }} // namespace zx::sdlhost
 

@@ -22,8 +22,8 @@ enum class MenuAction
 // [Doruk-Aksoy] Which action a menu name asks for, ignoring case: fua_PlayOnline, fua_Continue or fua_Disconnect.
 MenuAction ComputeMenuActionFromName(const char *name);
 
-// [Doruk-Aksoy] Whether an item opening this action is shown: Continue while there is a game to go back to, Disconnect while connected.
-bool ComputeMenuActionShown(MenuAction action, bool continueShown, bool disconnect);
+// [Doruk-Aksoy] Whether an item opening this action is shown: Disconnect while on a server, and Continue never, which only older menus still name.
+bool ComputeMenuActionShown(MenuAction action, bool online);
 
 // [Doruk-Aksoy] `from` when it is selectable, else the next selectable index after it, wrapping, else `from`.
 int ComputeSelectableFrom(const bool *selectable, int count, int from);
@@ -44,7 +44,7 @@ struct MenuSlot
 	int y;
 };
 
-// [Doruk-Aksoy] The main menu with the bar's tabs added, Continue and Disconnect above the first row and Play Online after it, or empty when nothing is added.
+// [Doruk-Aksoy] The main menu with the bar's tabs added, Disconnect above the first row and Play Online after it, or empty when nothing is added.
 std::vector<MenuSlot> ComputeHeaderMenuSlots(bool barVisible, const std::vector<MenuRowInfo> &items, int linespacing);
 
 // [Doruk-Aksoy] How far each item moves up so the rows below a hidden one close its gap.

@@ -78,15 +78,14 @@ FTexture *MainMenuCursor( )
 	return selector.isValid( ) ? TexMan( selector ) : NULL;
 }
 
-bool DrawPicture( const StylePicture *picture, int x, int y, int w, int h, float alpha, int clipTop, int clipBottom )
+bool DrawPicture( const StylePicture *picture, int x, int y, int w, int h, float alpha )
 {
 	FTexture *tex = ( picture != NULL ) ? FindStylePicture( picture->name ) : NULL;
 	if ( tex == NULL )
 		return false;
 
 	const PictureRect dest = { x, y, w, h };
-	DrawPictureDraws( tex, ComputePictureDraws( *picture, tex->GetScaledWidth( ), tex->GetScaledHeight( ), dest, PictureScale( ),
-		clipTop, clipBottom ), alpha );
+	DrawPictureDraws( tex, ComputePictureDraws( *picture, tex->GetScaledWidth( ), tex->GetScaledHeight( ), dest, PictureScale( )), alpha );
 	return true;
 }
 
@@ -186,18 +185,16 @@ int SkinRadius( int radius )
 	return ComputeStyledRadius( g_Style, radius );
 }
 
-void DrawSkinTint( SkinTint tint, int x, int y, int w, int h, float alpha, int clipTop, int clipBottom )
+void DrawSkinTint( SkinTint tint, int x, int y, int w, int h, float alpha )
 {
-	if ( DrawPicture( ComputeSkinTintPicture( g_Style, tint ), x, y, w, h, alpha, clipTop, clipBottom ))
+	if ( DrawPicture( ComputeSkinTintPicture( g_Style, tint ), x, y, w, h, alpha ))
 		return;
 
-	const int top = (( clipTop >= 0 ) && ( clipTop > y )) ? clipTop : y;
-	const int bottom = (( clipTop >= 0 ) && ( clipBottom < y + h )) ? clipBottom : y + h;
-	if (( w <= 0 ) || ( bottom <= top ))
+	if (( w <= 0 ) || ( h <= 0 ))
 		return;
 
 	const StyleTint &t = GetSkinTint( tint );
-	screen->Dim( PalEntry( t.r, t.g, t.b ), t.a * alpha, x, top, w, bottom - top );
+	screen->Dim( PalEntry( t.r, t.g, t.b ), t.a * alpha, x, y, w, h );
 }
 
 bool SkinTintHasPicture( SkinTint tint )
@@ -205,9 +202,9 @@ bool SkinTintHasPicture( SkinTint tint )
 	return ComputeSkinTintPicture( g_Style, tint ) != NULL;
 }
 
-bool DrawSkinPartPicture( SkinPart part, int x, int y, int w, int h, float alpha, int clipTop, int clipBottom )
+bool DrawSkinPartPicture( SkinPart part, int x, int y, int w, int h, float alpha )
 {
-	return DrawPicture( ComputeSkinPartPicture( g_Style, part ), x, y, w, h, alpha, clipTop, clipBottom );
+	return DrawPicture( ComputeSkinPartPicture( g_Style, part ), x, y, w, h, alpha );
 }
 
 void DrawSkinBackdrop( )

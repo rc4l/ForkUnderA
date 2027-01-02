@@ -44,8 +44,20 @@ struct MenuHit
 // [Doruk-Aksoy] What a search across menus shows: each menu holding a match under its title, all of it when the title matches, a gap between menus, nothing for a blank search.
 std::vector<MenuHit> ComputeMenuSearch(const std::vector<SearchMenu> &menus, const std::string &pattern);
 
-// [Doruk-Aksoy] Where a found row's label ends on screen: the search's column, or its own menu's when that is further right, so no row moves with what else the search shows.
-int ComputeMenuSearchRowIndent(int columnIndent, int menuIndent, int screenWidth, int cleanWidth, int cleanScale);
+// [Doruk-Aksoy] Where a found row's label ends on screen: the search's column, or further right where the label needs it, so no row moves with what else the search shows.
+int ComputeMenuSearchRowIndent(int columnIndent, int labelWidth, int screenWidth, int cleanWidth, int cleanScale);
+
+// [rc4l] What is left of the word being typed, from the first of these rows with a word that starts with all that is typed, in its label or else in its command.
+std::string ComputeSearchCompletion(const std::vector<ControlRow> &rows, const std::string &typed);
+
+// [rc4l] How far the search box and its headings reach on screen, for labels that end and values that start here, at `scale` pixels to the menu's own.
+struct SearchSpan
+{
+	int left;
+	int right;
+};
+
+SearchSpan ComputeSearchSpan(int labelsEnd, int valuesStart, int screenWidth, int scale);
 
 } // namespace zx
 

@@ -15,7 +15,7 @@ TEST(ComputeFuaUserPath, BesideTheNodeCacheByDefault)
 	EXPECT_EQ("/home/me/.config/ForkUnderA", ComputeFuaUserPath(nullptr, "/home/me/.config/zdoom/cache", "ForkUnderA"));
 }
 
-// [Doruk-Aksoy] A test launch's own folder, so its Continue records and keys never reach the player's.
+// [Doruk-Aksoy] A test launch's own folder, so its keys never reach the player's.
 TEST(ComputeFuaUserPath, AGivenFolderWins)
 {
 	EXPECT_EQ("C:/Temp/fuactl-ab/profile", ComputeFuaUserPath("C:\\Temp\\fuactl-ab\\profile\\", "C:/Users/me/AppData/Local/zdoom/cache", "ForkUnderA"));

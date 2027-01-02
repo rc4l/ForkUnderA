@@ -228,7 +228,6 @@ namespace
 	{
 		// PARSE-ONLY (menu/statscreen/renderer values inert here)
 		{ "usepausestring",			ZXGI_PARSEONLY,   "c98042ed0" },
-		{ "menuslidercolor",		ZXGI_PARSEONLY,   "a1cc548af" },
 		{ "menusliderbackcolor",	ZXGI_PARSEONLY,   "a2b8ad79e" },
 		{ "statscreen_authorfont",	ZXGI_PARSEONLY,   "3e9921696" },
 		{ "statscreen_contentfont",	ZXGI_PARSEONLY,   "2fd170b06" },
@@ -506,6 +505,7 @@ void FMapInfoParser::ParseGameInfo()
 		GAMEINFOKEY_STRING(mFontColorHeader, "menufontcolor_header")
 		GAMEINFOKEY_STRING(mFontColorHighlight, "menufontcolor_highlight")
 		GAMEINFOKEY_STRING(mFontColorSelection, "menufontcolor_selection")
+		GAMEINFOKEY_STRING(mSliderColor, "menuslidercolor")
 		GAMEINFOKEY_STRING(mBackButton, "menubackbutton")
 		GAMEINFOKEY_INT(TextScreenX, "textscreenx")
 		GAMEINFOKEY_INT(TextScreenY, "textscreeny")

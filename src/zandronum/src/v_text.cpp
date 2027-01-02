@@ -266,7 +266,7 @@ void DCanvas::DrawTextV(FFont *font, int normalcolor, int x, int y, const char *
 		int sx = x, sy = y, sw = font->StringWidth( string ) * teeScale, sh = 1;
 		if ( teeVW != Width || teeVH != Height )
 			VirtualToRealCoordsInt( sx, sy, sw, sh, teeVW, teeVH, false, !teeKeep );
-		MCP_HUD_TeeText( sx, sy, sw, string );
+		MCP_HUD_TeeText( sx, sy + Clip.shift, sw, string );
 	}
 #endif
 
