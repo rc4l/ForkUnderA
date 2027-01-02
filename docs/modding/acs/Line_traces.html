@@ -321,13 +321,15 @@ and tag.</li>
 <li><strong>Actors are hit at their hit size,</strong> the extent hitscans use, so a trace hits what a bullet would.
 <code>TRF_FUA_PHYSICALSIZE</code> measures them by their movement size instead.</li>
 <li><strong>A trace never sets off a line's special.</strong></li>
+<li><strong>A trace goes through teleport and interactive line portals</strong> (<code>Line_SetPortal</code> types 1 and 2), as a
+bullet does. The hit's position and direction are those on the side it ended on.</li>
 <li><strong>Positions past ±32767 units lose their high bits,</strong> as <code>GetActorX</code> does.</li>
 <li><strong>A tracer belongs to its script.</strong> Each script holds up to 16; another script's id, or a freed one,
 reads nothing. Tracers are saved with their script, hits included. Tracer and query ids come from one
 counter, so they never meet.</li>
 <li><strong>Each machine traces its own world;</strong> nothing is sent.</li>
 <li>Left out of UZDoom's <code>LineTrace</code>: <code>TRF_BLOCKSELF</code>'s test of <code>BLOCKASPLAYER</code>, a flag FUA doesn't have,
-and the portal count, as FUA has no line portals.</li>
+and the portal count.</li>
 </ul>
 <h2 id="tracer-rules">Tracer rules</h2>
 <p><code>fua_Trace</code> is ZScript's <code>LineTracer.Trace</code>: a trace from a map point along a direction (any length, made

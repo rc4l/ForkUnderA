@@ -6,6 +6,7 @@
 #include "d_player.h"
 #include "a_action.h"
 #include "p_local.h"
+#include "features/portals/portalcross.h"	// [Doruk-Aksoy] things made and put beside an actor through an interactive portal
 #include "a_action.h"
 #include "p_pspr.h"
 #include "gstrings.h"
@@ -261,7 +262,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_LightningZap)
 	{
 		deltaZ = -10*FRACUNIT;
 	}
-	mo = Spawn(lightning, self->x+((pr_zap()-128)*self->radius/256), 
+	mo = P_SpawnBeside(self, lightning, self->x+((pr_zap()-128)*self->radius/256),
 		self->y+((pr_zap()-128)*self->radius/256), 
 		self->z+deltaZ, ALLOW_REPLACE);
 	if (mo)

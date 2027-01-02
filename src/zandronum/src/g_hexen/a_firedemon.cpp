@@ -2,6 +2,7 @@
 #include "actor.h"
 #include "info.h"
 #include "p_local.h"
+#include "features/portals/portalcross.h"	// [Doruk-Aksoy] things made and put beside an actor through an interactive portal
 #include "s_sound.h"
 #include "p_enemy.h"
 #include "a_action.h"
@@ -58,7 +59,7 @@ void A_FiredSpawnRock (AActor *actor)
 	x = (int)(actor->x + ((pr_firedemonrock() - 128) << 12));
 	y = (int)(actor->y + ((pr_firedemonrock() - 128) << 12));
 	z = (int)(actor->z + ( pr_firedemonrock() << 11));
-	mo = Spawn (rtype, x, y, z, ALLOW_REPLACE);
+	mo = P_SpawnBeside (actor, rtype, x, y, z, ALLOW_REPLACE);
 	if (mo)
 	{
 		// [BB] Clients spawn these on their own. In order to prevent the 

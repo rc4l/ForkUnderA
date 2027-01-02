@@ -2,6 +2,7 @@
 #include "actor.h"
 #include "info.h"
 #include "p_local.h"
+#include "features/portals/portalcross.h"	// [Doruk-Aksoy] things made and put beside an actor through an interactive portal
 #include "s_sound.h"
 #include "p_enemy.h"
 #include "features/net-snapshot/capture.h"	// [Kaori-Chani] ServerPlaysActorSound
@@ -74,9 +75,10 @@ void A_Fire(AActor *self, int height)
 
 	an = dest->angle >> ANGLETOFINESHIFT;
 
-	self->SetOrigin (dest->x + FixedMul (24*FRACUNIT, finecosine[an]),
-					 dest->y + FixedMul (24*FRACUNIT, finesine[an]),
-					 dest->z + height);
+	fixed_t x = dest->x + FixedMul (24*FRACUNIT, finecosine[an]);
+	fixed_t y = dest->y + FixedMul (24*FRACUNIT, finesine[an]);
+	P_PortalOffset (dest->x, dest->y, x, y);
+	self->SetOrigin (x, y, dest->z + height);
 
 	// [BC] Tell clients of the fire update.
 	if ( NETWORK_GetState( ) == NETSTATE_SERVER )
@@ -174,9 +176,10 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_VileAttack)
 	if (fire != NULL)
 	{
 		// move the fire between the vile and the player
-		fire->SetOrigin (target->x - FixedMul (24*FRACUNIT, finecosine[an]),
-						 target->y - FixedMul (24*FRACUNIT, finesine[an]),
-						 target->z);
+		fixed_t x = target->x - FixedMul (24*FRACUNIT, finecosine[an]);
+		fixed_t y = target->y - FixedMul (24*FRACUNIT, finesine[an]);
+		P_PortalOffset (target->x, target->y, x, y);
+		fire->SetOrigin (x, y, target->z);
 		
 		// [BC] Tell clients of the fire update.
 		if ( NETWORK_GetState( ) == NETSTATE_SERVER )

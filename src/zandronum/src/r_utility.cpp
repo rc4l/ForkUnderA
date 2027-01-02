@@ -34,6 +34,7 @@
 #include "features/handoff/effects.h"   // [rc4l] QueuedForHandoff
 #include <math.h>
 #include <cstdint>   // [Doruk-Aksoy] int64_t
+#include <vector>
 
 #include "templates.h"
 #include "doomdef.h"
@@ -79,6 +80,8 @@
 #include "features/viewsetup/computation/viewsetup_compute.h"   // [Doruk-Aksoy] the view angles
 #include "features/viewsetup/viewsetup.h"   // [Doruk-Aksoy] the main view a +CAMFOLLOWSPLAYER camera takes
 #include "features/telemetry/telemetry.h"   // [Doruk-Aksoy] startup step timing
+#include "features/portals/computation/portalcross_compute.h"   // [Doruk-Aksoy] ComputeUnitsToRaw
+#include "features/portals/computation/portalviewpath_compute.h"   // [Doruk-Aksoy] the view through line portals
 #include "features/reverse-gravity/reversegravity.h"   // [MGOOOOOO] FlipRoll, a reversed camera's upside-down view
 EXTERN_CVAR(Int, fua_debug_ticfrac)
 EXTERN_CVAR(Int, fua_debug_viewyaw)
@@ -113,6 +116,12 @@ bool r_liveInterpolated;   // [rc4l] the last R_SetupFrame moved the live game, 
 static FCRandom rr_torchflicker ("TorchFlicker");   // [rc4l] rr_: streams only the renderer draws from, never the game
 static FRandom rr_hom;
 static bool NoInterpolateView;
+// [Doruk-Aksoy] features/portals: the line portals the camera named by id went through since its last view.
+static zx::portaltable::PortalViewPath g_viewPath;
+static unsigned int g_viewPathId;
+// [Doruk-Aksoy] features/portals: the portal the last frame's chase view stood past, NULL none.
+static const line_t *g_chasePortal;
+static bool g_viewCrossing;
 
 // PUBLIC DATA DEFINITIONS -------------------------------------------------
 
@@ -617,10 +626,32 @@ static void R_InterpolateView (const zx::gamecopy::PlayerRecord *player, const z
 		iview->oviewpitch = iview->nviewpitch;
 		iview->oviewangle = iview->nviewangle;
 		iview->oviewoffset = iview->nviewoffset;
+		g_viewPath.Clear ();
 	}
-	viewx = iview->oviewx + FixedMul (frac, iview->nviewx - iview->oviewx);
-	viewy = iview->oviewy + FixedMul (frac, iview->nviewy - iview->oviewy);
-	viewz = iview->oviewz + FixedMul (frac, iview->nviewz - iview->oviewz);
+	// [Doruk-Aksoy] features/portals: a view that went through line portals follows them, both its ends carried to the side it is on now.
+	fixed_t oldz = iview->oviewz, newz = iview->nviewz;
+	angle_t oldangle = iview->oviewangle, newangle = iview->nviewangle;
+	g_viewCrossing = false;
+	static const std::vector<zx::portaltable::PortalViewCrossing> noCrossings;
+	const std::vector<zx::portaltable::PortalViewCrossing> &crossings = iview->ViewId == g_viewPathId ? g_viewPath.Show () : noCrossings;
+	if (!crossings.empty ())
+	{
+		const zx::portaltable::PortalViewSpan span = zx::portaltable::ComputePortalViewSpan (FIXED2DBL (iview->oviewx), FIXED2DBL (iview->oviewy),
+			FIXED2DBL (iview->nviewx), FIXED2DBL (iview->nviewy), crossings, FIXED2DBL (frac));
+		viewx = fixed_t::FromRaw (zx::portaltable::ComputeUnitsToRaw (span.x));
+		viewy = fixed_t::FromRaw (zx::portaltable::ComputeUnitsToRaw (span.y));
+		oldz += fixed_t::FromRaw (zx::portaltable::ComputeUnitsToRaw (span.oldDz));
+		newz += fixed_t::FromRaw (zx::portaltable::ComputeUnitsToRaw (span.newDz));
+		oldangle += span.oldTurn;
+		newangle += span.newTurn;
+		g_viewCrossing = true;
+	}
+	else
+	{
+		viewx = iview->oviewx + FixedMul (frac, iview->nviewx - iview->oviewx);
+		viewy = iview->oviewy + FixedMul (frac, iview->nviewy - iview->oviewy);
+	}
+	viewz = oldz + FixedMul (frac, newz - oldz);
 	const zx::gamecopy::ActorRecord *body = player != NULL ? zx::gamecopy::Record(player->mo) : NULL;
 	if (player != NULL &&
 		!(player->cheats & CF_INTERPVIEW) &&
@@ -647,7 +678,7 @@ static void R_InterpolateView (const zx::gamecopy::PlayerRecord *player, const z
 		// [rc4l] features/handoff: beside a running tic the copy is a tic behind, so the turn of the ticcmds built since it was taken is added, or the view would snap back each tic.
 		int pendingYaw = 0, pendingPitch = 0;
 		if (zx::handoff::TicInFlight ()) Net_PendingLocalTurn (zx::gamecopy::CopyTic (), pendingYaw, pendingPitch);
-		viewangle = iview->nviewangle + (LocalViewAngle & 0xFFFF0000) + pendingYaw;
+		viewangle = newangle + (LocalViewAngle & 0xFFFF0000) + pendingYaw;
 
 		fixed_t delta = player->centering ? 0 : -(signed)(LocalViewPitch & 0xFFFF0000) - pendingPitch;
 		// [MGOOOOOO] features/reverse-gravity: a reversed body's limits turn over, its own down keeping the down limit.
@@ -687,7 +718,7 @@ static void R_InterpolateView (const zx::gamecopy::PlayerRecord *player, const z
 		// signed int32 before the now-64-bit FixedMul, or a right turn (huge unsigned delta)
 		// zero-extends and the view overshoots -- the "+right spins faster than +left" bug.
 		// See features/fixed64/computation/angle_interp_compute.h.
-		viewangle = zx::InterpolateAngleBAM (iview->oviewangle, iview->nviewangle, (int64_t)(frac));
+		viewangle = zx::InterpolateAngleBAM (oldangle, newangle, (int64_t)(frac));
 	}
 	
 	// [Doruk-Aksoy] uzdoom@9f9c1eb18a: then the view angles, turning between tics for a camera that is no player or one whose action asked to.
@@ -712,6 +743,19 @@ void R_ResetViewInterpolation ()
 	// [rc4l] features/handoff: the view's interpolation is the main thread's, so a tic on its own thread resets it in the handoff.
 	if (zx::handoff::QueuedForHandoff ({ [](intptr_t, intptr_t) { R_ResetViewInterpolation (); }, 0, 0 })) return;
 	NoInterpolateView = true;
+}
+
+void R_AddViewCrossing (unsigned int id, const zx::portaltable::PortalViewCrossing &crossing)
+{
+	if (id == 0) return;
+	if (id != g_viewPathId) g_viewPath.Clear ();
+	g_viewPathId = id;
+	g_viewPath.Add (crossing);
+}
+
+unsigned int R_CrossingViewer ()
+{
+	return g_viewCrossing ? g_viewPathId : 0;
 }
 
 //==========================================================================
@@ -859,6 +903,7 @@ void R_SetupFrameFromRecord (int record, bool interpolateLive)
 	unsigned int newblend;
 	InterpolationViewer *iview;
 	bool usingFreeChasecam = false; // [AK]
+	angle_t chaseTurn = 0;	// [Doruk-Aksoy] features/portals: what a chase view past a portal is turned by
 
 	// [RH] Use camera instead of viewplayer; the fill gave a player without one its body.
 	const int camIndex = (player != NULL && zx::gamecopy::Record(player->mo) == actorRec) ? player->camera : zx::gamecopy::IndexOf(actorRec);
@@ -886,6 +931,7 @@ void R_SetupFrameFromRecord (int record, bool interpolateLive)
 		iview->oviewpitch = iview->nviewpitch;
 		iview->oviewangle = iview->nviewangle;
 		iview->oviewoffset = iview->nviewoffset;
+		if (iview->ViewId == g_viewPathId) g_viewPath.Advance ();
 	}
 
 	// [BB] consoleplayer should be able to toggle the chase cam.
@@ -902,6 +948,12 @@ void R_SetupFrameFromRecord (int record, bool interpolateLive)
 		iview->nviewz = source->chaseZ;
 		viewsector = source->chaseSector;
 		r_showviewer = true;
+		// [Doruk-Aksoy] features/portals: a chase view does not follow its actor's path, so one through a portal is not interpolated.
+		if (iview->ViewId == g_viewPathId && !g_viewPath.Show ().empty ()) NoInterpolateView = true;
+		// [Doruk-Aksoy] Nor is one that came to stand past another portal than the last frame's.
+		if (source->chasePortal != g_chasePortal) NoInterpolateView = true;
+		g_chasePortal = source->chasePortal;
+		chaseTurn = source->chaseTurn;
 
 		// [AK] Check if we're supposed to be using the free chasecam.
 		usingFreeChasecam = FreeChasecam::IsBeingUsed();
@@ -949,7 +1001,7 @@ void R_SetupFrameFromRecord (int record, bool interpolateLive)
 	}
 
 	// [AK] If we're using the free chasecam, use our own angle instead of the actor's who we're spying.
-	iview->nviewangle = usingFreeChasecam ? FreeChasecam::cameraAngle : base.yaw;
+	iview->nviewangle = (usingFreeChasecam ? FreeChasecam::cameraAngle : base.yaw) + chaseTurn;
 
 	// [Doruk-Aksoy] uzdoom@a1a916a823: a +CAMFOLLOWSPLAYER camera takes the player's last main view, or their body's view, uninterpolated, its own view angles still on top.
 	const zx::gamecopy::ActorRecord *const body = me != NULL ? zx::gamecopy::Record(me->mo) : NULL;
@@ -980,6 +1032,7 @@ void R_SetupFrameFromRecord (int record, bool interpolateLive)
 	}
 	if (follow != zx::viewsetup::kCamOwnView)
 	{
+		if (iview->ViewId == g_viewPathId) g_viewPath.Clear ();
 		iview->oviewx = iview->nviewx; iview->oviewy = iview->nviewy; iview->oviewz = iview->nviewz;
 		iview->oviewangle = iview->nviewangle; iview->oviewpitch = iview->nviewpitch;
 		viewsector = R_PointInSubsector(iview->nviewx, iview->nviewy)->sector;

@@ -3,6 +3,7 @@
 #include "m_random.h"
 #include "a_action.h"
 #include "p_local.h"
+#include "features/portals/portalcross.h"	// [Doruk-Aksoy] things made and put beside an actor through an interactive portal
 #include "p_enemy.h"
 #include "s_sound.h"
 #include "a_strifeglobal.h"
@@ -106,7 +107,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_EntityDeath)
 	fixed_t SpawnZ = spot->z + (self->tracer? 70*FRACUNIT : 0);
 	
 	an = self->angle >> ANGLETOFINESHIFT;
-	second = Spawn("EntitySecond", SpawnX + FixedMul (secondRadius, finecosine[an]),
+	second = P_SpawnBeside(spot, "EntitySecond", SpawnX + FixedMul (secondRadius, finecosine[an]),
 		SpawnY + FixedMul (secondRadius, finesine[an]), SpawnZ, ALLOW_REPLACE);
 	second->CopyFriendliness(self, true);
 	//second->target = self->target;
@@ -120,7 +121,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_EntityDeath)
 		SERVERCOMMANDS_SpawnMissile( second );
 
 	an = (self->angle + ANGLE_90) >> ANGLETOFINESHIFT;
-	second = Spawn("EntitySecond", SpawnX + FixedMul (secondRadius, finecosine[an]),
+	second = P_SpawnBeside(spot, "EntitySecond", SpawnX + FixedMul (secondRadius, finecosine[an]),
 		SpawnY + FixedMul (secondRadius, finesine[an]), SpawnZ, ALLOW_REPLACE);
 	second->CopyFriendliness(self, true);
 	//second->target = self->target;
@@ -133,7 +134,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_EntityDeath)
 		SERVERCOMMANDS_SpawnMissile( second );
 
 	an = (self->angle - ANGLE_90) >> ANGLETOFINESHIFT;
-	second = Spawn("EntitySecond", SpawnX + FixedMul (secondRadius, finecosine[an]),
+	second = P_SpawnBeside(spot, "EntitySecond", SpawnX + FixedMul (secondRadius, finecosine[an]),
 		SpawnY + FixedMul (secondRadius, finesine[an]), SpawnZ, ALLOW_REPLACE);
 	second->CopyFriendliness(self, true);
 	//second->target = self->target;

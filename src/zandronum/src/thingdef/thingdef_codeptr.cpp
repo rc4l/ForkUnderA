@@ -67,6 +67,7 @@
 #include "features/reverse-gravity/reversegravity.h"	// [MGOOOOOO] a half-turned caller's spawns and shots
 #include "i_system.h"
 #include "p_local.h"
+#include "features/portals/portalcross.h"	// [Doruk-Aksoy] things made and put beside an actor through an interactive portal
 #include "c_console.h"
 #include "doomerrors.h"
 #include "a_sharedglobal.h"
@@ -1239,7 +1240,9 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_JumpIfCloser)
 	else
 	{
 		// Does the player aim at something that can be shot?
-		P_BulletSlope(self, &target);
+		FTranslatedLineTarget aimed;
+		P_BulletSlope(self, &aimed, ALF_PORTALRESTRICT);
+		target = aimed;
 	}
 	DoJumpIfCloser(target, PUSH_PARAMINFO);
 }
@@ -1517,6 +1520,15 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_CallSpecial)
 	ACTION_SET_RESULT(res);
 }
 
+// [Doruk-Aksoy] A shooter put beside itself, past an interactive portal there, while its missile spawns or its rail fires.
+static void OffsetShooter(AActor *self, fixed_t dx, fixed_t dy)
+{
+	fixed_t x = self->x + dx, y = self->y + dy;
+	P_PortalOffset(self->x, self->y, x, y);
+	self->x = x;
+	self->y = y;
+}
+
 //==========================================================================
 //
 // The ultimate code pointer: Fully customizable missiles!
@@ -1592,34 +1604,36 @@ static void ZX_SpawnProjectile( AActor *self, const PClass *ti, fixed_t SpawnHei
 			fixed_t x = FixedMul(Spawnofs_XY, finecosine[ang]);	// [Doruk-Aksoy] uzdoom: a fractional offset
 			fixed_t y = FixedMul(Spawnofs_XY, finesine[ang]);
 			fixed_t z = zx::reversegravity::SpawnRise (self, SpawnHeight + self->GetBobOffset() + (self->player? self->player->crouchoffset : 0), ti) - 32*FRACUNIT;
+			const fixed_t homeX = self->x, homeY = self->y;
 
 			switch (aimmode)
 			{
 			case 0:
 			default:
 				// same adjustment as above (in all 3 directions this time) - for better aiming!
-				self->x += x;
-				self->y += y;
+				OffsetShooter(self, x, y);
 				self->z += z;
 				zx::cells::Refresh (self);	// [Doruk-Aksoy] features/blockmap-filter: offset without relinking while the missile spawns
 				missile = P_SpawnMissileXYZ(self->x, self->y, self->z + 32*FRACUNIT, self, ref, ti, false);
-				self->x -= x;
-				self->y -= y;
+				self->x = homeX;
+				self->y = homeY;
 				self->z -= z;
 				zx::cells::Refresh (self);	// [Doruk-Aksoy] features/blockmap-filter: back
 				break;
 
 			case 1:
-				missile = P_SpawnMissileXYZ(self->x+x, self->y+y, self->z + zx::reversegravity::SpawnRise (self, self->GetBobOffset() + SpawnHeight, ti), self, ref, ti, false);
+				x += homeX;
+				y += homeY;
+				P_PortalOffset(homeX, homeY, x, y);
+				missile = P_SpawnMissileXYZ(x, y, self->z + zx::reversegravity::SpawnRise (self, self->GetBobOffset() + SpawnHeight, ti), self, ref, ti, false);
 				break;
 
 			case 2:
-				self->x += x;
-				self->y += y;
+				OffsetShooter(self, x, y);
 				zx::cells::Refresh (self);	// [Doruk-Aksoy] features/blockmap-filter: offset without relinking while the missile spawns
 				missile = P_SpawnMissileAngleZSpeed(self, self->z + zx::reversegravity::SpawnRise (self, self->GetBobOffset() + SpawnHeight, ti), ti, self->angle, 0, GetDefaultByType(ti)->Speed, self, false);
- 				self->x -= x;
-				self->y -= y;
+				self->x = homeX;
+				self->y = homeY;
 				zx::cells::Refresh (self);	// [Doruk-Aksoy] features/blockmap-filter: back
 
 				flags |= CMF_ABSOLUTEPITCH;
@@ -1798,14 +1812,23 @@ struct BulletMissile
 // taking the puff as the pointers its flags name, a stand-in puff destroyed, and the missile then sent.
 //
 //==========================================================================
-static void AimBulletMissile(AActor *proj, AActor *puff, int flags, bool standIn, bool customBulletAttack)
+static void AimBulletMissile(AActor *proj, AActor *puff, const FTranslatedLineTarget &hit, angle_t shotAngle, int shotPitch, int flags, bool standIn, bool customBulletAttack)
 {
 	if (proj != NULL && puff != NULL)
 	{
 		// [MGOOOOOO] features/sticky: one stuck where it spawned stays as the stick placed it.
 		if (!zx::sticky::Stuck(proj))
 		{
-			A_Face(proj, puff, 0, 0, 0, 0, FAF_BOTTOM);
+			// [Doruk-Aksoy] features/portals: a puff past a portal is not where the missile sees it, so it keeps the shot's own aim, as in UZDoom.
+			if (hit.unlinked)
+			{
+				proj->angle = shotAngle;
+				proj->pitch = shotPitch;
+			}
+			else
+			{
+				A_Face(proj, puff, 0, 0, 0, 0, FAF_BOTTOM);
+			}
 			const angle_t an = proj->angle >> ANGLETOFINESHIFT;
 			const angle_t pitch = (angle_t)(proj->pitch) >> ANGLETOFINESHIFT;
 			const fixed_t flat = FixedMul(proj->Speed, finecosine[pitch]);
@@ -1829,16 +1852,15 @@ static void AimBulletMissile(AActor *proj, AActor *puff, int flags, bool standIn
 // SpawnHeight, turned to the bullet's puff or to a stand-in puff where the bullet would have landed.
 //
 //==========================================================================
-static void FireCustomBulletMissile(AActor *self, const PClass *missile, fixed_t height, fixed_t offsetXY, AActor *puff,
-	angle_t pangle, int slope, fixed_t range, const PClass *pufftype, int flags, int laflags)
+static void FireCustomBulletMissile(AActor *self, const PClass *missile, fixed_t height, fixed_t offsetXY, AActor *puff, FTranslatedLineTarget &hit,
+	angle_t pangle, int slope, int aimSlope, fixed_t range, const PClass *pufftype, int flags, int laflags)
 {
 	const angle_t side = (pangle - ANGLE_90) >> ANGLETOFINESHIFT;
 	const fixed_t homeX = self->x, homeY = self->y;
 	// [MGOOOOOO] features/reverse-gravity: a half-turned shooter's side offset turns over with it, and its height hangs the missile under its top.
 	offsetXY = zx::reversegravity::BodyAxis (self, offsetXY);
 	// [Doruk-Aksoy] The shooter stands at the offset only while the missile spawns, as UZDoom's SetXYZ does.
-	self->x += FixedMul(offsetXY, finecosine[side]);
-	self->y += FixedMul(offsetXY, finesine[side]);
+	OffsetShooter(self, FixedMul(offsetXY, finecosine[side]), FixedMul(offsetXY, finesine[side]));
 	AActor *proj = P_SpawnMissileAngleZSpeed(self, self->z + zx::reversegravity::SpawnRise (self, self->GetBobOffset() + height, missile), missile, self->angle, 0,
 		GetDefaultByType(missile)->Speed, self, false, false);
 	self->x = homeX;
@@ -1847,13 +1869,13 @@ static void FireCustomBulletMissile(AActor *self, const PClass *missile, fixed_t
 		return;
 	const bool standIn = (puff == NULL);
 	if (standIn)
-		puff = P_LineAttack(self, pangle, range, slope, 0, NAME_Hitscan, pufftype, laflags | LAF_NOINTERACT);
+		puff = P_LineAttack(self, pangle, range, slope, 0, NAME_Hitscan, pufftype, laflags | LAF_NOINTERACT, &hit);
 	if (puff == NULL)
 	{
 		zx::netreplication::SendSpawnedMissile(proj);
 		return;
 	}
-	AimBulletMissile(proj, puff, flags, standIn, true);
+	AimBulletMissile(proj, puff, hit, pangle, aimSlope, flags, standIn, true);
 }
 
 enum CBA_Flags
@@ -1932,9 +1954,10 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_CustomBulletAttack)
 			if (!(Flags & CBAF_NORANDOM))
 				damage *= ((pr_cabullet()%3)+1);
 
-			AActor *puff = P_LineAttack(self, angle, Range, slope, damage, NAME_Hitscan, pufftype, laflags);
+			FTranslatedLineTarget hit;
+			AActor *puff = P_LineAttack(self, angle, Range, slope, damage, NAME_Hitscan, pufftype, laflags, &hit);
 			if (Missile != NULL && !zx::net::InClientMode())
-				FireCustomBulletMissile(self, Missile, SpawnHeight, SpawnOfsXY, puff, angle, slope, Range, pufftype, Flags, laflags);
+				FireCustomBulletMissile(self, Missile, SpawnHeight, SpawnOfsXY, puff, hit, angle, slope, bslope, Range, pufftype, Flags, laflags);
 		}
     }
 }
@@ -2056,7 +2079,7 @@ enum FB_Flags
 // bullet's puff, or to a stand-in puff where the bullet would have landed (uzdoom@376c9b0306).
 //
 //==========================================================================
-static void FireBulletMissile(AActor *self, const BulletMissile &missile, AActor *puff, int bangle,
+static void FireBulletMissile(AActor *self, const BulletMissile &missile, AActor *puff, FTranslatedLineTarget &hit, int bangle,
 	fixed_t range,
 	const PClass *pufftype, int flags, int laflags)
 {
@@ -2071,8 +2094,8 @@ static void FireBulletMissile(AActor *self, const BulletMissile &missile, AActor
 	const bool standIn = (puff == NULL);
 	if (standIn)
 		puff = P_LineAttack(self, bangle, range, missile.slope, 0, NAME_Hitscan, pufftype,
-			laflags | LAF_NOINTERACT);
-	AimBulletMissile(proj, puff, flags, standIn, false);
+			laflags | LAF_NOINTERACT, &hit);
+	AimBulletMissile(proj, puff, hit, bangle, missile.slope, flags, standIn, false);
 }
 
 // [BB] This functions is needed to keep code duplication at a minimum while applying the spread power.
@@ -2097,8 +2120,9 @@ void A_FireBulletsHelper ( AActor *self,
 		if (!(Flags & FBF_NORANDOM))
 			damage *= ((pr_cwbullet()%3)+1);
 
-		AActor *puff = P_LineAttack(self, bangle, Range, bslope, damage, NAME_Hitscan, PuffType, laflags);
-		FireBulletMissile(self, missile, puff, bangle, Range, PuffType, Flags, laflags);
+		FTranslatedLineTarget hit;
+		AActor *puff = P_LineAttack(self, bangle, Range, bslope, damage, NAME_Hitscan, PuffType, laflags, &hit);
+		FireBulletMissile(self, missile, puff, hit, bangle, Range, PuffType, Flags, laflags);
 	}
 	else 
 	{
@@ -2113,9 +2137,10 @@ void A_FireBulletsHelper ( AActor *self,
 			if (!(Flags & FBF_NORANDOM))
 				damage *= ((pr_cwbullet()%3)+1);
 
-			AActor *puff = P_LineAttack(self, angle, Range, slope, damage, NAME_Hitscan, PuffType, laflags);
+			FTranslatedLineTarget hit;
+			AActor *puff = P_LineAttack(self, angle, Range, slope, damage, NAME_Hitscan, PuffType, laflags, &hit);
 			// [Doruk-Aksoy] Each missile leaves along the shooter's own aim, as UZDoom's do.
-			FireBulletMissile(self, missile, puff, bangle, Range, PuffType, Flags, laflags);
+			FireBulletMissile(self, missile, puff, hit, bangle, Range, PuffType, Flags, laflags);
 		}
 	}
 }
@@ -2288,7 +2313,7 @@ void A_FireCustomMissileHelper ( AActor * self,
 								 const PClass * ti,
 								 const angle_t Angle,
 								 const INTBOOL AimAtAngle,
-								 AActor *&linetarget,
+								 FTranslatedLineTarget &linetarget,
 								 const INTBOOL NoAutoAim,			// [rc4l] A_FireProjectile FPF_NOAUTOAIM
 								 const INTBOOL TransferTranslation )	// [rc4l] A_FireProjectile FPF_TRANSFERTRANSLATION
 {
@@ -2300,7 +2325,7 @@ void A_FireCustomMissileHelper ( AActor * self,
 	// automatic handling of seeker missiles
 	if (misl)
 	{
-		if (linetarget && misl->flags2&MF2_SEEKERMISSILE) misl->tracer=linetarget;
+		if (linetarget.Seekable() && misl->flags2&MF2_SEEKERMISSILE) misl->tracer=linetarget;
 		if (!AimAtAngle && !zx::sticky::Stuck (misl))	// [MGOOOOOO] features/sticky: one stuck where it spawned stays as the stick placed it
 		{
 			// This original implementation is to aim straight ahead and then offset
@@ -2364,7 +2389,7 @@ static void ZX_FireProjectile( AActor *self, const PClass *ti, const angle_t Ang
 
 	player_t *player=self->player;
 	AWeapon * weapon=player->ReadyWeapon;
-	AActor *linetarget;
+	FTranslatedLineTarget linetarget;
 
 	// [rc4l] uzdoom@bc206f21a -- only use ammo when called from a weapon, not when an actor
 	// state or an inventory item calls this. ACTION_CALL_FROM_WEAPON() reads CallingState and
@@ -2508,7 +2533,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_CustomPunch)
 
 	angle_t 	angle;
 	int 		pitch;
-	AActor *	linetarget;
+	FTranslatedLineTarget linetarget;
 	int			actualdamage;
 
 	// [BC] Weapons are handled by the server.
@@ -2567,7 +2592,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_CustomPunch)
 		// [rc4l] uzdoom@fd354dbe9: CPF_NOTURN keeps the attacker's facing.
 		if (!(flags & CPF_NOTURN))
 		{
-			self->angle = self->AngleTo(linetarget);
+			self->angle = linetarget.AngleFrom(self);
 		}
 
 		if (flags & CPF_PULLIN) self->flags |= MF_JUSTATTACKED;
@@ -2709,7 +2734,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_CustomRailgun)
 	if(Range==0) Range=8192*FRACUNIT;
 	if(Sparsity==0) Sparsity=1.0;
 
-	AActor *linetarget;
+	FTranslatedLineTarget linetarget;
 
 	fixed_t saved_x = self->x;
 	fixed_t saved_y = self->y;
@@ -2759,8 +2784,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_CustomRailgun)
 			// Tricky: We must offset to the angle of the current position
 			// but then change the angle again to ensure proper aim.
 			// [Doruk-Aksoy] The fine index of the angle, as uzdoom@671291227e's float angles have it: the whole angle read far past the tables.
-			self->x += Spawnofs_XY * finecosine[self->angle >> ANGLETOFINESHIFT];
-			self->y += Spawnofs_XY * finesine[self->angle >> ANGLETOFINESHIFT];
+			OffsetShooter(self, Spawnofs_XY * finecosine[self->angle >> ANGLETOFINESHIFT], Spawnofs_XY * finesine[self->angle >> ANGLETOFINESHIFT]);
 			zx::cells::Refresh (self);	// [Doruk-Aksoy] features/blockmap-filter: offset without relinking while the rail fires
 			Spawnofs_XY = 0;
 			self->angle = self->AngleTo(self->target, -FixedMul(self->target->velx, VelEffect), -FixedMul(self->target->vely, VelEffect));
@@ -3471,7 +3495,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SpawnItem)
 	if ( NETWORK_ShouldActorNotBeSpawned ( self, missile ) )
 		return;
 
-	AActor * mo = Spawn( missile, 
+	AActor * mo = P_SpawnBeside(self, missile,
 					self->x + FixedMul(distance, finecosine[self->angle>>ANGLETOFINESHIFT]), 
 					self->y + FixedMul(distance, finesine[self->angle>>ANGLETOFINESHIFT]), 
 					zx::reversegravity::SpawnZ (self, self->GetBobOffset() + zheight, missile), ALLOW_REPLACE);	// [MGOOOOOO] hung under a reversed caller's top
@@ -3575,7 +3599,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SpawnItemEx)
 
 	const zx::netsnapshot::ShotOptions shot( !!( flags & SIXF_NOUNLAGGED ),
 		!!( flags & SIXF_UNLAGDEATH ));
-	AActor *mo = Spawn(missile, x, y, zx::reversegravity::SpawnZ (self, self->GetBobOffset() + zofs, missile), ALLOW_REPLACE);	// [MGOOOOOO] hung under a reversed caller's top
+	AActor *mo = P_SpawnBeside(self, missile, x, y, zx::reversegravity::SpawnZ (self, self->GetBobOffset() + zofs, missile), ALLOW_REPLACE);	// [MGOOOOOO] hung under a reversed caller's top
 	bool res = InitSpawnedItem(self, mo, flags);
 	ACTION_SET_RESULT(res);	// for an inventory item's use state
 	if (res)
@@ -4668,7 +4692,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SpawnDebris)
 	
 	for (i = 0; i < GetDefaultByType(debris)->health; i++)
 	{
-		mo = Spawn(debris, self->x+((pr_spawndebris()-128)<<12),
+		mo = P_SpawnBeside(self, debris, self->x+((pr_spawndebris()-128)<<12),
 			self->y + ((pr_spawndebris()-128)<<12), 
 			self->z + (pr_spawndebris()*self->height/256+self->GetBobOffset()), ALLOW_REPLACE);
 		if (mo)
@@ -5012,6 +5036,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SpawnParticle)
 		return;
 	particle->x += self->x;
 	particle->y += self->y;
+	P_PortalOffset(self->x, self->y, particle->x, particle->y);
 	particle->z += self->z + self->GetBobOffset();
 }
 
@@ -5295,7 +5320,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_Burst)
 	// [MGOOOOOO] features/net-snapshot: another player's pieces come here as the server's own, by their records.
 	for (i = zx::netsnapshot::ServerPlaysPlayerStates(self) ? -1 : MAX (24, numChunks + i); i >= 0; i--)
 	{
-		mo = Spawn(chunk,
+		mo = P_SpawnBeside(self, chunk,
 			self->x + (((pr_burst()-128)*self->radius)>>7),
 			self->y + (((pr_burst()-128)*self->radius)>>7),
 			self->z + (pr_burst()*self->height/255 + self->GetBobOffset()), ALLOW_REPLACE);
@@ -5942,7 +5967,9 @@ bool zx::decorateuzdoom::CheckIfTargetInLOS(AActor *self, angle_t fov, int flags
 	else
 	{
 		// Does the player aim at something that can be shot?
-		P_AimLineAttack(self, self->angle, MISSILERANGE, &target, (flags & JLOSF_NOAUTOAIM) ? ANGLE_1/2 : 0);
+		FTranslatedLineTarget aimed;
+		P_AimLineAttack(self, self->angle, MISSILERANGE, &aimed, (flags & JLOSF_NOAUTOAIM) ? ANGLE_1/2 : 0, ALF_PORTALRESTRICT);
+		target = aimed;
 		
 		if (!target) return false;
 
@@ -6418,7 +6445,9 @@ bool zx::decorateuzdoom::CheckBlock(AActor *self, int flags, int ptr, double xof
 	const int pointFlags = ((flags & kCbfAbsolutePos) ? kGzfAbsolutePos : 0) | ((flags & kCbfAbsoluteAngle) ? kGzfAbsoluteAng : 0);
 	double x, y;
 	ComputeGetZAtPoint(FIXED2DBL(mobj->x), FIXED2DBL(mobj->y), ANGLE2DBL(self->angle), xofs, yofs, angle, pointFlags, &x, &y);
-	const fixed_t nx = FLOAT2FIXED(x), ny = FLOAT2FIXED(y);
+	fixed_t nx = FLOAT2FIXED(x), ny = FLOAT2FIXED(y);
+	if (!(flags & kCbfAbsolutePos))
+		P_PortalOffset(mobj->x, mobj->y, nx, ny);
 	const fixed_t nz = (flags & kCbfAbsolutePos) ? FLOAT2FIXED(zofs) : mobj->z + FLOAT2FIXED(zofs);
 	const fixed_t ox = mobj->x, oy = mobj->y, oz = mobj->z;
 
@@ -7846,6 +7875,7 @@ void A_Weave(AActor *self, int xyspeed, int zspeed, fixed_t xydist, fixed_t zdis
 		{
 			self->UnlinkFromWorld ();
 			self->flags |= MF_NOBLOCKMAP;
+			P_PortalOffset (self->x, self->y, newX, newY);
 			self->x = newX;
 			self->y = newY;
 			self->LinkToWorld ();
@@ -7987,6 +8017,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_WolfAttack)
 		
 		dx += FixedMul(self->target->radius, finecosine[angle>>ANGLETOFINESHIFT]);
 		dy += FixedMul(self->target->radius, finesine[angle>>ANGLETOFINESHIFT]);
+		P_PortalOffset(self->target->x, self->target->y, dx, dy);
 
 		int damage = flags & WAF_NORANDOM ? maxdamage : (1 + (pr_cabullet() % maxdamage));
 		if (dist >= pointblank)
@@ -8512,7 +8543,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_SpawnObject)
 	const fixed_t dy = FixedMul(xofs, finesine[fan]) + FixedMul(yofs, finecosine[fan]);
 
 	// [Doruk-Aksoy] UZDoom's MBF21_SpawnObject: the offset is from the spawner's drawn feet, its floorclip and bob taken in.
-	AActor *mo = Spawn(type, self->x + dx, self->y + dy, zx::reversegravity::SpawnZ (self, self->GetBobOffset() + zofs, type), ALLOW_REPLACE);	// [MGOOOOOO] hung under a reversed caller's top
+	AActor *mo = P_SpawnBeside(self, type, self->x + dx, self->y + dy, zx::reversegravity::SpawnZ (self, self->GetBobOffset() + zofs, type), ALLOW_REPLACE);	// [MGOOOOOO] hung under a reversed caller's top
 	if (mo == NULL)
 		return;
 
@@ -8590,8 +8621,9 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_MonsterProjectile)
 
 	// [Doruk-Aksoy] Sideways, as cf04ebb774 fixed the weapon version to, where UZDoom's monster one still offsets forward.
 	const int oan = (self->angle - ANGLE_90) >> ANGLETOFINESHIFT;
-	mo->SetOrigin(mo->x + FixedMul(hoffset, finecosine[oan]),
-		mo->y + FixedMul(hoffset, finesine[oan]), mo->z + voffset);
+	fixed_t besideX = mo->x + FixedMul(hoffset, finecosine[oan]), besideY = mo->y + FixedMul(hoffset, finesine[oan]);
+	P_PortalOffset(mo->x, mo->y, besideX, besideY);
+	mo->SetOrigin(besideX, besideY, mo->z + voffset);
 
 	// Always set the tracer to the target so seeker missiles can home in later.
 	mo->tracer = self->target;
@@ -8959,7 +8991,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AInventory, A_WeaponProjectile)
 	angle = zx::reversegravity::BodyTurn (self, angle);
 	pitch = zx::reversegravity::BodyAxis (self, pitch);
 	const int oan = (self->angle - ANGLE_90) >> ANGLETOFINESHIFT;
-	AActor *linetarget;
+	FTranslatedLineTarget linetarget;
 	// Don't tell clients to spawn the missile yet; that happens after the adjustments below.
 	AActor *mo = P_SpawnPlayerMissile(self, FixedMul(hoffset, finecosine[oan]), FixedMul(hoffset, finesine[oan]), voffset, type, self->angle + angle, &linetarget, NULL, false, true, false);
 	if (mo == NULL)
@@ -8976,7 +9008,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AInventory, A_WeaponProjectile)
 	}
 
 	// tracer = the player's autoaim target, so the missile can seek later
-	mo->tracer = linetarget;
+	mo->tracer = linetarget.Seekable();
 
 	if ( NETWORK_GetState( ) == NETSTATE_SERVER )
 		SERVERCOMMANDS_SpawnMissileExact( mo );
@@ -9045,7 +9077,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AInventory, A_WeaponMeleeAttack)
 	// slight angle randomization; a vanillaism from the reference implementation
 	angle_t attackangle = self->angle + (pr_mbf21.Random2() << 18);
 
-	AActor *linetarget;
+	FTranslatedLineTarget linetarget;
 	// [Doruk-Aksoy] UZDoom's MBF21_WeaponMeleeAttack: aimed 20 past the hit range (MELEEDELTA) and in 3D.
 	const int slope = (int)P_AimLineAttack(self, attackangle, range + 20*FRACUNIT, &linetarget, 0, ALF_CHECK3D);
 	P_LineAttack(self, attackangle, range, slope, damage, NAME_Melee, NAME_BulletPuff, LAF_ISMELEEATTACK, &linetarget);
@@ -9057,7 +9089,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AInventory, A_WeaponMeleeAttack)
 		S_Sound (self, CHAN_WEAPON, hitsound, 1, ATTN_NORM, true);	// [rc4l] Inform the clients.
 
 	// turn to face the target
-	self->angle = self->AngleTo(linetarget);
+	self->angle = linetarget.AngleFrom(self);
 
 	if ( NETWORK_GetState( ) == NETSTATE_SERVER )
 		SERVERCOMMANDS_SetThingAngle( self );

@@ -277,7 +277,7 @@ bool CheckIfExitIsGood (AActor *self, level_info_t *info)
 //
 //============================================================================
 
-bool P_ActivateLine (line_t *line, AActor *mo, int side, int activationType)
+bool P_ActivateLine (line_t *line, AActor *mo, int side, int activationType, const FPortalPos *from)
 {
 	int lineActivation;
 	INTBOOL repeat;
@@ -292,7 +292,7 @@ bool P_ActivateLine (line_t *line, AActor *mo, int side, int activationType)
 	if ( GAMEMODE_IsHandledSpecial (mo, line->special) == false )
 		return false;
 
-	if (!P_TestActivateLine (line, mo, side, activationType))
+	if (!P_TestActivateLine (line, mo, side, activationType, from))
 	{
 		return false;
 	}
@@ -372,7 +372,7 @@ bool P_ActivateLine (line_t *line, AActor *mo, int side, int activationType)
 //
 //============================================================================
 
-bool P_TestActivateLine (line_t *line, AActor *mo, int side, int activationType)
+bool P_TestActivateLine (line_t *line, AActor *mo, int side, int activationType, const FPortalPos *from)
 {
  	int lineActivation = line->activation;
 
@@ -412,7 +412,7 @@ bool P_TestActivateLine (line_t *line, AActor *mo, int side, int activationType)
 	}
 	if (activationType == SPAC_Use || activationType == SPAC_UseBack)
 	{
-		if (!P_CheckSwitchRange(mo, line, side))
+		if (!P_CheckSwitchRange(mo, line, side, from))
 		{
 			return false;
 		}

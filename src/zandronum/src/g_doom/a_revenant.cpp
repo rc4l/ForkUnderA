@@ -5,6 +5,7 @@
 #include "m_random.h"
 #include "s_sound.h"
 #include "p_local.h"
+#include "features/portals/portalcross.h"	// [Doruk-Aksoy] things made and put beside an actor through an interactive portal
 #include "p_enemy.h"
 #include "gstrings.h"
 #include "a_action.h"
@@ -37,8 +38,10 @@ DEFINE_ACTION_FUNCTION(AActor, A_SkelMissile)
 
 	if (missile != NULL)
 	{
-		missile->x += missile->velx;
-		missile->y += missile->vely;
+		fixed_t x = missile->x + missile->velx, y = missile->y + missile->vely;
+		P_PortalOffset (missile->x, missile->y, x, y);
+		missile->x = x;
+		missile->y = y;
 		zx::cells::Refresh (missile);	// [Doruk-Aksoy] features/blockmap-filter: moved without relinking
 		missile->tracer = self->target;
 
@@ -75,7 +78,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_Tracer)
 	// [BC] Don't tell clients to spawn this puff.
 	P_SpawnPuff (self, PClass::FindClass(NAME_BulletPuff), self->x, self->y, self->z, 0, 3, 0, NULL, false);
 		
-	smoke = Spawn ("RevenantTracerSmoke", self->x - self->velx,
+	smoke = P_SpawnBeside (self, "RevenantTracerSmoke", self->x - self->velx,
 		self->y - self->vely, self->z, ALLOW_REPLACE);
 	
 	smoke->velz = FRACUNIT;

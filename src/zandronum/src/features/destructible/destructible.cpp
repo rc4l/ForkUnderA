@@ -239,7 +239,7 @@ bool ExplosionBlocked(Vec3 pt, Vec3 check, sector_t *checksector)
 	}
 	FTraceResults res;
 	return Trace(ToFixed(check.x), ToFixed(check.y), ToFixed(check.z), checksector, ToFixed(v.x), ToFixed(v.y),
-		ToFixed(v.z), ToFixed(dst), 0, ML_BLOCKEVERYTHING, NULL, res);
+		ToFixed(v.z), ToFixed(dst), 0, ML_BLOCKEVERYTHING, NULL, res, TRACE_PortalRestrict);	// [Doruk-Aksoy] features/portals: both points are on this side
 }
 
 // [Doruk-Aksoy] A point at or past the blast's reach takes no damage whatever happens next, so it is dropped before its sight trace; the nearest point within reach is kept the same.

@@ -6,6 +6,7 @@
 #include "d_player.h"
 #include "a_action.h"
 #include "p_local.h"
+#include "features/portals/portalcross.h"	// [Doruk-Aksoy] things made and put beside an actor through an interactive portal
 #include "p_pspr.h"
 #include "gstrings.h"
 #include "a_hexenglobal.h"
@@ -144,7 +145,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_FSwordFlames)
 		fixed_t x = self->x+((pr_fswordflame()-128)<<12);
 		fixed_t y = self->y+((pr_fswordflame()-128)<<12);
 		fixed_t z = self->z+((pr_fswordflame()-128)<<11);
-		Spawn ("FSwordFlame", x, y, z, ALLOW_REPLACE);
+		P_SpawnBeside (self, "FSwordFlame", x, y, z, ALLOW_REPLACE);
 	}
 }
 

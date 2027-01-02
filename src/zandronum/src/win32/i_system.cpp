@@ -93,6 +93,7 @@
 #include "features/wad-folders/zx_folderpicker.h" // [rc4l] the welcome dialog's Add WAD folder
 #include "features/wad-folders/zx_wadfolders.h"
 #include "features/iwad-startup/computation/iwadstartup_compute.h" // [rc4l] kIwadPickRescan
+#include "features/config-import/zx_configimport.h" // [Doruk-Aksoy] the import section of a first launch
 #include <string>
 #include "v_palette.h"
 #include "stats.h"
@@ -1104,6 +1105,67 @@ static void WelcomeAddWadFolder(HWND hDlg)
 	EndDialog( hDlg, zx::kIwadPickRescan );
 }
 
+// [Doruk-Aksoy] Takes the import section out, moving what is under it up and the window's bottom with it.
+static void WelcomeHideImport( HWND hDlg )
+{
+	RECT units = { 0, 0, 0, 52 };
+	MapDialogRect( hDlg, &units );
+	for ( int id = IDC_WELCOME_IMPORTGROUP; id <= IDC_WELCOME_IMPORTNOTE; ++id ) ShowWindow( GetDlgItem( hDlg, id ), SW_HIDE );
+	const int under[] = { IDC_DONTASKIWAD, IDC_WELCOME_SHIFTLABEL, IDOK, IDCANCEL };
+	for ( int id : under )
+	{
+		RECT box;
+		GetWindowRect( GetDlgItem( hDlg, id ), &box );
+		MapWindowPoints( NULL, hDlg, (POINT *)&box, 2 );
+		SetWindowPos( GetDlgItem( hDlg, id ), NULL, box.left, box.top - units.bottom, 0, 0, SWP_NOSIZE | SWP_NOZORDER );
+	}
+	RECT window;
+	GetWindowRect( hDlg, &window );
+	SetWindowPos( hDlg, NULL, window.left, window.top + units.bottom / 2, window.right - window.left, window.bottom - window.top - units.bottom, SWP_NOZORDER );
+}
+
+// [Doruk-Aksoy] Lists the other ports' inis, or leaves only the note of what an import just brought.
+static void WelcomeInitImport( HWND hDlg )
+{
+	SetDlgItemText( hDlg, IDC_WELCOME_IMPORTNOTE, zx::configimport::StartupNote( ).c_str( ));
+	if ( !zx::configimport::StartupHasSection( ))
+	{
+		const int controls[] = { IDC_WELCOME_IMPORTLIST, IDC_WELCOME_IMPORTBROWSE, IDC_WELCOME_IMPORT };
+		if ( zx::configimport::StartupNote( ).empty( )) WelcomeHideImport( hDlg );
+		else for ( int id : controls ) EnableWindow( GetDlgItem( hDlg, id ), FALSE );
+		return;
+	}
+	const std::vector<zx::configimport::FoundIni> &inis = zx::configimport::StartupInis( );
+	for ( const zx::configimport::FoundIni &ini : inis )
+		SendDlgItemMessage( hDlg, IDC_WELCOME_IMPORTLIST, CB_ADDSTRING, 0, (LPARAM)zx::configimport::ComputeIniLabel( ini, 34 ).c_str( ));
+	SendDlgItemMessage( hDlg, IDC_WELCOME_IMPORTLIST, CB_SETCURSEL, 0, 0 );
+	EnableWindow( GetDlgItem( hDlg, IDC_WELCOME_IMPORT ), !inis.empty( ));
+	if ( inis.empty( )) SetDlgItemText( hDlg, IDC_WELCOME_IMPORTNOTE, "None found; browse to the port's folder." );
+}
+
+// [Doruk-Aksoy] The dialog opens again after an import, showing the imported renderer and any IWADs in the imported folders.
+static void WelcomeImport( HWND hDlg, bool browse )
+{
+	std::string path, note;
+	if ( browse )
+	{
+		if ( !zx::configimport::PickIni( hDlg, path, note ))
+		{
+			if ( !note.empty( )) SetDlgItemText( hDlg, IDC_WELCOME_IMPORTNOTE, note.c_str( ));
+			return;
+		}
+	}
+	else
+	{
+		const LRESULT picked = SendDlgItemMessage( hDlg, IDC_WELCOME_IMPORTLIST, CB_GETCURSEL, 0, 0 );
+		const std::vector<zx::configimport::FoundIni> &inis = zx::configimport::StartupInis( );
+		if (( picked < 0 ) || ( (size_t)picked >= inis.size( ))) return;
+		path = inis[picked].path;
+	}
+	if ( zx::configimport::ImportAtStartup( path, note )) EndDialog( hDlg, zx::kIwadPickRescan );
+	else SetDlgItemText( hDlg, IDC_WELCOME_IMPORTNOTE, note.c_str( ));
+}
+
 // [Doruk-Aksoy] The welcome dialog's renderer radios and the vid_backend value each stands for, Vulkan's first as the default.
 static const struct { int radio, backend; } kWelcomeRadios[] = {
 	{ IDC_WELCOME_VULKAN, zx::hwrender::kVidBackendVulkan },
@@ -1188,6 +1250,8 @@ BOOL CALLBACK IWADBoxCallback(HWND hDlg, UINT message, WPARAM wParam, LPARAM lPa
 			SendMessage(ctrl, LB_SETITEMDATA, i, (LPARAM)i);
 		}
 
+		WelcomeInitImport(hDlg);
+
 		// Select the current IWAD in the list.
 		SendMessage(ctrl, LB_SETCURSEL, DefaultWad, 0);
 		SetFocus(ctrl);
@@ -1220,6 +1284,10 @@ BOOL CALLBACK IWADBoxCallback(HWND hDlg, UINT message, WPARAM wParam, LPARAM lPa
 		else if (LOWORD(wParam) == IDC_WELCOME_WADFOLDER)
 		{
 			WelcomeAddWadFolder(hDlg);
+		}
+		else if (LOWORD(wParam) == IDC_WELCOME_IMPORT || LOWORD(wParam) == IDC_WELCOME_IMPORTBROWSE)
+		{
+			WelcomeImport(hDlg, LOWORD(wParam) == IDC_WELCOME_IMPORTBROWSE);
 		}
 		else if(LOWORD(wParam) == IDC_WELCOME_COMPAT)
 		{

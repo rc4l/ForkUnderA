@@ -43,6 +43,8 @@
 #include <vector>
 #include <cstdint>
 #include "features/blockmap-filter/computation/cellarrays_compute.h" // [Doruk-Aksoy] zx::cells::ThingEntry
+#include "features/portals/computation/portaleye_compute.h" // [Doruk-Aksoy] the portal a move crossed
+#include "features/portals/portalcross.h" // [Doruk-Aksoy] FPortalPos
 #include "features/compat-rules/computation/compatrules_compute.h" // [Doruk-Aksoy] ComputeVanillaPointOnLineSide
 
 #define STEEPSLOPE		46342	// [RH] Minimum floorplane.c value for walking
@@ -157,7 +159,8 @@ enum EPuffFlags
 };
 
 // [BC] Added bTellClientToSpawn.
-AActor *P_SpawnPuff (AActor *source, const PClass *pufftype, fixed_t x, fixed_t y, fixed_t z, angle_t dir, int updown, int flags = 0, AActor *vict = NULL, bool bTellClientToSpawn = true);
+// [Doruk-Aksoy] features/portals: `shotfrom` is where the shot came from as the puff sees it, when that is not where its source stands.
+AActor *P_SpawnPuff (AActor *source, const PClass *pufftype, fixed_t x, fixed_t y, fixed_t z, angle_t dir, int updown, int flags = 0, AActor *vict = NULL, bool bTellClientToSpawn = true, const fixedvec2 *shotfrom = NULL);
 // [Kaori-Chani] features/net-snapshot: these return the actor they spawn, for step 3's cosmetic
 // capture; every existing caller ignores it, so behaviour is unchanged.
 AActor	*P_SpawnBlood (fixed_t x, fixed_t y, fixed_t z, angle_t dir, int damage, AActor *originator);
@@ -187,7 +190,7 @@ void P_DieFromSpawn (AActor *mo);
 AActor *P_SpawnPlayerMissile (AActor* source, const PClass *type);
 AActor *P_SpawnPlayerMissile (AActor *source, const PClass *type, angle_t angle, bool bSpawnSound = true );
 AActor *P_SpawnPlayerMissile (AActor *source, fixed_t x, fixed_t y, fixed_t z, const PClass *type, angle_t angle, 
-							  AActor **pLineTarget = NULL, AActor **MissileActor = NULL, bool nofreeaim = false, bool bSpawnSound = true, bool bSpawnOnClient = true);
+							  struct FTranslatedLineTarget *pLineTarget = NULL, AActor **MissileActor = NULL, bool nofreeaim = false, bool bSpawnSound = true, bool bSpawnOnClient = true);
 
 // [BB]
 inline void P_SpawnPlayerMissileWithPossibleSpread (AActor* source, const PClass *type)
@@ -431,6 +434,8 @@ class FPathTraverse
 	unsigned int intercept_count;
 	fixed_t maxfrac;
 	unsigned int count;
+	fixed_t startfrac;	// [Doruk-Aksoy] features/portals: where on the trace it starts, past what a portal's near side covered
+	const line_t *skipline;	// [Doruk-Aksoy] the line such a trace comes out of, NULL none
 	// [MGOOOOOO] When true, thing intercepts are generated against each actor's attack radius
 	// (ProjectilePassRadius) instead of its movement radius. Only attack traces set this.
 	bool usePassWidth;
@@ -440,6 +445,7 @@ class FPathTraverse
 	void AddLineIntercepts(int bx, int by);
 	void AddThingIntercepts(int bx, int by, FBlockThingsIterator &it, bool compatible);
 	void AddPaddedThingIntercepts(FBlockThingsIterator &it);
+	void Walk(int flags);	// [Doruk-Aksoy] collects the trace's intercepts from startfrac on
 public:
 
 	intercept_t *Next();
@@ -447,6 +453,8 @@ public:
 	FPathTraverse(fixed_t x1, fixed_t y1, fixed_t x2, fixed_t y2, int flags, bool usePassWidth = false, fixed_t padRadius = 0);
 	~FPathTraverse();
 	const divline_t &Trace() const { return trace; }
+	// [Doruk-Aksoy] features/portals: goes on past a passable portal line met from its front, `pos` carried along; false for any other intercept.
+	bool PortalRelocate(const intercept_t *in, int flags, FPortalPos &pos);
 };
 
 
@@ -511,6 +519,9 @@ struct FCheckPosition
 	// blockmap iterator that is currently walking it is exactly the hazard the RIP_EXPLODE
 	// path avoids. The mover applies it once, after the move (features/ripper).
 	bool			RipStatePending;
+	// [Doruk-Aksoy] features/portals: the last P_TryMove went through a line portal, and what it did to the move.
+	bool			portalcrossed;
+	zx::portaltable::PortalMove	portalmove;
 
 	FCheckPosition(bool rip=false)
 	{
@@ -519,6 +530,7 @@ struct FCheckPosition
 		PushTime = 0;
 		FromPMove = false;
 		RipStatePending = false;
+		portalcrossed = false;
 		hardblocker = NULL;
 		ceilingline = floorline = refusedline = NULL;
 		refusedheadon = 0;
@@ -582,7 +594,23 @@ void	P_FindFloorCeiling (AActor *actor, int flags=0);
 
 bool	P_ChangeSector (sector_t* sector, int crunch, int amt, int floorOrCeil, bool isreset);
 
-fixed_t P_AimLineAttack (AActor *t1, angle_t angle, fixed_t distance, AActor **pLineTarget = NULL, fixed_t vrange=0, int flags = 0, AActor *target=NULL, AActor *friender=NULL);
+// [Doruk-Aksoy] uzdoom FTranslatedLineTarget: what an aim or attack found, with where it was fired from and how it was turned as the target sees it past a line portal.
+struct FTranslatedLineTarget
+{
+	AActor *linetarget;
+	fixed_t x, y;	// the attack's start on the target's side, set when unlinked
+	angle_t turn;	// how far the portals turned the attack
+	bool unlinked;	// it went through a portal
+
+	FTranslatedLineTarget(AActor *target = NULL) : linetarget(target), x(0), y(0), turn(0), unlinked(false) {}
+	operator AActor *() const { return linetarget; }
+	AActor *operator->() const { return linetarget; }
+	AActor *Seekable() const { return unlinked ? NULL : linetarget; }	// what a seeker may home in on, no target in another place
+	angle_t Turned(angle_t angle) const { return angle + turn; }	// an angle of the attacker's on the target's side
+	angle_t AttackAngle(const AActor *source) const;	// from the attacker to the target, on the target's side
+	angle_t AngleFrom(const AActor *source) const { return AttackAngle(source) - turn; }	// where the attacker turns to face it
+};
+fixed_t P_AimLineAttack (AActor *t1, angle_t angle, fixed_t distance, FTranslatedLineTarget *pLineTarget = NULL, fixed_t vrange=0, int flags = 0, AActor *target=NULL, AActor *friender=NULL);
 
 enum	// P_AimLineAttack flags
 {
@@ -599,6 +627,8 @@ enum	// P_AimLineAttack flags
 	// [Kaori-Chani] The aim of a missile, which leaves from the shooter's body, not where their
 	// screen showed them (UNLAGGED_Reconcile).
 	ALF_MISSILEAIM = 128,
+	// [Doruk-Aksoy] features/portals: aims through no line portal, for a caller that keeps only the target and would take it for near.
+	ALF_PORTALRESTRICT = 256,
 };
 
 enum	// P_LineAttack flags
@@ -610,12 +640,13 @@ enum	// P_LineAttack flags
 	LAF_NOINTERACT = 8,
 };
 
-AActor *P_LineAttack (AActor *t1, angle_t angle, fixed_t distance, int pitch, int damage, FName damageType, const PClass *pufftype, int flags = 0, AActor **victim = NULL, int *actualdamage = NULL);
-AActor *P_LineAttack (AActor *t1, angle_t angle, fixed_t distance, int pitch, int damage, FName damageType, FName pufftype, int flags = 0, AActor **victim = NULL, int *actualdamage = NULL);
+AActor *P_LineAttack (AActor *t1, angle_t angle, fixed_t distance, int pitch, int damage, FName damageType, const PClass *pufftype, int flags = 0, FTranslatedLineTarget *victim = NULL, int *actualdamage = NULL);
+AActor *P_LineAttack (AActor *t1, angle_t angle, fixed_t distance, int pitch, int damage, FName damageType, FName pufftype, int flags = 0, FTranslatedLineTarget *victim = NULL, int *actualdamage = NULL);
 AActor *P_LinePickActor (AActor *t1, angle_t angle, fixed_t distance, int pitch, DWORD actorMask, DWORD wallMask);
 void	P_TraceBleed (int damage, fixed_t x, fixed_t y, fixed_t z, AActor *target, angle_t angle, int pitch);
 void	P_TraceBleed (int damage, AActor *target, angle_t angle, int pitch);
 void	P_TraceBleed (int damage, AActor *target, AActor *missile);		// missile version
+void	P_TraceBleed (int damage, const FTranslatedLineTarget &target, AActor *source);	// [Doruk-Aksoy] of an attack through a portal as well
 void	P_TraceBleed (int damage, AActor *target);		// random direction version
 bool	P_HitFloor (AActor *thing);
 // [Doruk-Aksoy] uzdoom@12d1afcc4e: P_HitWater's flags, and ours for a splash a client makes for itself and nobody is sent.
@@ -671,7 +702,7 @@ bool	P_CheckMissileSpawn (AActor *missile, fixed_t maxdist, bool bExplode = true
 void	P_PlaySpawnSound(AActor *missile, AActor *spawner);
 
 // [RH] Position the chasecam
-void	P_AimCamera (AActor *t1, fixed_t &x, fixed_t &y, fixed_t &z, sector_t *&sec);
+void	P_AimCamera (AActor *t1, fixed_t &x, fixed_t &y, fixed_t &z, sector_t *&sec, struct FTraceResults &trace);	// [Doruk-Aksoy] trace: how its way from the actor went, through portals too
 
 // [RH] Means of death
 enum
@@ -736,7 +767,8 @@ extern FBlockNode**		blocklinks; 	// for thing chains
 // P_INTER
 //
 void P_TouchSpecialThing (AActor *special, AActor *toucher);
-int  P_DamageMobj (AActor *target, AActor *inflictor, AActor *source, int damage, FName mod, int flags=0);
+int  P_DamageMobj (AActor *target, AActor *inflictor, AActor *source, int damage, FName mod, int flags=0, angle_t angle=0);	// [Doruk-Aksoy] angle: DMG_USEANGLE's
+int  P_DamageLineTarget (const FTranslatedLineTarget &target, AActor *inflictor, AActor *source, int damage, FName mod, int flags=0);	// [Doruk-Aksoy] thrust along the attack
 bool P_TriggerPainChance (AActor *target, FName mod, bool forcedPain, bool sends, FName stateType = NAME_None, bool *felt = NULL);	// [Doruk-Aksoy] features/decorate-methods and features/tic-pain
 void P_PoisonMobj (AActor *target, AActor *inflictor, AActor *source, int damage, int duration, int period, FName type);
 bool P_GiveBody (AActor *actor, int num, int max=0);
@@ -756,9 +788,10 @@ enum EDmgFlags
 	DMG_PLAYERATTACK = 32,
 	DMG_FOILINVUL = 64,
 	// [rc4l] uzdoom@d1dc6fd59 and c01d1a800: two of the three reserved values are now used, at the
-	// numbers they were reserved for. 512 stays free for DMG_USEANGLE.
+	// numbers they were reserved for.
 	DMG_FOILBUDDHA = 128,
 	DMG_NO_PROTECT = 256,
+	DMG_USEANGLE = 512,		// [Doruk-Aksoy] the thrust takes P_DamageMobj's angle, not the way from the attacker
 	DMG_NO_PAIN = 1024,		// skip the victim's pain state entirely (uzdoom p_local.h)
 };
 

@@ -32,9 +32,7 @@ floors, and the mirrors and portals beyond it. Portals nest to `r_portal_recursi
 mirrors to `r_mirror_recursions`, counted together, where UZDoom's one `r_portal_recursions` limits both; past its limit a
 window is black. The view fog's centre moves through it with the eye. The player's view, a skybox and those through
 mirrors and other line portals show it; a stacked view and a camera texture do not, and with ray-traced mirrors a
-portal's view shows no mirrors. Nothing crosses it: every
-line portal is capped at visual (`kLinePortalTypeSupported`), so later steps raise the cap as they make each type
-work. Line_SetPortalTarget points one at another line, or at none, when its wall shows again. A server sends each
+portal's view shows no mirrors. Line_SetPortalTarget points one at another line, or at none, when its wall shows again. A server sends each
 retarget as its own line family (`kLinePortalTarget`, `SVC2_FUASETLINEPORTALTARGET`), a late joiner included, and the
 client applies it with `P_SetLinePortalDestination`, so `P_LinePortalMove` gives where a portal leads now on every
 machine, a polyobject's moved line included, since it reads both lines' vertices each call.
@@ -71,6 +69,52 @@ line's second vertex, and raised by the floors' or ceilings' difference for a fl
 
 The turn comes from the two lines' directions in doubles (exact for parallel and square lines), and is also what
 `mAngleDiff` holds.
+
+## Crossing a line portal
+
+A teleport line portal (Line_SetPortal type 1) is drawn as a visual one is, and things go through it, as in UZDoom's
+`P_TryMove`. An interactive one (type 2) also lets shots, aim and offsets through (below).
+`ComputeLinePortalTypeSupported` is the strongest type a game plays: interactive, to which linked portals fall back,
+but visual in a netgame, whose clients don't predict a crossing yet. There things walk over the line into
+the space behind it, as before. A save takes its portals' types from the map as this build sets it up
+(`ComputeLoadedLinePortal`), so one from a build that only drew them crosses them too.
+
+- `P_CheckPosition` lists the passable portal lines a move touches (`portalhit`, beside `spechit`), and the floors and
+  ceilings on each one's far side narrow the move (`P_CheckPastPortals`). A one-sided destination is opened in a copy of
+  its line, since the renderer may be reading the line itself.
+- `P_TryMove` takes a move that goes in at a portal's front to its far side (`P_CrossLinePortal`): position, height,
+  facing and velocity, the nearest portal first and one a move. A thing in the way there blocks the move. The lines touched
+  on the near side aren't activated, as in UZDoom.
+- `FCheckPosition::portalcrossed` tells whoever moves in steps, who turn what is left of the move (`P_TurnPastPortal`):
+  `P_XYMovement`, a monster's `P_Move` and the fast projectile, which UZDoom's keeps going the old way.
+- A use goes on past a portal (`FPathTraverse::PortalRelocate`). Lines there are activated, and their switch range judged,
+  from where the user would stand (`FPortalPos`).
+- The view between two tics follows its camera through each portal (`computation/portalviewpath_compute`), and the body it
+  has already sent ahead isn't drawn until the next tic. A chase camera's view jumps instead.
+- A polyobject's portal line passes over things that fit on both its sides. Its one-sided lines let things through.
+- Sight and `P_OldTryMove` (the old-movement compatibility) don't go through.
+
+## Shots and offsets through a portal
+
+As in UZDoom, `Trace` and `P_AimLineAttack` go through teleport and interactive portals alike, while a position worked out
+from an actor's goes through interactive ones alone. Monsters don't see through either.
+
+- `Trace` goes on past a portal line met from its front between the floors and ceilings on both its sides
+  (`ComputeShotOpensPortal`), the whole ray carried over. `FTraceResults` gives the ray as the hit's side has it (`SrcX` to
+  `Vz`), how far it was turned (`PortalTurn`) and whether it went through any (`unlinked`), so whoever places something
+  along a shot reads those, never the ray it asked for. `TRACE_PortalRestrict` keeps to this side.
+- `FTranslatedLineTarget` (`p_local.h`) is what an aim or a line attack hit, with where the shot came from as the target
+  sees it. `AngleFrom` turns an attacker to it, and `AttackAngle` is the way the hit pushes it. UZDoom turns a puncher the far side's
+  way at a turned portal; ours faces them to the target as they see it. `Seekable` is NULL past a portal, since a missile
+  would seek the wrong way.
+- Damage through a portal pushes along the shot (`DMG_USEANGLE`), not away from the shooter's place.
+- A rail's trail is a stretch on each side (`FRailSegment`, `ComputeRailAdvance`).
+- `P_PortalOffset` moves a place beside an actor through the interactive portals between them, and `P_SpawnBeside` spawns
+  there: missiles' spawn offsets, `A_SpawnItemEx` and its like, `A_Warp`, puffs and blood backed off a hit, trails, fogs,
+  attached lights and every particle's step. Velocities aren't turned, as in UZDoom.
+- Noise goes on into the sector a teleport or interactive portal leads to (`P_PortalSoundSector`).
+- A chase camera stands past a portal behind the player and looks back through its turn (`ViewSource::chaseTurn`).
+- Bots' paths, wall jumps and the blast check of destructible geometry keep to this side.
 
 ## What changed against the actor model
 
@@ -141,6 +185,14 @@ linked portals handle those in their own step.
 - `features/gamecopy`, `sv_commands.cpp`, `features/net-snapshot/capture.cpp` and `ghostactor.cpp`,
   `mcp_rpc.cpp` (`world.skybox`, `world.portals`): the default skybox and each plane's slot.
 - `p_udmf.cpp` `ParsePortalPlaneKey`: the UDMF keys.
+- `p_map.cpp`: `PIT_CheckLine`, `P_CheckPosition` and `P_TryMove` for the crossing, `P_UseTraverse` and `P_NoWayTraverse` for
+  uses. `p_maputl.cpp`: `FPathTraverse::PortalRelocate`. `p_mobj.cpp`, `p_enemy.cpp`, `g_shared/a_fastprojectile.cpp`:
+  `P_TurnPastPortal`. `p_spec.cpp`, `p_switch.cpp`: the position a use comes from. `po_man.cpp` `CheckMobjBlocking`.
+- `p_trace.cpp`: `OpensIntoPortal`, `EnterLinePortal`. `p_map.cpp`: `aim_t`, `ShotPoint`, `P_LineAttack`, `P_RailAttack`,
+  `P_AimCamera`. `p_maputl.cpp` `AddThingIntercepts`: things past a portal count from it on. `p_interaction.cpp`: the
+  push. `p_enemy.cpp` `P_RecursiveSound`. `p_effect.cpp`: the rail's trail and particles. `features/gamecopy` `TakeViewSource`.
+- `r_utility.cpp`: `R_AddViewCrossing`, sent from the tic by `portalcross.cpp`, `R_InterpolateView` along the path and
+  `R_CrossingViewer`, which `features/sprites` `ViewRejects` leaves out.
 - `actionspecials.h`: Line_SetPortalTarget (107), Line_SetPortal (156) and Line_QuickPortal (301).
 - `p_lnspec.cpp` `LS_Line_SetPortalTarget`: `P_ChangePortal`. `g_game.cpp` `GAME_ResetMap`: `P_ResetLinePortals`, each
   portal back to where map setup left it. Both tell `zx::netreplication::TouchRetargetedLine` of each line they changed.
@@ -149,7 +201,14 @@ linked portals handle those in their own step.
 
 ## Tests
 
-- `computation/portals_compute_test.cpp`.
+- `computation/portals_compute_test.cpp`, `portaleye_compute_test.cpp`, `portalcross_compute_test.cpp`,
+  `portalshot_compute_test.cpp` and `portalviewpath_compute_test.cpp`.
+- `tools/fuactl/scenarios/lineportalcross.mjs`: movers, missiles, a monster and a use through teleport portals, tic by tic
+  against UZDoom.
+- `tools/fuactl/scenarios/lineportalshoot.mjs`: bullets, rails, punches, aim, noise, sight and offsets through interactive
+  portals, each against UZDoom.
+- `tools/fuactl/scenarios/lineportalview.mjs`: the frames drawn while the player crosses, and the pictures from just before
+  a portal against those from behind where it leads.
 - `portaltarget_wire_nettest.cpp`: the retarget's wire command.
 - `tools/fuactl/scenarios/portaltable.mjs`: each portal form in one map, judged by `world.portals`, and a save
   round trip.

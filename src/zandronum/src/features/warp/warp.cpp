@@ -7,6 +7,7 @@
 
 #include "actor.h"
 #include "p_local.h"
+#include "features/portals/portalcross.h"	// [Doruk-Aksoy] things made and put beside an actor through an interactive portal
 #include "sv_commands.h"
 #include "features/net-replication/actorstate.h"
 #include "features/smooth-steps/smoothsteps.h"
@@ -46,7 +47,11 @@ bool ThingWarp(AActor *caller, AActor *reference, fixed_t xofs, fixed_t yofs, fi
 		FIXED2DBL(reference->height), FIXED2DBL(reference->radius), heightOffset, radiusOffset);
 
 	if (!plan.absolute)
-		caller->SetOrigin(reference->x + Units(plan.dx), reference->y + Units(plan.dy), plan.toFloor ? reference->z : reference->z + Units(plan.dz));
+	{
+		fixed_t x = reference->x + Units(plan.dx), y = reference->y + Units(plan.dy);
+		P_PortalOffset(reference->x, reference->y, x, y);
+		caller->SetOrigin(x, y, plan.toFloor ? reference->z : reference->z + Units(plan.dz));
+	}
 	else
 		caller->SetOrigin(Units(plan.dx), Units(plan.dy), Units(plan.dz));
 	// [Doruk-Aksoy] The floor is the one under the new spot, so it is read after the move links the caller there.

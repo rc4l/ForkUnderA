@@ -24,7 +24,7 @@ void A_FAxeCheckReadyG (AActor *actor);
 void A_FAxeCheckUpG (AActor *actor);
 void A_FAxeAttack (AActor *actor);
 
-extern void AdjustPlayerAngle (AActor *pmo, AActor *linetarget);
+extern void AdjustPlayerAngle (AActor *pmo, const FTranslatedLineTarget &linetarget);
 
 // The Fighter's Axe --------------------------------------------------------
 
@@ -193,7 +193,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_FAxeAttack)
 	player_t *player;
 	AWeapon *weapon;
 	const PClass *pufftype;
-	AActor *linetarget;
+	FTranslatedLineTarget linetarget;
 
 	if (NULL == (player = self->player))
 	{
@@ -228,7 +228,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_FAxeAttack)
 			{
 				if (linetarget->flags3&MF3_ISMONSTER || linetarget->player)
 				{
-					P_ThrustMobj (linetarget, angle, power);
+					P_ThrustMobj (linetarget, linetarget.Turned (angle), power);
 				}
 				AdjustPlayerAngle (pmo, linetarget);
 
@@ -238,14 +238,14 @@ DEFINE_ACTION_FUNCTION(AActor, A_FAxeAttack)
 					P_LineAttack (pmo, angle + ( ANGLE_45 / 3 ), AXERANGE, slope, damage, NAME_Melee, pufftype, true);
 					if (linetarget->flags3&MF3_ISMONSTER || linetarget->player)
 					{
-						P_ThrustMobj (linetarget, angle + ( ANGLE_45 / 3 ), power);
+						P_ThrustMobj (linetarget, linetarget.Turned (angle + ( ANGLE_45 / 3 )), power);
 					}
 					AdjustPlayerAngle (pmo, linetarget);
 
 					P_LineAttack (pmo, angle - ( ANGLE_45 / 3 ), AXERANGE, slope, damage, NAME_Melee, pufftype, true);
 					if (linetarget->flags3&MF3_ISMONSTER || linetarget->player)
 					{
-						P_ThrustMobj (linetarget, angle - ( ANGLE_45 / 3 ), power);
+						P_ThrustMobj (linetarget, linetarget.Turned (angle - ( ANGLE_45 / 3 )), power);
 					}
 					AdjustPlayerAngle (pmo, linetarget);
 				}
@@ -263,7 +263,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_FAxeAttack)
 			{
 				if (linetarget->flags3&MF3_ISMONSTER)
 				{
-					P_ThrustMobj (linetarget, angle, power);
+					P_ThrustMobj (linetarget, linetarget.Turned (angle), power);
 				}
 				AdjustPlayerAngle (pmo, linetarget);
 
@@ -273,14 +273,14 @@ DEFINE_ACTION_FUNCTION(AActor, A_FAxeAttack)
 					P_LineAttack (pmo, angle + ( ANGLE_45 / 3 ), AXERANGE, slope, damage, NAME_Melee, pufftype, true);
 					if (linetarget->flags3&MF3_ISMONSTER || linetarget->player)
 					{
-						P_ThrustMobj (linetarget, angle + ( ANGLE_45 / 3 ), power);
+						P_ThrustMobj (linetarget, linetarget.Turned (angle + ( ANGLE_45 / 3 )), power);
 					}
 					AdjustPlayerAngle (pmo, linetarget);
 
 					P_LineAttack (pmo, angle - ( ANGLE_45 / 3 ), AXERANGE, slope, damage, NAME_Melee, pufftype, true);
 					if (linetarget->flags3&MF3_ISMONSTER || linetarget->player)
 					{
-						P_ThrustMobj (linetarget, angle - ( ANGLE_45 / 3 ), power);
+						P_ThrustMobj (linetarget, linetarget.Turned (angle - ( ANGLE_45 / 3 )), power);
 					}
 					AdjustPlayerAngle (pmo, linetarget);
 				}

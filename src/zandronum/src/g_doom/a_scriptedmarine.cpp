@@ -303,7 +303,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_M_Saw)
 	if (self->CheckMeleeRange ())
 	{
 		angle_t 	angle;
-		AActor		*linetarget;
+		FTranslatedLineTarget linetarget;
 
 		damage *= (pr_m_saw()%10+1);
 		angle = self->angle + (pr_m_saw.Random2() << 18);
@@ -320,7 +320,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_M_Saw)
 		S_Sound (self, CHAN_WEAPON, hitsound, 1, ATTN_NORM, true);	// [BC] Inform the clients.
 			
 		// turn to face target
-		angle = self->AngleTo(linetarget);
+		angle = linetarget.AngleFrom(self);
 		if (angle - self->angle > ANG180)
 		{
 			if (angle - self->angle < (angle_t)(-ANG90/20))
@@ -354,7 +354,7 @@ static void MarinePunch(AActor *self, int damagemul)
 	angle_t 	angle;
 	int 		damage;
 	int 		pitch;
-	AActor		*linetarget;
+	FTranslatedLineTarget linetarget;
 
 	// [BC] Don't do this in client mode.
 	if ( NETWORK_InClientMode() )
@@ -376,7 +376,7 @@ static void MarinePunch(AActor *self, int damagemul)
 	if (linetarget)
 	{
 		S_Sound (self, CHAN_WEAPON, "*fist", 1, ATTN_NORM, true);	// [BC] Inform the clients.
-		self->angle = self->AngleTo(linetarget);
+		self->angle = linetarget.AngleFrom(self);
 
 		// [BB] Update the thing's angle.
 		if ( NETWORK_GetState( ) == NETSTATE_SERVER )

@@ -47,6 +47,8 @@ struct ViewSource
 	bool chased;
 	fixed_t chaseX, chaseY, chaseZ;
 	sector_t *chaseSector;
+	angle_t chaseTurn;	// [Doruk-Aksoy] features/portals: how far the portals between it and the actor turn it, and the last of them
+	const line_t *chasePortal;
 	bool unrestricted;
 	visstyle_t weaponVis;   // [rc4l] the weapon's style as the actor's inventory alters it, when it alters one
 	bool altersWeapon;

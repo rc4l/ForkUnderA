@@ -2,6 +2,7 @@
 #include "actor.h"
 #include "info.h"
 #include "p_local.h"
+#include "features/portals/portalcross.h"	// [Doruk-Aksoy] things made and put beside an actor through an interactive portal
 #include "s_sound.h"
 #include "p_enemy.h"
 #include "a_action.h"
@@ -175,8 +176,11 @@ DEFINE_ACTION_FUNCTION(AActor, A_WraithFX3)
 				mo->FreeNetID();
 			}
 
-			mo->x += (pr_wraithfx3()-128)<<11;
-			mo->y += (pr_wraithfx3()-128)<<11;
+			fixed_t x = mo->x + ((pr_wraithfx3()-128)<<11);
+			fixed_t y = mo->y + ((pr_wraithfx3()-128)<<11);
+			P_PortalOffset (mo->x, mo->y, x, y);
+			mo->x = x;
+			mo->y = y;
 			zx::cells::Refresh (mo);	// [Doruk-Aksoy] features/blockmap-filter: moved without relinking
 			mo->z += (pr_wraithfx3()<<10);
 			mo->target = self;
@@ -233,8 +237,11 @@ void A_WraithFX4 (AActor *self)
 				mo->FreeNetID();
 			}
 
-			mo->x += (pr_wraithfx4()-128)<<12;
-			mo->y += (pr_wraithfx4()-128)<<12;
+			fixed_t x = mo->x + ((pr_wraithfx4()-128)<<12);
+			fixed_t y = mo->y + ((pr_wraithfx4()-128)<<12);
+			P_PortalOffset (mo->x, mo->y, x, y);
+			mo->x = x;
+			mo->y = y;
 			zx::cells::Refresh (mo);	// [Doruk-Aksoy] features/blockmap-filter: moved without relinking
 			mo->z += (pr_wraithfx4()<<10);
 			mo->target = self;
@@ -254,8 +261,11 @@ void A_WraithFX4 (AActor *self)
 				mo->FreeNetID();
 			}
 
-			mo->x += (pr_wraithfx4()-128)<<11;
-			mo->y += (pr_wraithfx4()-128)<<11;
+			fixed_t x = mo->x + ((pr_wraithfx4()-128)<<11);
+			fixed_t y = mo->y + ((pr_wraithfx4()-128)<<11);
+			P_PortalOffset (mo->x, mo->y, x, y);
+			mo->x = x;
+			mo->y = y;
 			zx::cells::Refresh (mo);	// [Doruk-Aksoy] features/blockmap-filter: moved without relinking
 			mo->z += (pr_wraithfx4()<<10);
 			mo->target = self;

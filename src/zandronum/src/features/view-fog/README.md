@@ -84,14 +84,13 @@ Routing follows `fua_SetShaderEnabled` (`zx::acsshaders::ComputeShaderRoute`):
   - **PLAYER** otherwise (chase cam, camera actor): the body at eye height, interpolated.
   - **ACTOR**: half the tid's first actor's height, interpolated. With no such actor it falls back to
     PLAYER and prints one note (`ViewFogCentreActor`).
-  - A fixed centre is moved with the eye through line mirrors (`ComputeMirrorPoint`), plane mirrors
-    and stacked sectors.
+  - A fixed centre is moved with the eye through line mirrors (`ComputeMirrorPoint`), plane mirrors,
+    line portals and stacked sectors.
 - Broken input draws no fog rather than breaking the shader: a received slot out of range is refused
   (`ComputeFogWireValid`), a loaded one is reset (`ComputeFogSlotValid`), and constants that are not all
   finite are sent as no fog (`ComputeFogConstants`).
 - Not fogged: HUD, weapon, 2D, the inside of camera textures, a mirror's glass sheen
   (`r_mirror_envmap`), and post-process.
-- This engine has no line portals (`Line_SetPortal`), so only stacked sectors and mirrors move the centre.
 
 ## Console (diagnostics builds)
 

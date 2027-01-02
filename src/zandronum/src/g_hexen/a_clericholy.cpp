@@ -2,6 +2,7 @@
 #include "actor.h"
 #include "info.h"
 #include "p_local.h"
+#include "features/portals/portalcross.h"	// [Doruk-Aksoy] things made and put beside an actor through an interactive portal
 #include "m_random.h"
 #include "s_sound.h"
 #include "a_hexenglobal.h"
@@ -211,7 +212,7 @@ void SpawnSpiritTail (AActor *spirit)
 DEFINE_ACTION_FUNCTION(AActor, A_CHolyAttack)
 {
 	player_t *player;
-	AActor *linetarget;
+	FTranslatedLineTarget linetarget;
 
 	if (NULL == (player = self->player))
 	{
@@ -233,18 +234,18 @@ DEFINE_ACTION_FUNCTION(AActor, A_CHolyAttack)
 	}
 
 	AActor * missile = P_SpawnPlayerMissile (self, 0,0,0, PClass::FindClass ("HolyMissile"), self->angle, &linetarget);
-	if (missile != NULL) missile->tracer = linetarget;
+	if (missile != NULL) missile->tracer = linetarget.Seekable ();
 
 	// [BC] Apply spread.
 	if ( player->cheats2 & CF2_SPREAD )
 	{
 		missile = P_SpawnPlayerMissile (self, 0,0,0, PClass::FindClass ("HolyMissile"), self->angle + ( ANGLE_45 / 3 ), &linetarget);
 		if ( missile != NULL )
-			missile->tracer = linetarget;
+			missile->tracer = linetarget.Seekable ();
 
 		missile = P_SpawnPlayerMissile (self, 0,0,0, PClass::FindClass ("HolyMissile"), self->angle - ( ANGLE_45 / 3 ), &linetarget);
 		if ( missile != NULL )
-			missile->tracer = linetarget;
+			missile->tracer = linetarget.Seekable ();
 	}
 
 	weapon->CHolyCount = 3;
@@ -355,9 +356,10 @@ DEFINE_ACTION_FUNCTION(AActor, A_CHolyTail)
 	}
 	else
 	{
-		if (P_TryMove (self,
-			parent->x - 14*finecosine[parent->angle>>ANGLETOFINESHIFT],
-			parent->y - 14*finesine[parent->angle>>ANGLETOFINESHIFT], true))
+		fixed_t x = parent->x - 14*finecosine[parent->angle>>ANGLETOFINESHIFT];
+		fixed_t y = parent->y - 14*finesine[parent->angle>>ANGLETOFINESHIFT];
+		P_PortalOffset (parent->x, parent->y, x, y);
+		if (P_TryMove (self, x, y, true))
 		{
 			self->z = parent->z-5*FRACUNIT;
 		}

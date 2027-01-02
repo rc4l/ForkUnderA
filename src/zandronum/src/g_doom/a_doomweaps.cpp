@@ -38,7 +38,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_Punch)
 	angle_t 	angle;
 	int 		damage;
 	int 		pitch;
-	AActor		*linetarget;
+	FTranslatedLineTarget linetarget;
 
 	// [BC] Weapons are handled by the server.
 	if ( NETWORK_InClientMode() )
@@ -92,7 +92,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_Punch)
 	if (linetarget)
 	{
 		S_Sound (self, CHAN_WEAPON, "*fist", 1, ATTN_NORM);
-		self->angle = self->AngleTo(linetarget);
+		self->angle = linetarget.AngleFrom(self);
 
 		// [BC] Play the hit sound to clients.
 		if ( NETWORK_GetState( ) == NETSTATE_SERVER )
@@ -215,7 +215,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_Saw)
 	angle_t angle;
 	angle_t slope;
 	player_t *player;
-	AActor *linetarget;
+	FTranslatedLineTarget linetarget;
 	int actualdamage;
 
 	// [BC] Weapons are handled by the server.
@@ -354,7 +354,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_Saw)
 	// [rc4l] uzdoom@cfd24f438: both the turn and the pull-in are opt-out now.
 	if (!(Flags & SF_NOTURN))
 	{
-		angle = self->AngleTo(linetarget);
+		angle = linetarget.AngleFrom(self);
 		if (angle - self->angle > ANG180)
 		{
 			if (angle - self->angle < (angle_t)(-ANG90/20))
@@ -1014,7 +1014,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_BFGSpray)
 	int 				j;
 	int 				damage;
 	angle_t 			an;
-	AActor				*linetarget;
+	FTranslatedLineTarget linetarget;
 
 	// [BC] This is not done on the client end.
 	if ( NETWORK_InClientMode() )
@@ -1112,7 +1112,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_BFGSpray)
 			damage = defdamage;
 		}
 
-		int newdam = P_DamageMobj (linetarget, originator, self->target, damage, dmgType, dmgFlags);
+		int newdam = P_DamageLineTarget (linetarget, originator, self->target, damage, dmgType, dmgFlags);
 		P_TraceBleed (newdam > 0 ? newdam : damage, linetarget, self->target);
 	}
 }

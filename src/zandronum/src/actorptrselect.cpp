@@ -49,8 +49,8 @@ static AActor *SelectPointer(AActor *origin, int selector)
 			{
 			case AAPTR_PLAYER_GETTARGET:
 				{
-					AActor *gettarget = NULL;
-					P_BulletSlope(origin, &gettarget);
+					FTranslatedLineTarget gettarget;
+					P_BulletSlope(origin, &gettarget, ALF_PORTALRESTRICT);
 					return gettarget;
 				}
 			case AAPTR_PLAYER_GETCONVERSATION:
@@ -75,8 +75,8 @@ static AActor *SelectPointer(AActor *origin, int selector)
 		// [rc4l] uzdoom@c4f0f95ec: the aim target of ANY actor, not just a player's.
 		case AAPTR_GET_LINETARGET:
 			{
-				AActor *gettarget = NULL;
-				P_BulletSlope(origin, &gettarget);
+				FTranslatedLineTarget gettarget;
+				P_BulletSlope(origin, &gettarget, ALF_PORTALRESTRICT);
 				return gettarget;
 			}
 		case AAPTR_FRIENDPLAYER:

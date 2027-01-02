@@ -142,6 +142,13 @@ void AFastProjectile::Tick ()
 					P_ExplodeMissile (this, BlockingLine, BlockingMobj);
 					return;
 				}
+				// [Doruk-Aksoy] features/portals: past a portal its steps turn with it, planned again from there.
+				if (tm.portalcrossed)
+				{
+					P_TurnPastPortal(tm, xfrac, yfrac);
+					oldz = z;
+					plan.loudAt = i;
+				}
 			}
 			z += zfrac;
 			UpdateWaterLevel (oldz);

@@ -207,6 +207,11 @@
 #define IDC_WELCOME_OPENGL				4029 // [Doruk-Aksoy] the renderer radio for vid_backend's OpenGL
 #define IDC_WELCOME_D3D12				4030 // [Doruk-Aksoy] the renderer radios for vid_backend's Direct3D 12 and 11
 #define IDC_WELCOME_D3D11				4031
+#define IDC_WELCOME_IMPORTGROUP			4032 // [Doruk-Aksoy] another port's settings (features/config-import), on a first launch
+#define IDC_WELCOME_IMPORTLIST			4033
+#define IDC_WELCOME_IMPORTBROWSE		4034
+#define IDC_WELCOME_IMPORT				4035
+#define IDC_WELCOME_IMPORTNOTE			4036
 #define IDC_SPIN2                       4043
 #define IDC_SPIN3                       4044
 #define G15_ICON_ORION					4045 // [RC] G15 LCD console.

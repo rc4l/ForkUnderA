@@ -44,6 +44,11 @@
 #include "m_misc.h"
 #include "gameconfigfile.h"
 #include "features/fua-branding/computation/fua_version_compute.h"	// [rc4l]
+#include "features/config-import/zx_configimport.h"	// [Doruk-Aksoy] another port's settings, offered on a first launch
+#include "features/iwad-startup/computation/iwadstartup_compute.h"	// [Doruk-Aksoy] kIwadPickRescan
+#include <cstddef>
+#include <string>
+#include <vector>
 
 #undef Class
 
@@ -176,7 +181,10 @@ static NSArray* GetKnownExtensions()
 	NSButton *cancelButton;
 	NSButton *browseButton;
 	NSTextField *parametersTextField;
+	NSPopUpButton *importList;	// [Doruk-Aksoy] another port's settings to import, on a first launch
+	NSButton *importButton;
 	bool cancelled;
+	bool importing;
 }
 
 - (void)buttonPressed:(id) sender;
@@ -194,6 +202,8 @@ static NSArray* GetKnownExtensions()
 {
 	if(sender == cancelButton)
 		cancelled = true;
+	if(sender == importButton)
+		importing = true;
 
 	[window orderOut:self];
 	[app stopModal];
@@ -268,6 +278,9 @@ static NSArray* GetKnownExtensions()
 - (int)pickIWad:(WadStuff *)wads num:(int) numwads showWindow:(bool) showwin defaultWad:(int) defaultiwad
 {
 	cancelled = false;
+	importing = false;
+	importList = nil;
+	importButton = nil;
 
 	app = [NSApplication sharedApplication];
 	// [rc4l] Brand this the same way the game window does (posix/sdl/sdlvideo.cpp): the picker is
@@ -358,6 +371,33 @@ static NSArray* GetKnownExtensions()
 	[browseButton setTarget:self];
 	[[window contentView] addSubview:browseButton];
 
+	// [Doruk-Aksoy] features/config-import: the window grows a row under its buttons for the inis found.
+	const std::vector<zx::configimport::FoundIni> &inis = zx::configimport::StartupInis();
+	if (!inis.empty())
+	{
+		const CGFloat rowHeight = 40;
+		for (NSView *view in [[window contentView] subviews])
+			[view setFrameOrigin:NSMakePoint([view frame].origin.x, [view frame].origin.y + rowHeight)];
+		[window setContentSize:NSMakeSize(frame.size.width, frame.size.height + rowHeight)];
+
+		NSTextField *importLabel = [[NSTextField alloc] initWithFrame:NSMakeRect(18, 15, 136, 17)];
+		[self makeLabel:importLabel withString:"Import settings from:"];
+		[[window contentView] addSubview:importLabel];
+		[importLabel release];
+
+		importList = [[NSPopUpButton alloc] initWithFrame:NSMakeRect(152, 10, 184, 26) pullsDown:NO];
+		for (size_t i = 0; i < inis.size(); ++i)
+			[importList addItemWithTitle:[NSString stringWithUTF8String:zx::configimport::ComputeIniLabel(inis[i], 30).c_str()]];
+		[[window contentView] addSubview:importList];
+
+		importButton = [[NSButton alloc] initWithFrame:NSMakeRect(332, 8, 96, 32)];
+		[importButton setTitle:@"Import"];
+		[importButton setBezelStyle:NSRoundedBezelStyle];
+		[importButton setAction:@selector(buttonPressed:)];
+		[importButton setTarget:self];
+		[[window contentView] addSubview:importButton];
+	}
+
 	NSNotificationCenter* center = [NSNotificationCenter defaultCenter];
 	[center addObserver:self selector:@selector(menuActionSent:) name:NSMenuDidSendActionNotification object:nil];
 
@@ -371,6 +411,17 @@ static NSArray* GetKnownExtensions()
 	[cancelButton release];
 	[browseButton release];
 
+	if (importing)
+	{
+		const NSInteger picked = [importList indexOfSelectedItem];
+		std::string note;
+		if (picked >= 0 && !zx::configimport::ImportAtStartup(std::string(inis[picked].path), note))
+			NSLog(@"%s", note.c_str());
+	}
+	[importList release];
+	[importButton release];
+	if (importing)
+		return zx::kIwadPickRescan;
 	return cancelled ? -1 : [iwadTable selectedRow];
 }
 

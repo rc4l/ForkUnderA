@@ -67,6 +67,7 @@ extern HWND Window;
 #include "g_shared/pwo.h"
 #include "features/save-settings/computation/cvarsave_compute.h"   // [MobiusU9B] ComputeResetChangesCVar
 #include "features/config-migrate/computation/configmigrate_compute.h"   // [Doruk-Aksoy] Version-fua resets
+#include "features/config-import/zx_configimport.h"   // [Doruk-Aksoy] TakeStartupKeys
 // [RC] For name cleaning
 #include "v_text.h"
 
@@ -514,6 +515,8 @@ void FGameConfigFile::DoKeySetup(const char *gamename)
 
 	C_SetDefaultBindings ();
 	bKeySetup = true;
+	// [Doruk-Aksoy] Keys imported on a first launch go over our defaults, as an import into a running game does.
+	const bool overDefaults = zx::configimport::TakeStartupKeys();
 
 	for (int i = 0; binders[i].label != NULL; ++i)
 	{
@@ -521,7 +524,7 @@ void FGameConfigFile::DoKeySetup(const char *gamename)
 		if (SetSection(section))
 		{
 			FKeyBindings *bindings = binders[i].bindings;
-			bindings->UnbindAll();
+			if (!overDefaults) bindings->UnbindAll();
 			while (NextInSection(key, value))
 			{
 				bindings->DoBind(key, value);

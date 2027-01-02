@@ -65,6 +65,7 @@
 #include "g_game.h"   // [rc4l] GAME_GetEndLevelDelay
 #include "cl_demo.h"   // [rc4l] CLIENTDEMO_IsInFreeSpectateMode
 #include "p_local.h"
+#include "p_trace.h"
 #include "po_man.h"
 #include "r_defs.h"
 #include "r_state.h"
@@ -1146,9 +1147,17 @@ ViewSource TakeViewSource(int record, AActor *actor)
 	DEarthquake::StaticGetQuakes(actor, v.quakes);
 	v.chaseX = v.chaseY = v.chaseZ = 0;
 	v.chaseSector = NULL;
+	v.chaseTurn = 0;
+	v.chasePortal = NULL;
 	memset(&v.weaponVis, 0, sizeof(v.weaponVis));
 	v.chased = (players[consoleplayer].cheats & CF_CHASECAM) || actor->health <= 0;
-	if (v.chased) P_AimCamera(actor, v.chaseX, v.chaseY, v.chaseZ, v.chaseSector);
+	if (v.chased)
+	{
+		FTraceResults way;
+		P_AimCamera(actor, v.chaseX, v.chaseY, v.chaseZ, v.chaseSector, way);
+		v.chaseTurn = way.PortalTurn;
+		v.chasePortal = way.Portal;
+	}
 	v.unrestricted = P_IsSpectatorUnrestricted(actor);
 	// [rc4l] The weapon's style starts from the actor's own and its inventory alters it.
 	v.weaponVis.RenderStyle = actor->RenderStyle;
@@ -1186,7 +1195,7 @@ bool SameSource(const ViewSource &a, const ViewSource &b)
 	if (a.quakes.Size() != b.quakes.Size()) return false;
 	for (unsigned i = 0; i < a.quakes.Size(); i++) if (memcmp(&a.quakes[i], &b.quakes[i], sizeof(FQuakeState)) != 0) return false;
 	return a.record == b.record && a.chased == b.chased &&
-		Same(a.chaseX, b.chaseX) && Same(a.chaseY, b.chaseY) && Same(a.chaseZ, b.chaseZ) && a.chaseSector == b.chaseSector && a.unrestricted == b.unrestricted &&
+		Same(a.chaseX, b.chaseX) && Same(a.chaseY, b.chaseY) && Same(a.chaseZ, b.chaseZ) && a.chaseSector == b.chaseSector && a.chaseTurn == b.chaseTurn && a.chasePortal == b.chasePortal && a.unrestricted == b.unrestricted &&
 		a.altersWeapon == b.altersWeapon && a.weaponVis.colormap == b.weaponVis.colormap && Same(a.weaponVis.alpha, b.weaponVis.alpha) &&
 		Same(a.weaponVis.RenderStyle, b.weaponVis.RenderStyle) && a.weaponVis.bFixedColormap == b.weaponVis.bFixedColormap;
 }

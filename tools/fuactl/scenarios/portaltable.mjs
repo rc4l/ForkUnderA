@@ -16,7 +16,8 @@ const WALL = () => ({ side: { texturemiddle: "STARTAN2" } });
 // [Doruk-Aksoy] The table's numbers, as features/portals/computation/portals_compute.h gives UZDoom's.
 export const PORTS = { SKYVIEWPOINT: 0, STACKEDSECTORTHING: 1, PORTAL: 2, LINKEDPORTAL: 3, PLANE: 4, HORIZON: 5 };
 export const PORTSF_SKYFLATONLY = 1;
-export const PORTF_VISIBLE = 1;
+// [Doruk-Aksoy] What a teleport portal may do: show its far side, let things through and carry sound.
+export const PORTF_TELEPORT = 7, PORTF_INTERACTIVE = 15;
 export const PLANEF = { ADDITIVE: 4, NORENDER: 16, NOPASS: 32 };
 export const STACK_DX = 4096;
 export const LINE_STACK_DX = 4096;
@@ -157,12 +158,12 @@ export function judgeTables(t) {
     if (!r) return faults.push(`line ${name} has no portal (${JSON.stringify(t.lineports[name])})`);
     for (const [k, v] of Object.entries(want)) if (r[k] !== v) faults.push(`line ${name}'s portal: ${k} ${JSON.stringify(r[k])}, not ${JSON.stringify(v)}`);
   };
-  // [Doruk-Aksoy] Every line portal is capped at visual, since nothing crosses one yet; A and B both run north, so a crossing turns half way.
-  expectLine("a", { origin: L.a, destination: L.b, type: 0, flags: PORTF_VISIBLE, defflags: PORTF_VISIBLE, angle: 180 });
-  expectLine("b", { origin: L.b, destination: L.a, type: 0, flags: PORTF_VISIBLE, angle: 180 });
+  // [Doruk-Aksoy] Linked pairs are capped at teleport, an interactive pair (Line_QuickPortal) is played as one; A and B both run north, so a crossing turns half way.
+  expectLine("a", { origin: L.a, destination: L.b, type: 1, flags: PORTF_TELEPORT, defflags: PORTF_TELEPORT, angle: 180 });
+  expectLine("b", { origin: L.b, destination: L.a, type: 1, flags: PORTF_TELEPORT, angle: 180 });
   expectLine("lone", { origin: L.lone, destination: -1, flags: 0 });
-  expectLine("q1", { origin: L.q1, destination: L.q2, type: 0, flags: PORTF_VISIBLE });
-  expectLine("q2", { origin: L.q2, destination: L.q1, type: 0, flags: PORTF_VISIBLE });
+  expectLine("q1", { origin: L.q1, destination: L.q2, type: 2, flags: PORTF_INTERACTIVE });
+  expectLine("q2", { origin: L.q2, destination: L.q1, type: 2, flags: PORTF_INTERACTIVE });
   expectRow("the picked skybox", "picked", "ceiling", { type: PORTS.SKYVIEWPOINT, flags: PORTSF_SKYFLATONLY });
   if (row("picked", "ceiling")?.skybox?.tid !== PICKED_TID) faults.push(`the picked ceiling shows ${JSON.stringify(row("picked", "ceiling")?.skybox)}, not tid ${PICKED_TID}`);
   if (slotOf("picked", "floor") !== slotOf("picked", "ceiling")) faults.push("the picked floor is not the ceiling's slot");

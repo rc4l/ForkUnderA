@@ -9,6 +9,7 @@
 #include "m_random.h"
 #include "s_sound.h"
 #include "p_local.h"
+#include "features/portals/portalcross.h"	// [Doruk-Aksoy] things made and put beside an actor through an interactive portal
 #include "p_lnspec.h"
 #include "a_hexenglobal.h"
 #include "thingdef/thingdef.h"
@@ -229,7 +230,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_LeafSpawn)
 
 	for (i = (pr_leaf()&3)+1; i; i--)
 	{
-		mo = Spawn (pr_leaf()&1 ? PClass::FindClass ("Leaf1") : PClass::FindClass ("Leaf2"),
+		mo = P_SpawnBeside (self, pr_leaf()&1 ? PClass::FindClass ("Leaf1") : PClass::FindClass ("Leaf2"),
 			self->x + (pr_leaf.Random2()<<14),
 			self->y + (pr_leaf.Random2()<<14),
 			self->z + (pr_leaf()<<14), ALLOW_REPLACE);
@@ -318,7 +319,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_SoAExplode)
 
 	for (i = 0; i < 10; i++)
 	{
-		mo = Spawn ("ZArmorChunk", self->x+((pr_soaexplode()-128)<<12),
+		mo = P_SpawnBeside (self, "ZArmorChunk", self->x+((pr_soaexplode()-128)<<12),
 			self->y+((pr_soaexplode()-128)<<12), 
 			self->z+(pr_soaexplode()*self->height/256), ALLOW_REPLACE);
 		if (mo)

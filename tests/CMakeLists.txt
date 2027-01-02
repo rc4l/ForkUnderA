@@ -183,8 +183,9 @@ endif()
 if(ZANDROX_TESTS_COVERAGE)
   # [rc4l] llvm-cov instrumentation records per-line and per-branch execution.
   message(STATUS "zandrox_tests: llvm-cov instrumentation enabled")
+  # [MGOOOOOO] Counted atomically, as two threads in one function lose counts otherwise and a line that ran can read as 0.
   target_compile_options(zandrox_tests PRIVATE
-    -fprofile-instr-generate -fcoverage-mapping -g -O0)
+    -fprofile-instr-generate -fprofile-update=atomic -fcoverage-mapping -g -O0)
   target_link_options(zandrox_tests PRIVATE
     -fprofile-instr-generate -fcoverage-mapping)
 endif()

@@ -7,6 +7,7 @@
 // [Dusk]
 #include "network.h"
 #include "features/blockmap-filter/cellarrays.h"	// [Doruk-Aksoy] zx::cells::Refresh
+#include "features/portals/portalcross.h"	// [Doruk-Aksoy] things made and put beside an actor through an interactive portal
 
 static FRandom pr_orbit ("Orbit");
 
@@ -114,8 +115,11 @@ DEFINE_ACTION_FUNCTION(AActor, A_BridgeOrbit)
 	if (self->target->args[4]) rotationradius = (int)(((self->target->args[4] * self->target->radius) / (100 * FRACUNIT)));
 
 	self->angle += rotationspeed;
-	self->x = self->target->x + rotationradius * finecosine[self->angle >> ANGLETOFINESHIFT];
-	self->y = self->target->y + rotationradius * finesine[self->angle >> ANGLETOFINESHIFT];
+	fixed_t x = self->target->x + rotationradius * finecosine[self->angle >> ANGLETOFINESHIFT];
+	fixed_t y = self->target->y + rotationradius * finesine[self->angle >> ANGLETOFINESHIFT];
+	P_PortalOffset (self->target->x, self->target->y, x, y);
+	self->x = x;
+	self->y = y;
 	zx::cells::Refresh (self);	// [Doruk-Aksoy] features/blockmap-filter: moved without relinking
 	self->z = self->target->z;
 }

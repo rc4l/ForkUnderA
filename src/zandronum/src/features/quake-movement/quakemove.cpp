@@ -710,7 +710,7 @@ void TraceForWall( APlayerPawn *mo, angle_t angle, FTraceResults &trace )
 
 	Trace( mo->x, mo->y, traceZ, mo->Sector,
 		finecosine[fineAngle], finesine[fineAngle], 0, distance,
-		MF_SOLID, ML_BLOCKING | ML_3DMIDTEX_IMPASS, mo, trace, TRACE_NoSky );
+		MF_SOLID, ML_BLOCKING | ML_3DMIDTEX_IMPASS, mo, trace, TRACE_NoSky | TRACE_PortalRestrict );	// [Doruk-Aksoy] features/portals: a wall past a portal faces another way
 }
 
 // Sweep 16 evenly spaced directions looking for a wall to kick off. Returns true on the first hit,

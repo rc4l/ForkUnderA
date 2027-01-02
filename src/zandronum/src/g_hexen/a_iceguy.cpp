@@ -2,6 +2,7 @@
 #include "actor.h"
 #include "info.h"
 #include "p_local.h"
+#include "features/portals/portalcross.h"	// [Doruk-Aksoy] things made and put beside an actor through an interactive portal
 #include "s_sound.h"
 #include "p_enemy.h"
 #include "a_action.h"
@@ -38,7 +39,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_IceGuyLook)
 		dist = ((pr_iceguylook()-128)*self->radius)>>7;
 		an = fixed_t::FromUnsignedBits((self->angle+ANG90)>>ANGLETOFINESHIFT);
 
-		mo = Spawn (WispTypes[pr_iceguylook()&1],
+		mo = P_SpawnBeside (self, WispTypes[pr_iceguylook()&1],
 			self->x+FixedMul(dist, finecosine[(int)(an)]),
 			self->y+FixedMul(dist, finesine[(int)(an)]),
 			self->z+60*FRACUNIT, ALLOW_REPLACE);
@@ -73,7 +74,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_IceGuyChase)
 		dist = ((pr_iceguychase()-128)*self->radius)>>7;
 		an = fixed_t::FromUnsignedBits((self->angle+ANG90)>>ANGLETOFINESHIFT);
 
-		mo = Spawn (WispTypes[pr_iceguychase()&1],
+		mo = P_SpawnBeside (self, WispTypes[pr_iceguychase()&1],
 			self->x+FixedMul(dist, finecosine[(int)(an)]),
 			self->y+FixedMul(dist, finesine[(int)(an)]),
 			self->z+60*FRACUNIT, ALLOW_REPLACE);
@@ -96,6 +97,17 @@ DEFINE_ACTION_FUNCTION(AActor, A_IceGuyChase)
 	}
 }
 
+// [Doruk-Aksoy] One of the two shots, from beside it at that angle.
+static void IceGuyShoot (AActor *self, angle_t side)
+{
+	const angle_t an = side >> ANGLETOFINESHIFT;
+	fixed_t x = self->x + FixedMul (self->radius>>1, finecosine[an]);
+	fixed_t y = self->y + FixedMul (self->radius>>1, finesine[an]);
+	P_PortalOffset (self->x, self->y, x, y);
+	P_SpawnMissileXYZ (x, y, self->z+40*FRACUNIT, self, self->target,
+		PClass::FindClass ("IceGuyFX"), true, NULL, true);	// [BB] Inform the clients.
+}
+
 //============================================================================
 //
 // A_IceGuyAttack
@@ -116,16 +128,8 @@ DEFINE_ACTION_FUNCTION(AActor, A_IceGuyAttack)
 	{
 		return;
 	}
-	an = fixed_t::FromUnsignedBits((self->angle+ANG90)>>ANGLETOFINESHIFT);
-	P_SpawnMissileXYZ(self->x+FixedMul(self->radius>>1,
-		finecosine[(int)(an)]), self->y+FixedMul(self->radius>>1,
-		finesine[(int)(an)]), self->z+40*FRACUNIT, self, self->target,
-		PClass::FindClass ("IceGuyFX"), true, NULL, true);	// [BB] Inform the clients.
-	an = fixed_t::FromUnsignedBits((self->angle-ANG90)>>ANGLETOFINESHIFT);
-	P_SpawnMissileXYZ(self->x+FixedMul(self->radius>>1,
-		finecosine[(int)(an)]), self->y+FixedMul(self->radius>>1,
-		finesine[(int)(an)]), self->z+40*FRACUNIT, self, self->target,
-		PClass::FindClass ("IceGuyFX"), true, NULL, true);	// [BB] Inform the clients.
+	IceGuyShoot (self, self->angle+ANG90);
+	IceGuyShoot (self, self->angle-ANG90);
 	S_Sound (self, CHAN_WEAPON, self->Ext().AttackSound, 1, ATTN_NORM, true);	// [BB] Inform the clients.
 }
 

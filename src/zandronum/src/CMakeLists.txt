@@ -1568,6 +1568,8 @@ add_executable( zdoom WIN32
 	features/wad-download/zx_wadsearch.cpp
 	# [rc4l] The player's WAD folders and the OS folder picker that adds them.
 	features/wad-folders/zx_wadfolders.cpp
+	# [Doruk-Aksoy] Settings taken from another port's ini.
+	features/config-import/zx_configimport.cpp
 	${FUA_FOLDERPICKER_SOURCES}
 	${FUA_PAGEFOLDER_SOURCES}
 	# [rc4l] Generated, and listed so the custom command above runs for this target, offline builds included, whose wad search reads it.
@@ -1613,6 +1615,10 @@ add_executable( zdoom WIN32
 	features/portals/portals.cpp
 	features/portals/computation/portals_compute.cpp
 	features/portals/computation/portaleye_compute.cpp
+	features/portals/portalcross.cpp
+	features/portals/computation/portalcross_compute.cpp
+	features/portals/computation/portalshot_compute.cpp
+	features/portals/computation/portalviewpath_compute.cpp
 	features/materials/computation/texcoord_compute.cpp
 	features/materials/computation/materiallayout_compute.cpp
 	features/hwrender/rendererrate.cpp

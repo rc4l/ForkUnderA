@@ -52,6 +52,9 @@
 #include "v_palette.h"
 #include "colormatcher.h"
 #include "features/acs-parity/computation/acsparity_compute.h"
+#include "features/portals/portalcross.h"	// [Doruk-Aksoy] rails and particles through line portals
+#include "features/portals/computation/portalshot_compute.h"
+#include <vector>
 // [BB] New #includes.
 #include "deathmatch.h"
 #include "network.h"
@@ -325,8 +328,10 @@ void P_ThinkParticles ()
 			InactiveParticles = (int)(particle - Particles);
 			continue;
 		}
-		particle->x += particle->velx;
-		particle->y += particle->vely;
+		fixed_t newx = particle->x + particle->velx, newy = particle->y + particle->vely;
+		P_PortalOffset (particle->x, particle->y, newx, newy);
+		particle->x = newx;
+		particle->y = newy;
 		particle->z += particle->velz;
 		particle->velx += particle->accx;
 		particle->vely += particle->accy;
@@ -494,6 +499,12 @@ particle_t *JitterParticle (int ttl, float drift)
 }
 
 // [CK] Refactored fountain that allows custom spawners to be used
+// [Doruk-Aksoy] features/portals: a particle put beside (x, y), past an interactive portal between them.
+static void ParticleBeside (particle_t *particle, fixed_t x, fixed_t y)
+{
+	P_PortalOffset (x, y, particle->x, particle->y);
+}
+
 static void MakeFountain (fixed_t x, fixed_t y, fixed_t z, fixed_t radius, fixed_t height, int color1, int color2)
 {
 	particle_t *particle;
@@ -510,6 +521,7 @@ static void MakeFountain (fixed_t x, fixed_t y, fixed_t z, fixed_t radius, fixed
 
 		particle->x = x + FixedMul (out, finecosine[an]);
 		particle->y = y + FixedMul (out, finesine[an]);
+		ParticleBeside (particle, x, y);
 		particle->z = z + height + FRACUNIT;
 		if (out < radius/8)
 			particle->velz += FRACUNIT*10/3;
@@ -568,6 +580,7 @@ void P_RunEffect (AActor *actor, int effects)
 			fixed_t pathdist = M_Random()<<8;
 			particle->x = backx - FixedMul(actor->velx, pathdist);
 			particle->y = backy - FixedMul(actor->vely, pathdist);
+			ParticleBeside (particle, actor->x, actor->y);
 			particle->z = backz - FixedMul(actor->velz, pathdist);
 			speed = (int)((M_Random () - 128) * (FRACUNIT/200));
 			particle->velx += FixedMul (speed, finecosine[an]);
@@ -583,6 +596,7 @@ void P_RunEffect (AActor *actor, int effects)
 				fixed_t pathdist = M_Random()<<8;
 				particle->x = backx - FixedMul(actor->velx, pathdist);
 				particle->y = backy - FixedMul(actor->vely, pathdist);
+				ParticleBeside (particle, actor->x, actor->y);
 				particle->z = backz - FixedMul(actor->velz, pathdist) + (M_Random() << 10);
 				speed = (int)((M_Random () - 128) * (FRACUNIT/200));
 				particle->velx += FixedMul (speed, finecosine[an]);
@@ -602,9 +616,10 @@ void P_RunEffect (AActor *actor, int effects)
 	{
 		// Grenade trail
 
-		P_DrawSplash2 (6,
-			actor->x - FixedMul (finecosine[(moveangle)>>ANGLETOFINESHIFT], actor->radius*2),
-			actor->y - FixedMul (finesine[(moveangle)>>ANGLETOFINESHIFT], actor->radius*2),
+		fixed_t backx = actor->x - FixedMul (finecosine[(moveangle)>>ANGLETOFINESHIFT], actor->radius*2);
+		fixed_t backy = actor->y - FixedMul (finesine[(moveangle)>>ANGLETOFINESHIFT], actor->radius*2);
+		P_PortalOffset (actor->x, actor->y, backx, backy);
+		P_DrawSplash2 (6, backx, backy,
 			actor->z - (actor->height>>3) * (int)(actor->velz>>16) + (2*actor->height)/3,
 			moveangle + ANG180, 2, 2);
 	}
@@ -639,6 +654,7 @@ void P_RunEffect (AActor *actor, int effects)
 				angle_t ang = M_Random () << (32-ANGLETOFINESHIFT-8);
 				particle->x = actor->x + FixedMul (actor->radius, finecosine[ang]);
 				particle->y = actor->y + FixedMul (actor->radius, finesine[ang]);
+				ParticleBeside (particle, actor->x, actor->y);
 				particle->color = *protectColors[M_Random() & 1];
 				particle->z = actor->z;
 				particle->velz = FRACUNIT;
@@ -754,7 +770,51 @@ static int P_RainbowParticleColor( )
 	return *( g_rainbowParticleColors[index] );
 }
 
-void P_DrawRailTrail (AActor *source, const FVector3 &start, const FVector3 &end, int color1,
+namespace
+{
+
+using zx::portaltable::ComputeRailAdvance;
+using zx::portaltable::ComputeRailNearest;
+using zx::portaltable::PortalVec;
+using zx::portaltable::RailAlong;
+
+// [Doruk-Aksoy] features/portals: a rail's stretches as drawn, and a walk along them that runs on from one to the next.
+struct RailStretch
+{
+	FVector3 start, dir, extend;
+	double length;
+};
+
+class RailWalk
+{
+public:
+	RailWalk(const TArray<RailStretch> &trail, double step) : pos(trail[0].start), mTrail(trail), mStep(step)
+	{
+		for (unsigned i = 0; i < trail.Size(); i++) mLengths.push_back(trail[i].length);
+		mAlong.stretch = 0;
+		mAlong.left = mLengths[0];
+	}
+
+	const RailStretch &At() const { return mTrail[unsigned(mAlong.stretch)]; }
+
+	void Advance(const FVector3 &step)
+	{
+		pos += step;
+		if (ComputeRailAdvance(mLengths, mStep, mAlong)) pos = At().start + At().dir * float(At().length - mAlong.left);
+	}
+
+	FVector3 pos;
+
+private:
+	const TArray<RailStretch> &mTrail;
+	const double mStep;
+	std::vector<double> mLengths;
+	RailAlong mAlong;
+};
+
+}
+
+void P_DrawRailTrail (AActor *source, const TArray<FRailSegment> &segments, int color1,
 	int color2, float maxdiff, int flags, const PClass *spawnclass, angle_t angle, int duration,
 	float sparsity, float drift, int SpiralOffset, const PClass *weapon)
 {
@@ -762,15 +822,22 @@ void P_DrawRailTrail (AActor *source, const FVector3 &start, const FVector3 &end
 	if ( NETWORK_GetState( ) == NETSTATE_SERVER )
 		return;
 
-	double length, lengthsquared;
+	double length = 0;
 	int steps, i;
 	FAngle deg;
-	FVector3 step, dir, pos, extend;
 	bool fullbright;
 
-	dir = end - start;
-	lengthsquared = dir | dir;
-	length = sqrt(lengthsquared);
+	TArray<RailStretch> trail;
+	for (unsigned s = 0; s < segments.Size(); s++)
+	{
+		RailStretch stretch;
+		stretch.start = segments[s].start;
+		stretch.dir = segments[s].end - segments[s].start;
+		stretch.length = sqrt(double(stretch.dir | stretch.dir));
+		if (stretch.length <= 0) continue;
+		length += stretch.length;
+		trail.Push(stretch);
+	}
 	steps = xs_FloorToInt(length / 3);
 	fullbright = !!(flags & RAF_FULLBRIGHT);
 
@@ -796,31 +863,28 @@ void P_DrawRailTrail (AActor *source, const FVector3 &start, const FVector3 &end
 			if ( mo == NULL )
 				mo = source;
 
-			FVector3 point;
-			double r;
-			float dirz;
-
-			if (abs(mo->x - FLOAT2FIXED(start.X)) < 20 * FRACUNIT
-				&& (mo->y - FLOAT2FIXED(start.Y)) < 20 * FRACUNIT)
+			if (abs(mo->x - FLOAT2FIXED(trail[0].start.X)) < 20 * FRACUNIT
+				&& (mo->y - FLOAT2FIXED(trail[0].start.Y)) < 20 * FRACUNIT)
 			{ // This player (probably) fired the railgun
 				S_Sound (mo, CHAN_WEAPON, sound, 1, ATTN_NORM);
 			}
 			else
 			{
-
-				// Only consider sound in 2D (for now, anyway)
-				// [BB] You have to divide by lengthsquared here, not multiply with it.
-
-				r = ((start.Y - FIXED2FLOAT(mo->y)) * (-dir.Y) - (start.X - FIXED2FLOAT(mo->x)) * (dir.X)) / lengthsquared;
-				r = clamp<double>(r, 0., 1.);
-
-				dirz = dir.Z;
-				dir.Z = 0;
-				point = start + r * dir;
-				dir.Z = dirz;
+				// [Doruk-Aksoy] From the stretch that comes nearest to the listener, each measured in 2D.
+				double x = 0, y = 0, nearest = 0;
+				for (unsigned s = 0; s < trail.Size(); s++)
+				{
+					const RailStretch &t = trail[s];
+					const PortalVec at = ComputeRailNearest(t.start.X, t.start.Y, t.dir.X, t.dir.Y, t.length * t.length, FIXED2FLOAT(mo->x), FIXED2FLOAT(mo->y));
+					const double dx = at.x - FIXED2FLOAT(mo->x), dy = at.y - FIXED2FLOAT(mo->y);
+					if (s > 0 && dx * dx + dy * dy >= nearest) continue;
+					nearest = dx * dx + dy * dy;
+					x = at.x;
+					y = at.y;
+				}
 
 				// [rc4l] features/handoff: the listener's eye height as the game has it, not the renderer's last view, which a frame may be changing.
-				S_Sound (FLOAT2FIXED(point.X), FLOAT2FIXED(point.Y), mo->player != NULL ? mo->player->viewz : mo->z,
+				S_Sound (FLOAT2FIXED(x), FLOAT2FIXED(y), mo->player != NULL ? mo->player->viewz : mo->z,
 					CHAN_WEAPON, sound, 1, ATTN_NORM);
 			}
 		}
@@ -831,38 +895,40 @@ void P_DrawRailTrail (AActor *source, const FVector3 &start, const FVector3 &end
 		return;
 	}
 
-	dir /= length;
-
-	//Calculate PerpendicularVector (extend, dir):
-	double minelem = 1;
-	int epos;
-	for (epos = 0, i = 0; i < 3; ++i)
+	for (unsigned s = 0; s < trail.Size(); s++)
 	{
-		if (fabs(dir[i]) < minelem)
-		{
-			epos = i;
-			minelem = fabs(dir[i]);
-		}
-	}
-	FVector3 tempvec(0,0,0);
-	tempvec[epos] = 1;
-	extend = tempvec - (dir | tempvec) * dir;
-	//
+		FVector3 &dir = trail[s].dir;
+		dir /= trail[s].length;
 
-	extend *= 3;
-	step = dir * 3;
+		//Calculate PerpendicularVector (extend, dir):
+		double minelem = 1;
+		int epos;
+		for (epos = 0, i = 0; i < 3; ++i)
+		{
+			if (fabs(dir[i]) < minelem)
+			{
+				epos = i;
+				minelem = fabs(dir[i]);
+			}
+		}
+		FVector3 tempvec(0,0,0);
+		tempvec[epos] = 1;
+		trail[s].extend = tempvec - (dir | tempvec) * dir;
+		//
+
+		trail[s].extend *= 3;
+	}
 
 	// Create the outer spiral.
 	if (color1 != -1 && (!r_rail_smartspiral || color2 == -1) && r_rail_spiralsparsity > 0 && (spawnclass == NULL))
 	{
-		FVector3 spiral_step = step * r_rail_spiralsparsity * sparsity;
 		int spiral_steps = (int)(steps * r_rail_spiralsparsity / sparsity);
 		
 		// [BC] If color1 is -2, then we want a rainbow trail.
 		if ( color1 != -2 )
 			color1 = color1 == 0 ? -1 : ParticleColor(color1);
 
-		pos = start;
+		RailWalk walk(trail, 3.0 * r_rail_spiralsparsity * sparsity);
 		// [Doruk-Aksoy] uzdoom@6a6836b1e7: a railgun names the angle its spiral starts at.
 		deg = FAngle(SpiralOffset);
 		for (i = spiral_steps; i; i--)
@@ -881,15 +947,15 @@ void P_DrawRailTrail (AActor *source, const FVector3 &start, const FVector3 &end
 			p->size = spiral.size;
 			p->bright = fullbright;
 
-			tempvec = FMatrix3x3(dir, deg) * extend;
+			tempvec = FMatrix3x3(walk.At().dir, deg) * walk.At().extend;
 			p->velx = FLOAT2FIXED(tempvec.X * drift)>>4;
 			p->vely = FLOAT2FIXED(tempvec.Y * drift)>>4;
 			p->velz = FLOAT2FIXED(tempvec.Z * drift)>>4;
-			tempvec += pos;
+			tempvec += walk.pos;
 			p->x = FLOAT2FIXED(tempvec.X);
 			p->y = FLOAT2FIXED(tempvec.Y);
 			p->z = FLOAT2FIXED(tempvec.Z);
-			pos += spiral_step;
+			walk.Advance(walk.At().dir * 3 * r_rail_spiralsparsity * sparsity);
 			deg += FAngle(r_rail_spiralsparsity * 14);
 
 			if (color1 == -1)
@@ -921,7 +987,6 @@ void P_DrawRailTrail (AActor *source, const FVector3 &start, const FVector3 &end
 	// Create the inner trail.
 	if (color2 != -1 && r_rail_trailsparsity > 0 && spawnclass == NULL)
 	{
-		FVector3 trail_step = step * r_rail_trailsparsity * sparsity;
 		int trail_steps = xs_FloorToInt(steps * r_rail_trailsparsity / sparsity);
 
 		// [BC] 
@@ -933,7 +998,7 @@ void P_DrawRailTrail (AActor *source, const FVector3 &start, const FVector3 &end
 
 		FVector3 diff(0, 0, 0);
 
-		pos = start;
+		RailWalk walk(trail, 3.0 * r_rail_trailsparsity * sparsity);
 		for (i = trail_steps; i; i--)
 		{
 			// [XA] inner trail uses a different default duration (33).
@@ -954,7 +1019,7 @@ void P_DrawRailTrail (AActor *source, const FVector3 &start, const FVector3 &end
 					diff.Z = clamp<float> (diff.Z + ((rnd & 32) ? 1 : -1), -maxdiff, maxdiff);
 			}
 
-			FVector3 postmp = pos + diff;
+			FVector3 postmp = walk.pos + diff;
 
 			p->size = 2;
 			p->x = FLOAT2FIXED(postmp.X);
@@ -962,7 +1027,7 @@ void P_DrawRailTrail (AActor *source, const FVector3 &start, const FVector3 &end
 			p->z = FLOAT2FIXED(postmp.Z);
 			if (color1 != -1)
 				p->accz -= FRACUNIT/4096;
-			pos += trail_step;
+			walk.Advance(walk.At().dir * 3 * r_rail_trailsparsity * sparsity);
 
 			p->bright = fullbright;
 
@@ -995,11 +1060,10 @@ void P_DrawRailTrail (AActor *source, const FVector3 &start, const FVector3 &end
 		if (sparsity < 1)
 			sparsity = 32;
 
-		FVector3 trail_step = (step / 3) * sparsity;
 		int trail_steps = (int)((steps * 3) / sparsity);
 		FVector3 diff(0, 0, 0);
 
-		pos = start;
+		RailWalk walk(trail, sparsity);
 		for (i = trail_steps; i; i--)
 		{
 			if (maxdiff > 0)
@@ -1012,12 +1076,12 @@ void P_DrawRailTrail (AActor *source, const FVector3 &start, const FVector3 &end
 				if (rnd & 4)
 					diff.Z = clamp<float> (diff.Z + ((rnd & 32) ? 1 : -1), -maxdiff, maxdiff);
 			}			
-			FVector3 postmp = pos + diff;
+			FVector3 postmp = walk.pos + diff;
 
 			AActor *thing = Spawn (spawnclass, FLOAT2FIXED(postmp.X), FLOAT2FIXED(postmp.Y), FLOAT2FIXED(postmp.Z), ALLOW_REPLACE);
 			if (thing)
 				thing->angle = angle;
-			pos += trail_step;
+			walk.Advance(((walk.At().dir * 3) / 3) * sparsity);
 		}
 	}
 }
@@ -1038,6 +1102,7 @@ void P_DisconnectEffect (AActor *actor)
 
 		p->x = actor->x + ((M_Random()-128)<<9) * (actor->radius>>FRACBITS);
 		p->y = actor->y + ((M_Random()-128)<<9) * (actor->radius>>FRACBITS);
+		ParticleBeside (p, actor->x, actor->y);
 		p->z = actor->z + (M_Random()<<8) * (actor->height>>FRACBITS);
 		p->accz -= FRACUNIT/4096;
 		p->color = M_Random() < 128 ? maroon1 : maroon2;

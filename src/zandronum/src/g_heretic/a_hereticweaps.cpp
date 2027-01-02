@@ -8,6 +8,7 @@
 #include "d_player.h"
 #include "p_pspr.h"
 #include "p_local.h"
+#include "features/portals/portalcross.h"	// [Doruk-Aksoy] things made and put beside an actor through an interactive portal
 #include "gstrings.h"
 #include "gi.h"
 #include "r_data/r_translate.h"
@@ -64,7 +65,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_StaffAttack)
 	angle_t angle;
 	int slope;
 	player_t *player;
-	AActor *linetarget;
+	FTranslatedLineTarget linetarget;
 
 	if (NULL == (player = self->player))
 	{
@@ -105,7 +106,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_StaffAttack)
 	{
 		//S_StartSound(player->mo, sfx_stfhit);
 		// turn to face target
-		self->angle = self->AngleTo(linetarget);
+		self->angle = linetarget.AngleFrom(self);
 
 		// [BC] If we're the server, tell clients to adjust the player's angle.
 		if ( NETWORK_GetState( ) == NETSTATE_SERVER )
@@ -345,7 +346,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_GauntletAttack)
 	fixed_t dist;
 	player_t *player;
 	const PClass *pufftype;
-	AActor *linetarget;
+	FTranslatedLineTarget linetarget;
 	int actualdamage = 0;
 
 	if (NULL == (player = self->player))
@@ -433,7 +434,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_GauntletAttack)
 		}
 	}
 	// turn to face target
-	angle = self->AngleTo(linetarget);
+	angle = linetarget.AngleFrom(self);
 	if (angle-self->angle > ANG180)
 	{
 		if ((int)(angle-self->angle) < -ANG90/20)
@@ -874,7 +875,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_FireMacePL2)
 {
 	AActor *mo;
 	player_t *player;
-	AActor *linetarget;
+	FTranslatedLineTarget linetarget;
 
 	if (NULL == (player = self->player))
 	{
@@ -902,7 +903,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_FireMacePL2)
 		mo->vely += self->vely;
 		mo->velz = 2*FRACUNIT+
 			clamp<fixed_t>(finetangent[(int)(FINEANGLES/4-(self->pitch>>ANGLETOFINESHIFT))], -5*FRACUNIT, 5*FRACUNIT);
-		if (linetarget)
+		if (linetarget.Seekable ())
 		{
 			mo->tracer = linetarget;
 		}
@@ -925,7 +926,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_FireMacePL2)
 			mo->vely += self->vely;
 			mo->velz = 2*FRACUNIT+
 				clamp<fixed_t>(finetangent[(int)(FINEANGLES/4-(self->pitch>>ANGLETOFINESHIFT))], -5*FRACUNIT, 5*FRACUNIT);
-			if (linetarget)
+			if (linetarget.Seekable ())
 			{
 				mo->tracer = linetarget;
 			}
@@ -942,7 +943,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_FireMacePL2)
 			mo->vely += self->vely;
 			mo->velz = 2*FRACUNIT+
 				clamp<fixed_t>(finetangent[(int)(FINEANGLES/4-(self->pitch>>ANGLETOFINESHIFT))], -5*FRACUNIT, 5*FRACUNIT);
-			if (linetarget)
+			if (linetarget.Seekable ())
 			{
 				mo->tracer = linetarget;
 			}
@@ -966,7 +967,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_DeathBallImpact)
 	AActor *target;
 	angle_t angle = 0;
 	bool newAngle;
-	AActor *linetarget;
+	FTranslatedLineTarget linetarget;
 
 	// [BC] Let the server handle this.
 	if ( NETWORK_InClientMode() )
@@ -1037,11 +1038,11 @@ DEFINE_ACTION_FUNCTION(AActor, A_DeathBallImpact)
 			angle = 0;
 			for (i = 0; i < 16; i++)
 			{
-				P_AimLineAttack (self, angle, 10*64*FRACUNIT, &linetarget, 0, ALF_NOFRIENDS, NULL, self->target);
+				P_AimLineAttack (self, angle, 10*64*FRACUNIT, &linetarget, 0, ALF_NOFRIENDS | ALF_PORTALRESTRICT, NULL, self->target);
 				if (linetarget && self->target != linetarget)
 				{
 					self->tracer = linetarget;
-					angle = self->AngleTo(linetarget);
+					angle = linetarget.AngleFrom(self);
 					newAngle = true;
 					break;
 				}
@@ -1372,7 +1373,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_FireSkullRodPL2)
 {
 	player_t *player;
 	AActor *MissileActor;
-	AActor *linetarget;
+	FTranslatedLineTarget linetarget;
 
 	if (NULL == (player = self->player))
 	{
@@ -1403,7 +1404,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_FireSkullRodPL2)
 		if ( NETWORK_GetState( ) == NETSTATE_SERVER )
 			SERVERCOMMANDS_SetThingSpecial2( MissileActor );
 
-		if (linetarget)
+		if (linetarget.Seekable ())
 		{
 			MissileActor->tracer = linetarget;
 		}
@@ -1429,7 +1430,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_FireSkullRodPL2)
 			if ( NETWORK_GetState( ) == NETSTATE_SERVER )
 				SERVERCOMMANDS_SetThingSpecial2( MissileActor );
 
-			if (linetarget)
+			if (linetarget.Seekable ())
 			{
 				MissileActor->tracer = linetarget;
 			}
@@ -1452,7 +1453,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_FireSkullRodPL2)
 			if ( NETWORK_GetState( ) == NETSTATE_SERVER )
 				SERVERCOMMANDS_SetThingSpecial2( MissileActor );
 
-			if (linetarget)
+			if (linetarget.Seekable ())
 			{
 				MissileActor->tracer = linetarget;
 			}
@@ -1595,12 +1596,15 @@ DEFINE_ACTION_FUNCTION(AActor, A_SkullRodStorm)
 	}
 	x = self->x + ((pr_storm()&127) - 64) * FRACUNIT;
 	y = self->y + ((pr_storm()&127) - 64) * FRACUNIT;
+	const bool past = P_PortalOffset (self->x, self->y, x, y);
 	mo = Spawn<ARainPillar> (x, y, ONCEILINGZ, ALLOW_REPLACE);
 #ifdef _3DFLOORS
 	// We used bouncecount to store the 3D floor index in A_HideInCeiling
 	if (!mo) return;
 	fixed_t newz;
-	if (self->bouncecount >= 0 
+	if (past)	// [Doruk-Aksoy] features/portals: it falls from the ceiling on that side
+		newz = mo->Sector->ceilingplane.ZatPoint(x, y);
+	else if (self->bouncecount >= 0
 		&& (unsigned)self->bouncecount < self->Sector->e->XFloor.ffloors.Size())
 		newz = self->Sector->e->XFloor.ffloors[self->bouncecount]->bottom.plane->ZatPoint(x, y);// - 40 * FRACUNIT;
 	else
@@ -1887,7 +1891,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_FirePhoenixPL2)
 	z = self->z + 26*FRACUNIT + finetangent[(int)(FINEANGLES/4-(self->pitch>>ANGLETOFINESHIFT))];
 	z -= self->floorclip;
 	slope = finetangent[(int)(FINEANGLES/4-(self->pitch>>ANGLETOFINESHIFT))] + (FRACUNIT/10);
-	mo = Spawn("PhoenixFX2", x, y, z, ALLOW_REPLACE);
+	mo = P_SpawnBeside(self, "PhoenixFX2", x, y, z, ALLOW_REPLACE);
 	mo->target = self;
 	mo->angle = angle;
 	mo->velx = self->velx + FixedMul (mo->Speed, finecosine[angle>>ANGLETOFINESHIFT]);

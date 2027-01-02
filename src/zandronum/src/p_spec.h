@@ -243,8 +243,10 @@ void	P_SpawnSpecials (void);
 void	P_UpdateSpecials (void);
 
 // when needed
-bool	P_ActivateLine (line_t *ld, AActor *mo, int side, int activationType);
-bool	P_TestActivateLine (line_t *ld, AActor *mo, int side, int activationType);
+// [Doruk-Aksoy] features/portals: `from` is where the actor uses the line from when that is through a portal, NULL where it stands.
+struct FPortalPos;
+bool	P_ActivateLine (line_t *ld, AActor *mo, int side, int activationType, const FPortalPos *from = NULL);
+bool	P_TestActivateLine (line_t *ld, AActor *mo, int side, int activationType, const FPortalPos *from = NULL);
 
 void 	P_PlayerInSpecialSector (player_t *player, sector_t * sector=NULL);
 // [Doruk-Aksoy] features/sector-damage: any actor in a damaging sector, a sector's own damage as Sector_SetDamage sets it, and whether two are the same.
@@ -530,7 +532,7 @@ void	EV_StartLightFading (int tag, int value, int tics);
 #define BUTTONTIME TICRATE		// 1 second, in ticks. 
 
 bool	P_ChangeSwitchTexture (side_t *side, int useAgain, int special, bool *quest=NULL);	// [Doruk-Aksoy] int special, past 255
-bool	P_CheckSwitchRange(AActor *user, line_t *line, int sideno);
+bool	P_CheckSwitchRange(AActor *user, line_t *line, int sideno, const FPortalPos *from = NULL);
 
 //
 // P_PLATS

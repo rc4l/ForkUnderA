@@ -61,6 +61,7 @@
 #include "m_random.h"
 #include "doomdef.h"
 #include "p_local.h"
+#include "features/portals/portalcross.h"	// [Doruk-Aksoy] things made and put beside an actor through an interactive portal
 #include "features/decals/decals.h"   // [rc4l] a missile's mark
 #include "features/hitboxviz/hitboxviz.h"   // [MGOOOOOO] NoteDestroyed
 #include "p_lnspec.h"
@@ -3079,6 +3080,13 @@ explode:
 		}
 		else
 		{
+			// [Doruk-Aksoy] features/portals: the steps left go on past the portal, turned with the mover, off the slope it walked before.
+			if (tm.portalcrossed)
+			{
+				P_TurnPastPortal(tm, xmove, ymove);
+				P_TurnPastPortal(tm, onestepx, onestepy);
+				walkplane = NULL;
+			}
 			if (mo->x != ptryx || mo->y != ptryy)
 			{
 				// If the new position does not match the desired position, the player
@@ -4948,7 +4956,7 @@ void AActor::Tick ()
 			{
 				// add some smoke behind the rocket 
 				smokecounter = 0;
-				AActor *th = Spawn("RocketSmokeTrail", x-velx, y-vely, z-velz, ALLOW_REPLACE);
+				AActor *th = P_SpawnBeside(this, "RocketSmokeTrail", x-velx, y-vely, z-velz, ALLOW_REPLACE);
 				if (th)
 				{
 					th->tics -= pr_rockettrail()&3;
@@ -4963,7 +4971,7 @@ void AActor::Tick ()
 			{
 				smokecounter = 0;
 				angle_t moveangle = R_PointToAngle2(0,0,velx,vely);
-				AActor * th = Spawn("GrenadeSmokeTrail", 
+				AActor * th = P_SpawnBeside(this, "GrenadeSmokeTrail",
 					x - FixedMul (finecosine[(moveangle)>>ANGLETOFINESHIFT], radius*2) + (pr_rockettrail()<<10),
 					y - FixedMul (finesine[(moveangle)>>ANGLETOFINESHIFT], radius*2) + (pr_rockettrail()<<10),
 					z - (height>>3) * (int)(velz>>16) + (2*height)/3, ALLOW_REPLACE);
@@ -6896,7 +6904,7 @@ APlayerPawn *P_SpawnPlayer (FPlayerStart *mthing, int playernum, int flags)
 	{
 		unsigned an = mobj->angle >> ANGLETOFINESHIFT;
 		// [BB] Save the pointer.
-		AActor *pFog = Spawn ("TeleportFog", mobj->x+20*finecosine[an], mobj->y+20*finesine[an], mobj->z + TELEFOGHEIGHT, ALLOW_REPLACE);
+		AActor *pFog = P_SpawnBeside (mobj, "TeleportFog", mobj->x+20*finecosine[an], mobj->y+20*finesine[an], mobj->z + TELEFOGHEIGHT, ALLOW_REPLACE);
 		// [BB] Clients spawn the fog on their own. Giving the fog the NETFL_ALLOWCLIENTSPAWN flag will prevent
 		// the server from telling the clients to spawn the fog again during a full update.
 		if ( pFog && ( NETWORK_GetState( ) == NETSTATE_SERVER ) )
@@ -7557,7 +7565,7 @@ AActor *P_SpawnMapThing (FMapThing *mthing, int position)
 //
 
 // [BC] Added bTellClientToSpawn.
-AActor *P_SpawnPuff (AActor *source, const PClass *pufftype, fixed_t x, fixed_t y, fixed_t z, angle_t dir, int updown, int flags, AActor *vict, bool bTellClientToSpawn)
+AActor *P_SpawnPuff (AActor *source, const PClass *pufftype, fixed_t x, fixed_t y, fixed_t z, angle_t dir, int updown, int flags, AActor *vict, bool bTellClientToSpawn, const fixedvec2 *shotfrom)
 {
 	// [CK] If we're a client in this function and we're supposed to be a server
 	// telling clients to spawn it, then we will get information later from the
@@ -7628,7 +7636,8 @@ AActor *P_SpawnPuff (AActor *source, const PClass *pufftype, fixed_t x, fixed_t 
 	}
 
 
-	if (source != NULL) puff->angle = R_PointToAngle2(x, y, source->x, source->y);
+	if (shotfrom != NULL) puff->angle = R_PointToAngle2(x, y, shotfrom->x, shotfrom->y);
+	else if (source != NULL) puff->angle = R_PointToAngle2(x, y, source->x, source->y);
 
 	// [Doruk-Aksoy] uzdoom@f13bc098: the spawned actor is marked a puff.
 	puff->flags9 |= MF9_ISPUFF;
@@ -7962,7 +7971,7 @@ void P_RipperBlood (AActor *mo, AActor *bleeder)
 	if (bloodcls != NULL)
 	{
 		AActor *th;
-		th = Spawn (bloodcls, x, y, z, NO_REPLACE); // GetBloodType already performed the replacement
+		th = P_SpawnBeside (mo, bloodcls, x, y, z, NO_REPLACE); // GetBloodType already performed the replacement
 		// [Kaori-Chani] features/net-snapshot: no stock command, so a cosmetic event either way.
 		zx::netsnapshot::NoteRipperBlood( th );
 		// [NG] Applying PUFFGETSOWNER to the blood will make it target the owner
@@ -8345,8 +8354,10 @@ bool P_CheckMissileSpawn (AActor* th, fixed_t maxdist, bool bExplode, bool bClie
 			advance *= 0.5f;
 		}
 		while (TVector2<double>(advance).LengthSquared() >= maxsquared);
-		th->x += FLOAT2FIXED(advance.X);
-		th->y += FLOAT2FIXED(advance.Y);
+		fixed_t x = th->x + FLOAT2FIXED(advance.X), y = th->y + FLOAT2FIXED(advance.Y);
+		P_PortalOffset (th->x, th->y, x, y);
+		th->x = x;
+		th->y = y;
 		th->z += FLOAT2FIXED(advance.Z);
 		zx::cells::Refresh (th);	// [Doruk-Aksoy] features/blockmap-filter: moved without relinking
 	}
@@ -8768,13 +8779,13 @@ AActor *P_SpawnPlayerMissile (AActor *source, const PClass *type, angle_t angle,
 // [BC/BB] Added bSpawnSound.
 // [BB] Added bSpawnOnClient.
 AActor *P_SpawnPlayerMissile (AActor *source, fixed_t x, fixed_t y, fixed_t z,
-							  const PClass *type, angle_t angle, AActor **pLineTarget, AActor **pMissileActor,
+							  const PClass *type, angle_t angle, FTranslatedLineTarget *pLineTarget, AActor **pMissileActor,
 							  bool nofreeaim, bool bSpawnSound, bool bSpawnOnClient)
 {
 	static const int angdiff[3] = { -1<<26, 1<<26, 0 };
 	angle_t an = angle;
 	angle_t pitch;
-	AActor *linetarget;
+	FTranslatedLineTarget linetarget;
 	AActor *defaultobject = GetDefaultByType(type);
 	int vrange = nofreeaim ? ANGLE_1*35 : 0;
 
@@ -8841,7 +8852,7 @@ AActor *P_SpawnPlayerMissile (AActor *source, fixed_t x, fixed_t y, fixed_t z,
 		// [MGOOOOOO] Nor over the ceiling when reversed.
 		z = zx::reversegravity::SpawnClampZ (source, z, type);
 	}
-	AActor *MissileActor = Spawn (type, source->x + x, source->y + y, z, ALLOW_REPLACE);
+	AActor *MissileActor = P_SpawnBeside (source, type, source->x + x, source->y + y, z, ALLOW_REPLACE);
 	if (pMissileActor) *pMissileActor = MissileActor;
 
 	if ( bSpawnSound )

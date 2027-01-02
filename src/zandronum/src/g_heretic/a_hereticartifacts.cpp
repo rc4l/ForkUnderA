@@ -4,6 +4,7 @@
 #include "a_artifacts.h"
 #include "gstrings.h"
 #include "p_local.h"
+#include "features/portals/portalcross.h"	// [Doruk-Aksoy] things made and put beside an actor through an interactive portal
 #include "s_sound.h"
 #include "thingdef/thingdef.h"
 */
@@ -69,7 +70,7 @@ IMPLEMENT_CLASS (AArtiTimeBomb)
 bool AArtiTimeBomb::Use (bool pickup)
 {
 	angle_t angle = Owner->angle >> ANGLETOFINESHIFT;
-	AActor *mo = Spawn("ActivatedTimeBomb",
+	AActor *mo = P_SpawnBeside(Owner, "ActivatedTimeBomb",
 		Owner->x + 24*finecosine[angle],
 		Owner->y + 24*finesine[angle],
 		Owner->z - Owner->floorclip, ALLOW_REPLACE);

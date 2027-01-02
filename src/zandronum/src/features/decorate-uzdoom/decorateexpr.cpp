@@ -18,6 +18,7 @@
 #include "p_3dfloors.h"
 #include "p_acs.h"
 #include "p_local.h"
+#include "features/portals/portalcross.h"	// [Doruk-Aksoy] a place beside an actor through an interactive portal
 #include "p_pspr.h"
 #include "r_defs.h"
 #include "thingdef/thingdef.h"
@@ -186,7 +187,9 @@ ExpVal GetZAt(AActor *self, const QueryArgs &a)
 	const int flags = a.Int(3);
 	double x, y;
 	ComputeGetZAtPoint(FIXED2DBL(mobj->x), FIXED2DBL(mobj->y), Degrees(mobj->angle), a.Float(0), a.Float(1), a.Float(2), flags, &x, &y);
-	const fixed_t fx = FLOAT2FIXED(x), fy = FLOAT2FIXED(y);
+	fixed_t fx = FLOAT2FIXED(x), fy = FLOAT2FIXED(y);
+	if (!(flags & kGzfAbsolutePos))
+		P_PortalOffset(mobj->x, mobj->y, fx, fy);
 	sector_t *sec = P_PointInSector(fx, fy);
 	if (sec == NULL)
 		return FloatVal(0);

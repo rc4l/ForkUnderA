@@ -1,6 +1,7 @@
 /*
 #include "a_pickups.h"
 #include "p_local.h"
+#include "features/portals/portalcross.h"	// [Doruk-Aksoy] things made and put beside an actor through an interactive portal
 #include "m_random.h"
 #include "a_strifeglobal.h"
 #include "s_sound.h"
@@ -111,7 +112,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_JabDagger)
 	int 		damage;
 	int 		pitch;
 	int			power;
-	AActor *linetarget;
+	FTranslatedLineTarget linetarget;
 
 	// [BC] Weapons are handled by the server.
 	if ( NETWORK_InClientMode() )
@@ -137,7 +138,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_JabDagger)
 		S_Sound (self, CHAN_WEAPON,
 			linetarget->flags & MF_NOBLOOD ? "misc/metalhit" : "misc/meathit",
 			1, ATTN_NORM, true);	// [BC] Inform the clients.
-		self->angle = self->AngleTo(linetarget);
+		self->angle = linetarget.AngleFrom(self);
 		self->flags |= MF_JUSTATTACKED;
 		P_DaggerAlert (self, linetarget);
 
@@ -437,7 +438,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_RocketInFlight)
 
 	S_Sound (self, CHAN_VOICE, "misc/missileinflight", 1, ATTN_NORM);
 	P_SpawnPuff (self, PClass::FindClass("MiniMissilePuff"), self->x, self->y, self->z, self->angle - ANGLE_180, 2, PF_HITTHING);
-	trail = Spawn("RocketTrail", self->x - self->velx, self->y - self->vely, self->z, ALLOW_REPLACE);
+	trail = P_SpawnBeside(self, "RocketTrail", self->x - self->velx, self->y - self->vely, self->z, ALLOW_REPLACE);
 	if (trail != NULL)
 	{
 		trail->velz = FRACUNIT;
@@ -795,7 +796,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_Burnination)
 			y = self->y;
 		}
 
-		AActor *drop = Spawn<APhosphorousFire> (
+		AActor *drop = P_SpawnBeside (self, RUNTIME_CLASS(APhosphorousFire),
 			x, y,
 			self->z + 4*FRACUNIT, ALLOW_REPLACE);
 		if (drop != NULL)
@@ -872,13 +873,16 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_FireGrenade)
 
 		an = self->angle >> ANGLETOFINESHIFT;
 		tworadii = self->radius + grenade->radius;
-		grenade->x += FixedMul (finecosine[an], tworadii);
-		grenade->y += FixedMul (finesine[an], tworadii);
+		fixed_t x = grenade->x + FixedMul (finecosine[an], tworadii);
+		fixed_t y = grenade->y + FixedMul (finesine[an], tworadii);
 
 		an = self->angle + Angle;
 		an >>= ANGLETOFINESHIFT;
-		grenade->x += FixedMul (finecosine[an], 15*FRACUNIT);
-		grenade->y += FixedMul (finesine[an], 15*FRACUNIT);
+		x += FixedMul (finecosine[an], 15*FRACUNIT);
+		y += FixedMul (finesine[an], 15*FRACUNIT);
+		P_PortalOffset (grenade->x, grenade->y, x, y);
+		grenade->x = x;
+		grenade->y = y;
 		zx::cells::Refresh (grenade);	// [Doruk-Aksoy] features/blockmap-filter: moved without relinking
 
 		if ( NETWORK_GetState( ) == NETSTATE_SERVER )
@@ -1096,7 +1100,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_FireSigil1)
 {
 	AActor *spot;
 	player_t *player = self->player;
-	AActor *linetarget;
+	FTranslatedLineTarget linetarget;
 
 	if (player == NULL || player->ReadyWeapon == NULL)
 		return;
@@ -1115,7 +1119,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_FireSigil1)
 	if ( NETWORK_GetState( ) == NETSTATE_SERVER )
 		SERVERCOMMANDS_WeaponSound( ULONG( player - players ), "weapons/sigilcharge", ULONG( player - players ), SVCF_SKIPTHISCLIENT );
 
-	P_BulletSlope (self, &linetarget, ALF_MISSILEAIM);
+	P_BulletSlope (self, &linetarget, ALF_MISSILEAIM | ALF_PORTALRESTRICT);
 	if (linetarget != NULL)
 	{
 		spot = Spawn("SpectralLightningSpot", linetarget->x, linetarget->y, linetarget->floorz, ALLOW_REPLACE);
@@ -1230,7 +1234,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_FireSigil4)
 {
 	AActor *spot;
 	player_t *player = self->player;
-	AActor *linetarget;
+	FTranslatedLineTarget linetarget;
 
 	if (player == NULL || player->ReadyWeapon == NULL)
 		return;
@@ -1249,13 +1253,13 @@ DEFINE_ACTION_FUNCTION(AActor, A_FireSigil4)
 	if ( NETWORK_GetState( ) == NETSTATE_SERVER )
 		SERVERCOMMANDS_WeaponSound( ULONG( player - players ), "weapons/sigilcharge", ULONG( player - players ), SVCF_SKIPTHISCLIENT );
 
-	P_BulletSlope (self, &linetarget, ALF_MISSILEAIM);
+	P_BulletSlope (self, &linetarget, ALF_MISSILEAIM | ALF_PORTALRESTRICT);
 	if (linetarget != NULL)
 	{
 		spot = P_SpawnPlayerMissile (self, 0,0,0, PClass::FindClass("SpectralLightningBigV1"), self->angle, &linetarget);
 		if (spot != NULL)
 		{
-			spot->tracer = linetarget;
+			spot->tracer = linetarget.Seekable ();
 		}
 	}
 	else

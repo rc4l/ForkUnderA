@@ -100,7 +100,7 @@ bool AMageStaffFX2::SpecialBlastHandling (AActor *source, fixed_t strength)
 void MStaffSpawn (AActor *pmo, angle_t angle)
 {
 	AActor *mo;
-	AActor *linetarget;
+	FTranslatedLineTarget linetarget;
 
 	// [BC] Weapons are handled by the server.
 	if ( NETWORK_InClientMode() )
@@ -113,7 +113,7 @@ void MStaffSpawn (AActor *pmo, angle_t angle)
 	if (mo)
 	{
 		mo->target = pmo;
-		mo->tracer = linetarget;
+		mo->tracer = linetarget.Seekable ();
 	}
 }
 
@@ -127,7 +127,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_MStaffAttack)
 {
 	angle_t angle;
 	player_t *player;
-	AActor *linetarget;
+	FTranslatedLineTarget linetarget;
 
 	if (NULL == (player = self->player))
 	{

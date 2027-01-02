@@ -17,7 +17,7 @@ const fixed_t HAMMER_RANGE = MELEERANGE+MELEERANGE/2;
 
 static FRandom pr_hammeratk ("FHammerAtk");
 
-extern void AdjustPlayerAngle (AActor *pmo, AActor *linetarget);
+extern void AdjustPlayerAngle (AActor *pmo, const FTranslatedLineTarget &linetarget);
 
 //============================================================================
 //
@@ -33,7 +33,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_FHammerAttack)
 	int slope;
 	int i;
 	player_t *player;
-	AActor *linetarget;
+	FTranslatedLineTarget linetarget;
 
 	if (NULL == (player = self->player))
 	{
@@ -55,7 +55,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_FHammerAttack)
 				AdjustPlayerAngle(pmo, linetarget);
 				if (linetarget->flags3&MF3_ISMONSTER || linetarget->player)
 				{
-					P_ThrustMobj (linetarget, angle, power);
+					P_ThrustMobj (linetarget, linetarget.Turned (angle), power);
 				}
 
 				// [BC] Apply spread.
@@ -65,14 +65,14 @@ DEFINE_ACTION_FUNCTION(AActor, A_FHammerAttack)
 					AdjustPlayerAngle(pmo, linetarget);
 					if ( linetarget->flags3 & MF3_ISMONSTER || linetarget->player )
 					{
-						P_ThrustMobj( linetarget, angle + ( ANGLE_45 / 3 ), power );
+						P_ThrustMobj (linetarget, linetarget.Turned (angle + ( ANGLE_45 / 3 )), power);
 					}
 
 					P_LineAttack (pmo, angle - ( ANGLE_45 / 3 ), HAMMER_RANGE, slope, damage, NAME_Melee, PClass::FindClass ("HammerPuff"), true);
 					AdjustPlayerAngle(pmo, linetarget);
 					if ( linetarget->flags3 & MF3_ISMONSTER || linetarget->player )
 					{
-						P_ThrustMobj( linetarget, angle - ( ANGLE_45 / 3 ), power );
+						P_ThrustMobj (linetarget, linetarget.Turned (angle - ( ANGLE_45 / 3 )), power);
 					}
 				}
 
@@ -90,7 +90,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_FHammerAttack)
 				AdjustPlayerAngle(pmo, linetarget);
 				if (linetarget->flags3&MF3_ISMONSTER || linetarget->player)
 				{
-					P_ThrustMobj(linetarget, angle, power);
+					P_ThrustMobj (linetarget, linetarget.Turned (angle), power);
 				}
 
 				// [BC] Apply spread.
@@ -100,14 +100,14 @@ DEFINE_ACTION_FUNCTION(AActor, A_FHammerAttack)
 					AdjustPlayerAngle(pmo, linetarget);
 					if ( linetarget->flags3 & MF3_ISMONSTER || linetarget->player )
 					{
-						P_ThrustMobj( linetarget, angle + ( ANGLE_45 / 3 ), power );
+						P_ThrustMobj (linetarget, linetarget.Turned (angle + ( ANGLE_45 / 3 )), power);
 					}
 
 					P_LineAttack(pmo, angle - ( ANGLE_45 / 3 ), HAMMER_RANGE, slope, damage, NAME_Melee, PClass::FindClass ("HammerPuff"), true);
 					AdjustPlayerAngle(pmo, linetarget);
 					if ( linetarget->flags3 & MF3_ISMONSTER || linetarget->player )
 					{
-						P_ThrustMobj( linetarget, angle - ( ANGLE_45 / 3 ), power );
+						P_ThrustMobj (linetarget, linetarget.Turned (angle - ( ANGLE_45 / 3 )), power);
 					}
 				}
 

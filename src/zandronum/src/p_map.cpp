@@ -107,6 +107,8 @@ static_assert(ZX_TRACE_HitActor == TRACE_HitActor, "TRACE_Hit mirror out of sync
 #include "features/blockmap-filter/cellarrays.h"	// [Doruk-Aksoy] the cells' arrays the position check walks
 #include "features/actor-hold/actorhold.h"   // [Doruk-Aksoy] Forget
 #include "features/bounce/computation/bounce_compute.h"   // [Doruk-Aksoy] how bounces end, and what a client leaves to the server
+#include "features/portals/portals.h"   // [Doruk-Aksoy] lines that lead elsewhere
+#include "features/portals/portalcross.h"
 #include "features/monster-stairs/monsterstairs.h"   // [Doruk-Aksoy] walkers on narrow stairs
 #include "features/monster-stairs/computation/monsterstairs_compute.h"
 #include "features/mbf21/dehflags.h"	// [Doruk-Aksoy] MBF bounce factors
@@ -187,9 +189,7 @@ CVAR(Int, sv_smartaim, 0, CVAR_ARCHIVE | CVAR_SERVERINFO)
 CVAR(Bool, cl_doautoaim, false, CVAR_ARCHIVE)
 
 static void CheckForPushSpecial(line_t *line, int side, AActor *mobj, bool windowcheck);
-static void SpawnDeepSplash(AActor *t1, const FTraceResults &trace, AActor *puff,
-	fixed_t vx, fixed_t vy, fixed_t vz, fixed_t startx, fixed_t starty, fixed_t shootz,
-	bool ffloor = false);
+static void SpawnDeepSplash(AActor *t1, const FTraceResults &trace, AActor *puff);
 
 static FRandom pr_tracebleed("TraceBleed");
 static FRandom pr_checkthing("CheckThing");
@@ -955,6 +955,12 @@ bool PIT_CheckLine(line_t *ld, const FBoundingBox &box, FCheckPosition &tm)
 
 	if (!ld->backsector)
 	{ // One sided line
+		// [Doruk-Aksoy] uzdoom: a polyobject's one-sided portal line lets things through.
+		if ((ld->sidedef[0]->Flags & WALLF_POLYOBJ) && P_LinePortalPassable(ld))
+		{
+			portalhit.Push(ld);
+			return true;
+		}
 		if (tm.thing->flags2 & MF2_BLASTED)
 		{
 			P_DamageMobj(tm.thing, NULL, NULL, tm.thing->Mass >> 5, NAME_Melee);
@@ -1132,6 +1138,11 @@ bool PIT_CheckLine(line_t *ld, const FBoundingBox &box, FCheckPosition &tm)
 	if (ld->special)
 	{
 		spechit.Push(ld);
+	}
+	// [Doruk-Aksoy] features/portals: a line that leads elsewhere, for the far side's check and the crossing.
+	if (P_LinePortalPassable(ld))
+	{
+		portalhit.Push(ld);
 	}
 
 	return true;
@@ -1891,6 +1902,7 @@ bool P_CheckPosition(AActor *thing, fixed_t x, fixed_t y, FCheckPosition &tm, bo
 
 	validcount++;
 	spechit.Clear();
+	portalhit.Clear();
 
 	// [AK] Ignore spectators without physical restrictions; they have noclip.
 	if ((thing->flags & MF_NOCLIP) && !(thing->flags & MF_SKULLFLY) && P_IsSpectatorUnrestricted(thing) == false)
@@ -1983,6 +1995,7 @@ bool P_CheckPosition(AActor *thing, fixed_t x, fixed_t y, FCheckPosition &tm, bo
 	// a pickup they cannot get, because their validcount will prevent them from
 	// being considered for collision with the player.
 	validcount++;
+	portalhit.Clear();	// [Doruk-Aksoy] uzdoom: what a move a pickup above made may have left
 
 	thing->BlockingMobj = NULL;
 	restoreReach();
@@ -2019,6 +2032,7 @@ bool P_CheckPosition(AActor *thing, fixed_t x, fixed_t y, FCheckPosition &tm, bo
 			{
 				if (ld->special)
 					spechit.Push(ld);
+				P_NoteStraddledPortal(ld, box);
 
 				return;
 			}
@@ -2049,6 +2063,8 @@ bool P_CheckPosition(AActor *thing, fixed_t x, fixed_t y, FCheckPosition &tm, bo
 	{
 		return false;
 	}
+	// [Doruk-Aksoy] features/portals: the floors and ceilings on the far side of the portals touched narrow the move too.
+	if (portalhit.Size() > 0 && !specUnrestricted) P_CheckPastPortals(tm);
 	// [AK] Ignore spectators without physical restrictions; they have noclip.
 	// [rc4l] Ported from zandronum@236f06df1450a63d8bdf3d73aaccbc0feb1f258f: unrestricted spectators pass through slopes.
 	if (tm.ceilingz - tm.floorz < thing->height && P_IsSpectatorUnrestricted(thing) == false)
@@ -2497,8 +2513,10 @@ bool P_TryMove(AActor *thing, fixed_t x, fixed_t y,
 	line_t* 	ld;
 	sector_t*	oldsec = thing->Sector;	// [RH] for sector actions
 	sector_t*	newsec;
+	PortalCrossing crossing = PortalCrossing::kNone;
 
 	tm.floatok = false;
+	tm.portalcrossed = false;
 	oldz = thing->z;
 	// [MGOOOOOO] features/reverse-gravity: a reversed walker's ground is its ceiling, the plane it is kept on included.
 	const bool rev = zx::reversegravity::Reversed(thing);
@@ -2750,11 +2768,30 @@ bool P_TryMove(AActor *thing, fixed_t x, fixed_t y,
 		return false;
 	}
 
+	oldx = thing->x;
+	oldy = thing->y;
+	// [Doruk-Aksoy] features/portals: a move into a portal line ends on its far side, linked there, with the lines it touched here left alone.
+	if (portalhit.Size() > 0) crossing = P_CrossLinePortal(thing, x, y, tm);
+	if (crossing == PortalCrossing::kBlocked)
+	{
+		thing->z = oldz;
+		thing->flags6 &= ~MF6_INTRYMOVE;
+		return false;
+	}
+
+	// [BC] Flag this thing as having moved.
+	thing->STFlags |= STFL_POSITIONCHANGED;
+
+	if (crossing == PortalCrossing::kCrossed)
+	{
+		x = thing->x;
+		y = thing->y;
+	}
+	else
+	{
 	// the move is ok, so link the thing into its new position
 	thing->UnlinkFromWorld();
 
-	oldx = thing->x;
-	oldy = thing->y;
 	thing->floorz = tm.floorz;
 	thing->ceilingz = tm.ceilingz;
 	thing->dropoffz = tm.dropoffz;		// killough 11/98: keep track of dropoffs
@@ -2765,14 +2802,12 @@ bool P_TryMove(AActor *thing, fixed_t x, fixed_t y,
 	thing->x = x;
 	thing->y = y;
 
-	// [BC] Flag this thing as having moved.
-	thing->STFlags |= STFL_POSITIONCHANGED;
-
 	// [rc4l] P_CheckPosition already resolved this exact (x, y) into tm.sector at the top of this
 	// move; the parameterless LinkToWorld() would walk the gameplay BSP again for the identical
 	// answer. Bit-exact elision -- measured against mass simultaneous deaths (a "kill monsters"
 	// storm of ~5k effect actors), where the per-move re-walk was a top sim hotspot.
 	thing->LinkToWorld(tm.sector);
+	}
 
 	if (thing->flags2 & MF2_FLOORCLIP)
 	{
@@ -4173,7 +4208,9 @@ bool FSlide::BounceWall(AActor *mo)
 	if (box.BoxOnLineSide(line) == -1)
 	{
 		const zx::bounce::RawVector push = zx::bounce::ComputeAlongAngle(double(mo->radius.Raw()), deltaangle);
-		mo->SetOrigin(mo->x + fixed_t::FromRaw(push.x), mo->y + fixed_t::FromRaw(push.y), mo->z);
+		fixed_t x = mo->x + fixed_t::FromRaw(push.x), y = mo->y + fixed_t::FromRaw(push.y);
+		P_PortalOffset(mo->x, mo->y, x, y);
+		mo->SetOrigin(x, y, mo->z);
 	}
 	const zx::bounce::RawVector vel = zx::bounce::ComputeAlongAngle(movelen, deltaangle);
 	mo->velx = fixed_t::FromRaw(vel.x);
@@ -4353,8 +4390,10 @@ struct aim_t
 	AActor*			friender;		// actor to check friendliness again
 
 	fixed_t			toppitch, bottompitch;
-	AActor *		linetarget;
-	AActor *		thing_friend, *thing_other;
+	FTranslatedLineTarget	linetarget;
+	FTranslatedLineTarget	thing_friend, thing_other;
+	FPortalPos		ray;			// [Doruk-Aksoy] features/portals: where the aim starts as what it meets sees it, and the portals' turn
+	bool			unlinked;		// it went through a portal
 	angle_t			pitch_friend, pitch_other;
 	int				flags;
 #ifdef _3DFLOORS
@@ -4367,6 +4406,8 @@ struct aim_t
 	bool AimTraverse3DFloors(const divline_t &trace, intercept_t * in);
 #endif
 
+	FTranslatedLineTarget Found(AActor *thing) const;
+	void EnterLinePortal(const FLinePortal &portal);
 	void AimTraverse(fixed_t startx, fixed_t starty, fixed_t endx, fixed_t endy, AActor *target = NULL);
 
 };
@@ -4400,7 +4441,7 @@ bool aim_t::AimTraverse3DFloors(const divline_t &trace, intercept_t * in)
 
 		int dir = aimpitch < 0 ? 1 : aimpitch > 0 ? -1 : 0;
 
-		frontflag = P_PointOnLineSidePrecise(shootthing->x, shootthing->y, li);
+		frontflag = P_PointOnLineSidePrecise(ray.x, ray.y, li);
 
 		// 3D floor check. This is not 100% accurate but normally sufficient when
 		// combined with a final sight check
@@ -4478,6 +4519,27 @@ bool aim_t::AimTraverse3DFloors(const divline_t &trace, intercept_t * in)
 }
 #endif
 
+FTranslatedLineTarget aim_t::Found(AActor *thing) const
+{
+	FTranslatedLineTarget t(thing);
+	t.x = ray.x;
+	t.y = ray.y;
+	t.turn = ray.angle;
+	t.unlinked = unlinked;
+	return t;
+}
+
+// [Doruk-Aksoy] features/portals: the rest of the aim is measured from the portal's far side, as uzdoom aim_t::EnterLinePortal.
+void aim_t::EnterLinePortal(const FLinePortal &portal)
+{
+	shootz = ray.z;
+	unlinked = true;
+#ifdef _3DFLOORS
+	lastsector = portal.mDestination->frontsector;
+	lastfloorplane = lastceilingplane = NULL;
+#endif
+}
+
 //============================================================================
 //
 // PTR_AimTraverse
@@ -4506,7 +4568,15 @@ void aim_t::AimTraverse(fixed_t startx, fixed_t starty, fixed_t endx, fixed_t en
 		{
 			li = in->d.line;
 
-			if (!(li->flags & ML_TWOSIDED) || (li->flags & ML_BLOCKEVERYTHING))
+			// [Doruk-Aksoy] features/portals: a shot goes through a portal line whatever its flags, between the floor and ceiling behind it.
+			const bool portal = !(flags & ALF_PORTALRESTRICT) && P_LinePortalPassable(li) && P_PointOnLineSide(ray.x, ray.y, li) == 0;
+			if (portal && li->backsector == NULL && it.PortalRelocate(in, PT_ADDLINES | PT_ADDTHINGS | PT_COMPATIBLE, ray))
+			{
+				EnterLinePortal(*P_GetLinePortal(li));
+				continue;
+			}
+
+			if (!(li->flags & ML_TWOSIDED) || ((li->flags & ML_BLOCKEVERYTHING) && !portal))
 				return;				// stop
 
 			// Crosses a two sided line.
@@ -4530,6 +4600,12 @@ void aim_t::AimTraverse(fixed_t startx, fixed_t starty, fixed_t endx, fixed_t en
 
 			if (toppitch >= bottompitch)
 				return;				// stop
+
+			if (portal && it.PortalRelocate(in, PT_ADDLINES | PT_ADDTHINGS | PT_COMPATIBLE, ray))
+			{
+				EnterLinePortal(*P_GetLinePortal(li));
+				continue;
+			}
 
 #ifdef _3DFLOORS
 			if (!AimTraverse3DFloors(it.Trace(), in)) return;
@@ -4617,7 +4693,8 @@ void aim_t::AimTraverse(fixed_t startx, fixed_t starty, fixed_t endx, fixed_t en
 			continue;					// shot under the thing
 
 #ifdef _3DFLOORS
-		if (crossedffloors)
+		// [Doruk-Aksoy] features/portals: nothing past a portal is in sight of the shooter, as in UZDoom.
+		if (crossedffloors && !unlinked)
 		{
 			// if 3D floors were in the way do an extra visibility check for safety
 			if (!P_CheckSight(shootthing, th, SF_IGNOREVISIBILITY | SF_IGNOREWATERBOUNDARY))
@@ -4685,7 +4762,7 @@ void aim_t::AimTraverse(fixed_t startx, fixed_t starty, fixed_t endx, fixed_t en
 				if (sv_smartaim < 2)
 				{
 					// friends don't aim at friends (except players), at least not first
-					thing_friend = th;
+					thing_friend = Found(th);
 					pitch_friend = thingpitch;
 				}
 			}
@@ -4694,20 +4771,20 @@ void aim_t::AimTraverse(fixed_t startx, fixed_t starty, fixed_t endx, fixed_t en
 				if (sv_smartaim < 3)
 				{
 					// don't autoaim at barrels and other shootable stuff unless no monsters have been found
-					thing_other = th;
+					thing_other = Found(th);
 					pitch_other = thingpitch;
 				}
 			}
 			else
 			{
-				linetarget = th;
+				linetarget = Found(th);
 				aimpitch = thingpitch;
 				return;
 			}
 		}
 		else
 		{
-			linetarget = th;
+			linetarget = Found(th);
 			aimpitch = thingpitch;
 			return;
 		}
@@ -4720,7 +4797,7 @@ void aim_t::AimTraverse(fixed_t startx, fixed_t starty, fixed_t endx, fixed_t en
 //
 //============================================================================
 
-fixed_t P_AimLineAttack(AActor *t1, angle_t angle, fixed_t distance, AActor **pLineTarget, fixed_t vrange,
+fixed_t P_AimLineAttack(AActor *t1, angle_t angle, fixed_t distance, FTranslatedLineTarget *pLineTarget, fixed_t vrange,
 	int flags, AActor *target, AActor *friender)
 {
 	fixed_t x2;
@@ -4742,6 +4819,8 @@ fixed_t P_AimLineAttack(AActor *t1, angle_t angle, fixed_t distance, AActor **pL
 	y2 = t1->y + (int)(distance >> FRACBITS)*finesine[angle];
 	// [MGOOOOOO] The height every attack fires from, P_RailShootZ's, which features/reverse-gravity mirrors.
 	aim.shootz = P_RailShootZ(t1, 0, 0);
+	aim.ray = { t1->x, t1->y, aim.shootz, 0 };
+	aim.unlinked = false;
 
 	// can't shoot outside view angles
 	if (vrange == 0)
@@ -4827,7 +4906,7 @@ fixed_t P_AimLineAttack(AActor *t1, angle_t angle, fixed_t distance, AActor **pL
 	// [Doruk-Aksoy] uzdoom@814c6f21: a SHADOWAIMVERT monster's aim at a shadow takes a random pitch, roughly the SSG's spread.
 	fixed_t shadowPenalty;
 	if (t1->player == NULL && (t1->flags9 & MF9_SHADOWAIMVERT) &&
-		zx::decorateuzdoom::PerformShadowChecks(t1, target != NULL ? target : aim.linetarget, t1->x, t1->y, aim.shootz, shadowPenalty))
+		zx::decorateuzdoom::PerformShadowChecks(t1, target != NULL ? target : aim.linetarget.linetarget, t1->x, t1->y, aim.shootz, shadowPenalty))
 	{
 		const fixed_t pitch = fixed_t::FromSignedBits(zx::decorateuzdoom::ShadowSpread(t1, pr_shadowaimz.Random2(), zx::decorateuzdoom::SHADOW_STEP_AIMVERT, shadowPenalty));
 		if (aim.linetarget != NULL)
@@ -4837,6 +4916,11 @@ fixed_t P_AimLineAttack(AActor *t1, angle_t angle, fixed_t distance, AActor **pL
 	}
 
 	return aim.linetarget ? aim.aimpitch : t1->pitch;
+}
+
+angle_t FTranslatedLineTarget::AttackAngle(const AActor *source) const
+{
+	return unlinked ? R_PointToAngle2(x, y, linetarget->x, linetarget->y) : source->AngleTo(linetarget);
 }
 
 
@@ -4860,6 +4944,14 @@ struct Origin
 	AActor *pPuff;
 	bool bIsLinePick;
 };
+
+// [Doruk-Aksoy] A point of a shot this far along it, on the side it ended on, or back through the portal it has just come out of.
+static fixedvec3 ShotPoint(const FTraceResults &trace, fixed_t dist)
+{
+	fixedvec3 p = { trace.SrcX + FixedMul(trace.Vx, dist), trace.SrcY + FixedMul(trace.Vy, dist), trace.SrcZ + FixedMul(trace.Vz, dist) };
+	if (trace.unlinked) P_PortalOffset(trace.X, trace.Y, p.x, p.y);
+	return p;
+}
 
 static ETraceStatus CheckForActor(FTraceResults &res, void *userdata)
 {
@@ -4912,7 +5004,7 @@ static ETraceStatus CheckForActor(FTraceResults &res, void *userdata)
 //==========================================================================
 
 AActor *P_LineAttack(AActor *t1, angle_t angle, fixed_t distance,
-	int pitch, int damage, FName damageType, const PClass *pufftype, int flags, AActor **victim, int *actualdamage)
+	int pitch, int damage, FName damageType, const PClass *pufftype, int flags, FTranslatedLineTarget *victim, int *actualdamage)
 {
 	// [rc4l] features/net-session: fua_unlagged_report's record of a client's own shot, where it finds the other players.
 	// [Kaori-Chani] And the angle and pitch it fires at, each player where this client draws them.
@@ -4942,7 +5034,7 @@ AActor *P_LineAttack(AActor *t1, angle_t angle, fixed_t distance,
 
 	if (victim != NULL)
 	{
-		*victim = NULL;
+		*victim = FTranslatedLineTarget();
 	}
 	if (actualdamage != NULL)
 	{
@@ -4960,8 +5052,6 @@ AActor *P_LineAttack(AActor *t1, angle_t angle, fixed_t distance,
 	// [Kaori-Chani] A no-interact shot aims a missile, which leaves from the shooter's body.
 	UNLAGGED_Reconcile( t1, !(flags & LAF_NOINTERACT) );
 
-	// [Kaori-Chani] Where the trace starts, which its puffs and splashes are placed from too.
-	const fixed_t startx = t1->x, starty = t1->y;
 	shootz = P_RailShootZ(t1, 0, 0);	// [MGOOOOOO] every attack's height, mirrored by features/reverse-gravity
 	if (t1->player != NULL)
 	{
@@ -5028,6 +5118,20 @@ AActor *P_LineAttack(AActor *t1, angle_t angle, fixed_t distance,
 	// [Spleen]
 	UNLAGGED_Restore( t1 );
 
+	// [Doruk-Aksoy] features/portals: what follows happens on the side the shot ended on, where it flies the way its portals turned it.
+	angle += trace.PortalTurn;
+	srcangle += trace.PortalTurn;
+	if (victim != NULL)
+	{
+		victim->x = trace.SrcX;
+		victim->y = trace.SrcY;
+		victim->turn = trace.PortalTurn;
+		victim->unlinked = trace.unlinked;
+	}
+
+	const fixedvec2 shotstart = { trace.SrcX, trace.SrcY };
+	const fixedvec2 *const shotfrom = trace.unlinked ? &shotstart : NULL;	// [Doruk-Aksoy] features/portals: what its puff faces
+
 	// [Doruk-Aksoy] uzdoom@10fabc3ab7: the stand-in puff alone, where the shot lands, never sent to clients.
 	if (nointeract)
 	{
@@ -5035,11 +5139,10 @@ AActor *P_LineAttack(AActor *t1, angle_t angle, fixed_t distance,
 			return NULL;
 		const NoInteractPuff spot = ComputeNoInteractPuff(hitSomething, hitSomething && trace.HitType == TRACE_HitActor,
 			trace.Distance.Raw(), (i_compatflags & COMPATF_HITSCAN) != 0);
-		const fixed_t dist = fixed_t::FromRaw(spot.distance);
-		return P_SpawnPuff(t1, pufftype, startx + FixedMul(vx, dist), starty + FixedMul(vy, dist),
-			shootz + FixedMul(vz, dist),
+		const fixedvec3 at = ShotPoint(trace, fixed_t::FromRaw(spot.distance));
+		return P_SpawnPuff(t1, pufftype, at.x, at.y, at.z,
 			angle - (spot.facesShooterSide ? ANG90 : ANG180), spot.updown, puffFlags | (spot.hitThing ? PF_HITTHING : 0),
-			spot.hitThing ? trace.Actor : NULL, false);
+			spot.hitThing ? trace.Actor : NULL, false, shotfrom);
 	}
 
 	if (!hitSomething)
@@ -5062,7 +5165,7 @@ AActor *P_LineAttack(AActor *t1, angle_t angle, fixed_t distance,
 		}
 		if (puffDefaults != NULL && puffDefaults->flags3 & MF3_ALWAYSPUFF)
 		{ // Spawn the puff anyway
-			puff = P_SpawnPuff(t1, pufftype, trace.X, trace.Y, trace.Z, angle - ANG180, 2, puffFlags);
+			puff = P_SpawnPuff(t1, pufftype, trace.X, trace.Y, trace.Z, angle - ANG180, 2, puffFlags, NULL, true, shotfrom);
 
 			// [CK] We don't want this function returning an actor if it's a
 			// client predicting. The client would be done regardless.
@@ -5090,10 +5193,8 @@ AActor *P_LineAttack(AActor *t1, angle_t angle, fixed_t distance,
 				// position a bit closer for puffs
 				if (trace.HitType != TRACE_HitWall || trace.Line->special != Line_Horizon)
 				{
-					fixed_t closer = trace.Distance - 4 * FRACUNIT;
-					puff = P_SpawnPuff(t1, pufftype, startx + FixedMul(vx, closer),
-						starty + FixedMul(vy, closer),
-						shootz + FixedMul(vz, closer), angle - ANG90, 0, puffFlags);
+					const fixedvec3 closer = ShotPoint(trace, trace.Distance - 4 * FRACUNIT);
+					puff = P_SpawnPuff(t1, pufftype, closer.x, closer.y, closer.z, angle - ANG90, 0, puffFlags, NULL, true, shotfrom);
 				}
 			}
 
@@ -5149,9 +5250,10 @@ AActor *P_LineAttack(AActor *t1, angle_t angle, fixed_t distance,
 
 				// Using the puff's position is not accurate enough.
 				// Instead make it splash at the actual hit position
-				hitx = startx + FixedMul(vx, trace.Distance);
-				hity = starty + FixedMul(vy, trace.Distance);
-				hitz = shootz + FixedMul(vz, trace.Distance);
+				const fixedvec3 hit = ShotPoint(trace, trace.Distance);
+				hitx = hit.x;
+				hity = hit.y;
+				hitz = hit.z;
 				P_HitWater(puff, P_PointInSector(hitx, hity), hitx, hity, hitz);
 			}
 			// [BB] Decal has been spawned, so the client stops here. 
@@ -5181,9 +5283,10 @@ AActor *P_LineAttack(AActor *t1, angle_t angle, fixed_t distance,
 			fixed_t dist = trace.Distance;
 			// position a bit closer for puffs/blood if using compatibility mode.
 			if (i_compatflags & COMPATF_HITSCAN) dist -= 10 * FRACUNIT;
-			hitx = startx + FixedMul(vx, dist);
-			hity = starty + FixedMul(vy, dist);
-			hitz = shootz + FixedMul(vz, dist);
+			const fixedvec3 hit = ShotPoint(trace, dist);
+			hitx = hit.x;
+			hity = hit.y;
+			hitz = hit.z;
 
 			// [BB] If reconciliation moved the actor we hit, move the hit accordingly.
 			hitx += trace.unlaggedHitOffset[0];
@@ -5203,7 +5306,7 @@ AActor *P_LineAttack(AActor *t1, angle_t angle, fixed_t distance,
 					puffFlags |= PF_HITTHINGBLEED;
 
 				// We must pass the unreplaced puff type here 
-				puff = P_SpawnPuff(t1, pufftype, hitx, hity, hitz, angle - ANG180, 2, puffFlags | PF_HITTHING, trace.Actor);
+				puff = P_SpawnPuff(t1, pufftype, hitx, hity, hitz, angle - ANG180, 2, puffFlags | PF_HITTHING, trace.Actor, true, shotfrom);
 			}
 
 			// [CK] The client by this point has predicted their desired
@@ -5239,10 +5342,11 @@ AActor *P_LineAttack(AActor *t1, angle_t angle, fixed_t distance,
 					// regardless of whether it is displayed or not.
 					// [BB] In case the puff has a custom obituary, the clients need to spawn it too.
 					const bool bTellClientToSpawn = pufftype && ( pufftype->Meta.GetMetaString (AMETA_Obituary) != NULL );
-					puff = P_SpawnPuff(t1, pufftype, hitx, hity, hitz, angle - ANG180, 2, puffFlags | PF_HITTHING | PF_TEMPORARY, NULL, bTellClientToSpawn );
+					puff = P_SpawnPuff(t1, pufftype, hitx, hity, hitz, angle - ANG180, 2, puffFlags | PF_HITTHING | PF_TEMPORARY, NULL, bTellClientToSpawn, shotfrom);
 					killPuff = true;
 				}
-				newdam = P_DamageMobj(trace.Actor, puff ? puff : t1, t1, damage, damageType, dmgflags);
+				if (trace.unlinked) dmgflags |= DMG_USEANGLE;
+				newdam = P_DamageMobj(trace.Actor, puff ? puff : t1, t1, damage, damageType, dmgflags, srcangle);
 				if (actualdamage != NULL)
 				{
 					*actualdamage = newdam;
@@ -5290,7 +5394,7 @@ AActor *P_LineAttack(AActor *t1, angle_t angle, fixed_t distance,
 			}
 			if (victim != NULL)
 			{
-				*victim = trace.Actor;
+				victim->linetarget = trace.Actor;
 			}
 		}
 		if (trace.Crossed3DWater || trace.CrossedWater)
@@ -5304,11 +5408,10 @@ AActor *P_LineAttack(AActor *t1, angle_t angle, fixed_t distance,
 			if (puff == NULL)
 			{ // Spawn puff just to get a mass for the splash
 				// [TP] Parameters to vict and bTellClientToSpawn were added here.
-				puff = P_SpawnPuff(t1, pufftype, hitx, hity, hitz, angle - ANG180, 2, puffFlags | PF_HITTHING | PF_TEMPORARY, NULL, false);
+				puff = P_SpawnPuff(t1, pufftype, hitx, hity, hitz, angle - ANG180, 2, puffFlags | PF_HITTHING | PF_TEMPORARY, NULL, false, shotfrom);
 				killPuff = true;
 			}
-			SpawnDeepSplash(t1, trace, puff, vx, vy, vz, startx, starty, shootz,
-				trace.Crossed3DWater != NULL);
+			SpawnDeepSplash(t1, trace, puff);
 		}
 	}
 
@@ -5329,12 +5432,12 @@ AActor *P_LineAttack(AActor *t1, angle_t angle, fixed_t distance,
 }
 
 AActor *P_LineAttack(AActor *t1, angle_t angle, fixed_t distance,
-	int pitch, int damage, FName damageType, FName pufftype, int flags, AActor **victim, int *actualdamage)
+	int pitch, int damage, FName damageType, FName pufftype, int flags, FTranslatedLineTarget *victim, int *actualdamage)
 {
 	const PClass * type = PClass::FindClass(pufftype);
 	if (victim != NULL)
 	{
-		*victim = NULL;
+		*victim = FTranslatedLineTarget();
 	}
 	if (type == NULL)
 	{
@@ -5384,7 +5487,7 @@ AActor *P_LinePickActor(AActor *t1, angle_t angle, fixed_t distance, int pitch,
 	TData.bIsLinePick = true;
 
 	if (Trace(t1->x, t1->y, shootz, t1->Sector, vx, vy, vz, distance,
-		actorMask, wallMask, t1, trace, TRACE_NoSky, CheckForActor, &TData))
+		actorMask, wallMask, t1, trace, TRACE_NoSky | TRACE_PortalRestrict, CheckForActor, &TData))
 	{
 		if (trace.HitType == TRACE_HitActor)
 		{
@@ -5475,7 +5578,7 @@ void P_TraceBleed(int damage, fixed_t x, fixed_t y, fixed_t z, AActor *actor, an
 					bloodcolor.b >>= 1;
 					bloodcolor.a = 1;
 				}
-				zx::decals::MarkBlood(bloodType, bleedtrace, vx, vy, vz, bloodcolor);
+				zx::decals::MarkBlood(bloodType, bleedtrace, bleedtrace.Vx, bleedtrace.Vy, bleedtrace.Vz, bloodcolor);
 			}
 		}
 	}
@@ -5536,6 +5639,17 @@ void P_TraceBleed(int damage, AActor *target)
 	}
 }
 
+void P_TraceBleed(int damage, const FTranslatedLineTarget &target, AActor *source)
+{
+	if (target.unlinked) P_TraceBleed(damage, target, target.AttackAngle(source), 0);
+	else P_TraceBleed(damage, target.linetarget, source);
+}
+
+int P_DamageLineTarget(const FTranslatedLineTarget &target, AActor *inflictor, AActor *source, int damage, FName mod, int flags)
+{
+	return P_DamageMobj(target, inflictor, source, damage, mod, target.unlinked ? flags | DMG_USEANGLE : flags, target.unlinked ? target.AttackAngle(source) : 0);
+}
+
 //==========================================================================
 //
 // [RH] Rail gun stuffage
@@ -5545,11 +5659,15 @@ void P_TraceBleed(int damage, AActor *target)
 struct SRailHit
 {
 	AActor *HitActor;
-	fixed_t Distance;
+	fixedvec3 Pos;	// [Doruk-Aksoy] features/portals: on the hit actor's side, as is the angle
+	fixedvec2 From;	// uzdoom: where the rail itself came from as that side sees it, which its puff faces
+	angle_t Turn;
+	bool unlinked;
 };
 struct RailData
 {
 	TArray<SRailHit> RailHits;
+	TArray<FRailSegment> Trail;	// [Doruk-Aksoy] a stretch of the rail's way for each side of a portal it went through
 	bool StopAtOne;
 	bool StopAtInvul;
 	bool ThruSpecies;
@@ -5567,6 +5685,14 @@ struct RailData
 static ETraceStatus ProcessRailHit(FTraceResults &res, void *userdata)
 {
 	RailData *data = (RailData *)userdata;
+	if (res.HitType == TRACE_CrossingPortal)
+	{
+		const fixedvec3 out = { res.SrcX + FixedMul(res.Vx, res.Distance), res.SrcY + FixedMul(res.Vy, res.Distance), res.SrcZ + FixedMul(res.Vz, res.Distance) };
+		data->Trail.Last().end = FVector3(FIXED2FLOAT(res.X), FIXED2FLOAT(res.Y), FIXED2FLOAT(res.Z));
+		const FRailSegment next = { FVector3(FIXED2FLOAT(out.x), FIXED2FLOAT(out.y), FIXED2FLOAT(out.z)), FVector3(0, 0, 0) };
+		data->Trail.Push(next);
+		return TRACE_Continue;
+	}
 	if (res.HitType != TRACE_HitActor)
 	{
 		return TRACE_Stop;
@@ -5600,7 +5726,10 @@ static ETraceStatus ProcessRailHit(FTraceResults &res, void *userdata)
 	// Save this thing for damaging later, and continue the trace
 	SRailHit newhit;
 	newhit.HitActor = res.Actor;
-	newhit.Distance = res.Distance - 10 * FRACUNIT;	// put blood in front
+	newhit.Pos = ShotPoint(res, res.Distance - 10 * FRACUNIT);	// put blood in front
+	newhit.From = { res.SrcX, res.SrcY };
+	newhit.Turn = res.PortalTurn;
+	newhit.unlinked = res.unlinked;
 	data->RailHits.Push(newhit);
 
 	// [Doruk-Aksoy] uzdoom: a +STOPRAILS actor takes the rail and stops it, as does its limit-th hit (features/decorate-uzdoom).
@@ -5674,6 +5803,7 @@ void P_RailAttack(const FRailParams &railParams)
 	angle = ((source->angle + p.angleoffset) - ANG90) >> ANGLETOFINESHIFT;
 	x1 += p.offset_xy * finecosine[angle];
 	y1 += p.offset_xy * finesine[angle];
+	sector_t *const startsector = P_PortalOffset(source->x, source->y, x1, y1) ? P_PointInSector(x1, y1) : source->Sector;
 
 	RailData rail_data;
 
@@ -5690,7 +5820,9 @@ void P_RailAttack(const FRailParams &railParams)
 	assert(puffclass != NULL);		// Because we set it to a default above
 	AActor *puffDefaults = GetDefaultByType(puffclass->GetReplacement()); //Contains all the flags such as FOILINVUL, etc.
 
-	flags = (puffDefaults->flags6 & MF6_NOTRIGGER) ? 0 : TRACE_PCross | TRACE_Impact;
+	flags = (puffDefaults->flags6 & MF6_NOTRIGGER) ? TRACE_ReportPortals : TRACE_PCross | TRACE_Impact | TRACE_ReportPortals;
+	const FRailSegment first = { start, start };
+	rail_data.Trail.Push(first);
 	rail_data.StopAtInvul = (puffDefaults->flags3 & MF3_FOILINVUL) ? false : true;
 	rail_data.ThruSpecies = (puffDefaults->flags6 & MF6_MTHRUSPECIES) ? true : false;
 	rail_data.puffThru = zx::thrubits::ComputePuffThru(puffDefaults->flags2.GetValue(), puffDefaults->flags6.GetValue(), puffDefaults->flags7.GetValue(),
@@ -5701,7 +5833,7 @@ void P_RailAttack(const FRailParams &railParams)
 	rail_data.pCaller = source;
 	rail_data.pPuff = puffDefaults;
 
-	Trace(x1, y1, shootz, source->Sector, vx, vy, vz,
+	Trace(x1, y1, shootz, startsector, vx, vy, vz,
 		p.distance, MF_SHOOTABLE, ML_BLOCKEVERYTHING, source, trace,
 		flags, ProcessRailHit, &rail_data);
 
@@ -5724,17 +5856,15 @@ void P_RailAttack(const FRailParams &railParams)
 	{
 		for (i = 0; i < rail_data.RailHits.Size(); i++)
 		{
-			fixed_t x, y, z;
 			bool spawnpuff;
 			bool bleed = false;
 
 			int puffflags = basePuffFlags | PF_HITTHING;
-			AActor *hitactor = rail_data.RailHits[i].HitActor;
-			fixed_t hitdist = rail_data.RailHits[i].Distance;
-
-			x = x1 + FixedMul(hitdist, vx);
-			y = y1 + FixedMul(hitdist, vy);
-			z = shootz + FixedMul(hitdist, vz);
+			const SRailHit &hit = rail_data.RailHits[i];
+			AActor *hitactor = hit.HitActor;
+			const fixed_t x = hit.Pos.x, y = hit.Pos.y, z = hit.Pos.z;
+			// [Doruk-Aksoy] features/portals: the way the rail flies where it meets this actor.
+			const angle_t hitangle = source->angle + p.angleoffset + hit.Turn;
 
 			// [rc4l] uzdoom@71ce4bcf0: a FOILINVUL puff must still draw blood on an
 			// invulnerable target; only DORMANT unconditionally suppresses it.
@@ -5754,7 +5884,7 @@ void P_RailAttack(const FRailParams &railParams)
 			}
 			if (spawnpuff)
 			{
-				P_SpawnPuff(source, puffclass, x, y, z, (source->angle + p.angleoffset) - ANG90, 1, puffflags, hitactor);
+				P_SpawnPuff(source, puffclass, x, y, z, hitangle - ANG90, 1, puffflags, hitactor, true, &hit.From);
 			}
 			// [BC] Damage is server side.
 			if ( NETWORK_InClientMode() == false )
@@ -5778,12 +5908,13 @@ void P_RailAttack(const FRailParams &railParams)
 					if (puffDefaults->flags3 & MF3_FOILINVUL) dmgFlagPass |= DMG_FOILINVUL;
 					if (puffDefaults->flags7 & MF7_FOILBUDDHA) dmgFlagPass |= DMG_FOILBUDDHA;
 				}
-				int newdam = P_DamageMobj(hitactor, thepuff ? thepuff : source, source, damage, damagetype, dmgFlagPass);
+				if (hit.unlinked) dmgFlagPass |= DMG_USEANGLE;
+				int newdam = P_DamageMobj(hitactor, thepuff ? thepuff : source, source, damage, damagetype, dmgFlagPass, hitangle);
 
 				if (bleed)
 				{
-					P_SpawnBlood(x, y, z, (source->angle + p.angleoffset) - ANG180, newdam > 0 ? newdam : damage, hitactor);
-					P_TraceBleed(newdam > 0 ? newdam : damage, x, y, z, hitactor, source->angle, pitch);
+					P_SpawnBlood(x, y, z, hitangle - ANG180, newdam > 0 ? newdam : damage, hitactor);
+					P_TraceBleed(newdam > 0 ? newdam : damage, x, y, z, hitactor, source->angle + hit.Turn, pitch);
 				}
 			}
 
@@ -5817,9 +5948,11 @@ void P_RailAttack(const FRailParams &railParams)
 		// 4 units back toward the shooter along the rail trajectory (vx,vy,vz) so it renders in front of
 		// the surface instead of embedded in it -- otherwise a wall/ledge hit leaves the puff stuck in the
 		// geometry. UZDoom spawns at the exact hit point and has no equivalent nudge.
-		const fixed_t closer = 4 * FRACUNIT;
+		fixedvec3 at = { trace.X - FixedMul(trace.Vx, 4 * FRACUNIT), trace.Y - FixedMul(trace.Vy, 4 * FRACUNIT), trace.Z - FixedMul(trace.Vz, 4 * FRACUNIT) };
+		if (trace.unlinked) P_PortalOffset(trace.X, trace.Y, at.x, at.y);
+		const fixedvec2 shotstart = { trace.SrcX, trace.SrcY };
 		// [rc4l] Ported from zandronum@7d12f80d364050901f782f5e013f780956202611: clients hear of the puff only once it survived the sky, below.
-		endPuff = P_SpawnPuff(source, puffclass, trace.X - FixedMul(vx, closer), trace.Y - FixedMul(vy, closer), trace.Z - FixedMul(vz, closer), (source->angle + p.angleoffset) - ANG90, 1, basePuffFlags, NULL, false);
+		endPuff = P_SpawnPuff(source, puffclass, at.x, at.y, at.z, (source->angle + p.angleoffset + trace.PortalTurn) - ANG90, 1, basePuffFlags, NULL, false, &shotstart);
 	}
 	if (railEnd.decal)
 	{
@@ -5856,8 +5989,7 @@ void P_RailAttack(const FRailParams &railParams)
 		}
 		if (trace.Crossed3DWater || trace.CrossedWater)
 		{
-			SpawnDeepSplash(source, trace, thepuff, vx, vy, vz, x1, y1, shootz,
-				trace.Crossed3DWater != NULL);
+			SpawnDeepSplash(source, trace, thepuff);
 		}
 		thepuff->Destroy();
 	}
@@ -5866,7 +5998,8 @@ void P_RailAttack(const FRailParams &railParams)
 	end.X = FIXED2FLOAT(trace.X);
 	end.Y = FIXED2FLOAT(trace.Y);
 	end.Z = FIXED2FLOAT(trace.Z);
-	P_DrawRailTrail(source, start, end, p.color1, p.color2, p.maxdiff, p.flags, p.spawnclass, source->angle + p.angleoffset, p.duration, p.sparsity, p.drift, p.SpiralOffset);
+	rail_data.Trail.Last().end = end;
+	P_DrawRailTrail(source, rail_data.Trail, p.color1, p.color2, p.maxdiff, p.flags, p.spawnclass, source->angle + p.angleoffset, p.duration, p.sparsity, p.drift, p.SpiralOffset);
 
 	// [BC] If we're the server, tell clients to create a railgun trail.
 	if ( NETWORK_GetState( ) == NETSTATE_SERVER )
@@ -6049,7 +6182,7 @@ CUSTOM_CVAR(Float, chase_dist, 90.f, CVAR_ARCHIVE | CVAR_GLOBALCONFIG)
 		self = 0;
 }
 
-void P_AimCamera(AActor *t1, fixed_t &CameraX, fixed_t &CameraY, fixed_t &CameraZ, sector_t *&CameraSector)
+void P_AimCamera(AActor *t1, fixed_t &CameraX, fixed_t &CameraY, fixed_t &CameraZ, sector_t *&CameraSector, FTraceResults &trace)
 {
 	// [rc4l] uzdoom@e0667544d: unclamped these overflow fixed_t and throw the camera off the map.
 	fixed_t distance = FLOAT2FIXED(clamp<float>(chase_dist, 0.f, 30000.f));
@@ -6058,7 +6191,6 @@ void P_AimCamera(AActor *t1, fixed_t &CameraX, fixed_t &CameraY, fixed_t &Camera
 	const bool usingFreeChasecam = FreeChasecam::IsBeingUsed();
 	angle_t angle = ((usingFreeChasecam ? FreeChasecam::cameraAngle : t1->angle) - ANG180) >> ANGLETOFINESHIFT;
 	angle_t pitch = (angle_t)(usingFreeChasecam ? FreeChasecam::cameraPitch : t1->pitch) >> ANGLETOFINESHIFT;
-	FTraceResults trace;
 	fixed_t vx, vy, vz, sz;
 
 	vx = FixedMul(finecosine[pitch], finecosine[angle]);
@@ -6074,9 +6206,10 @@ void P_AimCamera(AActor *t1, fixed_t &CameraX, fixed_t &CameraY, fixed_t &Camera
 	{
 		// Position camera slightly in front of hit thing
 		fixed_t dist = trace.Distance - 5 * FRACUNIT;
-		CameraX = t1->x + FixedMul(vx, dist);
-		CameraY = t1->y + FixedMul(vy, dist);
-		CameraZ = sz + FixedMul(vz, dist);
+		const fixedvec3 at = ShotPoint(trace, dist);
+		CameraX = at.x;
+		CameraY = at.y;
+		CameraZ = at.z;
 	}
 	else
 	{
@@ -6099,17 +6232,17 @@ void P_AimCamera(AActor *t1, fixed_t &CameraX, fixed_t &CameraY, fixed_t &Camera
 
 bool P_TalkFacing(AActor *player)
 {
-	AActor *linetarget;
+	FTranslatedLineTarget linetarget;
 
 	// [SB] Added ALF_FORCEALLYCHECK to all of these so that conversations can be started
 	// with actors that have the FRIENDLY flag when sv_shootthroughallies is enabled.
-	P_AimLineAttack(player, player->angle, TALKRANGE, &linetarget, ANGLE_1 * 35, ALF_FORCENOSMART | ALF_CHECKCONVERSATION | ALF_FORCEALLYCHECK);
+	P_AimLineAttack(player, player->angle, TALKRANGE, &linetarget, ANGLE_1 * 35, ALF_FORCENOSMART | ALF_CHECKCONVERSATION | ALF_FORCEALLYCHECK | ALF_PORTALRESTRICT);
 	if (linetarget == NULL)
 	{
-		P_AimLineAttack(player, player->angle + (ANGLE_90 >> 4), TALKRANGE, &linetarget, ANGLE_1 * 35, ALF_FORCENOSMART | ALF_CHECKCONVERSATION | ALF_FORCEALLYCHECK);
+		P_AimLineAttack(player, player->angle + (ANGLE_90 >> 4), TALKRANGE, &linetarget, ANGLE_1 * 35, ALF_FORCENOSMART | ALF_CHECKCONVERSATION | ALF_FORCEALLYCHECK | ALF_PORTALRESTRICT);
 		if (linetarget == NULL)
 		{
-			P_AimLineAttack(player, player->angle - (ANGLE_90 >> 4), TALKRANGE, &linetarget, ANGLE_1 * 35, ALF_FORCENOSMART | ALF_CHECKCONVERSATION | ALF_FORCEALLYCHECK);
+			P_AimLineAttack(player, player->angle - (ANGLE_90 >> 4), TALKRANGE, &linetarget, ANGLE_1 * 35, ALF_FORCENOSMART | ALF_CHECKCONVERSATION | ALF_FORCEALLYCHECK | ALF_PORTALRESTRICT);
 			if (linetarget == NULL)
 			{
 				return false;
@@ -6147,6 +6280,8 @@ bool P_UseTraverse(AActor *usething, fixed_t endx, fixed_t endy, bool &foundline
 {
 	FPathTraverse it(usething->x, usething->y, endx, endy, PT_ADDLINES | PT_ADDTHINGS);
 	intercept_t *in;
+	// [Doruk-Aksoy] features/portals: the user as the trace sees them, past each portal it goes through.
+	FPortalPos user = { usething->x, usething->y, usething->z, usething->angle };
 
 	while ((in = it.Next()))
 	{
@@ -6169,6 +6304,8 @@ bool P_UseTraverse(AActor *usething, fixed_t endx, fixed_t endy, bool &foundline
 			}
 			continue;
 		}
+
+		if (it.PortalRelocate(in, PT_ADDLINES | PT_ADDTHINGS, user)) continue;
 
 		FLineOpening open;
 		if (in->d.line->special == 0 || !(in->d.line->activation & (SPAC_Use | SPAC_UseThrough | SPAC_UseBack)))
@@ -6201,7 +6338,7 @@ bool P_UseTraverse(AActor *usething, fixed_t endx, fixed_t endy, bool &foundline
 					return true;
 				}
 
-				sec = P_PointOnLineSide(usething->x, usething->y, in->d.line) == 0 ?
+				sec = P_PointOnLineSide(user.x, user.y, in->d.line) == 0 ?
 					in->d.line->frontsector : in->d.line->backsector;
 
 				if (sec != NULL && sec->SecActTarget &&
@@ -6224,7 +6361,7 @@ bool P_UseTraverse(AActor *usething, fixed_t endx, fixed_t endy, bool &foundline
 			continue;			// not a special line, but keep checking
 		}
 
-		if (P_PointOnLineSide(usething->x, usething->y, in->d.line) == 1)
+		if (P_PointOnLineSide(user.x, user.y, in->d.line) == 1)
 		{
 			if (!(in->d.line->activation & SPAC_UseBack))
 			{
@@ -6234,7 +6371,7 @@ bool P_UseTraverse(AActor *usething, fixed_t endx, fixed_t endy, bool &foundline
 			}
 			else
 			{
-				P_ActivateLine(in->d.line, usething, 1, SPAC_UseBack);
+				P_ActivateLine(in->d.line, usething, 1, SPAC_UseBack, &user);
 				return true;
 			}
 		}
@@ -6245,7 +6382,7 @@ bool P_UseTraverse(AActor *usething, fixed_t endx, fixed_t endy, bool &foundline
 				goto blocked; // Line cannot be used from front side so treat it as a non-trigger line
 			}
 
-			P_ActivateLine(in->d.line, usething, 0, SPAC_Use);
+			P_ActivateLine(in->d.line, usething, 0, SPAC_Use, &user);
 
 			//WAS can't use more than one special line in a row
 			//jff 3/21/98 NOW multiple use allowed with enabling line flag
@@ -6295,6 +6432,7 @@ bool P_NoWayTraverse(AActor *usething, fixed_t endx, fixed_t endy)
 		// [GrafZahl] de-obfuscated. Was I the only one who was unable to make sense out of
 		// this convoluted mess?
 		if (ld->special) continue;
+		if (P_LinePortalPassable(ld)) return false;	// [Doruk-Aksoy] features/portals
 		if (ld->flags&(ML_BLOCKING | ML_BLOCKEVERYTHING | ML_BLOCK_PLAYERS)) return true;
 		P_LineOpening(open, NULL, ld, it.Trace().x + FixedMul(it.Trace().dx, in->frac),
 			it.Trace().y + FixedMul(it.Trace().dy, in->frac));
@@ -7950,41 +8088,11 @@ void P_CreateSecNodeList(AActor *thing, fixed_t x, fixed_t y)
 //
 //==========================================================================
 
-static void SpawnDeepSplash(AActor *t1, const FTraceResults &trace, AActor *puff,
-	fixed_t vx, fixed_t vy, fixed_t vz, fixed_t startx, fixed_t starty, fixed_t shootz,
-	bool ffloor)
+static void SpawnDeepSplash(AActor *t1, const FTraceResults &trace, AActor *puff)
 {
-	const secplane_t *plane;
-	if (ffloor && trace.Crossed3DWater)
-		plane = trace.Crossed3DWater->top.plane;
-	else if (trace.CrossedWater && trace.CrossedWater->heightsec)
-		plane = &trace.CrossedWater->heightsec->floorplane;
-	else return;
-
-	fixed_t num, den, hitdist;
-
-	// [BB] Gross hack to prevent the crashes in thunpeak.zip most likely caused
-	// by the rewrite of the interpolation code in GZDoom revision 117.
-	if ( plane < reinterpret_cast<const secplane_t *>(static_cast<size_t>(0x0001000)) )
-	{
-		Printf ( "Warning, invalid pointer in SpawnDeepSplash!\n" );
-		return;
-	}
-	den = TMulScale16(plane->a, vx, plane->b, vy, plane->c, vz);
-	if (den != 0)
-	{
-		num = TMulScale16(plane->a, startx, plane->b, starty, plane->c, shootz) + plane->d;
-		hitdist = FixedDiv(-num, den);
-
-		if (hitdist >= 0 && hitdist <= trace.Distance)
-		{
-			fixed_t hitx = startx + FixedMul(vx, hitdist);
-			fixed_t hity = starty + FixedMul(vy, hitdist);
-			fixed_t hitz = shootz + FixedMul(vz, hitdist);
-
-			P_HitWater(puff != NULL ? puff : t1, P_PointInSector(hitx, hity), hitx, hity, hitz);
-		}
-	}
+	fixedvec3 at;
+	if (P_TraceWaterSpot(trace, at))
+		P_HitWater(puff != NULL ? puff : t1, P_PointInSector(at.x, at.y), at.x, at.y, at.z);
 }
 
 //=============================================================================

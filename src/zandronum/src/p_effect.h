@@ -104,7 +104,13 @@ void P_RegisterEffectActor (AActor *actor);
 
 void P_RunEffect (AActor *actor, int effects);
 
-void P_DrawRailTrail (AActor *source, const FVector3 &start, const FVector3 &end, int color1,
+// [Doruk-Aksoy] features/portals: a stretch of a rail's way, one for each side of a portal it went through.
+struct FRailSegment
+{
+	FVector3 start, end;
+};
+
+void P_DrawRailTrail (AActor *source, const TArray<FRailSegment> &trail, int color1,
 	int color2, float maxdiff = 0, int flags = 0, const PClass *spawnclass = NULL,
 	angle_t angle = 0, int duration = 35, float sparsity = 1.0, float drift = 1.0,
 	int SpiralOffset = 270,

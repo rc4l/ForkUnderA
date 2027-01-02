@@ -801,7 +801,8 @@ bool BOTS_IsPathObstructed( fixed_t Distance, AActor *pSource )
 				MF_SOLID|MF_SHOOTABLE,		// Actor mask (ignore actors without this flag)
 				0,				// Wall mask
 				pSource,		// Actor to ignore
-				TraceResults	// Callback
+				TraceResults,	// Callback
+				TRACE_PortalRestrict	// [Doruk-Aksoy] features/portals: its path nodes know no portals
 				))
 	{
 		/*

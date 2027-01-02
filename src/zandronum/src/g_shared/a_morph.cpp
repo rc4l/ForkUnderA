@@ -3,6 +3,7 @@
 #include "a_artifacts.h"
 #include "gstrings.h"
 #include "p_local.h"
+#include "features/portals/portalcross.h"	// [Doruk-Aksoy] things made and put beside an actor through an interactive portal
 #include "gi.h"
 #include "s_sound.h"
 #include "m_random.h"
@@ -411,7 +412,7 @@ bool P_UndoPlayerMorph (player_t *activator, player_t *player, int unmorphflag, 
 	if (exit_flash != NULL)
 	{
 		// [WS] We need a fog pointer.
-		AActor *fog = Spawn(exit_flash, pmo->x + 20*finecosine[angle], pmo->y + 20*finesine[angle], pmo->z + TELEFOGHEIGHT, ALLOW_REPLACE);
+		AActor *fog = P_SpawnBeside(pmo, exit_flash, pmo->x + 20*finecosine[angle], pmo->y + 20*finesine[angle], pmo->z + TELEFOGHEIGHT, ALLOW_REPLACE);
 		// [WS] Inform the clients of the fog.
 		// [BB] Needs a net id otherwise not all code pointers work on the fog.
 		if (( NETWORK_GetState( ) == NETSTATE_SERVER )

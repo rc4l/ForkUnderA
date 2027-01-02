@@ -78,7 +78,6 @@ FConfigFile::FConfigFile (const char *pathname)
 	ChangePathName (pathname);
 	LoadConfigFile ();
 	OkayToWrite = true;
-	FileExisted = true;
 }
 
 //====================================================================
@@ -847,6 +846,14 @@ zx::configmerge::ConfigText FConfigFile::ToConfigText () const
 		text.push_back (out);
 	}
 	return text;
+}
+
+void FConfigFile::SetSectionText (const zx::configmerge::ConfigSectionText &section)
+{
+	SetSection (section.name.c_str (), true);
+	ClearCurrentSection ();
+	for (const zx::configmerge::ConfigEntryText &entry : section.entries)
+		SetValueForKey (entry.key.c_str (), entry.value.c_str (), true);
 }
 
 // [Doruk-Aksoy] Writes text to pathname, each section under the note this config holds for it.

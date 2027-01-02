@@ -141,13 +141,14 @@ int ControlSectorOf(const F3DFloor *ffloor)
 	return ffloor != NULL ? SectorOf(ffloor->model) : -1;
 }
 
-Hit HitOf(const FTraceResults &res, const Fixed3 &dir)
+Hit HitOf(const FTraceResults &res)
 {
 	RawHit r = {};
 	r.type = res.HitType;
 	r.actor = res.HitType == TRACE_HitActor && res.Actor != NULL ? acshandles::RefFor(res.Actor) : 0;
 	r.pos = Fixed3{ zx::raw(res.X), zx::raw(res.Y), zx::raw(res.Z) };
-	r.dir = dir;
+	// [Doruk-Aksoy] The ray as the hit's side of any line portal it went through has it.
+	r.dir = Fixed3{ zx::raw(res.Vx), zx::raw(res.Vy), zx::raw(res.Vz) };
 	r.distance = zx::raw(res.Distance);
 	r.fraction = zx::raw(res.Fraction);
 	r.line = res.Line != NULL ? int(res.Line - lines) : -1;
@@ -184,8 +185,8 @@ bool IsSky(const FTraceResults &res)
 // [Doruk-Aksoy] One fua_Trace: a copy of the tracer's rules (a callback may change them), their actor filters looked up once, and the hits they keep.
 struct RuleTrace
 {
-	RuleTrace(ScriptTracers &ts, int32_t i, AActor *who, const std::vector<Rule> &r, const Fixed3 &d, bool sky)
-		: tracers(ts), id(i), activator(who), rules(r), dir(d), noSky(sky), filters(r.size())
+	RuleTrace(ScriptTracers &ts, int32_t i, AActor *who, const std::vector<Rule> &r, bool sky)
+		: tracers(ts), id(i), activator(who), rules(r), noSky(sky), filters(r.size())
 	{
 		for (size_t i = 0; i < rules.size(); ++i)
 		{
@@ -229,7 +230,7 @@ struct RuleTrace
 		int action = ComputeRuleAction(rules, kind, [&](const Rule &r) { return Test(r, res); });
 		if (action == kActCallback)
 			action = Call(res);
-		ComputeRuleRecord(run, action, HitOf(res, dir));
+		ComputeRuleRecord(run, action, HitOf(res));
 		return ETraceStatus(ComputeRuleStatus(action, kind));
 	}
 
@@ -240,7 +241,7 @@ struct RuleTrace
 		if (t == NULL || t->callback == 0)
 			return kActStop;
 		const int32_t callback = t->callback, args[2] = { id, t->context };
-		tracers.SetResult(id, HitOf(res, dir), run.hits);
+		tracers.SetResult(id, HitOf(res), run.hits);
 		bool ok = false;
 		++g_callbackDepth;
 		const int32_t value = DLevelScript::RunFunctionNow(callback, activator, &tracers, args, 2, ok);
@@ -265,7 +266,6 @@ struct RuleTrace
 	const int32_t id;
 	AActor *const activator;
 	const std::vector<Rule> rules;
-	const Fixed3 dir;
 	const bool noSky;
 	std::vector<std::unique_ptr<acsqueries::ActorFilters>> filters;
 	RuleRun run;
@@ -336,7 +336,7 @@ int LineTrace(ScriptTracers &tracers, int32_t id, AActor *activator, int32_t h, 
 			fixed_t::FromRaw(distance), masks.actors, masks.lines, t1, res, masks.trace, CheckLineTrace, &data,
 			fixed_t::FromRaw(tracer->radius), fixed_t::FromRaw(tracer->height));
 	}
-	const Hit hit = HitOf(res, dir);
+	const Hit hit = HitOf(res);
 	tracers.SetResult(id, hit, hit.v[kTrHitType] != kHitNone ? std::vector<Hit>(1, hit) : std::vector<Hit>());
 	return hit.v[kTrHitType];
 }
@@ -391,7 +391,7 @@ int Trace(ScriptTracers &tracers, int32_t id, AActor *activator, int32_t x, int3
 	if (flags & kTrfFuaAllLines)
 		masks.lines = kMlEveryLine;
 	const Tracer *tracer = tracers.Find(id);
-	RuleTrace run(tracers, id, activator, tracer->rules, dir, (flags & kTrfNoSky) != 0);
+	RuleTrace run(tracers, id, activator, tracer->rules, (flags & kTrfNoSky) != 0);
 	FTraceResults res;
 	const fixed_t sx = fixed_t::FromRaw(x), sy = fixed_t::FromRaw(y);
 	const RewindViewer viewer = ComputeRewindViewer(skip != NULL && skip->player != NULL, activator != NULL && activator->player != NULL);
@@ -405,7 +405,7 @@ int Trace(ScriptTracers &tracers, int32_t id, AActor *activator, int32_t x, int3
 		if (!run.run.aborted && res.HitType != TRACE_HitNone && !run.Saw(res))
 			run.Decide(res);
 	}
-	const Hit last = run.run.aborted ? ComputeEmptyHit() : HitOf(res, dir);
+	const Hit last = run.run.aborted ? ComputeEmptyHit() : HitOf(res);
 	tracers.SetResult(id, last, run.run.hits);
 	return int(run.run.hits.size());
 }

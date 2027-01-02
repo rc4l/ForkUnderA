@@ -5,7 +5,7 @@
 #include "thingdef/thingdef.h"
 */
 
-extern void AdjustPlayerAngle (AActor *pmo, AActor *linetarget);
+extern void AdjustPlayerAngle (AActor *pmo, const FTranslatedLineTarget &linetarget);
 
 static FRandom pr_maceatk ("CMaceAttack");
 
@@ -22,7 +22,7 @@ DEFINE_ACTION_FUNCTION(AActor, A_CMaceAttack)
 	int slope;
 	int i;
 	player_t *player;
-	AActor *linetarget;
+	FTranslatedLineTarget linetarget;
 
 	if (NULL == (player = self->player))
 	{

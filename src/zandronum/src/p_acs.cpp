@@ -6765,7 +6765,9 @@ int DLevelScript::CallFunction(int argCount, int funcIndex, SDWORD *args, struct
 			{
 				if (actor->player != NULL && actor->player->playerstate == PST_LIVE)
 				{
-					P_BulletSlope(actor, &actor);
+					FTranslatedLineTarget aimed;
+					P_BulletSlope(actor, &aimed, ALF_PORTALRESTRICT);
+					actor = aimed;
 				}
 				else
 				{
