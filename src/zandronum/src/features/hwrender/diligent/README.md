@@ -121,7 +121,7 @@ comparison, and `fua_dg_dynstats` says how many screens a frame's passes cover. 
 A mirror's pass draws the reflective floors and ceilings it shows first (`RenderMirroredPlanes`), each from the
 mirror's own eye turned over once more, clipped by the glass and by the plane (`PassContext::clipLevel`), into
 pictures every mirror shares. Only planes its walk reached (`ViewReachesReflector`) and its rect shows get one.
-A pass without a walk leaves out the translucent surfaces and reflective planes whose box it cannot show
+Every pass leaves out the translucent surfaces and reflective planes whose box it cannot show
 (`PassReach`); `fua_dg_passcull 0` keeps them for a comparison. The scenario is `planemirror` MAP06.
 
 Each reflective plane is painted solid ahead of the translucent pass (`DrawPlaneMirrorSurfaces`): its reflection, then

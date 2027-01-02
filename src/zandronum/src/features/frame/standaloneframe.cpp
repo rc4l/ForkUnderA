@@ -4,6 +4,7 @@
 #include "features/frame/standaloneframe.h"
 #include "features/frame/computation/actorcull_compute.h"
 #include "features/frame/computation/cameraseen_compute.h"
+#include "features/actor-layout/actorprefetch.h"   // [Doruk-Aksoy] PrefetchAhead
 #include "features/frame/computation/ticstream_compute.h"
 #include "features/viewsetup/spriteview.h"     // [Doruk-Aksoy] the view's actor, which the tic stream leaves out
 #include "features/rendersettings/colormap.h"   // [Doruk-Aksoy] gl_fixedcolormap
@@ -180,34 +181,59 @@ void SweepActors(bool ticStream, bool newTic, bool swept, bool ticBuilt)
 	zx::levelmesh::RecordSpriteSweep(count, verdicts[kSweepNoSector], verdicts[kSweepBehind], verdicts[kSweepOffScreen], verdicts[kSweepKept]);
 }
 
+// [Doruk-Aksoy] Walked sides or sectors a lane reads for camera textures at a time.
+const int kCameraChunk = 512;
+void MeetCamera(const CamerasSeen &seen, FTextureID texture, std::vector<int> &into)
+{
+	if (seen.Asks(texture.GetIndex())) into.push_back(texture.GetIndex());
+}
+
 // [rc4l] The camera textures on what the player's walk saw, drawn again next frame, as GL's binding one marks it; the rest keep their last picture, as GL's do.
 void MarkSeenCameraTextures(const zx::levelmesh::WalkedThisFrame &walked)
 {
 	static std::vector<FCanvasTexture *> canvases;
-	static std::vector<int> cameras, textures;
-	static std::vector<unsigned char> seen;
+	static std::vector<int> cameras;
+	static CamerasSeen seen;
 	canvases.clear();
 	cameras.clear();
 	// [rc4l] features/gamecopy: the cameras and the map's textures as the copy holds them, since ACS SetCameraToTexture and a switch change the live ones from a tic beside this frame.
 	for (const zx::gamecopy::CameraTexture &c : zx::gamecopy::CameraTextures())
 		if (c.texture != NULL) { canvases.push_back(c.texture); cameras.push_back(c.picnum.GetIndex()); }
 	if (cameras.empty()) return;
-	textures.clear();
-	for (int i = 0; i < walked.sideCount; i++)
-		for (int part = side_t::top; part <= side_t::bottom; part++) textures.push_back(sides[walked.sides[i]].rc.GetTexture(part).GetIndex());
-	for (int i = 0; i < walked.sectorCount; i++)
+	seen.Begin(cameras);
+	// [Doruk-Aksoy] Across the lanes, each chunk listing the cameras it met, since reading every walked surface took 0.2 ms of each Ar Luminae frame.
+	static std::vector<zx::jobs::Part<int>> met;
+	zx::jobs::ComputeEmptyParts(met, zx::jobs::ComputeChunkCount(walked.sideCount, kCameraChunk) + zx::jobs::ComputeChunkCount(walked.sectorCount, kCameraChunk));
+	auto readSides = [&walked](int lo, int hi, int)
 	{
-		const sector_t &s = sectors[walked.sectors[i]];
-		textures.push_back(s.rc.GetTexture(sector_t::floor).GetIndex());
-		textures.push_back(s.rc.GetTexture(sector_t::ceiling).GetIndex());
-		// [MGOOOOOO] And the control lines' sides its 3D floors show, which no walk reaches.
-		if (s.e == NULL) continue;
-		for (unsigned k = 0; k < s.e->rcXFloor.ffloors.Size(); k++)
-			if (const side_t *side = zx::levelmesh::FFControlSide(s.e->rcXFloor.ffloors[k])) textures.push_back(side->rc.GetTexture(side_t::mid).GetIndex());
-	}
-	ComputeCamerasSeen(cameras, textures, seen);
+		std::vector<int> &into = met[lo / kCameraChunk].items;
+		for (int i = lo; i < hi; i++)
+		{
+			zx::actorlayout::PrefetchAhead(i, hi, sizeof(sides[0].rc.textures), [&walked](int k) { return &sides[walked.sides[k]].rc.textures; });
+			for (int part = side_t::top; part <= side_t::bottom; part++) MeetCamera(seen, sides[walked.sides[i]].rc.GetTexture(part), into);
+		}
+	};
+	const int sectorParts = zx::jobs::ComputeChunkCount(walked.sideCount, kCameraChunk);
+	auto readSectors = [&walked, sectorParts](int lo, int hi, int)
+	{
+		std::vector<int> &into = met[sectorParts + lo / kCameraChunk].items;
+		for (int i = lo; i < hi; i++)
+		{
+			zx::actorlayout::PrefetchAhead(i, hi, sizeof(sectors[0].rc.planes), [&walked](int k) { return &sectors[walked.sectors[k]].rc.planes; });
+			const sector_t &s = sectors[walked.sectors[i]];
+			MeetCamera(seen, s.rc.GetTexture(sector_t::floor), into);
+			MeetCamera(seen, s.rc.GetTexture(sector_t::ceiling), into);
+			// [MGOOOOOO] And the control lines' sides its 3D floors show, which no walk reaches.
+			if (s.e == NULL) continue;
+			for (unsigned k = 0; k < s.e->rcXFloor.ffloors.Size(); k++)
+				if (const side_t *side = zx::levelmesh::FFControlSide(s.e->rcXFloor.ffloors[k])) MeetCamera(seen, side->rc.GetTexture(side_t::mid), into);
+		}
+	};
+	zx::jobs::Pool().ParallelChunks(walked.sideCount, kCameraChunk, readSides);
+	zx::jobs::Pool().ParallelChunks(walked.sectorCount, kCameraChunk, readSectors);
+	for (const zx::jobs::Part<int> &part : met) for (int t : part.items) seen.Note(t);
 	for (size_t i = 0; i < canvases.size(); i++)
-		if (seen[i]) canvases[i]->NeedUpdate();
+		if (seen.Seen(cameras[i])) canvases[i]->NeedUpdate();
 }
 
 } // namespace

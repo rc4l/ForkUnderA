@@ -49,16 +49,32 @@ void ComputeFreeLift(LiftTable &t, int slot)
 	if (slot >= 0 && (size_t)(slot + 1) * kLiftFloats <= t.values.size()) t.spare.push_back(slot);
 }
 
-void ComputeSetLift(LiftTable &t, int slot, const LiftEntry &e)
+bool ComputePutLift(LiftTable &t, int slot, const LiftEntry &e)
 {
-	if (slot < 0 || (size_t)(slot + 1) * kLiftFloats > t.values.size()) return;
+	if (slot < 0 || (size_t)(slot + 1) * kLiftFloats > t.values.size()) return false;
 	const float now[kLiftFloats] = { e.bakedBottom, e.bakedTop, e.nowBottom, e.nowTop, e.vConst, e.vPerZ };
 	float *at = &t.values[(size_t)slot * kLiftFloats];
-	bool same = true;
-	for (int i = 0; i < kLiftFloats; i++) if (at[i] != now[i]) { same = false; at[i] = now[i]; }
-	if (same || t.whole) return;
+	bool changed = false;
+	for (int i = 0; i < kLiftFloats; i++) if (at[i] != now[i]) { changed = true; at[i] = now[i]; }
+	return changed;
+}
+
+// [Doruk-Aksoy] One changed entry listed for the next send, or the whole table owed once the list is full.
+static void NoteLift(LiftTable &t, unsigned slot)
+{
+	if (t.whole) return;
 	if (t.writes.size() >= kMaxLiftWrites) { t.whole = true; t.writes.clear(); return; }
-	t.writes.push_back((unsigned)slot);
+	t.writes.push_back(slot);
+}
+
+void ComputeNoteLifts(LiftTable &t, const std::vector<unsigned> &slots)
+{
+	for (const unsigned slot : slots) NoteLift(t, slot);
+}
+
+void ComputeSetLift(LiftTable &t, int slot, const LiftEntry &e)
+{
+	if (ComputePutLift(t, slot, e)) NoteLift(t, (unsigned)slot);
 }
 
 void ComputeClearLifts(LiftTable &t)
@@ -84,6 +100,14 @@ void ComputeLiftedSortSpan(const LiftTable &t, int slot, float &centre, float &l
 	centre = ComputeLiftedY(e, centre);
 	lo = ComputeLiftedY(e, lo);
 	hi = ComputeLiftedY(e, hi);
+}
+
+float ComputeBakedY(const LiftTable &t, int slot, float y)
+{
+	if (slot < 0 || (size_t)(slot + 1) * kLiftFloats > t.values.size()) return y;
+	const float *at = &t.values[(size_t)slot * kLiftFloats];
+	const LiftEntry back = { at[2], at[3], at[0], at[1], 0.f, 0.f };
+	return ComputeLiftedY(back, y);
 }
 
 void ComputeLiftsSent(LiftTable &t)

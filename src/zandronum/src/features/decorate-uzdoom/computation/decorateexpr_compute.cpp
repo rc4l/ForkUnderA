@@ -117,4 +117,10 @@ std::string ComputeRuntimeFaultText(const char *what, const char *className, con
 	return text;
 }
 
+std::string ComputeMissingJumpText(std::set<std::string> &told, const char *label, const char *className)
+{
+	const std::string text = std::string("Jump target '") + label + "' not found in " + className + "\n";
+	return told.insert(text).second ? text : std::string();
+}
+
 }} // namespace zx::decorateuzdoom

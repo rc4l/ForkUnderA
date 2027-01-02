@@ -73,7 +73,8 @@ void JobPool::Resize(int workers)
 {
 	Stop();
 	m_laneStart.assign(workers > 0 ? workers : 0, -1);
-	for (int i = 0; i < workers; i++) m_threads.push_back(std::thread(&JobPool::WorkerMain, this, i + 1));
+	// [Doruk-Aksoy] Each told the generation it starts at, so a job opened before its thread runs is not one it takes for seen.
+	for (int i = 0; i < workers; i++) m_threads.push_back(std::thread(&JobPool::WorkerMain, this, i + 1, m_generation.load()));
 }
 
 bool JobPool::SpinFor(unsigned seen)
@@ -96,10 +97,9 @@ void JobPool::Sleep(unsigned seen)
 	m_sleeping.fetch_sub(1);
 }
 
-void JobPool::WorkerMain(int lane)
+void JobPool::WorkerMain(int lane, unsigned seen)
 {
 	if (m_threadStart != NULL) m_threadStart(lane);
-	unsigned seen = m_generation.load();
 	bool announced = false;
 	for (;;)
 	{
@@ -133,6 +133,8 @@ void JobPool::RunItems(int lane)
 
 void JobPool::ParallelFor(int count, IndexFn fn, void *user)
 {
+	// [Doruk-Aksoy] One index is the caller's own at once.
+	if (count == 1) { fn(user, 0, 0); return; }
 	Begin(count, fn, user);
 	Finish();
 }
@@ -143,7 +145,7 @@ void JobPool::Begin(int count, IndexFn fn, void *user)
 	m_fn = fn;
 	m_user = user;
 	m_count = count;
-	m_inline = m_threads.empty() || count <= 1;
+	m_inline = m_threads.empty() || count <= 0;
 	if (m_inline) return;
 	const JobObserver *o = Observer();
 	m_opened = o != nullptr ? o->now() : 0;

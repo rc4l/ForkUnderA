@@ -17,6 +17,11 @@ RebatchPlan ComputeRebatchPlan(int pieces, bool overflowed)
 	return pieces <= 0 ? RebatchPlan::None : RebatchPlan::Append;
 }
 
+bool ComputeHoldsOneSlot(unsigned batchFirst, unsigned batchCount, unsigned slotStart, unsigned slotCapacity)
+{
+	return batchCount > 0 && batchFirst == slotStart && batchCount == slotCapacity;
+}
+
 int ComputeBatchRuns(const uint64_t *keys, int count, BatchRun *outRuns, int maxRuns)
 {
 	int runs = 0;

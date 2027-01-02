@@ -14250,6 +14250,18 @@ scriptwait:
 
 		// [CW] Begin team additions.
 		case PCD_GETTEAMPLAYERCOUNT:
+			// [Doruk-Aksoy] features/acs-parity: UZDoom's LSPEC5EX is 381 too, so a map built for UZDoom calls Floor_Stop and the like here.
+			if ( zx::acsparity::ComputeIsWideSpecial( LittleLong( *pc ), sp ))
+			{
+				FuaSpecial( NEXTWORD,
+					STACK( 5 ) & specialargmask,
+					STACK( 4 ) & specialargmask,
+					STACK( 3 ) & specialargmask,
+					STACK( 2 ) & specialargmask,
+					STACK( 1 ) & specialargmask );
+				sp -= 5;
+				break;
+			}
 			STACK( 1 ) = TEAM_CountPlayers( STACK( 1 ));
 			sp--;
 			break;
