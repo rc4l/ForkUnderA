@@ -25,8 +25,8 @@ The game's UDP socket as tests drive it: a simulated ping and packet loss, set p
   `NETWORK_GetArrivalMS` their arrival, when the take-back parses them. A disconnect drops them
   (`NETWORK_ForgetDeferredPackets`).
 - A server drops a datagram from its own game socket (its port, from loopback or its own address) before it reads
-  it as a connection attempt (`ComputeFromOwnSocket`). A host's own browser asking after its server, as Continue
-  does when the last server is the host's own address, had the server answer itself and take the answer for an
+  it as a connection attempt (`ComputeFromOwnSocket`). A host's own browser asking after its server
+  by the host's own address had the server answer itself and take the answer for an
   unknown challenge, which then ignored all of loopback for ten seconds (`netselfquery`).
 - The held packets keep their own monotonic clock: `I_MSTime` counts from a base set only once the timer is
   chosen, so a packet held at startup came due nine days later and every one behind it waited.

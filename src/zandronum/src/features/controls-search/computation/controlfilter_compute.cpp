@@ -76,6 +76,11 @@ bool ComputeControlPatternMatch(const std::string &pattern, const std::string &t
 	return GlobMatch("*" + trimmed + "*", text);
 }
 
+bool ComputeFoundByCommand(const ControlRow &row, const std::string &pattern)
+{
+	return !ComputeControlPatternMatch(pattern, row.label) && ComputeControlPatternMatch(pattern, row.command);
+}
+
 std::vector<int> ComputeControlFilter(const std::vector<ControlRow> &rows, const std::string &pattern)
 {
 	std::vector<int> kept;

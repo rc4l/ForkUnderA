@@ -175,6 +175,7 @@ struct gameinfo_t
 	FName mFontColorHeader;
 	FName mFontColorHighlight;
 	FName mFontColorSelection;
+	FName mSliderColor;	// [rc4l] menuslidercolor, None unless GAMEINFO chose
 	FString mBackButton;
 	fixed_t gibfactor;
 	int TextScreenX;

@@ -31,16 +31,15 @@ void HostShutdown( void ) {}
 HostState HostCurrentState( void ) { return HostState::Idle; }
 bool HostIsActive( void ) { return false; }
 unsigned HostGeneration( void ) { return 0; }
-bool HostEndedByUs( unsigned ) { return false; }
 bool HostTakeReadyEdge( void ) { return false; }
 void HostDropReadyEdge( void ) {}
+void HostJoinWhenReady( void ) {}
 FString HostConnectAddress( void ) { return FString( ); }
 const char *HostRconSecret( void ) { return ""; }
 bool HostOwnsAddress( const FString & ) { return false; }
 void HostChildEcho( const char * ) {}
 void HostChildAnnounceReachable( void ) {}
 void HostWatchdogInit( void ) {}
-void SetHostingListener( HostingListener ) {}
 bool PunchRequestFor( const NETADDRESS_s &, bool ) { return false; }
 void PunchCookieArrived( const NETADDRESS_s &, const char * ) {}
 void PunchResultArrived( int ) {}

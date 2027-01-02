@@ -64,4 +64,17 @@ bool CaptureFrameLater(const char *path)
 	}, path) != 0;
 }
 
+void PutInClipboard(const char *text)
+{
+	EM_ASM({ if (Module.fuaClipboard) Module.fuaClipboard.put(UTF8ToString($0)); }, text);
+}
+
+std::string GetFromClipboard()
+{
+	char *const text = (char *)EM_ASM_PTR({ return stringToNewUTF8(Module.fuaClipboard ? Module.fuaClipboard.get() : ''); });
+	const std::string copy = text;
+	free(text);
+	return copy;
+}
+
 }} // namespace zx::sdlhost

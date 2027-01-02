@@ -127,9 +127,7 @@ everybody on it before it ends. It saves no settings, since it reads and would w
 A server that isn't up yet, or hasn't gone after five seconds (three when the game itself is closing), is
 ended by force.
 
-The host's own game hears that goodbye as well. `ComputeHostEndedByUs` tells a server the player stopped, or
-put another in the place of, from one that ended by itself, so `features/continue` starts only the second kind
-again. A server also stops waiting for its host once he goes somewhere else (`HostDropReadyEdge`).
+A server stops waiting for its host once he goes somewhere else (`HostDropReadyEdge`).
 
 ## Files
 

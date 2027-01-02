@@ -32,6 +32,8 @@ test("hostfromgame judges where STOP, SWITCH and a join elsewhere left the game"
   assert.match(judgeButton("x", away, want("elsewhere")), /^PASS x: .* on the server it asked for, with 1 started in all$/);
   assert.match(judgeButton("x", { ...away, there: false }, want("elsewhere")), /: after JOIN on another server it isn't on the server it asked for$/);
   assert.match(judgeButton("x", { ...stop, there: true }, want("stop")), /: after STOP SERVER it is on the other server$/);
+  assert.match(judgeButton("x", { ...stop, button: "Disconnect", menu: true }, want("disconnect")), /^PASS x: Disconnect left the game on no server/);
+  assert.match(judgeButton("x", { ...stop, button: "Disconnect", menu: false }, want("disconnect")), /^FAIL x: after Disconnect the main menu isn't open$/);
 });
 
 test("hostfromgame's engine folder holds the engine, its data, the files it is given and both presets", () => {

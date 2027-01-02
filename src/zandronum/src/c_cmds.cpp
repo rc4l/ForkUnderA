@@ -49,7 +49,6 @@
 #include "c_console.h"
 #include "c_dispatch.h"
 #include "features/handoff/effects.h"   // [Doruk-Aksoy] RunOrQueueFor
-#include "features/continue/zx_continue.h"
 
 #include "i_system.h"
 
@@ -176,21 +175,10 @@ void StopLogging( void )
 	}
 }
 
-// [rc4l] Remember where we were, from the DELIBERATE quit and not from a shutdown hook.
-//
-// i_main.cpp registers atexit(call_terms) and I_FatalError leaves through exit(), so the atterm
-// chain runs on a crash exactly as it does here. A record written from there would faithfully save
-// the crash and offer to put the player back into it. This is the only path that means "the player
-// chose to stop", which is the only thing worth remembering.
-static void zx_NoteDeliberateQuit()
-{
-	zx::Continue_NoteQuit();
-}
-
 // [Doruk-Aksoy] Leaves the program, in the handoff when a tic on its own thread asks (quit after a wait), since exit tears down the renderer the main thread draws with.
 static void QuitDeliberately ()
 {
-	zx::handoff::RunOrQueueFor ([] { if (!insave) { zx_NoteDeliberateQuit (); exit (0); } });
+	zx::handoff::RunOrQueueFor ([] { if (!insave) exit (0); });
 }
 
 CCMD (quit)

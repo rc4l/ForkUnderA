@@ -5,6 +5,8 @@
 
 #include <signal.h>
 
+#include <SDL.h>
+
 #include "sdlhost.h"
 #include "version.h"   // [rc4l] GAMENAMELOWERCASE
 
@@ -36,5 +38,15 @@ void ShowFatal(const char *) {}
 bool CanAskForIWad() { return true; }
 
 bool CaptureFrameLater(const char *) { return false; }
+
+void PutInClipboard(const char *text) { SDL_SetClipboardText(text); }
+
+std::string GetFromClipboard()
+{
+	char *const text = SDL_GetClipboardText();
+	const std::string copy = (text != NULL) ? text : "";
+	SDL_free(text);
+	return copy;
+}
 
 }} // namespace zx::sdlhost

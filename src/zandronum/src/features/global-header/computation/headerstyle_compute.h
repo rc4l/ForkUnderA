@@ -67,10 +67,8 @@ struct HeaderStyle
 	PanelColor reachOffline;
 
 	std::string labels[kHeaderTabCount];
-	std::string disconnectLabel;
 
 	HeaderTabPictures pictures[kHeaderTabCount];
-	std::string disconnectPicture;
 };
 
 // [Doruk-Aksoy] The look the bar shipped with, before any lump.
@@ -98,16 +96,16 @@ void ComputeHeaderPillColors(const HeaderStyle &style, bool lit, bool raised, Re
 const std::string &ComputeHeaderPillTextColor(const HeaderStyle &style, bool lit, bool raised, bool enabled);
 
 // [Doruk-Aksoy] A tab's label: the lump's text when it gave one, otherwise the engine's.
-std::string ComputeHeaderTabLabel(const HeaderStyle &style, int tab, bool disconnect, const std::string &engineLabel);
+std::string ComputeHeaderTabLabel(const HeaderStyle &style, int tab, const std::string &engineLabel);
 
 // [Doruk-Aksoy] The pill state whose pictures draw this pill, falling back to normal's, or NULL when the pill is a gradient.
 const HeaderPillLook *ComputeHeaderPillPictures(const HeaderStyle &style, bool lit, bool raised);
 
 // [Doruk-Aksoy] The picture drawn in place of a tab's label for this state, or empty for its text.
-std::string ComputeHeaderTabPicture(const HeaderStyle &style, int tab, bool disconnect, bool lit, bool raised);
+std::string ComputeHeaderTabPicture(const HeaderStyle &style, int tab, bool lit, bool raised);
 
 // [Doruk-Aksoy] The picture that sizes a tab's pill, or empty when the tab is sized by its text.
-std::string ComputeHeaderTabSizingPicture(const HeaderStyle &style, int tab, bool disconnect);
+std::string ComputeHeaderTabSizingPicture(const HeaderStyle &style, int tab);
 
 // [Doruk-Aksoy] A pill cut into end caps kept at their aspect ratio and a middle stretched between them.
 struct HeaderSlices

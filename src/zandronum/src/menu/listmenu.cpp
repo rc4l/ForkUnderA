@@ -47,7 +47,7 @@
 #include "features/updater/computation/notice_compute.h"      // [rc4l] tested focus state machine
 #include "features/global-header/computation/globalheader_compute.h" // [rc4l] where the top row is
 #include "features/global-header/zx_globalheader.h"                  // [rc4l] does the bar hold the arrows?
-#include "features/global-header/computation/menuaction_compute.h"   // [Doruk-Aksoy] fua_Continue items that hide
+#include "features/global-header/computation/menuaction_compute.h"   // [Doruk-Aksoy] fua_Disconnect items that hide
 #include "features/listmenu-size/computation/listmenusize_compute.h"   // [Doruk-Aksoy] MENUDEF Size
 
 #include <vector>
@@ -344,7 +344,7 @@ void DListMenu::Ticker ()
 //
 //=============================================================================
 
-// [Doruk-Aksoy] Items opening fua_Continue or fua_Disconnect show only while that action is there, the rows below close their gap, and the cursor leaves one that hides.
+// [Doruk-Aksoy] Items opening fua_Disconnect show only while on a server, the rows below close their gap, and the cursor leaves one that hides.
 static void RefreshFuaActionItems(FListMenuDescriptor *desc)
 {
 	const unsigned count = desc->mItems.Size();
@@ -796,7 +796,7 @@ FName FListMenuItemSelectable::GetAction(int *pparam)
 
 bool FListMenuItemSelectable::CheckHotkey(int c) 
 { 
-	// [Doruk-Aksoy] A disabled item, a hidden fua_Continue among them, never takes its hotkey.
+	// [Doruk-Aksoy] A disabled item, a hidden fua_Disconnect among them, never takes its hotkey.
 	return mEnabled && c == tolower(mHotkey);
 }
 

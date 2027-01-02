@@ -71,10 +71,9 @@ Deliberately narrow, because of what this value touches:
 ## A class that stops being valid while a save loads
 
 Loading a save clears every slot's team before its level exists, and a class that is no longer valid there used to respawn
-its player into no level: a crash. Two things made one invalid: a class number kept across a file swap (ZDoom Wars, then
-Continue into plain Doom), and `sv_forcerandomclass`. The number is now looked up again by name after a swap, and
-`ComputeNewClassRespawns` keeps the respawn to players standing in a loaded level. Scenarios: `continuedisconnect`,
-`loadforcedclass`.
+its player into no level: a crash. Two things made one invalid: a class number kept across a file swap, and
+`sv_forcerandomclass`. The number is now looked up again by name after a swap, and `ComputeNewClassRespawns` keeps the
+respawn to players standing in a loaded level. Scenario: `loadforcedclass`.
 
 ## In-place hooks
 

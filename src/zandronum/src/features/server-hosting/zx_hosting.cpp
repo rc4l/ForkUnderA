@@ -50,11 +50,6 @@
 namespace zx
 {
 
-// [rc4l] Who hears a hosted server start (SetHostingListener).
-static HostingListener g_HostingListener = NULL;
-
-void SetHostingListener( HostingListener listener ) { g_HostingListener = listener; }
-
 namespace
 {
 // Our own pid, for the child to watch. No engine helper exists for this and it is two lines.
@@ -121,6 +116,8 @@ namespace
 HostLifecycle	g_Life;
 bool			g_bReadyEdge	= false;
 bool			g_bJoinWanted	= false;	// [MGOOOOOO] nobody has gone elsewhere since this server was started
+// [rc4l] Whether the game joins the server by itself once it listens, rather than a menu doing it (HostJoinWhenReady).
+bool g_bJoinWhenReady = false;
 HostReach		g_Reach			= HostReach::NotPublic;
 unsigned		g_Generation	= 0;
 int				g_PublicMs		= 0;
@@ -257,9 +254,8 @@ bool HostStart( const HostConfig &typed )
 		return false;
 	}
 
-	// [rc4l] Remember what we are leaving, and what we are starting, BEFORE either is torn down.
-	// Hosting replaces the running game and its WAD set, so this is the last moment either exists.
-	if ( g_HostingListener != NULL ) g_HostingListener( typed );
+	// [rc4l] A join still owed to an earlier server is not owed to this one.
+	HostDropReadyEdge( );
 
 	// The blocking stop, deliberately: the new child needs the old one's port, and
 	// HostProcessStart refuses to spawn while a child is still held.
@@ -454,6 +450,15 @@ void HostTick( void )
 				// Raised only on the transition, and only if the transition actually happened.
 				// Whoever is watching gets exactly one chance to act on it.
 				g_bReadyEdge = g_bJoinWanted && HostAcceptsClients( g_Life.state );
+
+				if ( g_bJoinWhenReady && HostTakeReadyEdge( ))
+				{
+					g_bJoinWhenReady = false;
+					FString command;
+					command.Format( "connect %s", g_Address.GetChars( ));
+					AddCommandString( command.LockBuffer( ));
+					command.UnlockBuffer( );
+				}
 			}
 			else if ( g_Pending.size( ) > kMaxRecent )
 			{
@@ -525,11 +530,6 @@ unsigned HostGeneration( void )
 	return g_Generation;
 }
 
-bool HostEndedByUs( unsigned generation )
-{
-	return ComputeHostEndedByUs( generation, g_Generation, g_Life.state );
-}
-
 HostReach HostReachability( void )
 {
 	return g_Reach;
@@ -562,8 +562,14 @@ bool HostTakeReadyEdge( void )
 	return bWas;
 }
 
+void HostJoinWhenReady( void )
+{
+	g_bJoinWhenReady = true;
+}
+
 void HostDropReadyEdge( void )
 {
+	g_bJoinWhenReady = false;
 	g_bJoinWanted = false;
 	g_bReadyEdge = false;
 }
