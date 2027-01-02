@@ -1854,6 +1854,7 @@ add_executable( zdoom WIN32
 	features/hwrender/computation/worldpipelines_compute.cpp
 	features/hwrender/computation/materialslots_compute.cpp
 	features/hwrender/computation/backendchoice_compute.cpp
+	features/hwrender/computation/diligentmessage_compute.cpp
 	features/hwrender/computation/fuzz_compute.cpp
 	features/levelmesh/computation/wallglow_compute.cpp
 	features/levelmesh/computation/fogboundary_compute.cpp
