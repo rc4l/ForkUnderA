@@ -11,10 +11,10 @@
   const put = (file) => run(STORE, 'readwrite', (s) => s.put(file));
   const remove = (name) => run(STORE, 'readwrite', (s) => s.delete(name));
 
-  // [rc4l] An IWAD by its header (IWAD) or its extension (.iwad, .ipk3), since only an IWAD can be the game.
+  // [rc4l] An IWAD by its header (IWAD) or its extension (.iwad, .ipk3, .ipk7), since only an IWAD can be the game.
   function isIwad(name, bytes) {
     const magic = String.fromCharCode(bytes[0], bytes[1], bytes[2], bytes[3]);
-    return magic === 'IWAD' || /\.(iwad|ipk3)$/i.test(name);
+    return magic === 'IWAD' || /\.(iwad|ipk[37])$/i.test(name);
   }
 
   // [rc4l] -iwad and -file for the chosen WADs among those stored (names), each under dir.

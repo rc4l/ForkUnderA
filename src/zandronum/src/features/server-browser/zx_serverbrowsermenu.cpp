@@ -74,6 +74,7 @@
 #include "features/wad-library/computation/loadorder_compute.h"
 #include "features/wad-library/computation/pathdisplay_compute.h"
 #include "features/addon-catalogue/computation/hostplan_compute.h"
+#include "features/iwad-startup/zx_gamefiles.h"
 #include "features/wad-download/computation/iwadallow_compute.h"
 #include "features/addon-catalogue/computation/iwadpick_compute.h"
 #include "features/addon-catalogue/computation/livespick_compute.h"
@@ -1764,6 +1765,8 @@ static	int					g_NewIwadScroll = 0;
 // Whether the player has picked one themselves. Until they have, the selection follows the IWAD
 // this client is running, which is the only one their own join can authenticate against.
 static	bool				g_NewIwadChosen = false;
+// [rc4l] The IWAD a saved setup asks for, until the list has it, since games under names of their own are listed a moment later.
+static	std::string			g_NewIwadWanted;
 
 // [rc4l] Which modal is up, if any. One selector rather than a flag per box: every place that has
 // to know "is a modal open" -- the pointer, the keys, the draw order -- asks once, and adding a
@@ -2045,6 +2048,7 @@ static	std::vector<zx::LoadOrderEntry>	g_NewOrder;
 static	std::vector<zx::LibraryRow>		g_NewRows;
 static	FString				g_NewRowsKey;
 static	size_t				g_NewRowsFiles = 0;
+static	std::vector<std::string>	g_NewRowsGames;
 static	bool				g_NewRowsValid = false;
 
 // What the last add did, so a refusal can say why rather than looking like a dead button.
@@ -7402,6 +7406,29 @@ public:
 		return ( slash >= 0 ) ? name.Mid( slash + 1 ) : name;
 	}
 
+	// [rc4l] The name at `index` of a list, and back to its index in the next one, as a game found later moves the ones after it.
+	std::string NewIwadNamed( const std::vector<std::string> &iwads, int index )
+	{
+		return (( index >= 0 ) && ( index < static_cast<int>( iwads.size( )))) ? iwads[index] : std::string( );
+	}
+
+	void NewSelectIwad( const std::vector<std::string> &iwads, const std::string &name, int &index )
+	{
+		const int at = zx::ComputeNameIndex( iwads, name );
+		if ( at >= 0 )
+			index = at;
+	}
+
+	void NewTakeWantedIwad( const std::vector<std::string> &iwads )
+	{
+		if ( zx::ComputeNameIndex( iwads, g_NewIwadWanted ) < 0 )
+			return;
+
+		NewSelectIwad( iwads, g_NewIwadWanted, g_NewIwadSel );
+		g_NewIwadChosen = true;
+		g_NewIwadWanted.clear( );
+	}
+
 	const std::vector<std::string> &NewIwads( )
 	{
 		static std::vector<std::string> cached;
@@ -7409,9 +7436,13 @@ public:
 		static int lastEpoch = -1;
 
 		const int now = static_cast<int>( I_MSTime( ));
-		if (( now - lastMs > 2000 ) || ( lastEpoch != g_NewIwadEpoch ))
+		if ( lastEpoch != g_NewIwadEpoch )
+			zx::gamefiles::Refresh( );
+		if ( zx::gamefiles::Tick( ) || ( now - lastMs > 2000 ) || ( lastEpoch != g_NewIwadEpoch ))
 		{
 			lastEpoch = g_NewIwadEpoch;
+			const std::string selected = NewIwadNamed( cached, g_NewIwadSel );
+			const std::string modalSelected = NewIwadNamed( cached, g_NewIwadModalSel );
 
 			// [rc4l] Every IWAD on the machine, NOT zx::AvailableIwads.
 			//
@@ -7433,26 +7464,16 @@ public:
 				}
 			}
 
+			// [rc4l] And the games under names of their own, which the startup dialog offers too.
+			cached.insert( cached.end( ), zx::gamefiles::Names( ).begin( ), zx::gamefiles::Names( ).end( ));
+
 			// [rc4l] And whatever we are RUNNING, which the table above cannot be relied on to name:
 			// a game shipping its own iwad under its own filename is exactly the case the table
 			// cannot enumerate, and it is loaded right now, so there is no question that it exists.
 			{
 				const FString running = NewRunningIwad( );
-				if ( running.IsNotEmpty( ))
-				{
-					bool bHave = false;
-					for ( size_t i = 0; i < cached.size( ); ++i )
-					{
-						if ( running.CompareNoCase( cached[i].c_str( )) == 0 )
-						{
-							bHave = true;
-							break;
-						}
-					}
-
-					if ( !bHave )
-						cached.push_back( running.GetChars( ));
-				}
+				if ( running.IsNotEmpty( ) && ( zx::ComputeNameIndex( cached, running.GetChars( )) < 0 ))
+					cached.push_back( running.GetChars( ));
 			}
 
 			lastMs = now;
@@ -7463,18 +7484,9 @@ public:
 			// different IWAD from the client that started it fails level authentication the moment
 			// it connects -- so the alphabetical default was a working server nobody could join,
 			// which reads as the feature being broken rather than as a choice made for you.
-			if ( !g_NewIwadChosen )
-			{
-				const FString running = NewRunningIwad( );
-				for ( size_t i = 0; i < cached.size( ); ++i )
-				{
-					if ( running.CompareNoCase( cached[i].c_str( )) == 0 )
-					{
-						g_NewIwadSel = static_cast<int>( i );
-						break;
-					}
-				}
-			}
+			NewSelectIwad( cached, g_NewIwadChosen ? selected : NewRunningIwad( ).GetChars( ), g_NewIwadSel );
+			NewSelectIwad( cached, modalSelected, g_NewIwadModalSel );
+			NewTakeWantedIwad( cached );
 		}
 
 		return cached;
@@ -7491,10 +7503,12 @@ public:
 
 		const FString key = g_NewSearch.text.c_str( );
 
-		if ( g_NewRowsValid && ( g_NewRowsFiles == files.size( )) && ( g_NewRowsKey.Compare( key ) == 0 ))
+		if ( g_NewRowsValid && ( g_NewRowsFiles == files.size( )) && ( g_NewRowsKey.Compare( key ) == 0 ) &&
+			( g_NewRowsGames == zx::gamefiles::Names( )))
 			return g_NewRows;
 
-		g_NewRows = zx::BuildLibraryRows( files, zx::SearchFold( g_NewSearch.text ));
+		g_NewRowsGames = zx::gamefiles::Names( );
+		g_NewRows = zx::BuildLibraryRows( files, zx::SearchFold( g_NewSearch.text ), g_NewRowsGames );
 		g_NewRowsKey = key;
 		g_NewRowsFiles = files.size( );
 		g_NewRowsValid = true;
@@ -8376,19 +8390,8 @@ public:
 		std::vector<std::string> missing;
 
 		// The IWAD, by name, if this machine has it.
-		{
-			const std::vector<std::string> &iwads = NewIwads( );
-
-			for ( size_t i = 0; i < iwads.size( ); ++i )
-			{
-				if ( stricmp( iwads[i].c_str( ), entry.iwad.c_str( )) != 0 )
-					continue;
-
-				g_NewIwadSel = static_cast<int>( i );
-				g_NewIwadChosen = true;
-				break;
-			}
-		}
+		g_NewIwadWanted = entry.iwad;
+		NewTakeWantedIwad( NewIwads( ));
 
 		// The load order, resolved through the SAME search hosting uses -- by hash first, so a file
 		// with the right name and the wrong contents is not quietly accepted.
@@ -13075,6 +13078,7 @@ public:
 
 	void NewOpenIwadModal( )
 	{
+		zx::gamefiles::Refresh( );
 		g_NewModal = NewModal::Iwad;
 		g_NewIwadModalSel = g_NewIwadSel;
 		g_NewIwadModalScroll = 0;
@@ -13093,6 +13097,7 @@ public:
 		{
 			g_NewIwadSel = g_NewIwadModalSel;
 			g_NewIwadChosen = true;
+			g_NewIwadWanted.clear( );
 			zx::PlaySkinSound( zx::SkinSound::Choose );
 		}
 

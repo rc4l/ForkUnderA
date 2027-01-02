@@ -294,6 +294,38 @@ TEST(BuildLibraryRows, AlreadySortedInputComesOutInTheSameOrder)
 	EXPECT_EQ(2u, rows[2].index);
 }
 
+TEST(BuildLibraryRows, LeavesOutTheGamesTheIwadListHas)
+{
+	std::vector<LibraryFile> files;
+	files.push_back(File("a/mine.ipk3", "mine.ipk3", 1));
+	files.push_back(File("a/mod.wad", "mod.wad", 1));
+
+	const std::vector<LibraryRow> rows = BuildLibraryRows(files, "", { "Mine.IPK3" });
+
+	ASSERT_EQ(1u, rows.size());
+	EXPECT_EQ("mod.wad", files[rows[0].index].name);
+}
+
+TEST(NameIndex, IgnoresCase)
+{
+	const std::vector<std::string> names = { "doom2.wad", "Mine.ipk3" };
+
+	EXPECT_EQ(1, ComputeNameIndex(names, "mine.IPK3"));
+	EXPECT_EQ(-1, ComputeNameIndex(names, "mine.ipk7"));
+}
+
+TEST(GameName, IsToldByTheExtension)
+{
+	EXPECT_TRUE(IsGameName("mine.ipk3"));
+	EXPECT_TRUE(IsGameName("Mine.v2.IPK7"));
+	EXPECT_TRUE(IsGameName("mine.iwad"));
+	EXPECT_FALSE(IsGameName("mine.pk3"));
+	EXPECT_FALSE(IsGameName("doom2.wad"));
+	EXPECT_FALSE(IsGameName("ipk3"));
+	EXPECT_TRUE(IsWadName("DOOM2.WAD"));
+	EXPECT_FALSE(IsWadName("mine.iwad"));
+}
+
 // ---------------------------------------------------------------- caps
 
 TEST(LibraryCaps, AreWellAboveTheCollectionThisWasDesignedFor)
