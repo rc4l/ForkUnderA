@@ -181,6 +181,7 @@ void	G_WriteDemoTiccmd (ticcmd_t *cmd, int player, int buf);
 //void	G_PlayerReborn (int player);
 
 void	G_DoNewGame (void);
+void	G_DoSaveGame (bool okForQuicksave, FString filename, const char *description);
 void	G_DoLoadGame (void);
 void	G_DoPlayDemo (void);
 void	G_DoCompleted (void);

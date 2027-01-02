@@ -1543,7 +1543,6 @@ add_executable( zdoom WIN32
 	features/replay/computation/replay_compute.cpp
 	features/wadreload/zx_wadreload.cpp
 	features/bot-save/zx_botsave.cpp
-	features/continue/zx_continue.cpp
 	features/controls-search/controlsmenu.cpp
 	features/join-screen/joinscreen.cpp
 	features/host-command/zx_hostcommand.cpp

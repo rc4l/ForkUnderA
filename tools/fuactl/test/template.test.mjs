@@ -234,7 +234,6 @@ test("a suite run refuses the --map and --config names none of its scenarios has
 
 test("each worker's ports are a block of their own above the base", () => {
   assert.deepEqual([0, 1, 2].map((w) => workerPort(7878, w)), [7878, 7878 + WORKER_PORT_SPAN, 7878 + 2 * WORKER_PORT_SPAN]);
-  assert.ok(WORKER_PORT_SPAN > 9, "continuedisconnect launches at its base + 9");
 });
 
 test("a pool runs up to its jobs at once of those allowed beside others, then the rest alone on worker 0, results in order", async () => {

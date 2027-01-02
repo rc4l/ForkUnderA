@@ -218,7 +218,7 @@ public:
 
 		if (mDesc->mSelectedItem == -1 || mDesc->mSelectedItem == mStartItem+7)
 		{
-			int y = (-mDesc->mPosition + BigFont->GetHeight() + mDesc->mItems.Size() * OptionSettings.mLinespacing) * CleanYfac_1;
+			int y = (-mDesc->mPosition + BigFont->GetHeight() + mDesc->mItems.Size() * zx::OptionRowHeight()) * CleanYfac_1;
 			int h = (screen->GetHeight() - y) / 16;
 			int fh = OptionSettings.mLinespacing * CleanYfac_1;
 			int w = fh;
@@ -265,7 +265,7 @@ public:
 		Super::Drawer();
 
 		if (mCVar == NULL) return;
-		int y = (-mDesc->mPosition + BigFont->GetHeight() + mDesc->mItems.Size() * OptionSettings.mLinespacing) * CleanYfac_1;
+		int y = (-mDesc->mPosition + BigFont->GetHeight() + mDesc->mItems.Size() * zx::OptionRowHeight()) * CleanYfac_1;
 		int h = (screen->GetHeight() - y) / 16;
 		int fh = OptionSettings.mLinespacing * CleanYfac_1;
 		int w = fh;

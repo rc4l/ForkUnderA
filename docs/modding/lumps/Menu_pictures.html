@@ -66,6 +66,14 @@ around.</li>
 <li>With <code>menuslidercolor</code> set, <code>FUA_SLIF</code> and <code>FUA_SLIH</code> are not drawn.</li>
 <li>A mod with its own <code>CONFONT</code> and no <code>FUA_SLID</code> keeps the sliders that font draws.</li>
 </ul>
+<h2 id="row-height">Row height</h2>
+<p><code>Linespacing</code> in <code>MENUDEF</code>'s <code>OptionMenuSettings</code> block sets the height of option menu rows, as in
+other ports. Rows are never lower than a text box needs, which is the font's height plus 1, and at least 9.</p>
+<pre><code>OptionMenuSettings
+{
+    Linespacing 12
+}
+</code></pre>
 <h2 id="implementation-notes">Implementation notes</h2>
 <ul>
 <li><a href="https://github.com/rc4l/ForkUnderA/blob/main/src/zandronum/src/features/menu-widgets/README.md"><code>src/zandronum/src/features/menu-widgets/</code></a></li>
@@ -74,7 +82,7 @@ around.</li>
     <nav class="pager" aria-label="Pages"><a class="pn prev" href="../lumps/MAPINFO.html"><span>Previous</span>MAPINFO</a><a class="pn next" href="../lumps/Slider_mouse_step.html"><span>Next</span>Mouse step for menu sliders</a></nav>
     <footer class="foot">Pages built by <code>fuactl docs</code> · <a href="https://github.com/rc4l/ForkUnderA/blob/main/docs/modding/lumps/Menu_pictures.html">Page source</a></footer>
   </main>
-  <aside class="rail"><nav class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="l2"><a href="#availability">Availability</a></li><li class="l2"><a href="#slider-colour">Slider colour</a></li><li class="l2"><a href="#pictures">Pictures</a></li><li class="l2"><a href="#implementation-notes">Implementation notes</a></li></ul></nav></aside>
+  <aside class="rail"><nav class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="l2"><a href="#availability">Availability</a></li><li class="l2"><a href="#slider-colour">Slider colour</a></li><li class="l2"><a href="#pictures">Pictures</a></li><li class="l2"><a href="#row-height">Row height</a></li><li class="l2"><a href="#implementation-notes">Implementation notes</a></li></ul></nav></aside>
 </div>
 <script src="../assets/search.js"></script>
 <script src="../assets/app.js"></script>

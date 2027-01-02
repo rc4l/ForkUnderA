@@ -75,6 +75,7 @@ TEST( EditText, LeavesTheMouseToItsOwnPath )
 {
 	Field f( "a" );
 	EXPECT_EQ( FieldKey::Unclaimed, f.Send( TextKey::Kind::Other, 0 ));
+	EXPECT_EQ( FieldKey::Unclaimed, EditText( f.in, f.history, TextKey( ), f.rules, f.clipboard ));
 }
 
 TEST( EditText, ADigitsFieldTakesOnlyDigits )

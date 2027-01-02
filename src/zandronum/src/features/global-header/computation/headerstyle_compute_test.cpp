@@ -251,25 +251,32 @@ TEST(HeaderStyle, TabLabelsReplaceTheEnginesOnlyWhereGiven)
 	const HeaderStyle s = Apply(
 		"tab mainmenu { label \"Home\" }\n"
 		"tab ONLINE { label \"$FUA_ONLINE\" }\n"
-		"tab continue { label \"Resume\" disconnect \"Leave\" }\n");
+		"tab disconnect { label \"Leave\" }\n");
 
-	EXPECT_EQ(ComputeHeaderTabLabel(s, 0, false, "Main Menu"), "Home");
-	EXPECT_EQ(ComputeHeaderTabLabel(s, 1, false, "Play Online!"), "$FUA_ONLINE");
-	EXPECT_EQ(ComputeHeaderTabLabel(s, 2, false, "Continue"), "Resume");
-	EXPECT_EQ(ComputeHeaderTabLabel(s, 2, true, "Disconnect"), "Leave");
+	EXPECT_EQ(ComputeHeaderTabLabel(s, 0, "Main Menu"), "Home");
+	EXPECT_EQ(ComputeHeaderTabLabel(s, 1, "Play Online!"), "$FUA_ONLINE");
+	EXPECT_EQ(ComputeHeaderTabLabel(s, 2, "Disconnect"), "Leave");
+}
 
-	// [Doruk-Aksoy] The disconnect flag only means something on the Continue tab.
-	EXPECT_EQ(ComputeHeaderTabLabel(s, 0, true, "Main Menu"), "Home");
+TEST(HeaderStyle, TheContinueTabOfAnOlderLumpStylesDisconnectAlone)
+{
+	const HeaderStyle s = Apply("tab continue { label \"Resume\" disconnect \"Leave\" picture CONT picturehot CONTH picturelit CONTL }");
+	EXPECT_EQ(ComputeHeaderTabLabel(s, 2, "Disconnect"), "Leave");
+	EXPECT_EQ(ComputeHeaderTabPicture(s, 2, false, false), "");
+
+	const HeaderStyle d = Apply("tab continue { picture CONT disconnectpicture LEAVE picturehot CONTH }");
+	EXPECT_EQ(ComputeHeaderTabPicture(d, 2, false, true), "LEAVE");
+	EXPECT_EQ(Reject("tab continue { shine 1 }").message, "unknown key 'shine' in tab");
 }
 
 TEST(HeaderStyle, TabLabelsFallBackToTheEngineAndOutOfRangeTabsAreTheEngines)
 {
 	const HeaderStyle s = ComputeDefaultHeaderStyle();
 
-	EXPECT_EQ(ComputeHeaderTabLabel(s, 0, false, "Main Menu"), "Main Menu");
-	EXPECT_EQ(ComputeHeaderTabLabel(s, static_cast<int>(HeaderTab::Continue), true, "Disconnect"), "Disconnect");
-	EXPECT_EQ(ComputeHeaderTabLabel(s, -1, false, "x"), "x");
-	EXPECT_EQ(ComputeHeaderTabLabel(s, zx::kHeaderTabCount, false, "y"), "y");
+	EXPECT_EQ(ComputeHeaderTabLabel(s, 0, "Main Menu"), "Main Menu");
+	EXPECT_EQ(ComputeHeaderTabLabel(s, static_cast<int>(HeaderTab::Disconnect), "Disconnect"), "Disconnect");
+	EXPECT_EQ(ComputeHeaderTabLabel(s, -1, "x"), "x");
+	EXPECT_EQ(ComputeHeaderTabLabel(s, zx::kHeaderTabCount, "y"), "y");
 }
 
 // ---------------------------------------------------------------- tokens
@@ -390,8 +397,8 @@ TEST(HeaderStyle, MalformedLumpsSayWhatWasWrong)
 		{ "reach { tint }", "expected true or false" },
 		{ "reach { online 00FF00 0.5 }", "unknown key '0.5' in reach" },
 		{ "reach { wan 00FF00 }", "unknown key 'wan' in reach" },
-		{ "tab", "expected mainmenu, online or continue" },
-		{ "tab options { }", "unknown tab 'options', expected mainmenu, online or continue" },
+		{ "tab", "expected mainmenu, online or disconnect" },
+		{ "tab options { }", "unknown tab 'options', expected mainmenu, online or disconnect" },
 		{ "tab online { disconnect \"Leave\" }", "unknown key 'disconnect' in tab" },
 		{ "tab online { label \"\" }", "empty label" },
 	};
@@ -448,31 +455,26 @@ TEST(HeaderStyle, PillPicturesFallBackToNormalsAndAGradientWithoutAny)
 	EXPECT_EQ(s.hot.middle, "PHM");
 }
 
-TEST(HeaderStyle, TabPicturesFollowTheStateAndDisconnectNeverBorrowsContinues)
+TEST(HeaderStyle, TabPicturesFollowTheState)
 {
 	const HeaderStyle s = Apply(
 		"tab mainmenu { picture HOME picturehot HOMEH picturelit HOMEL }\n"
 		"tab online { picturehot NETH }\n"
-		"tab continue { picture CONT }\n");
+		"tab disconnect { picture LEAVE picturehot LEAVEH }\n");
 
-	EXPECT_EQ(ComputeHeaderTabPicture(s, 0, false, false, false), "HOME");
-	EXPECT_EQ(ComputeHeaderTabPicture(s, 0, false, false, true), "HOMEH");
-	EXPECT_EQ(ComputeHeaderTabPicture(s, 0, false, true, true), "HOMEL");
-	EXPECT_EQ(ComputeHeaderTabSizingPicture(s, 0, false), "HOME");
+	EXPECT_EQ(ComputeHeaderTabPicture(s, 0, false, false), "HOME");
+	EXPECT_EQ(ComputeHeaderTabPicture(s, 0, false, true), "HOMEH");
+	EXPECT_EQ(ComputeHeaderTabPicture(s, 0, true, true), "HOMEL");
+	EXPECT_EQ(ComputeHeaderTabSizingPicture(s, 0), "HOME");
 
 	// [Doruk-Aksoy] A hot picture without a base one is ignored, so the tab keeps its text.
-	EXPECT_EQ(ComputeHeaderTabPicture(s, 1, false, false, true), "");
+	EXPECT_EQ(ComputeHeaderTabPicture(s, 1, false, true), "");
 
-	EXPECT_EQ(ComputeHeaderTabPicture(s, 2, false, false, false), "CONT");
-	EXPECT_EQ(ComputeHeaderTabPicture(s, 2, true, false, false), "");
-	EXPECT_EQ(ComputeHeaderTabSizingPicture(s, 2, true), "");
+	EXPECT_EQ(ComputeHeaderTabPicture(s, 2, false, false), "LEAVE");
+	EXPECT_EQ(ComputeHeaderTabPicture(s, 2, false, true), "LEAVEH");
 
-	const HeaderStyle d = Apply("tab continue { picture CONT disconnectpicture LEAVE picturehot CONTH }");
-	EXPECT_EQ(ComputeHeaderTabPicture(d, 2, true, false, true), "LEAVE");
-	EXPECT_EQ(ComputeHeaderTabSizingPicture(d, 2, true), "LEAVE");
-
-	EXPECT_EQ(ComputeHeaderTabPicture(s, -1, false, false, false), "");
-	EXPECT_EQ(ComputeHeaderTabSizingPicture(s, zx::kHeaderTabCount, false), "");
+	EXPECT_EQ(ComputeHeaderTabPicture(s, -1, false, false), "");
+	EXPECT_EQ(ComputeHeaderTabSizingPicture(s, zx::kHeaderTabCount), "");
 }
 
 TEST(HeaderStyle, MalformedPictureKeysSayWhatWasWrong)

@@ -75,12 +75,13 @@ void DrawTextBox( const TextSurface &surface, const TextBoxPlace &place, const T
 	const std::string text = ShownText( place, in );
 	const TextBoxView view = ComputeTextBoxView( EdgesOf( place.font, text ), in, state.first, place.room );
 	state.first = view.first;
+	const TextBand band = ComputeTextBand( place.textY, place.font->GetHeight( ), place.y, place.h );
 
 	if ( place.selection && ( view.selectionRight > view.selectionLeft ))
 	{
-		const int left = surface.X( place.textX + view.selectionLeft ), top = surface.Y( place.textY - 1 );
+		const int left = surface.X( place.textX + view.selectionLeft ), top = surface.Y( band.top );
 		surface.Band( left, top, std::max( 1, surface.X( place.textX + view.selectionRight ) - left ),
-			surface.Y( place.textY + place.font->GetHeight( )) - top );
+			surface.Y( band.bottom ) - top );
 	}
 
 	surface.Text( place.font, place.color, place.textX, place.textY, text.substr( view.first, view.count ).c_str( ));
@@ -88,9 +89,9 @@ void DrawTextBox( const TextSurface &surface, const TextBoxPlace &place, const T
 	// [rc4l] Blinks, so an empty box with the keyboard is still visibly where typing goes.
 	if ( focused && ((( DMenu::MenuTime / 16 ) % 2 ) == 0 ))
 	{
-		const int left = surface.X( place.textX + view.caret ), top = surface.Y( place.textY );
+		const int left = surface.X( place.textX + view.caret ), top = surface.Y( std::max( band.top, place.textY ));
 		surface.Caret( left, top, std::max( 1, surface.X( place.textX + view.caret + 1 ) - left ),
-			surface.Y( place.textY + place.font->GetHeight( )) - top );
+			surface.Y( band.bottom ) - top );
 	}
 }
 

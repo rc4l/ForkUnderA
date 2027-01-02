@@ -799,16 +799,6 @@ static std::string WalkResolvePlan(const std::vector<zx::ResolveStep> &steps,
 	return std::string();
 }
 
-FString FindLocalCopy(const char *name, const char *md5Hex)
-{
-	if ((name == NULL) || (md5Hex == NULL) || (md5Hex[0] == '\0'))
-		return FString();
-
-	// No search hits: our own folder is the whole of this question by contract.
-	return FString(WalkResolvePlan(zx::PlanFileResolve(name, md5Hex, DownloadDir().GetChars(),
-		std::vector<std::string>()), md5Hex).c_str());
-}
-
 std::vector<zx::ResolveStep> PlanVerifiedCopy(const char *name, const char *md5Hex)
 {
 	if ((name == NULL) || (md5Hex == NULL) || (md5Hex[0] == '\0'))

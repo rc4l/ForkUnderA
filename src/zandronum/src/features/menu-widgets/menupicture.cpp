@@ -4,6 +4,7 @@
 #include "features/menu-widgets/menupicture.h"
 
 #include "features/menu-style/menustyle.h"
+#include "features/menu-widgets/computation/rowlist_compute.h"
 #include "gi.h"
 #include "menu/menu.h"
 #include "v_font.h"
@@ -82,10 +83,15 @@ void DrawMenuPicture( const char *name, int x, int y, int w, int h, int edgeX, i
 	DrawPictureDraws( tex, ComputePictureDraws( picture, tex->GetScaledWidth( ), tex->GetScaledHeight( ), dest, scale ));
 }
 
+int OptionRowHeight( )
+{
+	return ComputeOptionRowHeight( OptionSettings.mLinespacing, SmallFont->GetHeight( ));
+}
+
 void DrawMenuBox( MenuBoxLook look, int x, int y, int w )
 {
 	const char *const name = ( look == MenuBoxLook::Typing ) ? "fua_boxt" : ( look == MenuBoxLook::Wrong ) ? "fua_boxe" : "fua_boxr";
-	DrawMenuPicture( name, x, y - CleanYfac_1, w, std::max( 9, SmallFont->GetHeight( ) + 1 ) * CleanYfac_1, 3, 1, CleanXfac_1 );
+	DrawMenuPicture( name, x, y - CleanYfac_1, w, ComputeMenuBoxHeight( SmallFont->GetHeight( )) * CleanYfac_1, 3, 1, CleanXfac_1 );
 }
 
 TextBoxPlace MenuBoxPlace( int w )
@@ -94,7 +100,7 @@ TextBoxPlace MenuBoxPlace( int w )
 	place.x = -3;
 	place.y = -1;
 	place.w = w;
-	place.h = std::max( 9, SmallFont->GetHeight( ) + 1 );
+	place.h = ComputeMenuBoxHeight( SmallFont->GetHeight( ));
 	place.room = w - 7;
 	return place;
 }

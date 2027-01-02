@@ -12,7 +12,6 @@
 // computation/hostcommand_compute.cpp.
 
 #include "features/host-command/computation/hostcommand_compute.h"
-#include "features/continue/zx_continue.h"
 #include "features/server-hosting/zx_hosting.h"
 
 #include "c_dispatch.h"
@@ -65,5 +64,5 @@ CCMD( fua_hostmap )
 	// are still standing in the old map.
 	Printf( "fua_hostmap: starting %s on %s; joining when it is ready.\n",
 		config.hostName.c_str( ), config.map.c_str( ));
-	zx::Continue_JoinHostWhenReady( );
+	zx::HostJoinWhenReady( );
 }

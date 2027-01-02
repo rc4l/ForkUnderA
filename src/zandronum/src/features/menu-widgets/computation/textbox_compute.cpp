@@ -92,4 +92,12 @@ bool StepTextBoxMouse( TextInput &in, TextBoxState &state, PointerEvent event, b
 	return true;
 }
 
+TextBand ComputeTextBand(int textY, int fontHeight, int boxY, int boxHeight)
+{
+	TextBand band;
+	band.top = std::max(textY - 1, boxY + 1);
+	band.bottom = std::min(textY + fontHeight, boxY + boxHeight - 1);
+	return band;
+}
+
 } // namespace zx

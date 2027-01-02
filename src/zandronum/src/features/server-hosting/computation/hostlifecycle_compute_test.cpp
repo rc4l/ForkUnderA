@@ -12,7 +12,6 @@ using zx::HostLifecycle;
 using zx::HostState;
 using zx::HostStateSummary;
 using zx::IsHostFinished;
-using zx::ComputeHostEndedByUs;
 using zx::ParseHostReadyLine;
 using zx::kReadyTimeoutMs;
 using zx::kStopTimeoutMs;
@@ -408,35 +407,6 @@ TEST(HostFailure, ANegativeExitCodeStillReads)
 {
 	// Windows returns these for a process killed by an exception.
 	EXPECT_NE(string::npos, ExplainHostFailure("", -1073741819).find("-1073741819"));
-}
-
-// ---------------------------------------------------------------- who ended a server
-
-TEST( HostEndedByUs, IsTrueOnceItWasStoppedAndUntilItsProcessIsGone )
-{
-	EXPECT_TRUE( ComputeHostEndedByUs( 1, 1, HostState::Stopping ));
-	EXPECT_TRUE( ComputeHostEndedByUs( 1, 1, HostState::Stopped ));
-}
-
-TEST( HostEndedByUs, IsFalseForAServerThatRunsOrFellOver )
-{
-	EXPECT_FALSE( ComputeHostEndedByUs( 1, 1, HostState::Idle ));
-	EXPECT_FALSE( ComputeHostEndedByUs( 1, 1, HostState::Starting ));
-	EXPECT_FALSE( ComputeHostEndedByUs( 1, 1, HostState::Running ));
-	EXPECT_FALSE( ComputeHostEndedByUs( 1, 1, HostState::Failed ));
-}
-
-TEST( HostEndedByUs, IsTrueForOneAnotherWasPutInThePlaceOf )
-{
-	// [MGOOOOOO] The goodbye of the first arrives while the second is starting.
-	EXPECT_TRUE( ComputeHostEndedByUs( 1, 2, HostState::Starting ));
-	EXPECT_TRUE( ComputeHostEndedByUs( 1, 2, HostState::Failed ));
-}
-
-TEST( HostEndedByUs, IsNeverTrueForSomebodyElsesServer )
-{
-	EXPECT_FALSE( ComputeHostEndedByUs( 0, 1, HostState::Stopped ));
-	EXPECT_FALSE( ComputeHostEndedByUs( 0, 0, HostState::Stopping ));
 }
 
 // ---------------------------------------------------------------- the ready line and its port

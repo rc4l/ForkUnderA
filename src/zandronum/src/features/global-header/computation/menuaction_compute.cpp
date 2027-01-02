@@ -40,12 +40,12 @@ MenuAction ComputeMenuActionFromName(const char *name)
 	return MenuAction::None;
 }
 
-bool ComputeMenuActionShown(MenuAction action, bool continueShown, bool disconnect)
+bool ComputeMenuActionShown(MenuAction action, bool online)
 {
 	switch (action)
 	{
-	case MenuAction::Continue:		return continueShown && !disconnect;
-	case MenuAction::Disconnect:	return continueShown && disconnect;
+	case MenuAction::Continue:		return false;
+	case MenuAction::Disconnect:	return online;
 	default:						return true;
 	}
 }
@@ -94,12 +94,11 @@ std::vector<MenuSlot> ComputeHeaderMenuSlots(bool barVisible, const std::vector<
 
 	for (int i = 0; i < first; ++i)
 		slots.push_back({ i, MenuAction::None, items[i].y });
-	slots.push_back({ -1, MenuAction::Continue, y0 });
-	slots.push_back({ -1, MenuAction::Disconnect, y0 + s });
-	slots.push_back({ first, MenuAction::None, y0 + 2 * s });
-	slots.push_back({ -1, MenuAction::PlayOnline, y0 + 3 * s });
+	slots.push_back({ -1, MenuAction::Disconnect, y0 });
+	slots.push_back({ first, MenuAction::None, y0 + s });
+	slots.push_back({ -1, MenuAction::PlayOnline, y0 + 2 * s });
 	for (size_t i = size_t(first) + 1; i < items.size(); ++i)
-		slots.push_back({ int(i), MenuAction::None, items[i].row ? items[i].y + 3 * s : items[i].y });
+		slots.push_back({ int(i), MenuAction::None, items[i].row ? items[i].y + 2 * s : items[i].y });
 	return slots;
 }
 

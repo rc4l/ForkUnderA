@@ -35,10 +35,13 @@ export function searchRowOf({ texts, images }) {
   return { label, value: line[0] && line[0].text !== "Search" ? line[0] : null, found };
 }
 
+// [rc4l] How far from the search row a text still belongs to it, since the Tab key's small letters sit lower than the typed ones.
+export const SEARCH_ROW_PX = 8;
+
 // [Doruk-Aksoy] A read's lines off the search row that it draws once, keyed by their texts joined, each with where its first text starts; blank texts (arrows, slider tracks) aside.
 export function onceLines(texts, searchRow) {
   const lines = [];
-  for (const t of [...texts].filter((t) => t.text.trim() && (!searchRow || Math.abs(t.y - searchRow.label.y) > 3)).sort((a, b) => a.y - b.y || a.x - b.x)) {
+  for (const t of [...texts].filter((t) => t.text.trim() && (!searchRow || Math.abs(t.y - searchRow.label.y) > SEARCH_ROW_PX)).sort((a, b) => a.y - b.y || a.x - b.x)) {
     const line = lines.find((l) => Math.abs(l.y - t.y) <= 3);
     if (line) line.parts.push(t); else lines.push({ y: t.y, parts: [t] });
   }

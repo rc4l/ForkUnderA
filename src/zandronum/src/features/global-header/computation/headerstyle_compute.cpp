@@ -16,7 +16,7 @@ namespace
 // [Doruk-Aksoy] Space a pill keeps above and below its label, together, in bar units.
 const int kLabelAir = 6;
 
-const char *const kTabNames[kHeaderTabCount] = { "mainmenu", "online", "continue" };
+const char *const kTabNames[kHeaderTabCount] = { "mainmenu", "online", "disconnect" };
 
 bool Same(const std::string &a, const char *b)
 {
@@ -168,11 +168,31 @@ private:
 		});
 	}
 
+	// [rc4l] The name the Disconnect tab had while it also continued a game: its disconnect keys still count, and the rest is read and dropped.
+	bool ContinueBlock()
+	{
+		return Block("tab", [this](const std::string &key) {
+			const int tab = static_cast<int>(HeaderTab::Disconnect);
+			std::string dropped;
+			if (Same(key, "disconnect"))
+				return Text(m_Style.labels[tab], "label");
+			if (Same(key, "disconnectpicture"))
+				return Text(m_Style.pictures[tab].base, "picture name");
+			if (Same(key, "label"))
+				return Text(dropped, "label");
+			if (Same(key, "picture") || Same(key, "picturehot") || Same(key, "picturelit"))
+				return Text(dropped, "picture name");
+			return Unknown(key, "tab");
+		});
+	}
+
 	bool TabBlock()
 	{
 		std::string name;
-		if (!Word(name, "mainmenu, online or continue"))
+		if (!Word(name, "mainmenu, online or disconnect"))
 			return false;
+		if (Same(name, "continue"))
+			return ContinueBlock();
 
 		int tab = -1;
 		for (int i = 0; i < kHeaderTabCount; ++i)
@@ -181,22 +201,17 @@ private:
 				tab = i;
 		}
 		if (tab < 0)
-			return Fail("unknown tab '" + name + "', expected mainmenu, online or continue");
+			return Fail("unknown tab '" + name + "', expected mainmenu, online or disconnect");
 
 		return Block("tab", [this, tab](const std::string &key) {
 			if (Same(key, "label"))
 				return Text(m_Style.labels[tab], "label");
-			const bool bContinue = (tab == static_cast<int>(HeaderTab::Continue));
-			if (Same(key, "disconnect") && bContinue)
-				return Text(m_Style.disconnectLabel, "label");
 			if (Same(key, "picture"))
 				return Text(m_Style.pictures[tab].base, "picture name");
 			if (Same(key, "picturehot"))
 				return Text(m_Style.pictures[tab].hot, "picture name");
 			if (Same(key, "picturelit"))
 				return Text(m_Style.pictures[tab].lit, "picture name");
-			if (Same(key, "disconnectpicture") && bContinue)
-				return Text(m_Style.disconnectPicture, "picture name");
 			return Unknown(key, "tab");
 		});
 	}
@@ -333,14 +348,12 @@ const std::string &ComputeHeaderPillTextColor(const HeaderStyle &style, bool lit
 	return raised ? style.hot.text : style.normal.text;
 }
 
-std::string ComputeHeaderTabLabel(const HeaderStyle &style, int tab, bool disconnect, const std::string &engineLabel)
+std::string ComputeHeaderTabLabel(const HeaderStyle &style, int tab, const std::string &engineLabel)
 {
 	if (tab < 0 || tab >= kHeaderTabCount)
 		return engineLabel;
 
-	const std::string &own = (disconnect && tab == static_cast<int>(HeaderTab::Continue))
-		? style.disconnectLabel : style.labels[tab];
-	return own.empty() ? engineLabel : own;
+	return style.labels[tab].empty() ? engineLabel : style.labels[tab];
 }
 
 const HeaderPillLook *ComputeHeaderPillPictures(const HeaderStyle &style, bool lit, bool raised)
@@ -351,21 +364,17 @@ const HeaderPillLook *ComputeHeaderPillPictures(const HeaderStyle &style, bool l
 	return style.normal.middle.empty() ? NULL : &style.normal;
 }
 
-std::string ComputeHeaderTabSizingPicture(const HeaderStyle &style, int tab, bool disconnect)
+std::string ComputeHeaderTabSizingPicture(const HeaderStyle &style, int tab)
 {
 	if (tab < 0 || tab >= kHeaderTabCount)
 		return std::string();
-	if (disconnect && tab == static_cast<int>(HeaderTab::Continue))
-		return style.disconnectPicture;
 	return style.pictures[tab].base;
 }
 
-std::string ComputeHeaderTabPicture(const HeaderStyle &style, int tab, bool disconnect, bool lit, bool raised)
+std::string ComputeHeaderTabPicture(const HeaderStyle &style, int tab, bool lit, bool raised)
 {
-	const std::string base = ComputeHeaderTabSizingPicture(style, tab, disconnect);
-
-	// [Doruk-Aksoy] The hot and lit pictures belong to the base one, so Disconnect never borrows Continue's.
-	if (base.empty() || (disconnect && tab == static_cast<int>(HeaderTab::Continue)))
+	const std::string base = ComputeHeaderTabSizingPicture(style, tab);
+	if (base.empty())
 		return base;
 
 	const HeaderTabPictures &p = style.pictures[tab];

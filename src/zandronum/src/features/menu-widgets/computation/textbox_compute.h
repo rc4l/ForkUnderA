@@ -50,6 +50,13 @@ size_t ComputeTextCharAt( const std::vector<int> &edges, int first, int x );
 // [rc4l] One mouse event on a text box: a press puts the caret, a second takes the word or everything, a drag selects even past the box; true when it was the box's.
 bool StepTextBoxMouse( TextInput &in, TextBoxState &state, PointerEvent event, bool over, size_t at, int now, bool shift );
 
+// [rc4l] The lines down that the selection and the caret stand on: the text's own, kept inside the box's frame.
+struct TextBand
+{
+	int top, bottom;
+};
+TextBand ComputeTextBand(int textY, int fontHeight, int boxY, int boxHeight);
+
 } // namespace zx
 
 #endif // ZX_TEXTBOX_COMPUTE_H

@@ -95,3 +95,14 @@ TEST(RowList, FindsTheRowUnderAPixel)
 	EXPECT_EQ(-1, ComputeListRowAt(Gapped(), 0, 44));
 	EXPECT_EQ(4, ComputeListRowAt(Gapped(), 0, 48));
 }
+
+TEST(RowList, LeavesABoxClearOfTheRowsBesideIt)
+{
+	EXPECT_EQ(9, zx::ComputeMenuBoxHeight(6));
+	EXPECT_EQ(9, zx::ComputeMenuBoxHeight(8));
+	EXPECT_EQ(13, zx::ComputeMenuBoxHeight(12));
+	EXPECT_EQ(9, zx::ComputeOptionRowHeight(8, 8));
+	EXPECT_EQ(13, zx::ComputeOptionRowHeight(8, 12));
+	// [rc4l] A mod that spaces its rows further apart keeps its own spacing.
+	EXPECT_EQ(16, zx::ComputeOptionRowHeight(16, 8));
+}

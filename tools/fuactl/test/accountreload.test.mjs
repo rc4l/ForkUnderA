@@ -11,7 +11,7 @@ test("accountreload fails a game that plays as another copy after a reload", () 
 
 test("accountreload asks the game before and after two reloads that each change the wads", async () => {
   const said = [], answers = [2, 2, 3];
-  const c = { rpc: async (cmd) => { assert.equal(cmd, "ui.continue"); return { instance: answers.shift() }; } };
+  const c = { rpc: async (cmd) => { assert.equal(cmd, "app.instance"); return { instance: answers.shift() }; } };
   const r = await judgeLaunch(c, {}, "x", { wadPath: "C:/m.wad" }, { exec: async (_, text) => said.push(text), sleep: async () => {}, waitInLevel: async () => {} });
   assert.equal(said.length, 2);
   assert.match(said[0], /^wad_reload - C:\/m\.wad .*extra\.pk3 map=MAP01$/);

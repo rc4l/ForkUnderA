@@ -78,9 +78,6 @@ bool HostHoldsProcess(HostState state);
 // True when a client may connect. Deliberately narrower than "the process is alive".
 bool HostAcceptsClients(HostState state);
 
-// [MGOOOOOO] Whether the server of `generation` (0 for none of ours) was ended from here, by a stop or by another in its place, where `current` is the last one started and `state` its state.
-bool ComputeHostEndedByUs(unsigned generation, unsigned current, HostState state);
-
 // Apply `event`. Unknown transitions leave the state alone rather than asserting -- events arrive
 // from a process we do not control, and a duplicate exit notification must not be a crash.
 HostLifecycle StepHostLifecycle(const HostLifecycle &host, HostEvent event, const std::string &detail);

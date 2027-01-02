@@ -139,6 +139,7 @@ public:
 		mPlace = zx::MenuBoxPlace(( span.right - span.left ) / s );
 		mPlace.x = -15;
 		mPlace.room = ( span.right - mTextX ) / s - 20 - countWidth;
+		mPlace.selection = focused;
 
 		if ( !Typed( ))
 		{
@@ -214,12 +215,15 @@ private:
 			return;
 
 		DrawMenuText( CR_DARKGRAY, mTextX + at * s, top, Completion( ));
-		const int x = mTextX + ( at + letters + 5 ) * s, half = s / 2;
+		// [rc4l] The key stands clear of the box's frame where a pixel is small enough to leave a gap.
+		const int x = mTextX + ( at + letters + 5 ) * s, rimWidth = std::max( 1, s / 2 ), y = top + s / 2, h = ( mPlace.h - 2 ) * s - 2 * ( s / 2 );
 		const PalEntry rim( 112, 112, 120 ), face( 44, 44, 50 );
-		screen->Dim( rim, 1.f, x + half, top - half, key - 2 * half, 7 * s + 2 * half );
-		screen->Dim( rim, 1.f, x, top, key, 7 * s );
-		screen->Dim( face, 1.f, x + std::max( 1, half ), top + ( half == 0 ), key - 2 * std::max( 1, half ), 7 * s - std::max( 1, half ) - ( half == 0 ));
-		DrawSmall( CR_GRAY, x + 2 * s, top + ( 7 * s - SmallFont->GetHeight( ) * SmallScale( )) / 2, "Tab" );
+		screen->Dim( rim, 1.f, x, y, key, h );
+		screen->Dim( face, 1.f, x + rimWidth, y + rimWidth, key - 2 * rimWidth, h - 2 * rimWidth );
+		int width;
+		FTexture *letter = SmallFont->GetChar( 'T', &width );
+		const int letterHeight = ( letter != NULL ) ? letter->GetScaledHeight( ) : SmallFont->GetHeight( );
+		DrawSmall( CR_GRAY, x + 2 * s, y + ( h - letterHeight * SmallScale( )) / 2, "Tab" );
 	}
 };
 
@@ -425,7 +429,7 @@ public:
 		{
 			const char *const none = "Nothing found";
 			DrawMenuText( CR_GRAY, ( screen->GetWidth( ) - SmallFont->StringWidth( none ) * CleanXfac_1 ) / 2,
-				( mFiltered.mDrawTop + ( mSearchIndex + 2 ) * OptionSettings.mLinespacing + 6 ) * CleanYfac_1, none );
+				( mFiltered.mDrawTop + ( mSearchIndex + 2 ) * zx::OptionRowHeight( ) + 6 ) * CleanYfac_1, none );
 		}
 	}
 

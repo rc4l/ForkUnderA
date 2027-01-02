@@ -140,3 +140,15 @@ TEST( TextBoxMouse, APressOutsideEndsALostDragAndIsNotTheBoxs )
 	EXPECT_TRUE( StepTextBoxMouse( in, state, PointerEvent::Move, true, 3, 101, false ));
 	EXPECT_EQ( 1u, in.caret );
 }
+
+TEST(TextBox, KeepsTheSelectionInsideTheFrame)
+{
+	// [rc4l] An option menu's box: its frame is the line above the text and the eighth line of it.
+	const zx::TextBand tight = zx::ComputeTextBand(0, 8, -1, 9);
+	EXPECT_EQ(0, tight.top);
+	EXPECT_EQ(7, tight.bottom);
+
+	const zx::TextBand roomy = zx::ComputeTextBand(10, 8, 4, 20);
+	EXPECT_EQ(9, roomy.top);
+	EXPECT_EQ(18, roomy.bottom);
+}

@@ -192,7 +192,7 @@ void DOptionMenu::LayoutRows()
 	}
 	mDesc->mDrawTop = top;
 
-	const int rowheight = OptionSettings.mLinespacing * CleanYfac_1;
+	const int rowheight = zx::OptionRowHeight() * CleanYfac_1;
 	const int fixed = FixedRows();
 	const int listtop = top * CleanYfac_1 + fixed * rowheight;
 	const int lastrow = screen->GetHeight() - SmallFont->GetHeight() * CleanYfac_1;
@@ -218,7 +218,7 @@ int DOptionMenu::RowAtPixel(int y) const
 	if (row >= 0) return row + FixedRows();
 
 	const int top = mDesc->mDrawTop * CleanYfac_1;
-	return (y >= top && y < mScroll.Top()) ? (y - top) / (OptionSettings.mLinespacing * CleanYfac_1) : -1;
+	return (y >= top && y < mScroll.Top()) ? (y - top) / (zx::OptionRowHeight() * CleanYfac_1) : -1;
 }
 
 //=============================================================================
@@ -454,7 +454,7 @@ void DOptionMenu::Drawer ()
 
 	const int fixed = FixedRows();
 	for (int i = 0; i < fixed; ++i)
-		DrawRow(i, (mDesc->mDrawTop + i * OptionSettings.mLinespacing) * CleanYfac_1, indent);
+		DrawRow(i, (mDesc->mDrawTop + i * zx::OptionRowHeight()) * CleanYfac_1, indent);
 
 	{
 		// [rc4l] Two menu pixels more at the top, which the cursor and a heading's strokes use.

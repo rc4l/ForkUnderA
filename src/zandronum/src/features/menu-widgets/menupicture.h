@@ -22,6 +22,9 @@ void DrawMenuPicture( const char *name, int x, int y, int w, int h, int edgeX, i
 // [rc4l] One of a font colour's own shades, darkened by `keep` and lightened by `white`, for what is drawn to match its text.
 PalEntry MenuShade( int color, double keep, double white );
 
+// [rc4l] How far apart an option menu's rows stand, in menu pixels: MENUDEF's Linespacing, or what a box needs.
+int OptionRowHeight( );
+
 enum class MenuBoxLook
 {
 	Typing,		// [rc4l] With a frame, while the keys go to it.

@@ -13,7 +13,7 @@ What every menu is built from: text boxes, scroll bars, lists that scroll, slide
 
 ## Lists
 
-- `computation/rowlist_compute`: where each row of a list is, and the least scroll that shows one.
+- `computation/rowlist_compute`: where each row of a list is, the height a row needs for its text box, and the least scroll that shows one.
 - `computation/scrollbar_compute`, `computation/scrollview_compute`, `computation/pointerdrag_compute`: a bar's handle, dragging it, and content that is scrolled by pixels.
 - `computation/menumotion_compute`: a list closing on where it should be (`StepGlide`), and how long a menu counts as in use (`ComputeMenuInUse`).
 - `listscroll.h`/`.cpp`: `ListScroll`, an option menu's or the saves list's rows with their bar.
