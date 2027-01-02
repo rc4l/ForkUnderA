@@ -803,9 +803,9 @@ test("the property-constants template writes its integer properties with constan
   assert.equal(lumps.find((l) => l.name === "DECORATE").data.toString(), propertyConstantsDecorate());
   const dec = propertyConstantsDecorate();
   for (const p of PROPS) assert.match(dec, new RegExp(`\\t${p.name} ${p.text.replace(/[()|]/g, "\\$&")}\\n`));
-  assert.match(dec, /ZX_PC_MAGIC \| 1073741824\n\t[^\n]*\n\t[^\n]*\n\t[^\n]*\n\t-SOLID\n/);
+  assert.match(dec, /ZX_PC_MAGIC \| 1073741824\n\t[^\n]*\n\t[^\n]*\n\t[^\n]*\n\t[^\n]*\n\t-SOLID\n/);
   assert.equal(judgePropertyConstantsFrom("x", ["DoomPlayer", PASS]).failed, 0);
-  assert.match(judgePropertyConstantsFrom("x", [PASS]).line, /^PASS x: Stamina 1073741864, Accuracy 98307, Mass 1024, Health 72 from their constants$/);
+  assert.match(judgePropertyConstantsFrom("x", [PASS]).line, /^PASS x: Stamina 1073741864, Accuracy 98307, Mass 1024, Health 72, Threshold 0 from their constants$/);
   assert.match(judgePropertyConstantsFrom("x", ["DoomPlayer"]).line, /^FAIL x: the check actor reached no verdict/);
   assert.match(judgePropertyConstantsFrom("x", [FAIL]).line, /^FAIL x: 0 passed and 1 failed/);
   assert.equal(judgePropertyConstantsFrom("x", [PASS, PASS]).failed, 1);

@@ -418,6 +418,9 @@ enum
 
 	// [MobiusU9B] The crosshair's actor-name line (features/crosshair) shows nothing, like sv_noidentifytarget does for players.
 	ZADF_FUA_NO_IDENTIFY_ACTORS = 1 << 29,
+
+	// [Doruk-Aksoy] Ported from qzandronum@94d7e1db5413257ce06f30339314947c07adb8ed: players' shots land where the crosshair points (features/accurate-aim).
+	ZADF_ACCURATE_CROSSHAIR = 1 << 30,
 };
 
 // [RH] Compatibility flags.

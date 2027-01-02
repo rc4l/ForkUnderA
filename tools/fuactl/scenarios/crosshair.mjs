@@ -1,4 +1,4 @@
-// [Doruk-Aksoy] The triangle crosshair, UZDoom and Vulkan: exit 0 when its outline is drawn and hollow, as Zandronum 3.3 draws it, and as UZDoom draws it.
+// [Doruk-Aksoy] The triangle crosshair, UZDoom and Vulkan: exit 0 when its outline is drawn and hollow, as Zandronum 3.3 draws it, its middle on the view's, and as UZDoom draws it once moved there.
 //
 // usage:  node scenarios/crosshair.mjs [port]
 import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";
@@ -19,22 +19,24 @@ export const VANTAGES = [{ name: "room", at: { x: 256, y: 64, z: 0, angle: 90, p
 const VIEW = { ...MUTE, screenblocks: 12, r_drawplayersprites: 0, crosshairscale: 0, cl_fua_crosshair_scale: 4,
   crosshairhealth: 0, crosshaircolor: "ffffff", crosshairgrow: 0 };
 export const SIDES = [
-  // [Doruk-Aksoy] UZDoom at 4x too (its crosshairscale is the multiple up to 720 rows), white, health ignored.
-  { name: "uz", uzdoom: { cvars: { crosshair: 6, crosshairscale: 4, crosshaircolors: 0, crosshaircolor: "ffffff", crosshairgrow: 0 } } },
+  // [Doruk-Aksoy] UZDoom at 4x too (its crosshairscale is the multiple up to 720 rows), white, health ignored, moved the 2 pixels left that its stored offset leaves the triangle off the middle.
+  { name: "uz", uzdoom: { cvars: { crosshair: 6, crosshairscale: 4, crosshaircolors: 0, crosshaircolor: "ffffff", crosshairgrow: 0, crosshair_offset_x: -2 / 640 } } },
   { name: "vk", launchCvars: { ...VIEW, crosshair: 6 } },
   { name: "vknone", launchCvars: { ...VIEW, crosshair: 0 } },
 ];
 
-// [Doruk-Aksoy] Pixel boxes of the 4x triangle drawn from (612, 360): inside its second and third rows, its base, and the whole of it.
+// [Doruk-Aksoy] Pixel boxes of the 4x triangle drawn from (610, 360): inside its second and third rows, its base, the whole of it, and the end of its base that only a centred one reaches.
 const px = (x0, y0, x1, y1) => [x0 / 1280, y0 / 720, x1 / 1280, y1 / 720];
-const HOLLOW = px(633, 369, 651, 375);
-const BASE = px(616, 381, 656, 383);
-const WHOLE = px(612, 360, 672, 384);
+const HOLLOW = px(631, 369, 649, 375);
+const BASE = px(614, 381, 654, 383);
+const WHOLE = px(610, 360, 670, 384);
+const CENTRED = px(610, 380, 612, 384);
 
 // [Doruk-Aksoy] Red-to-alpha read SmoothEdges' colour in the clear texels inside the outline, filling the triangle in on both renderers.
 export const BOXES = { MAP01: {
   vkHollow: { box: HOLLOW, pair: ["vk", "vknone"], ceiling: 3, block: 2 },
   vkShown: { box: BASE, pair: ["vk", "vknone"], floor: 40, block: 2 },
+  vkCentred: { box: CENTRED, pair: ["vk", "vknone"], floor: 40, block: 2 },
   uzVsVk: { box: WHOLE, pair: ["uz", "vk"], ceiling: 6, block: 4 },
 } };
 

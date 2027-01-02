@@ -68,6 +68,13 @@ Deliberately narrow, because of what this value touches:
 - **An out-of-range stored index counts as unusable too** -- the other way a stale choice arrives is
   as an index saved by a mod with more classes than the current one.
 
+## A class that stops being valid while a save loads
+
+Loading a save clears every slot's team before its level exists, and a class that is no longer valid there used to respawn
+its player into no level: a crash. Two things made one invalid: a class number kept across a file swap, and
+`sv_forcerandomclass`. The number is now looked up again by name after a swap, and `ComputeNewClassRespawns` keeps the
+respawn to players standing in a loaded level. Scenario: `loadforcedclass`.
+
 ## In-place hooks
 
 | File | Change |
@@ -75,6 +82,8 @@ Deliberately narrow, because of what this value touches:
 | `g_level.cpp` `InitPlayerClasses` | consult the fallback before rolling |
 | `g_level.cpp` `G_UpdateSinglePlayerClass` | same |
 | `p_mobj.cpp` `P_SpawnPlayer` | same |
+| `p_interaction.cpp` `PLAYER_SetTeam` | ask `ComputeNewClassRespawns` before respawning |
+| `d_main.cpp` `D_DoomMain` | set up the user info again after a restart |
 
 ## Note for future changes here
 

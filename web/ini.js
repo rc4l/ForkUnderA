@@ -3,7 +3,7 @@
 
 (function (root) {
   const { database } = typeof require === 'function' ? require('./db.js') : root.FuaDb;
-  const { fromBytes, toBytes, kind, convert } = typeof require === 'function' ? require('./iniformat.js') : root.FuaIniFormat;
+  const { fromBytes, toBytes, kind } = typeof require === 'function' ? require('./iniformat.js') : root.FuaIniFormat;
 
   // [rc4l] The link of every page without a starting ini, which therefore share one file.
   const SHARED = 'shared';
@@ -12,6 +12,8 @@
   const OWN = 'forkundera.ini';
   // [rc4l] Where the engine is told its settings are (-config), outside the home: a tab stores the home as it has it, which deletes the files another tab has added.
   const DIR = '/ini', PATH = DIR + '/' + OWN;
+  // [Doruk-Aksoy] Has the engine import that file when another program, or Windows, wrote it (features/config-import).
+  const IMPORT = '-fua_importconfig';
   // [rc4l] The largest file read as an ini, far over any real one, so a WAD dropped here isn't read whole.
   const LIMIT = 4 << 20;
   // [rc4l] How many rows the pop-up draws at a time.
@@ -112,7 +114,7 @@
     async function read(file) {
       if (file.size > LIMIT) return null;
       const text = fromBytes(new Uint8Array(await file.arrayBuffer())), from = kind(text);
-      return from ? { name: file.name, from, text: convert(text) } : null;
+      return from ? { name: file.name, from, text } : null;
     }
 
     // [rc4l] Puts this link on a file, one kept or one just read, which is kept too. The engine takes it up when it starts, so a page already playing has to start again.
@@ -166,7 +168,7 @@
   // [rc4l] The engine's arguments with its settings at PATH, in place of any a restart held.
   function startArgs(args) {
     const at = args.indexOf('-config');
-    return [...(at < 0 ? args : [...args.slice(0, at), ...args.slice(at + 2)]), '-config', PATH];
+    return [...(at < 0 ? args : [...args.slice(0, at), ...args.slice(at + 2)]).filter((a) => a !== IMPORT), '-config', PATH, IMPORT];
   }
 
   const stem = (name) => name.replace(/\.ini$/i, '');

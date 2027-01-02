@@ -120,6 +120,7 @@ static_assert(ZX_TRACE_HitActor == TRACE_HitActor, "TRACE_Hit mirror out of sync
 #include "features/burrow/burrow.h"   // [MGOOOOOO] burrowing missiles pass each other
 #include "features/sticky/sticky.h"   // [MGOOOOOO] an actor and what rides it are one body
 #include "features/actor-refs/actorrefs.h"	// [Doruk-Aksoy] Hates
+#include "features/accurate-aim/accurateaim.h"	// [Doruk-Aksoy] sv_accuratecrosshair
 static_assert(ZX_MF2_THRUACTORS == MF2_THRUACTORS, "features/thing-walks mirrors MF2_THRUACTORS");
 using zx::thrubits::ActorsPass;
 static_assert(zx::bounce::ZX_BOUNCE_Walls == BOUNCE_Walls && zx::bounce::ZX_BOUNCE_Floors == BOUNCE_Floors &&
@@ -4818,7 +4819,7 @@ fixed_t P_AimLineAttack(AActor *t1, angle_t angle, fixed_t distance, FTranslated
 	x2 = t1->x + (int)(distance >> FRACBITS)*finecosine[angle];
 	y2 = t1->y + (int)(distance >> FRACBITS)*finesine[angle];
 	// [MGOOOOOO] The height every attack fires from, P_RailShootZ's, which features/reverse-gravity mirrors.
-	aim.shootz = P_RailShootZ(t1, 0, 0);
+	aim.shootz = zx::accurateaim::HitscanZ(t1);	// [Doruk-Aksoy] or the eye's, under sv_accuratecrosshair
 	aim.ray = { t1->x, t1->y, aim.shootz, 0 };
 	aim.unlinked = false;
 
@@ -5052,7 +5053,8 @@ AActor *P_LineAttack(AActor *t1, angle_t angle, fixed_t distance,
 	// [Kaori-Chani] A no-interact shot aims a missile, which leaves from the shooter's body.
 	UNLAGGED_Reconcile( t1, !(flags & LAF_NOINTERACT) );
 
-	shootz = P_RailShootZ(t1, 0, 0);	// [MGOOOOOO] every attack's height, mirrored by features/reverse-gravity
+	// [MGOOOOOO] every attack's height, mirrored by features/reverse-gravity
+	shootz = zx::accurateaim::HitscanZ(t1);	// [Doruk-Aksoy] or the eye's, under sv_accuratecrosshair
 	if (t1->player != NULL)
 	{
 		if (damageType == NAME_Melee || damageType == NAME_Hitscan)
@@ -5468,7 +5470,8 @@ AActor *P_LinePickActor(AActor *t1, angle_t angle, fixed_t distance, int pitch,
 	vy = FixedMul(finecosine[pitch], finesine[angle]);
 	vz = -finesine[pitch];
 
-	shootz = P_RailShootZ(t1, 0, 0);	// [MGOOOOOO] every attack's height, mirrored by features/reverse-gravity
+	// [MGOOOOOO] every attack's height, mirrored by features/reverse-gravity
+	shootz = zx::accurateaim::HitscanZ(t1);	// [Doruk-Aksoy] or the eye's, under sv_accuratecrosshair
 
 	FTraceResults trace;
 	Origin TData;
@@ -5682,6 +5685,34 @@ struct RailData
 	AActor *pPuff;
 };
 
+// [Doruk-Aksoy] Whether the rail flies through an actor, which ProcessRailHit and the rail's sight line (features/accurate-aim) both ask.
+static bool RailPasses(AActor *met, const void *userdata)
+{
+	const RailData *data = (const RailData *)userdata;
+
+	// [AK] Check if this player can shoot through their teammates if ZADF_SHOOT_THROUGH_ALLIES is enabled.
+	if ( PLAYER_CannotAffectAllyWith( data->pCaller, met, data->pPuff, ZADF_SHOOT_THROUGH_ALLIES ))
+	{
+		return true;
+	}
+
+	// [Doruk-Aksoy] features/thru-bits: before the invulnerable stop, as in UZDoom's ProcessRailHit.
+	if (zx::thrubits::ComputePuffPasses(data->puffThru, met->ThruBits, (met->flags3 & MF3_GHOST) != 0,
+		[&] { return met->GetSpecies() == data->puffSpecies; }))
+	{
+		return true;
+	}
+
+	// Invulnerable things completely block the shot
+	if (data->StopAtInvul && met->flags2 & MF2_INVULNERABLE)
+	{
+		return false;
+	}
+
+	// Skip actors with the same species if the puff has MTHRUSPECIES.
+	return data->ThruSpecies && met->GetSpecies() == data->pCaller->GetSpecies();
+}
+
 static ETraceStatus ProcessRailHit(FTraceResults &res, void *userdata)
 {
 	RailData *data = (RailData *)userdata;
@@ -5698,15 +5729,7 @@ static ETraceStatus ProcessRailHit(FTraceResults &res, void *userdata)
 		return TRACE_Stop;
 	}
 
-	// [AK] Check if this player can shoot through their teammates if ZADF_SHOOT_THROUGH_ALLIES is enabled.
-	if ( PLAYER_CannotAffectAllyWith( data->pCaller, res.Actor, data->pPuff, ZADF_SHOOT_THROUGH_ALLIES ))
-	{
-		return TRACE_Skip;
-	}
-
-	// [Doruk-Aksoy] features/thru-bits: before the invulnerable stop, as in UZDoom's ProcessRailHit.
-	if (zx::thrubits::ComputePuffPasses(data->puffThru, res.Actor->ThruBits, (res.Actor->flags3 & MF3_GHOST) != 0,
-		[&] { return res.Actor->GetSpecies() == data->puffSpecies; }))
+	if (RailPasses(res.Actor, data))
 	{
 		return TRACE_Skip;
 	}
@@ -5715,12 +5738,6 @@ static ETraceStatus ProcessRailHit(FTraceResults &res, void *userdata)
 	if (data->StopAtInvul && res.Actor->flags2 & MF2_INVULNERABLE)
 	{
 		return TRACE_Stop;
-	}
-
-	// Skip actors with the same species if the puff has MTHRUSPECIES.
-	if (data->ThruSpecies && res.Actor->GetSpecies() == data->pCaller->GetSpecies())
-	{
-		return TRACE_Skip;
 	}
 
 	// Save this thing for damaging later, and continue the trace
@@ -5832,6 +5849,19 @@ void P_RailAttack(const FRailParams &railParams)
 	// [AK] Remember the actor who fired the rail and the puff actor that is supposed to spawn.
 	rail_data.pCaller = source;
 	rail_data.pPuff = puffDefaults;
+
+	// [Doruk-Aksoy] Ported from qzandronum@adec502db138d842629aee6ae5144742e496ab7b: under sv_accuratecrosshair the rail turns from its muzzle to what the eye sees along its aim.
+	if (zx::accurateaim::Active(source))
+	{
+		const zx::accurateaim::Aim sight = { source->angle + p.angleoffset, (angle_t)source->pitch - p.pitchoffset };
+		const zx::accurateaim::Aim turned = zx::accurateaim::FromMuzzle(source, sight, x1, y1, shootz, p.distance, ML_BLOCKEVERYTHING, RailPasses, &rail_data);
+		p.angleoffset = turned.angle - source->angle;
+		pitch = (0u - turned.pitch) >> ANGLETOFINESHIFT;
+		angle = turned.angle >> ANGLETOFINESHIFT;
+		vx = FixedMul(finecosine[pitch], finecosine[angle]);
+		vy = FixedMul(finecosine[pitch], finesine[angle]);
+		vz = finesine[pitch];
+	}
 
 	Trace(x1, y1, shootz, startsector, vx, vy, vz,
 		p.distance, MF_SHOOTABLE, ML_BLOCKEVERYTHING, source, trace,

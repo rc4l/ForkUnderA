@@ -114,8 +114,8 @@ movement it has on floors, mirrored top to bottom, and is drawn turned over, han
   blockers), `P_TestMobjZ`, `P_FakeZMovement`, `P_TryMove`, `P_OldTryMove`, both slide traversals, `P_NoWayTraverse`,
   `P_CheckSlopeWalk`; the hit height's bottom in `PIT_CheckThing`, `P_TestMobjZ`, `P_AimLineAttack` and
   `P_RadiusAttack`, with the end a blast is measured from; `P_GetFloorCeilingZ`'s 3D floors; `P_RailShootZ`, which
-  `P_AimLineAttack`, `P_LineAttack` and `P_LinePickActor` now take their shot height from, and `P_RailAttack`'s side
-  offset and turns.
+  `P_AimLineAttack`, `P_LineAttack` and `P_LinePickActor` now take their shot height from through
+  `features/accurate-aim`'s `HitscanZ`, and `P_RailAttack`'s side offset and turns.
 - `p_trace.cpp`: the hit height's bottom, in line and thick traces; `features/crosshair/crosshair.cpp`: `AttackBox`;
   `features/gamecopy/fields.h`, `gamecopy.cpp`: `attackRise`, which `features/hitboxviz` draws the attack box by.
 - `p_interaction.cpp`: `AActor::Die`'s height and a death blow's turned kick; `features/sticky/sticky.cpp`: `HostZ`

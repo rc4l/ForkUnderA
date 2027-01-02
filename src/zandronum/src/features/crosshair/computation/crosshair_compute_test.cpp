@@ -12,6 +12,7 @@
 using zx::crosshair::ComputeCrosshairClampOffset;
 using zx::crosshair::ComputeCrosshairClampScale;
 using zx::crosshair::ComputeCrosshairRect;
+using zx::crosshair::ComputeCrosshairStart;
 using zx::crosshair::CrosshairRect;
 using zx::crosshair::CrosshairRectInput;
 
@@ -265,4 +266,35 @@ TEST(ComputeCrosshairRect, HandlesALargeImageAtTheLargestScale)
 	const CrosshairRect rect = ComputeCrosshairRect(in);
 	EXPECT_GT(rect.width, 90000);
 	EXPECT_EQ(rect.width, rect.height);
+}
+
+TEST(ComputeCrosshairStart, KeepsAnUnscaledImageWhereStockDrawsIt)
+{
+	for (int size : { 1, 3, 5, 9, 15, 17 }) {
+		EXPECT_DOUBLE_EQ(640.0 - size / 2, ComputeCrosshairStart(640, size, size, size / 2));
+	}
+}
+
+TEST(ComputeCrosshairStart, PutsTheMiddleOfAScaledImageOnTheCentre)
+{
+	// [Doruk-Aksoy] XHAIRB1 (9x9, offset 4) with crosshairscale on at 1080p and 4K, which stock drew 2.7 and 5.4 pixels too far right and down.
+	for (int drawn : { 48, 97 }) {
+		const double middle = ComputeCrosshairStart(960, drawn, 9, 4) + drawn / 2.0;
+		EXPECT_NEAR(960.0, middle, 0.5);
+		const double stockMiddle = 960 - 4.0 * drawn / 9 + drawn / 2.0;
+		EXPECT_GT(stockMiddle - 960.0, 2.5);
+	}
+}
+
+TEST(ComputeCrosshairStart, KeepsATipOnTheAimedPixel)
+{
+	// [Doruk-Aksoy] The Triangle and Angle aim with their top row, offset 0, and a mod's even image names its own middle.
+	EXPECT_DOUBLE_EQ(360.0, ComputeCrosshairStart(360, 24, 6, 0));
+	EXPECT_DOUBLE_EQ(640.0 - 32.0, ComputeCrosshairStart(640, 64, 16, 8));
+	EXPECT_DOUBLE_EQ(640.0 - 12.0, ComputeCrosshairStart(640, 64, 16, 3));
+}
+
+TEST(ComputeCrosshairStart, TakesAnImageWithNoSize)
+{
+	EXPECT_DOUBLE_EQ(640.0, ComputeCrosshairStart(640, 0, 0, 0));
 }

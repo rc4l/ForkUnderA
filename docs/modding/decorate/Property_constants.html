@@ -38,7 +38,7 @@ takes constants), so a mod that uses this loads only in ZandroX.</p>
 <p>Every property that takes a whole number, such as <code>Stamina</code>, <code>Accuracy</code>, <code>Health</code>, <code>Mass</code> or
 <code>Inventory.Amount</code>, takes its value as one or more terms joined by <code>|</code>. A term is:</p>
 <ul>
-<li>a number, as before;</li>
+<li>a number, as before, or an empty string (<code>""</code>), which is 0 as in Zandronum and UZDoom;</li>
 <li>the name of a constant: a global <code>const int</code>, a member of an <code>enum</code>, or a <code>const int</code> declared in the
 actor or in one of its parents;</li>
 <li>a constant expression in parentheses, such as <code>(3 &lt;&lt; 15)</code>.</li>
