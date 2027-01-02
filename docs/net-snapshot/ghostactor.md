@@ -1,6 +1,6 @@
 # ghostactor: the mirrors
 
-Covers: src/zandronum/src/features/net-snapshot/ghostactor.h, src/zandronum/src/features/net-snapshot/ghostactor.cpp, src/zandronum/src/features/net-snapshot/computation/segtime_compute.h, src/zandronum/src/features/net-snapshot/computation/segtime_compute.cpp, src/zandronum/src/features/net-snapshot/computation/segtime_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/smooth_compute.h, src/zandronum/src/features/net-snapshot/computation/smooth_compute.cpp, src/zandronum/src/features/net-snapshot/computation/smooth_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/wall_compute.h, src/zandronum/src/features/net-snapshot/computation/wall_compute.cpp, src/zandronum/src/features/net-snapshot/computation/wall_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/boxplane_compute.h, src/zandronum/src/features/net-snapshot/computation/boxplane_compute.cpp, src/zandronum/src/features/net-snapshot/computation/boxplane_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/teleport_compute.h, src/zandronum/src/features/net-snapshot/computation/teleport_compute.cpp, src/zandronum/src/features/net-snapshot/computation/teleport_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/anim_compute.h, src/zandronum/src/features/net-snapshot/computation/anim_compute.cpp, src/zandronum/src/features/net-snapshot/computation/anim_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/earlycall_compute.h, src/zandronum/src/features/net-snapshot/computation/earlycall_compute.cpp, src/zandronum/src/features/net-snapshot/computation/earlycall_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/shot_compute.h, src/zandronum/src/features/net-snapshot/computation/shot_compute.cpp, src/zandronum/src/features/net-snapshot/computation/shot_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/missileprobe_compute.h, src/zandronum/src/features/net-snapshot/computation/missileprobe_compute.cpp, src/zandronum/src/features/net-snapshot/computation/missileprobe_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/toldrender_compute.h, src/zandronum/src/features/net-snapshot/computation/toldrender_compute.cpp, src/zandronum/src/features/net-snapshot/computation/toldrender_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/uvreapply_compute.h, src/zandronum/src/features/net-snapshot/computation/uvreapply_compute.cpp, src/zandronum/src/features/net-snapshot/computation/uvreapply_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/mirrorcheck_compute.h, src/zandronum/src/features/net-snapshot/computation/mirrorcheck_compute.cpp, src/zandronum/src/features/net-snapshot/computation/mirrorcheck_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/freeze_compute.h, src/zandronum/src/features/net-snapshot/computation/freeze_compute.cpp, src/zandronum/src/features/net-snapshot/computation/freeze_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/drawntic_compute.h, src/zandronum/src/features/net-snapshot/computation/drawntic_compute.cpp, src/zandronum/src/features/net-snapshot/computation/drawntic_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/stand_compute.h, src/zandronum/src/features/net-snapshot/computation/stand_compute.cpp, src/zandronum/src/features/net-snapshot/computation/stand_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/watchplay_compute.h, src/zandronum/src/features/net-snapshot/computation/watchplay_compute.cpp, src/zandronum/src/features/net-snapshot/computation/watchplay_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/shownlog_compute.h, src/zandronum/src/features/net-snapshot/computation/shownlog_compute.cpp, src/zandronum/src/features/net-snapshot/computation/shownlog_compute_test.cpp, src/zandronum/src/features/net-snapshot/drawntic_wire_nettest.cpp, src/zandronum/src/features/net-snapshot/weaponjump_wire_nettest.cpp
+Covers: src/zandronum/src/features/net-snapshot/ghostactor.h, src/zandronum/src/features/net-snapshot/ghostactor.cpp, src/zandronum/src/features/net-snapshot/computation/segtime_compute.h, src/zandronum/src/features/net-snapshot/computation/segtime_compute.cpp, src/zandronum/src/features/net-snapshot/computation/segtime_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/rest_compute.h, src/zandronum/src/features/net-snapshot/computation/rest_compute.cpp, src/zandronum/src/features/net-snapshot/computation/rest_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/smooth_compute.h, src/zandronum/src/features/net-snapshot/computation/smooth_compute.cpp, src/zandronum/src/features/net-snapshot/computation/smooth_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/wall_compute.h, src/zandronum/src/features/net-snapshot/computation/wall_compute.cpp, src/zandronum/src/features/net-snapshot/computation/wall_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/boxplane_compute.h, src/zandronum/src/features/net-snapshot/computation/boxplane_compute.cpp, src/zandronum/src/features/net-snapshot/computation/boxplane_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/teleport_compute.h, src/zandronum/src/features/net-snapshot/computation/teleport_compute.cpp, src/zandronum/src/features/net-snapshot/computation/teleport_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/anim_compute.h, src/zandronum/src/features/net-snapshot/computation/anim_compute.cpp, src/zandronum/src/features/net-snapshot/computation/anim_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/earlycall_compute.h, src/zandronum/src/features/net-snapshot/computation/earlycall_compute.cpp, src/zandronum/src/features/net-snapshot/computation/earlycall_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/shot_compute.h, src/zandronum/src/features/net-snapshot/computation/shot_compute.cpp, src/zandronum/src/features/net-snapshot/computation/shot_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/missileprobe_compute.h, src/zandronum/src/features/net-snapshot/computation/missileprobe_compute.cpp, src/zandronum/src/features/net-snapshot/computation/missileprobe_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/toldrender_compute.h, src/zandronum/src/features/net-snapshot/computation/toldrender_compute.cpp, src/zandronum/src/features/net-snapshot/computation/toldrender_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/uvreapply_compute.h, src/zandronum/src/features/net-snapshot/computation/uvreapply_compute.cpp, src/zandronum/src/features/net-snapshot/computation/uvreapply_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/mirrorcheck_compute.h, src/zandronum/src/features/net-snapshot/computation/mirrorcheck_compute.cpp, src/zandronum/src/features/net-snapshot/computation/mirrorcheck_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/freeze_compute.h, src/zandronum/src/features/net-snapshot/computation/freeze_compute.cpp, src/zandronum/src/features/net-snapshot/computation/freeze_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/drawntic_compute.h, src/zandronum/src/features/net-snapshot/computation/drawntic_compute.cpp, src/zandronum/src/features/net-snapshot/computation/drawntic_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/stand_compute.h, src/zandronum/src/features/net-snapshot/computation/stand_compute.cpp, src/zandronum/src/features/net-snapshot/computation/stand_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/watchplay_compute.h, src/zandronum/src/features/net-snapshot/computation/watchplay_compute.cpp, src/zandronum/src/features/net-snapshot/computation/watchplay_compute_test.cpp, src/zandronum/src/features/net-snapshot/computation/shownlog_compute.h, src/zandronum/src/features/net-snapshot/computation/shownlog_compute.cpp, src/zandronum/src/features/net-snapshot/computation/shownlog_compute_test.cpp, src/zandronum/src/features/net-snapshot/drawntic_wire_nettest.cpp, src/zandronum/src/features/net-snapshot/weaponjump_wire_nettest.cpp
 
 ## Responsibility
 
@@ -214,7 +214,11 @@ rather than the previous frame's:
    script reads as the player.
 5. Decides solidity against the local player's pawn, before the cull: a mirror whose class is solid
    becomes a blocker inside `fua_csnap_collide_dist`, stops being one past a quarter further out,
-   and never while the wire says corpse or that its actor ended. Solid is `MF_NOCLIP` clear. The blockmap link is apart
+   and never while the wire says corpse or that its actor ended. A frame that makes up a stall runs
+   up to 34 tics, in which a body can go past all of that, so once it went half the band since
+   (`ComputeSolidStale`), `SolidAhead` turns solid those it came up to, before the next tic's
+   thinkers, and the next run drops those it left. Solid is `MF_NOCLIP` clear.
+   The blockmap link is apart
    from it: a standing mirror is linked as its class is, any other only while solid, and a link
    change unlinks before `MF_NOBLOCKMAP` changes and relinks after, since the flag gates the
    unlink. Health is set too, but for a player's: `HealthBase` plus the
@@ -306,7 +310,12 @@ rather than the previous frame's:
    projectile `ghost_ThingScan` walks the box's actors over the tic steps of the path no earlier walk
    settled (`ComputeThingWalks`, `ComputeThingSteps`), each step against the actor's place on its
    tic (`GhostPathTic`, `GhostPathAt`), but for a tic whose whole frame came with no hit
-   (`HeardGameTic`): `ghost_ThingStop` reads their hit shapes into
+   (`HeardGameTic`). The box's blocks are read from the arrays the blockmap keeps
+   (`ghost_ThingBlocks`, `zx::cells::Things`), which hold each actor's place and radii, so one too
+   far off (`ComputeThingNear`) is passed without reading it. This client's own player is passed by
+   the box around its records' places (`ghost_OwnNear`, `ComputeBoxNear`), and a block the step
+   before looked in isn't looked in again. `ghost_ThingStop` reads the hit shapes of the rest, their
+   heights only once met across the map (`ghost_ThingClip`), into
    `ComputeThingContact` and, only for one the path meets nearer than the best so far,
    `ghost_ThingStops` their flags and its own into `ComputeThingStops`, with its shooter's allies
    (`ghost_Allies`, `ComputeAlliesPass`), sticky's one body (`SetOneBody`) and an override
@@ -352,19 +361,20 @@ whose two folds, at the frame's moment or on to the tic's end, would draw them e
 ## Appearance and local animation
 
 On a tier below `fua_csnap_localanim`, the mirror runs its own state machine on the tic clock,
-advancing by the mirror clock's tics since its last visit, at most 8 for each frame since it, up to
-8 frames, or the tics the client or that clock made this frame where more (`ComputeAnimCatchUp`,
-`ComputeMirrorFrameTics`), so a mirror at a
-low frame rate and a FAR mirror the rotor skips still owe every tic (A13), with action functions
-skipped. A ring's advance holds before a frame whose action a mirror runs (`ms_RunsAhead`, a
-setter of told user variables among them) on a tic past the newest snapshot's, or past a new
+advancing by the mirror clock's tics since its last visit, up to 64 (`ComputeAnimCatchUp`), so a
+mirror at a low frame rate and a FAR mirror the rotor skips still owe every tic (A13), with action
+functions skipped. More than that, a long stall's or a client's load as it joins, it walks whole in
+the same visit with no effects (`ComputePastTics`, `ghost_WalkPast`): left owing, a mirror no later
+record set stayed that far behind, and skipped the tics of a freeze that had ended. The frames it
+passed that its actor can't come back to run once there (`ms_RunLeft`), up to the state a new record
+names, else to the one it walked to. A ring's advance
+holds before a frame whose action a mirror runs (`ms_RunsAhead`, a setter of told user variables
+among them) on a tic past the newest snapshot's, or past a new
 record's entry, and owes the tics it held (A14). A record set in the same visit ages the state to
 its told tic and moves the walk's clock there, so the mirror then owes only the clock's tics past
-it, no more than it owed (`ComputeSetOwed`), its fade's tic moving with it. After a silence of
-over a second the clock catches up over several frames, and a record that comes meanwhile sets its
-mirror ahead of it. Such a mirror, with a ring or none, keeps the tic it was set at and waits for the
-clock to reach it (`ComputeWalkSince`), or it would end as far past the server as the clock had left
-to go.
+it, no more than it owed (`ComputeSetOwed`), its fade's tic moving with it. A mirror a record sets
+ahead of the clock, with a ring or none, keeps the tic it was set at and waits for the clock to
+reach it (`ComputeWalkSince`), or it would end as far past the server as the clock had left to go.
 Within a tic a visited mirror advances only for a record, an enter or an event since the last run,
 as a new mirror, or for tics its last advance held (A14), which the next frame pays as it did when
 every frame's pass was full (`ComputeAnimDue`, `PassTouchedRecord`); the rest keep their clock,
@@ -392,8 +402,7 @@ the newest record by a few tics, and a mirror set to the record would trail thos
 The rotor skips a FAR mirror off its phase while it is under 2 tics or 2 frames since its last
 advance (`ComputeFarSkips`): the whole off tic at high rates, and every other frame where frames
 of two tics each hold the tic's parity, which would otherwise lock one phase out.
-One owed more than 8 tics is never skipped, as only the frame its clock made them up in runs them
-all.
+One owed more than 8 tics is never skipped, or it would stand that far behind for a frame more.
 A standing FAR mirror it would skip is skipped at the loop's top, before its sample, while the
 camera is still past the far band's inner edge from where the mirror was last drawn
 (`ComputeFarSkipsEarly`), all of it read from the mirror's hot record (`GhostHot`), never from the
@@ -407,8 +416,8 @@ size, floor clip); a corpse's life flags and its link; a promotion out of FAR by
 the sampler's census and jump log, which see it once a refresh. A new occupant's mirror is remade
 before the loop.
 The mirror clock runs on the client's tics, held from the newest server tic told (A14) to 4 past
-it (`ComputeMirrorClock`), so a mirror keeps the rate of a server whose game time dilates. Up to a
-second behind that, it catches up at once: a threaded client reads all a stall held in one go, but
+it (`ComputeMirrorClock`), so a mirror keeps the rate of a server whose game time dilates. Behind
+that, it catches up at once: a threaded client reads all a stall held in one go, but
 may run the tics over several fills, and what it has acknowledged its mirrors must have walked, as a
 server tells the way of an actor that ran out only from what no client may have heard
 ([ended.md](ended.md)). A new
@@ -418,7 +427,13 @@ resyncs it only when the wire's state index changed or a branch event arrived (`
 only if the mirror's frame disagrees or the two states are on chains that do not meet; an event that
 agrees on the frame still sets the phase, as does a record where the mirror's own walk leaves its
 state over a tic from the told tics (`ComputeMirrorLeaves`, `ComputeAgreedRecordSets`), since the
-server withholds what follows from those. The state the wire names is preferred over one a frame
+server withholds what follows from those, and one where a new mirror, in a spawn state that draws
+the same, wouldn't come to the state in time (`ComputeNewMirrorSets`), or a joining client's monster
+stood that frame out and looped as late from then on. An actor's first mirror, set by its first
+record past frames of its spawn chain, first runs those the actor left for good, each once and in
+order (`ms_RunLeft`), as a joining legacy client does: a variable one sets is there for the script a
+later one runs. A loop's frames wait for its next lap, and a moving actor's spawners are left out.
+The state the wire names is preferred over one a frame
 search finds, its remaining tics come from the wire, and the record's age in tics is run forward.
 Two exceptions hold the mirror: a state whose chain dead-ends in destruction is shown frame-only and
 held (`ghost_SetStateSafe`), and a mirror resting in a final state the wire's state leads to is not
@@ -426,8 +441,10 @@ pulled back while the wire runs forward toward that rest (`ghost_HoldsTerminal`)
 back up the chain, as a player's `PlayRunning` entering See again from a one-shot run, is taken.
 When the wire has been quiet past 1 s and the mirror disagrees, the wire's frame is
 taken once per wire frame, unless the wire's state ended by the mirror's clock and the mirror is
-past it on its chain (`ComputeRecordLeaves`, `ComputeWireEnded`), the walk the server derived
-when it went quiet.
+past it on its chain (`ComputeRecordLeaves`, `ComputeWireEnded`, `ComputeMsWalkedOn`), the walk the
+server derived when it went quiet. A mirror may run up to `SNAP_MS_SLACK` (4) tics ahead, so one
+that left that state as little before its end is past it too: set back, it made the effect it had
+just made again.
 
 At or above `fua_csnap_localanim`, the mirror takes the wire's sprite and frame verbatim, and its
 state is resynced when it is promoted to an animating tier.
@@ -452,13 +469,16 @@ client derives leaves those tics out, by server tic and not by when the record a
   and leaves its state and tics as they were (`ghost_AdvanceAnim`), so nothing is owed after the
   thaw (A14) and a later step still runs on its own tic. An exempt actor's walks on: one with
   `NOTIMEFREEZE`, or a player whose own or teammate's freezer it is (`ghost_ClassFreezeExempt`).
-- **One answer a tic.** The mirrors' clock may stand past the newest tic told, where a tic is
-  guessed as the last one told. Each tic is settled once, as the clock first passes it
-  (`ghost_TakeFreeze`), so every mirror skips the same ones, and a wrong guess, a freeze walked into
-  or a thaw waited out, is paid back a tic at a time by the tics after (`ComputeFreezeWalk`).
-  What is owed is counted from a tic that moves on only to where least was owed, so a guess and its
-  payment leave the count together: with a plain 64-tic window a payment outlasted its guess, and a
-  tic was skipped long after the thaw. One unpaid for 64 tics is forgotten.
+- **A wrong guess is put right at once.** The mirrors' clock may stand past the newest tic told,
+  where a tic is guessed as the last one told. Once the server tells of it otherwise
+  (`ghost_MendFreeze`), each mirror's frame gets back the frozen tics it ran, or loses those it
+  skipped, by the tics it walked itself. Paid back by every mirror's later tics instead, one waiting
+  on its last tic had acted before the payment, and acted again on its record after the thaw, and
+  one a record had set since paid for a guess that wasn't its own.
+- **The level pays later.** What ran on a wrong tic can't be taken back, so the level's own freeze
+  skips or runs one tic more for each (`ComputeFreezeWalk`). A tic run into a freeze is owed until
+  the thaw, however long that takes, as no tic of the freeze can pay for it; a skip too many is
+  forgotten once 64 tics went by with it unpaid, as no tic pays for it before the next freeze.
 - **A record's stay already counts them.** The tics a late record gives its state are those it had
   left plus its age, the frozen ones included, so a set counts frozen tics only past the capture
   that told it (`appearToldTics`), and the tic a told state ends moves back by those
@@ -489,7 +509,9 @@ behind, undecidable or a jump. A resync's entry (`ComputeMsResyncAt`, read by it
 `ComputeMsEntryAt`) must be made within the state's longest stay and 4 tics of the record's
 server tic, and under a lap of the state's own loop (`ComputeMsSameRun`), by its default chain
 (`ms_Lap`) or any jump its frames name (`ms_LapsWithin`), as a loop's earlier entry of it is another
-visit. How soon a state may run again also counts a synced jump's targets (`ComputeMsFirstStay`).
+visit. The tics a freezer held between the two are left out (`ComputeMsHeldBetween`), as a mirror
+may walk into a state on a freeze's first tic that the server enters after it. How soon a state may
+run again also counts a synced jump's targets (`ComputeMsFirstStay`).
 Every verdict but a seed runs the new state's spawners on arrival,
 and those of the states the record's age walks it into, with the mirror placed where it was then.
 What any step spawns is owed the tics the mirrors' clock stands past the step's, up to 8
@@ -523,7 +545,7 @@ the mirror made part way into that tic. A ring starts over when its mirror goes 
 ring's own is. But a client that itself stood still for them, no frame drawn between, keeps its
 rings (`ComputeMsRingRestarts`), as its mirrors walk the whole gap in that frame: started over, one
 took the frame's record as its first, and never made the effects it named a state past. That is for
-up to a second, as late as a Death is still run after a gap (`SNAP_HEAD_HORIZON`), told by how far
+up to 64 tics (`SNAP_STALL_MOST`), all a mirror ever walks in a frame, told by how far
 the server got past the mirrors' clock, as the net layer runs at most 34 of the client's tics after
 a freeze of any length. So long a walk goes round more states than a ring holds, and a run the server
 told of by itself (ended.md) is kept before it is pushed out (`ComputeMsSpareTold`, `ComputeMsKeepRun`), or the walk
@@ -532,7 +554,9 @@ would make it again as it came to its tic.
 A ring that started over takes its next record as a seed, which runs nothing it passed, as its
 mirror may have missed anything before it. One that rests on the state its record still names missed
 nothing (`ComputeMsRestartSeeds`): no record would come to end that till it died, and a barrel that
-died in a freeze long after the join's own made none of its Death's later effects.
+died in a freeze long after the join's own made none of its Death's later effects. Nor is a record a
+seed that names a state entered since the ring started over (`ComputeMsRecordSeeded`), as the mirror
+has walked with the server from there: one that came a tic before it got to an effect lost that.
 
 A Death a detour runs leaves the walk's clock on its tic, or the same frame would walk it on by all
 the tics since and make its last effects early, then again.
@@ -618,7 +642,8 @@ from its draw log: none may run twice, and they must number the server's once th
 excuses are set aside, those from a lap-late exit record's dated entry to its newest, which the
 result line names.
 A record reads a ring as seeded only
-where a gap re-seeded it or on the tic it was seeded (`ComputeMsRecordSeeded`), so a fresh ring
+where a gap re-seeded it since the state's entry or on the tic it was seeded
+(`ComputeMsRecordSeeded`), so a fresh ring
 whose mirror has animated since an earlier tic judges its first record: a missile flying one
 looping state, as stock's Rocket does, takes its Death as a jump. A projectile class's jump to a
 state that a death entry's zero-tic chain lands on runs from that entry (`ComputeMsEntryStep`,
@@ -1112,8 +1137,9 @@ In a diagnostics build with `fua_telemetry` on, each of `GhostFrame`'s passes is
 `ghost/players` (the remote players' and hidden legacy copies' follow, once a tic),
 `ghost/forget_loops`, `ghost/destroy`, `ghost/keep_shown`, `ghost/had_mirror`, `ghost/posed`,
 `ghost/sounds` and `ghost/report`. A zone per mirror would cost as much as the loop's lighter
-parts, so the loop times one mirror in 16, rotating with the run, through its parts, and adds each
-part's time 16 times over:
+parts, so the loop times one mirror in 16, rotating with the run and once more each 16 runs, as the
+far skip's every other tic would else keep in step with it (`ComputeSegSampled`), through its parts,
+and adds each part's time 16 times over:
 - `ghost/seg_farcheck`: the earlier far skip's check;
 - `ghost/seg_sample`: the sample and the excluded-player test;
 - `ghost/seg_create`: a class change and a new mirror;
@@ -1128,7 +1154,11 @@ part's time 16 times over:
   `ghost/seg_place_planes` (the plane clamps), `ghost/seg_place_slide` (the slide, the anchored
   start and a higher feature's pose) and `ghost/seg_place_relink`;
 - `ghost/seg_looks`: the tic's looks, angles and velocity;
-- `ghost/seg_anim`: the frame, the catch-up and local animation;
+- `ghost/seg_anim`: the frame, the catch-up and local animation, the sum of two counters:
+  `ghost/seg_anim_run`, the steps and the records' sets that run what their states do
+  (`ms_SpawnAt` and `ms_SetStateSpawning`, where the chain holds an action a mirror runs), a step
+  placed on the path and back with it, with an end's last frames and a new
+  mirror's scripts, and `ghost/seg_anim_walk`, all the rest, a step that runs nothing with it;
 - `ghost/seg_show`: the told sprite and looks, the legacy hide, effects, misc bits and crouch.
 
 Each part first loses its marks' own cost, which would weigh most on the small parts: a run times
@@ -1137,18 +1167,32 @@ whose tick outlasts one mark reads most single marks as nothing (`ComputeMarkCos
 loses that once a mark (`ComputeSegNs`), and `ghost/seg_bias` is what came off, scaled 16 times
 over with them: the corrected parts come to about `ghost/mirrors`, and adding it overshoots.
 
+The same marks are summed again by what the whole visit was (`ComputeVisitTime`), corrected and
+scaled the same way; the five come to a little under the parts, the least of which are held at 0:
+- `ghost/visit_sleep`: the pass over a mirror asleep ([Resting](#resting)), `ghost/rest_skips` of
+  them;
+- `ghost/visit_rest`: a tic fill's to a resting mirror, `ghost/tic_idle` of them;
+- `ghost/visit_move`: a tic fill's to any other, `ghost/tic_visits` less `ghost/tic_idle`;
+- `ghost/visit_packet`: a run's within a tic already filled;
+- `ghost/visit_skip`: one over before its animation, a far skip's mostly.
+
 Counts sit beside them: `ghost/far_skips` (`ghost/early_far_skips` of them before the sample),
 `ghost/ring_mirrors` (mirrors with an animation ring), `ghost/relinks` (mirrors moved and linked
 again), `ghost/wall_traced` (mirrors the wall clamp traced), `ghost/wall_sweeps` and
 `ghost/wall_reuses` (records whose stops were swept or reused), `ghost/wall_rests` (the sweeps that
 went on for a late record),
-`ghost/wall_things_seen` and `ghost/wall_things_met` (the actors a projectile's scans found in
-their boxes, and those of them its path meets, which alone have their flags read),
+`ghost/wall_things_seen` and `ghost/wall_things_met` (the blockmap entries a projectile's scans
+looked at, one for each block an actor stands in, and the actors its path meets, which alone have
+their flags read),
 `ghost/touched_ids` (the distinct ids touched since the last run, `TakePassTouched`),
 `ghost/touched_records`, `ghost/touched_events`, `ghost/touched_enters`, `ghost/touched_leaves`
 and `ghost/touched_commands` (those of them each kind touched), `ghost/partial_visits` (a packet
 pass's visits), `ghost/anim_held` (the visits whose animation waited for the tic),
-`ghost/tic_idle` (a tic fill's visits past the far skips to a resting mirror, `ComputeTicIdle`: no
+`ghost/tic_visits` (a tic fill's visits past the far skips), `ghost/anim_runs` (the steps
+`ghost/seg_anim_run` timed, 16 times over),
+`ghost/rest_skips`, `ghost/rest_wakes` and `ghost/rest_models` (mirrors asleep the loop passed over,
+those woken before their time and those a model's blend kept awake),
+`ghost/tic_idle` (those of `ghost/tic_visits` to a resting mirror, `ComputeTicIdle`: no
 record, event or enter since the last run, not drifting, standing where it stood and no frame
 change due; it only counts, sizing what a tic fill skipping them would save, and the `[snap] packet
 passes` line gives it against those visits), `ghost/touched_far_skips` (the ids touched since the
@@ -1271,6 +1315,48 @@ pass left it holding, those the full round paid and still holds, and the mirror 
 the confirmed tic (the newest told's less one), which a second advance in the same frame can't pay
 past, and where the walk's own clock (its ring's) stood as the full round began, past the confirmed
 tic and past the mirror's tic.
+
+## Resting
+
+Most of a tic fill's visits find nothing to do: a monster asleep, a decoration, a body, a frame
+with tics to go. Such a visit only counts the tics down, so the mirror falls asleep at its end
+(`ghost_TakeRest`, `ComputeMayRest`) and the next fills pass over it, reading its `GhostHot` alone,
+24 bytes that hold where it stands, its tier and how long it rests, as do the start of each tic
+(`ghost/slide`) and `ghost_KeepShown`. It sleeps to the tic its frame
+ends, or to a cap for a frame that never does, 33 to 64 tics by its id (`ComputeRestCap`,
+`ComputeRestTics`), as mirrors that all fell asleep on one tic, after a freeze or a reset, would
+else all wake on one. It doesn't fall asleep while time alone could change it (an extrapolated or
+unsettled sample, a fade, looks its flags blend, a model that blends into the next frame by the
+frame's tics, `SetMirrorModelBlends`, asked of features/change-model's `changemodel.cpp`), while
+the next tic's start has work for it (a turn to end, looks a flag just dropped, a trail or a
+rocket's smoke, which it makes lying still too, `ghost_Trails`), while
+its walk crosses tics a freeze held (`ghost_FreezeOver`), while something is still owed it (a
+target to resolve, user words its clock hasn't reached, held tics, a wire frame waiting for the
+hard resync) or while something else drives it (a player's, a flight, an actor hold, a stick, a
+legacy copy).
+
+It wakes (`ghost_WakeRest`) when its time is up (`ComputeRestStep`), when the camera or the body
+comes or goes far enough to change its tier or its solidity (`ComputeViewTier`,
+`ComputeMirrorSolid`, the visit's own rules), when a packet or a command names its id, its props
+with them, and when its ghost leaves. Every mirror wakes on a frozen tic, a reset, a change of the
+settings a visit reads, and while recording or under a probe, none falling asleep then
+(`ghost_RestReady`). It is paid as it wakes, not at its next visit: its frame's tics and its walk's
+clock take the tics up to the last fill that passed over it (`ComputeRestPaid`), which by the above
+end no frame, so all that follows finds it as if visited each tic.
+
+Anything that may change a mirror or read its tics must find it awake too, so a mirror at rest
+carries `NETFL_RESTING` and `AActor::WakeResting` tests it: in an actor's `SetState` and `Destroy`,
+for a running script's activator, and where a script's TID, handle or net id, an actor pointer
+(`COPY_AAPTR`), a DECORATE assignment, a method's argument or an action special's actor is
+resolved. `ActorOfRef`, which only compares and reads an index, doesn't wake one.
+
+`fua_csnap_rest` (dev mode, on) off visits every mirror as before, for an A/B.
+`fua_csnap_restcheck` at N (dev mode, 0) wakes one rest in N on a tic picked anywhere in it
+(`ComputeRestCheckAt`), visits the mirror and compares it with what sleeping on would have left
+(`ComputeRestDiffers`): its place, start, velocity, angles, looks, flags, state, tics and clock.
+The `[snap] rests` line counts the visits passed over, the mirrors resting, those woken early,
+those a model kept awake, the checks and those that differed, which should read 0, with the first
+one's class and what differed (`ComputeRestPartsText`).
 
 ## The frame's pose
 
@@ -1518,6 +1604,8 @@ Lookups:
 - `RunEarlyCalls`: the drain at the start of the client's tic, before the thinkers: a waiting call
   runs on its actor once found, else with none once its id left, snapshot traffic stopped or both
   bounds passed (`ComputeEarlyCallFate`).
+- `SolidAhead`: before the client's thinkers, the mirrors its body walked up to since the last run
+  turn solid, read from the hot records, as legacy's monsters always are.
 - `ActorForNetID`: the actor a script's net id names, the legacy actor holding it, else a mirror
   that stands in, counted on the `[snap] netid` line; ACS's `SetActivatorByNetID`,
   `client_EarthQuake`'s centre and `client_SetCameraToTexture`'s camera resolve through it, and
@@ -1691,6 +1779,9 @@ state pointer:
   itself, which the mirror's walk leaves alone, mark one it had made already, and let go of them as
   its actor's end comes, whose runs are its own. `ComputeMsRunsOn`: how often it ran a state on one
   tic, as a state told more than once there is one it was in again only for a loop shorter than a tic.
+- `ComputeMsLeftForGood`: the frames from one state to another on the default chain that a mirror
+  runs and that an actor in the second can't come back to by its chain or any state its frames name,
+  in order. None for a frame a jump may have skipped, nor past `SNAP_MS_LEFT_REACH` (256) states.
 - `ComputeLeadIn` (`SnapLeadIn`): whether a new mirror runs the states its actor's first tic went through,
   once an actor: on its spawn's tic or the next, unless a loop could be a lap on by then
   (`ComputeMsBackNextTic`, by the actor's speeds and the time its state was entered with) or it names the spawn state, which only a lap enters after the spawn, and for a still one also after a late join, as a joiner's legacy copy does.
@@ -1791,7 +1882,8 @@ The wall clamp (`computation/wall_compute.h`):
   `ComputeStepOf`: the tic step a place along a path is in. `ComputeThingSteps`: the steps a walk
   looks at, from the first not settled to one past the tic's end. `ComputeThingWalked`: what a walk
   settles, the steps on told tics short of its stop. `ComputeThingNear`: whether an actor, from where
-  it is drawn, may meet those steps on any of their tics.
+  it is drawn, may meet those steps on any of their tics. `ComputeBoxNear`: the same of one whose
+  places on them all lie in a box.
 - `ComputePathAlong`: how far along a path a place lies.
 - `ComputeSweepCapMS`: the cap a sweep looks to, the reuse's lead past the pose's.
   `ComputeCorridorTouches`: whether a path's box, widened, touches a line along it.
@@ -1844,9 +1936,12 @@ tics' running counts of the frozen ones:
 - `ComputeFreezeMask`, `ComputeFreezeTake`: a record's 32 bits, and a client's history taking them
   over what it held or guessed, in whatever order records come.
 - `ComputeFreezeSends`: whether a client's guess since the record it holds is wrong.
-- `ComputeFreezeWalk`, `ComputeFreezeStep`: whether the mirrors skip a tic their clock comes to, a
-  wrong guess paid back unless `SNAP_FREEZE_OWED` (64) tics went by unpaid, and whether a step skips
-  one.
+- `ComputeFreezeWalk`: whether the level skips a tic its clock comes to, a wrong guess paid back
+  (`SnapFreezeDebt`) unless it is a skip too many that `SNAP_FREEZE_OWED` (64) tics went by with.
+- `ComputeFreezeDiffers`, `ComputeFreezeOwed`, `ComputeFreezeMended`, `ComputeFreezeRetake`: where
+  the mirrors' walk first took a tic otherwise than told since, what a mirror is owed from there to
+  its own clock, its frame's tics with that, and the walk as told.
+- `ComputeFreezeStep`: whether a mirror's step skips a tic.
 - `ComputeFreezeLeaves`: a state's end put back by the tics it was held.
 - `ComputeFreezeAgeMS`, `ComputeFreezeThawed`: the frozen part of an age in ms, and a span of tics
   less its frozen ones, for the server's predictions.
@@ -1981,13 +2076,14 @@ every record in full), `fua_csnap_heldcheck` (off; held frames checked against a
 `fua_csnap_fullpass` (off; every packet pass run in full), `fua_csnap_passcheck` (off; each packet
 pass checked against a full one), `fua_csnap_packetanim` (off; animation advanced on every pass),
 `fua_csnap_planelocal` (on; a plane move walks again only the traces whose sweep read planes where
-it moved; off, every trace on any move).
+it moved; off, every trace on any move), `fua_csnap_rest` (on; a tic fill passes over the mirrors at
+rest), `fua_csnap_restcheck` (0; one rest in so many checked against a visit).
 Of these only `fua_csnap_recmirror`, `fua_csnap_loopcensus`, `fua_csnap_missileprobe`,
 `fua_csnap_leavelog`, `fua_csnap_pauselog`, `fua_csnap_noskip`, `fua_csnap_wallreuse`,
 `fua_csnap_heldcheck`,
-`fua_csnap_fullpass`, `fua_csnap_passcheck`, `fua_csnap_packetanim` and `fua_csnap_planelocal` are
-dev-mode tools; the rest set how the game looks, which is a player's choice
-on any server. Stock's `nomonsterinterpolation` draws a walking
+`fua_csnap_fullpass`, `fua_csnap_passcheck`, `fua_csnap_packetanim`, `fua_csnap_planelocal`,
+`fua_csnap_rest` and `fua_csnap_restcheck` are dev-mode tools; the rest set how the game looks,
+which is a player's choice on any server. Stock's `nomonsterinterpolation` draws a walking
 monster's steps as they land, and `cl_capfps` draws every actor at its tic's end; the recorder logs
 both.
 
@@ -2134,7 +2230,7 @@ Thirty-one files call this header:
 - `cl_pred.cpp`: `CensusScope` around the prediction replay's `P_PlayerThink` and the pawn's `Tick`
   in `client_predict_DoPrediction`.
 - `p_tick.cpp`: `CensusScope` around `DThinker::RunThinkers` and `P_RunEffects`, and
-  `RunEarlyCalls` before the thinkers run.
+  `RunEarlyCalls` and `SolidAhead` before the thinkers run.
 - `g_shared/a_artifacts.cpp`: `ServerTellsFreeze` before each change `APowerTimeFreezer` makes to
   the level's flag.
 - `features/gameloop/loop.cpp`: `CensusScope` around `G_TickerPlaysim` and the per-tic `NetUpdate`.
@@ -2170,6 +2266,18 @@ packets past a leaver's cycle and releases them at once, and every leave after i
 record; its shot configs, inline and on the game thread, have the player fire a lane gun a shot a
 tic, in windows the shot log holds, through a target a script steps once and removes a tic later,
 the smoothing still owing, and no shot inside the target's hold may hit it.
+The lane `tools/fuactl/scenarios/netstallwalk.mjs` has a fast player run at a solid monster through
+a stall of 1.2 s, begun outside the band: none of the tics made up after it may have them inside.
+The lane `tools/fuactl/scenarios/netleftonce.mjs` has things set a variable, run a client script
+that reads it and make an effect, then rest, while one client stands still for 3.2 s and before
+another joins: each runs them once, the script reading the value set.
+
+The lane `tools/fuactl/scenarios/netstallmarks.mjs` holds a client still for 1.2 s, four times, by
+monsters that make effects in turn: it must make each the other client does, once.
+The lane `tools/fuactl/scenarios/netstallclock.mjs` holds one still for eight seconds from early in
+a time freeze: it must then make the monsters' effects when the other client does.
+The lane `tools/fuactl/scenarios/netfreezeacts.mjs` has a monster act on each tic of a loop
+through two freezes and their blinks, its clients' packets up to 200 ms late: each once a loop.
 The lane `tools/fuactl/scenarios/netclimbframes.mjs` has actors make effects as they go straight
 up, each at the height the server's was at on its tic, one as soon as its climb begins.
 The lane `tools/fuactl/scenarios/netlapframes.mjs` has trails, barrels and monsters go round a loop
@@ -2308,12 +2416,15 @@ The thirteen units are GoogleTest files under the 100% line gate:
 - `computation/segtime_compute_test.cpp`: an empty mark's cost as its run's span over its marks,
   across a tick coarser than one, nothing for no marks or a span below 0; a part losing its marks'
   cost, never below 0.
+- `computation/rest_compute_test.cpp`: what keeps a mirror awake, one thing at a time; the caps of
+  mirrors asleep together spread over 32 tics, for ids near and far apart; a rest's end at its
+  frame's or its cap, across a clock that jumps; the tics paid; a check on any tic of a rest, one
+  rest in its share; the tiers' and the solid band's hysteresis; each field the check compares.
 
 `fua_csnap_analyze` reproduces the sampler and smoothing against a recording, without mirrors
 ([csnap_replay.md](csnap_replay.md)); live, the `[snap] ghostframe`, `[snap] localanim`, `[snap]
 mirror spawns`, `[snap] cosmetic events`, `[snap] point sounds`, `[snap] extrap clamps`, `[snap]
-held frames`, `[snap] packet passes`, `[snap] properties`, `[snap] smoothing`, `[snap] smoothing
-by kind`, `[snap] frame pose` and `[snap] shots` lines report what the
-mirrors did,
-and `fua_csnap_ghostinfo` separates a ghost the server is not updating from one this client is not
-drawing.
+held frames`, `[snap] packet passes`, `[snap] rests`, `[snap] properties`, `[snap] smoothing`,
+`[snap] smoothing by kind`, `[snap] frame pose` and `[snap] shots` lines report what the mirrors
+did, and `fua_csnap_ghostinfo` separates a ghost the server is not updating from one this client is
+not drawing.

@@ -2879,6 +2879,9 @@ ExpVal FxActionSpecialCall::EvalExpression (AActor *self)
 	if (Self != NULL)
 	{
 		self = Self->EvalExpression(self).GetPointer<AActor>();
+		// [Kaori-Chani] features/net-snapshot: a mirror at rest, which the special may change.
+		if (self != NULL)
+			self->WakeResting();
 	}
 
 	if (ArgList != NULL)

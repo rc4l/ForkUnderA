@@ -6,6 +6,7 @@
 #include "features/models/models.h"
 #include "features/net-replication/actorstate.h"
 #include "features/net-session/netrole.h"
+#include "features/net-snapshot/ghostactor.h"	// [Kaori-Chani] SetMirrorModelBlends
 
 #include "actor.h"
 #include "c_dispatch.h"
@@ -239,6 +240,31 @@ const FSpriteModelFrame *FindFrame(const ModelOverride *ov, const PClass *ti, in
 	auto it = ov->frames.find(base);
 	return it != ov->frames.end() ? &it->second : base;
 }
+
+// [Kaori-Chani] Whether an actor's model moves with its state's tics, by NextModelFrame's rules
+// less the moment's own, so a mirror whose does is never at rest.
+static bool ModelBlends(const AActor *actor)
+{
+	const FState *const state = actor->state;
+	FState *next = state != nullptr ? state->GetNextState() : nullptr;
+	if (next == nullptr || next == state) return false;
+	const ModelOverride *const models = OverrideOf(actor);
+	const PClass *const type = actor->GetClass();
+	const FSpriteModelFrame *const now = FindFrame(models, type, actor->sprite, actor->frame,
+		!!(actor->flags & MF_DROPPED));
+	if (now == nullptr || (now->flags & MDL_NOINTERPOLATION)) return false;
+	if ((now->flags & MDL_INTERPOLATEDOUBLEDFRAMES) && state->sprite == next->sprite
+		&& state->Frame == next->Frame)
+		next = next->GetNextState();
+	const FSpriteModelFrame *const then = next == nullptr ? nullptr
+		: FindFrame(models, type, next->sprite, next->GetFrame(), false);
+	for (int i = 0; then != nullptr && i < MAX_MODELS_PER_FRAME; i++)
+		if (now->models[i] != nullptr && now->modelframes[i] != then->modelframes[i]
+			&& now->models[i]->Interpolates())
+			return true;
+	return false;
+}
+static const bool s_modelBlends = (netsnapshot::SetMirrorModelBlends(&ModelBlends), true);
 
 const PClass *FrameClassOf(const ModelOverride *ov, const PClass *ti)
 {

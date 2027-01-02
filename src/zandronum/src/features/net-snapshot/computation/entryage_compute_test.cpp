@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Kaori Ishida
 
 #include "entryage_compute.h"
+#include "anim_compute.h"	// [Kaori-Chani] ComputeMsSpawnReplay
 #include <gtest/gtest.h>
 
 #include <vector>
@@ -160,4 +161,22 @@ TEST(SnapshotEntryAge, ADyingActorsHeadIsSentOnlyOnceLeft)
 		ComputeHeadAge(true, true, false, 641, 642 + SNAP_HEAD_HORIZON));
 	EXPECT_EQ(0, ComputeHeadAge(true, true, false, 641, 643 + SNAP_HEAD_HORIZON)) << "past it";
 	EXPECT_EQ(1, ComputeHeadAge(true, true, false, 641, 642)) << "left on its tic";
+}
+
+// [Kaori-Chani] An enter read a tic after its own, with no spawn age: one spawned on its tic is a
+// tic old by then and replays it, and one whose state was entered before is past any replay, where
+// it ran a tic of an old actor's spawn frame and left a frame of one tic for the next.
+TEST(SnapshotEntryAge, AnEnterWithNoSpawnAgeAndAnOlderStateIsAnOldActors)
+{
+	const int enter = 500, newest = 501, horizon = 35;
+	const int fresh = newest - ComputeEnterSpawnTic(enter, 0, 0, horizon);
+	EXPECT_EQ(1, fresh);
+	EXPECT_EQ(1, ComputeMsSpawnReplay(true, fresh, 0));
+	for (int age : { 1, 127 })
+	{
+		const int old = newest - ComputeEnterSpawnTic(enter, 0, age, horizon);
+		EXPECT_LT(horizon, old);
+		EXPECT_EQ(0, ComputeMsSpawnReplay(true, old, 0));
+	}
+	EXPECT_EQ(8, newest - ComputeEnterSpawnTic(enter, 7, 3, horizon)) << "one told";
 }

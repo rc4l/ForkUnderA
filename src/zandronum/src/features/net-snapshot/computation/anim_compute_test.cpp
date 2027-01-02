@@ -17,7 +17,9 @@
 #include "features/subtic/computation/subtic_compute.h"	// [MGOOOOOO] ComputeFrameTics
 #include <gtest/gtest.h>
 
+#include <limits.h>
 #include <string.h>
+#include <vector>
 
 using namespace zx::netsnapshot;
 
@@ -212,13 +214,13 @@ TEST(SnapshotAnim, ARingOutlastsItsClientsFreezeButNotASkippedMirror)
 	EXPECT_FALSE(ComputeMsRingRestarts(false, true, 24, 24, 24)) << "all in one frame";
 	EXPECT_TRUE(ComputeMsRingRestarts(false, true, 24, 1, 1)) << "skipped as the client drew";
 	EXPECT_TRUE(ComputeMsRingRestarts(false, true, 24, 8, 8)) << "though its catch-up covers that";
-	EXPECT_EQ(24, ComputeAnimCatchUp(24, 3, 8));
+	EXPECT_EQ(24, ComputeAnimCatchUp(24));
 	EXPECT_TRUE(ComputeMsRingRestarts(false, true, 25, 24, 24)) << "a frame drawn since its last";
 	EXPECT_FALSE(ComputeMsRingRestarts(false, true, SNAP_MS_CATCHUP, 1, 1)) << "a short skip";
 	EXPECT_TRUE(ComputeMsRingRestarts(false, true, SNAP_MS_CATCHUP + 1, 1, 1));
-	EXPECT_FALSE(ComputeMsRingRestarts(false, true, 34, 34, SNAP_HEAD_HORIZON));
-	EXPECT_TRUE(ComputeMsRingRestarts(false, true, 34, 34, SNAP_HEAD_HORIZON + 1))
-		<< "a freeze of over a second, of which the client runs 34 tics";
+	EXPECT_FALSE(ComputeMsRingRestarts(false, true, 34, 34, SNAP_STALL_MOST))
+		<< "a freeze of under two seconds, of which the client runs 34 tics";
+	EXPECT_TRUE(ComputeMsRingRestarts(false, true, 34, 34, SNAP_STALL_MOST + 1));
 	EXPECT_TRUE(ComputeMsRingRestarts(true, true, 24, 24, 24)) << "a new ring";
 	EXPECT_TRUE(ComputeMsRingRestarts(false, false, 1, 1, 1)) << "not animated till now";
 }
@@ -531,6 +533,25 @@ TEST(SnapshotAnim, AResyncsEntryIsItsOwnOnlyWithinItsStay)
 	EXPECT_TRUE(ComputeMsSameRun(0, 1000, -1, 4)) << "a state that never ends has no lap";
 }
 
+// [Kaori-Chani] A mirror entered a loop's 44-tic state on 1048, which the server, frozen from that
+// tic to 1191, entered on 1192: one visit by the tics that ran, and two by the clock's.
+TEST(SnapshotAnim, AnEntryAFreezeHeldTheServerFromIsTheSameVisit)
+{
+	SnapMsRing<int> ring;
+	memset(&ring, 0, sizeof(ring));
+	ComputeMsPush(ring, 2, 468, 1048, true);
+	EXPECT_EQ(-1, ComputeMsResyncAt(ring, 2, 44, 612));
+	EXPECT_FALSE(ComputeMsSameRun(1048, 1192, 44, 45));
+	const int held = ComputeMsHeldBetween(1048, 1192, 1);
+	EXPECT_EQ(143, held);
+	EXPECT_EQ(0, ComputeMsResyncAt(ring, 2, 44, 612 - held));
+	EXPECT_TRUE(ComputeMsSameRun(1048, 1192 - held, 44, 45));
+	EXPECT_EQ(-143, ComputeMsHeldBetween(1192, 1048, 1)) << "the ring's the later";
+	EXPECT_EQ(0, ComputeMsHeldBetween(1192, 1192, 0));
+	EXPECT_FALSE(ComputeMsSameRun(1048, 1236 - ComputeMsHeldBetween(1048, 1236, 45), 44, 45))
+		<< "a lap on is another visit, freeze or not";
+}
+
 // [Kaori-Chani] A resync's entry a lap of its state's loop from the record's is the lap before, as
 // A_Tracer's two 2-tic states enter each 4 tics, so the record's state runs on its own tic.
 TEST(SnapshotAnim, AResyncsEntryALapBeforeIsAnotherVisit)
@@ -652,12 +673,23 @@ TEST(SnapshotAnim, AMirrorAgreesOnTheFrameAlongAChainThatMeetsTheWire)
 // [Kaori-Chani] A record reads a fresh ring as seeded only on the tic it was seeded.
 TEST(SnapshotAnim, ARecordReadsAFreshRingAsSeededOnlyOnItsSeedTic)
 {
-	EXPECT_FALSE(ComputeMsRecordSeeded(true, true, false)) << "a new mirror's, animated since";
-	EXPECT_TRUE(ComputeMsRecordSeeded(true, true, true)) << "a new mirror's first tic";
-	EXPECT_TRUE(ComputeMsRecordSeeded(true, false, false)) << "re-seeded by a gap";
-	EXPECT_TRUE(ComputeMsRecordSeeded(true, false, true));
-	EXPECT_FALSE(ComputeMsRecordSeeded(false, false, true)) << "a record has set its state";
-	EXPECT_FALSE(ComputeMsRecordSeeded(false, true, false));
+	EXPECT_FALSE(ComputeMsRecordSeeded(true, true, false, 90, 100)) << "a new one, animated since";
+	EXPECT_TRUE(ComputeMsRecordSeeded(true, true, true, 90, 100)) << "a new mirror's first tic";
+	EXPECT_TRUE(ComputeMsRecordSeeded(true, false, false, 90, 100)) << "re-seeded by a gap";
+	EXPECT_TRUE(ComputeMsRecordSeeded(true, false, true, 90, 100));
+	EXPECT_FALSE(ComputeMsRecordSeeded(false, false, true, 90, 100)) << "a record set its state";
+	EXPECT_FALSE(ComputeMsRecordSeeded(false, true, false, 90, 100));
+}
+
+// [Kaori-Chani] A joining client's mirror, its ring started over as it loaded with tic 100 the
+// newest, walks by itself to a tic before its effect's state as the first record names that.
+TEST(SnapshotAnim, ARecordOfAStateEnteredSinceARingStartedOverIsNoSeed)
+{
+	EXPECT_FALSE(ComputeMsRecordSeeded(true, false, false, 190, 100)) << "the effect it is due";
+	EXPECT_FALSE(ComputeMsRecordSeeded(true, false, false, 101, 100));
+	EXPECT_TRUE(ComputeMsRecordSeeded(true, false, false, 100, 100)) << "entered in the gap";
+	EXPECT_TRUE(ComputeMsRecordSeeded(true, false, false, INT_MIN, 100)) << "an age at its cap";
+	EXPECT_TRUE(ComputeMsRecordSeeded(true, false, true, 101, 100)) << "on the tic it was seeded";
 }
 
 // [Kaori-Chani] A death entry's walk lands on the named state, passes zero-tic states, and ends at
@@ -1803,33 +1835,36 @@ TEST(SnapshotAnim, AFastOrSlowStateTheSkillLeavesWalksItsOwnTics)
 	EXPECT_EQ(0, flags);
 }
 
-// [Kaori-Chani] The catch-up is the tics since, capped at 8 a frame since, from one frame to eight,
-// so a FAR mirror two frames apart owes 16 and one many frames out owes no more than 64.
-TEST(SnapshotAnim, ACatchUpIsCappedAtEightTicsAFrameSince)
+// [Kaori-Chani] A mirror walks up to 64 tics whole, its effects made, in whichever fill comes to
+// it, and more than that whole with none, so neither leaves it behind.
+TEST(SnapshotAnim, ACatchUpIsWholeWithItsEffectsToSixtyFourTicsAndWithNonePastThem)
 {
-	EXPECT_EQ(3, ComputeAnimCatchUp(3, 1, 1));
-	EXPECT_EQ(8, ComputeAnimCatchUp(12, 1, 1)) << "one frame: the old cap";
-	EXPECT_EQ(12, ComputeAnimCatchUp(12, 2, 1)) << "a FAR mirror's alternate frame";
-	EXPECT_EQ(16, ComputeAnimCatchUp(30, 2, 1));
-	EXPECT_EQ(8, ComputeAnimCatchUp(30, 0, 1)) << "no frame counted is one";
-	EXPECT_EQ(64, ComputeAnimCatchUp(500, 40, 1)) << "frames past eight count as eight";
-	EXPECT_EQ(0, ComputeAnimCatchUp(0, 3, 1));
+	for (int since : { 1, 8, 9, 17, SNAP_STALL_MOST })
+	{
+		EXPECT_EQ(since, ComputeAnimCatchUp(since));
+		EXPECT_EQ(0, ComputePastTics(since));
+	}
+	for (int since : { SNAP_STALL_MOST + 1, 280, 0x7FFF })
+	{
+		EXPECT_EQ(0, ComputeAnimCatchUp(since));
+		EXPECT_EQ(since, ComputePastTics(since));
+	}
+	for (int since : { -10, 0, 0x8000, 0xFFF0 })
+	{
+		EXPECT_EQ(0, ComputeAnimCatchUp(since)) << "set past the clock, or another stream's";
+		EXPECT_EQ(0, ComputePastTics(since));
+	}
 }
 
-// [Kaori-Chani] At 2 fps a frame spans 17 tics, which a mirror keeping up is owed whole, while a
-// backlog stays capped at 8 tics a frame since, or at the frame's own tics where more.
+// [Kaori-Chani] At 2 fps a frame spans 17 tics, which the clock and a mirror keep up with.
 TEST(SnapshotAnim, AMirrorKeepingUpAtTwoFramesASecondOwesEveryTic)
 {
-	EXPECT_EQ(17, ComputeAnimCatchUp(17, 1, 17)) << "one 2 fps frame";
-	EXPECT_EQ(8, ComputeAnimCatchUp(100, 1, 1)) << "a backlog at 35 fps";
-	EXPECT_EQ(17, ComputeAnimCatchUp(500, 1, 17)) << "a backlog at 2 fps";
-	EXPECT_EQ(16, ComputeAnimCatchUp(500, 2, 3)) << "two frames since, short ones";
 	int newest = 100, clock = 99, last = 99, owed = 0;
 	for (int frame = 1; frame <= 70; ++frame)
 	{
 		newest += 17;
 		clock = ComputeMirrorClock(clock, 17, newest);
-		owed += ComputeAnimCatchUp(clock - last, 1, 17);
+		owed += ComputeAnimCatchUp(clock - last);
 		last = clock;
 	}
 	EXPECT_EQ(99 + (70 * 17), clock) << "the clock keeps up";
@@ -1980,31 +2015,19 @@ TEST(SnapshotAnim, ACheckCountsHeldTicsPaidAFrameEarlyWhenPaidAndStillHeldMakeTh
 	EXPECT_FALSE(ComputeCheckHeldPaid(SNAP_CHECK_STATE, 5, 2, 3, 2, true)) << "a record set";
 }
 
-// [Kaori-Chani] A link silent for 64 tics leaves the clock to catch up 8 a frame. A record sets a
-// mirror at the newest tic before it has, and the mirror waits there instead of running on past.
-TEST(SnapshotAnim, AMirrorSetWhileTheClockCatchesUpDoesNotRunPastTheServer)
+// [Kaori-Chani] After a link silent for 61 tics the clock is at the newest tic in one frame and a
+// mirror walks there whole, so a record that comes next finds neither short of it.
+TEST(SnapshotAnim, ASilentLinksBacklogIsWalkedInOneFrame)
 {
-	int newest = 164, clock = 103, walkTic = 103, walk = 103, old = 103;
+	int newest = 164, clock = 103, walk = 103;
 	for (int frame = 1; frame <= 12; ++frame, ++newest)
 	{
-		const int was = clock;
 		clock = ComputeMirrorClock(clock, 1, newest);
-		const int since = ComputeWalkSince(clock, (unsigned short)walkTic);
-		if (since > 0)
-		{
-			walk += ComputeAnimCatchUp(since, 1, 1);
-			walkTic = clock;
-		}
-		old += clock - was;
-		if (frame == 4)
-		{
-			walk = old = newest - 1;
-			walkTic = clock - ComputeSetOwed(0, clock, walk);
-		}
-		EXPECT_LE(walk, newest - 1 + SNAP_MS_SLACK) << "never past what the clock may be";
+		walk += ComputeAnimCatchUp(ComputeWalkSince(clock, (unsigned short)walk));
+		EXPECT_EQ(clock, walk) << frame;
+		EXPECT_GE(walk, newest - 1) << frame;
+		EXPECT_LE(walk, newest - 1 + SNAP_MS_SLACK) << frame;
 	}
-	EXPECT_EQ(clock, walk) << "in step once the clock is there";
-	EXPECT_EQ(clock + 31, old) << "as it was: the rest of the catch-up run on top";
 }
 
 // [Kaori-Chani] A walk behind the clock counts the tics since across the low word's wrap. One a
@@ -2045,7 +2068,7 @@ TEST(SnapshotAnim, AtHighRatesAFarMirrorSkipsItsWholeOffTic)
 		if (ComputeFarSkips((id & 1) != (gametic & 1), gametic - lastTic, frame - lastFrame))
 			continue;
 		++refreshed;
-		owed += ComputeAnimCatchUp(gametic - lastTic, frame - lastFrame, 1);
+		owed += ComputeAnimCatchUp(gametic - lastTic);
 		lastFrame = frame;
 		lastTic = gametic;
 	}
@@ -2067,7 +2090,7 @@ TEST(SnapshotAnim, AFarMirrorOffItsPhaseIsAdvancedTheFrameAfterASkip)
 		if (ComputeFarSkips((id & 1) != (gametic & 1), gametic - lastTic, since))
 			continue;
 		most = (since > most) ? since : most;
-		owed += ComputeAnimCatchUp(gametic - lastTic, since, 2);
+		owed += ComputeAnimCatchUp(gametic - lastTic);
 		lastFrame = frame;
 		lastTic = gametic;
 	}
@@ -2077,14 +2100,12 @@ TEST(SnapshotAnim, AFarMirrorOffItsPhaseIsAdvancedTheFrameAfterASkip)
 }
 
 // [Kaori-Chani] A FAR mirror off its phase as the clock makes up a 33-tic gap is advanced on that
-// tic, as the next frame would run 16 of them and lose the rest.
+// tic, as it would stand that far behind till the next frame.
 TEST(SnapshotAnim, AFarMirrorIsNotSkippedOnTheTicAGapIsMadeUp)
 {
 	EXPECT_FALSE(ComputeFarSkips(true, 32, 1));
-	EXPECT_EQ(32, ComputeAnimCatchUp(32, 1, ComputeMirrorFrameTics(1, 32)));
-	EXPECT_EQ(16, ComputeAnimCatchUp(33, 2, ComputeMirrorFrameTics(1, 1))) << "a tic later";
 	EXPECT_FALSE(ComputeFarSkips(true, 9, 1));
-	EXPECT_TRUE(ComputeFarSkips(true, 8, 1)) << "what two frames run anyway";
+	EXPECT_TRUE(ComputeFarSkips(true, 8, 1));
 	EXPECT_TRUE(ComputeFarSkips(true, -3, 5)) << "one set past the clock waits";
 }
 
@@ -2094,13 +2115,9 @@ TEST(SnapshotAnim, AStallsTicsSpreadOverFillsAreWalkedInTheFirst)
 {
 	int clock = ComputeMirrorClock(2022, 4, 2054);
 	EXPECT_EQ(2053, clock);
-	EXPECT_EQ(31, ComputeAnimCatchUp(31, 1, ComputeMirrorFrameTics(4, 31)));
-	EXPECT_EQ(8, ComputeAnimCatchUp(31, 1, 4)) << "by its own tics alone, 23 short";
+	EXPECT_EQ(31, ComputeAnimCatchUp(clock - 2022));
 	clock = ComputeMirrorClock(clock, 27, 2064);
 	EXPECT_EQ(2067, clock) << "the rest of its tics go no further than ever";
-	EXPECT_EQ(27, ComputeMirrorFrameTics(27, 14)) << "its own where more";
-	EXPECT_EQ(64, ComputeMirrorFrameTics(8, 64));
-	EXPECT_EQ(8, ComputeMirrorFrameTics(8, 65)) << "a clock set on from past 64 loses them";
 }
 
 // [Kaori-Chani] The mirror clock runs on the client's tics within the newest server tic told, so
@@ -2112,11 +2129,10 @@ TEST(SnapshotAnim, TheMirrorClockKeepsTheServersRate)
 	EXPECT_EQ(104, ComputeMirrorClock(104, 0, 100)) << "never set back";
 	EXPECT_EQ(100, ComputeMirrorClock(100, -5, 100)) << "no tics back";
 	EXPECT_EQ(119, ComputeMirrorClock(100, 1, 120)) << "behind: caught up at once";
-	EXPECT_EQ(135, ComputeMirrorClock(100, 1, 136)) << "up to a second";
-	EXPECT_EQ(108, ComputeMirrorClock(100, 1, 137)) << "further behind: 8 more a frame";
-	EXPECT_EQ(115, ComputeMirrorClock(100, 15, 160)) << "the client's tics where more";
+	EXPECT_EQ(135, ComputeMirrorClock(100, 1, 136));
+	EXPECT_EQ(159, ComputeMirrorClock(100, 34, 160)) << "past a second too";
 	EXPECT_EQ(105, ComputeMirrorClock(100, 2, 106)) << "up to the newest less one";
-	EXPECT_EQ(4999, ComputeMirrorClock(0, 400, 5000)) << "more than 64 behind: at once";
+	EXPECT_EQ(4999, ComputeMirrorClock(0, 400, 5000)) << "however far";
 	int clock = 99, newest = 100;
 	for (int t = 1; t <= 400; ++t)
 	{
@@ -2212,10 +2228,33 @@ TEST(SnapshotAnim, AnAgreeingRecordSetsAMirrorOffItsPhase)
 // that never ends never has.
 TEST(SnapshotAnim, AStaleWiresStateEndsByTheMirrorsClock)
 {
-	EXPECT_TRUE(ComputeWireEnded(834, 835)) << "netmirroronce's lead-in, the clock a tic past";
-	EXPECT_TRUE(ComputeWireEnded(835, 835));
-	EXPECT_FALSE(ComputeWireEnded(836, 835));
-	EXPECT_FALSE(ComputeWireEnded(-1, 835));
+	EXPECT_TRUE(ComputeWireEnded(834, 835, INT_MIN)) << "netmirroronce's lead-in, a tic past";
+	EXPECT_TRUE(ComputeWireEnded(835, 835, INT_MIN));
+	EXPECT_FALSE(ComputeWireEnded(836, 835, INT_MIN)) << "no telling when the mirror left it";
+	EXPECT_FALSE(ComputeWireEnded(-1, 835, 835));
+}
+
+// [Kaori-Chani] A mirror a tic ahead enters its effect's state 2 on the tic a hard resync comes, a
+// tic before the record's state 1 ends, and isn't set back to 1 to make the effect again.
+TEST(SnapshotAnim, AMirrorATicAheadOfAStaleWireIsntSetBack)
+{
+	const AnimBranchOps none = { -1, 0, -1, 0 };
+	const int clock = 835;
+	EXPECT_TRUE(ComputeMsWalkedOn(1, 2, clock + 1, clock, clock, none));
+	EXPECT_TRUE(ComputeMsWalkedOn(1, 2, clock + SNAP_MS_SLACK, clock, clock, none));
+	EXPECT_FALSE(ComputeMsWalkedOn(1, 2, clock + SNAP_MS_SLACK + 1, clock, clock, none));
+}
+
+// [Kaori-Chani] One that is wrong still is: on a state the record's doesn't lead to, or not yet,
+// or in the state after the record's since a lap of the loop before.
+TEST(SnapshotAnim, AMirrorThatIsWrongIsSetToAStaleWire)
+{
+	const AnimBranchOps none = { -1, 0, -1, 0 };
+	const int clock = 835;
+	EXPECT_FALSE(ComputeMsWalkedOn(4, 2, clock + 1, clock, clock, none)) << "off its chain";
+	EXPECT_FALSE(ComputeMsWalkedOn(2, 1, clock + 1, clock, clock, none)) << "5 tics on";
+	EXPECT_FALSE(ComputeMsWalkedOn(1, 2, clock + 1, clock, clock - 30, none)) << "the last lap's";
+	EXPECT_FALSE(ComputeMsWalkedOn(1, 2, clock + 30, clock, clock, none)) << "30 tics early";
 }
 
 // [Kaori-Chani] A record walks a mirror its clamp left short to the tic before its entry, as the
@@ -2594,4 +2633,99 @@ TEST(NetSnapshotAnimCompute, ARunBeginsWhereTheMirrorStandsUntilItsEndIsTold)
 	EXPECT_EQ(now, ComputeRunFrom<uint32_t>(now, now + eighth, 383, 383)) << "the angle is the tic's before the run";
 	EXPECT_EQ(now, ComputeRunFrom<uint32_t>(now, now + eighth, 300, 383)) << "and an older one";
 	EXPECT_EQ(10, ComputeRunFrom<int>(10, 25, 300, 383)) << "a pitch";
+}
+
+// [Kaori-Chani] A client that stood still for 42 tics runs 34 of them and then 8, and its mirrors
+// walk all 42 in the first frame with their rings kept, as for any stall they make up whole.
+TEST(SnapshotAnim, AStallPastASecondIsWalkedWholeWithItsRingsKept)
+{
+	const int newest = 143, behind = newest - 1 - 100;
+	const int clock = ComputeMirrorClock(100, 34, newest);
+	EXPECT_EQ(142, clock);
+	EXPECT_FALSE(ComputeMsRingRestarts(false, true, 34, 34, behind));
+	EXPECT_EQ(42, ComputeAnimCatchUp(clock - 100));
+	EXPECT_EQ(146, ComputeMirrorClock(clock, 8, newest)) << "the client's last 8";
+}
+
+// [Kaori-Chani] A joining client's new mirror in a 200-tic spawn frame, told of a loop's state 38
+// tics in that draws the same, is set there, as by its own walk it would loop 200 tics late.
+TEST(SnapshotAnim, ANewMirrorThatCantReachItsFirstRecordsStateInTimeIsSetThere)
+{
+	EXPECT_TRUE(ComputeNewMirrorSets(true, true, false, -1));
+	EXPECT_FALSE(ComputeNewMirrorSets(true, true, false, 260)) << "its walk says when";
+	EXPECT_FALSE(ComputeNewMirrorSets(true, true, true, -1)) << "in the state told, its tics taken";
+	EXPECT_FALSE(ComputeNewMirrorSets(true, false, false, -1)) << "a replay walked it on";
+	EXPECT_FALSE(ComputeNewMirrorSets(false, true, false, -1)) << "one that walked before";
+}
+
+namespace {
+// [Kaori-Chani] 1 to 4, each acting but 1, where 4 rests; 11 to 14 whose last loops on 13; and 21
+// to 25, 22 of which may jump to 24 or back to 21, where 25 rests. 31 to 33 end in a jump to 32,
+// and 1000 goes on through more states than are followed.
+struct AnimLeftOps
+{
+	int Next(int s) const
+	{
+		if (s == 14)
+			return 13;
+		if (s >= 1000)
+			return (s < 1000 + 2 * SNAP_MS_LEFT_REACH) ? s + 1 : 0;
+		return ((s % 10 == 0) || (s == 4) || (s == 25) || (s == 33) || (s > 33)) ? 0 : s + 1;
+	}
+	int Targets(int s, int* pOut, int) const
+	{
+		if (s == 22)
+		{
+			pOut[0] = 24;
+			pOut[1] = 21;
+			return 2;
+		}
+		if (s == 33)
+			pOut[0] = 32;
+		return (s == 33) ? 1 : 0;
+	}
+	bool Acts(int s) const { return s % 10 != 1; }
+};
+static std::vector<int> animtest_Left(int from, int to)
+{
+	int out[SNAP_MS_WAY];
+	const int n = ComputeMsLeftForGood(from, to, AnimLeftOps(), out);
+	return std::vector<int>(out, out + n);
+}
+}
+
+// [Kaori-Chani] A joining client's mirror set in a rest past a frame that sets a variable and the
+// one whose script reads it runs both, in that order, and the rest's own, each once.
+TEST(SnapshotAnim, TheFramesAnActorLeftForGoodAreRunInOrder)
+{
+	EXPECT_EQ(std::vector<int>({ 2, 3, 4 }), animtest_Left(1, 4));
+	EXPECT_EQ(std::vector<int>({ 2 }), animtest_Left(1, 2)) << "none it hasn't come to";
+	EXPECT_EQ(std::vector<int>({ 4 }), animtest_Left(4, 4));
+}
+
+// [Kaori-Chani] Those its loop comes round to again are left out, whether by its chain or a jump.
+TEST(SnapshotAnim, TheFramesALoopComesBackToArentLeftForGood)
+{
+	EXPECT_EQ(std::vector<int>({ 12 }), animtest_Left(11, 13));
+	EXPECT_EQ(std::vector<int>({ 12 }), animtest_Left(11, 14));
+	EXPECT_EQ(std::vector<int>(), animtest_Left(13, 14));
+	EXPECT_EQ(std::vector<int>(), animtest_Left(31, 33)) << "33 jumps back to 32";
+}
+
+// [Kaori-Chani] And those a jump may have skipped, as the server may never have run them, or any
+// where the chain doesn't lead to the state told.
+TEST(SnapshotAnim, AFrameAJumpMayHaveSkippedIsntRunLate)
+{
+	EXPECT_EQ(std::vector<int>({ 22, 24, 25 }), animtest_Left(21, 25)) << "23 is unsure";
+	EXPECT_EQ(std::vector<int>({ 24 }), animtest_Left(24, 24));
+	EXPECT_EQ(std::vector<int>(), animtest_Left(1, 13));
+	EXPECT_EQ(std::vector<int>(), animtest_Left(4, 1));
+	EXPECT_EQ(std::vector<int>(), animtest_Left(0, 0));
+}
+
+// [Kaori-Chani] Nor where none of them acts, or the state told leads on through too many to follow.
+TEST(SnapshotAnim, NoFrameIsLeftForGoodWhereNoneActsOrTheWayOnIsTooLong)
+{
+	EXPECT_EQ(std::vector<int>(), animtest_Left(1, 1));
+	EXPECT_EQ(std::vector<int>(), animtest_Left(1000, 1002));
 }

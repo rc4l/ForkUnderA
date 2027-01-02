@@ -115,42 +115,64 @@ bool ComputeFreezeSends(const SnapFreezeHist& h, int toldTic, bool bToldFrozen, 
 	return frozen != ((bToldFrozen && (now > toldTic)) ? now - toldTic : 0);
 }
 
-// [Kaori-Chani] The tics past `from` to `to` still to be skipped, or below 0 those to be walked
-// though told frozen.
-static int freeze_Owed(const SnapFreezeHist& told, const SnapFreezeHist& walked, int from, int to)
+int ComputeFreezeOwed(const SnapFreezeHist& told, const SnapFreezeHist& walked, int from, int to)
 {
 	return ComputeFreezeCount(told, from, to) - ComputeFreezeCount(walked, from, to);
 }
 
 bool ComputeFreezeWalk(const SnapFreezeHist& told, const SnapFreezeHist& walked, int tic,
-	int& owedFrom)
+	SnapFreezeDebt& debt)
 {
 	const bool bTold = ComputeFreezeFrozen(told, tic);
-	const int last = tic - 1;
+	const int last = tic - 1, back = last - SNAP_FREEZE_OWED;
 	if (walked.bHave == false)
 	{
-		owedFrom = last;
+		debt.from = last;
+		debt.owed = 0;
 		return bTold;
 	}
-	if (owedFrom < last - SNAP_FREEZE_OWED)
+	if (debt.from < back)
 	{
-		// [Kaori-Chani] The least owed at any tic since is what stayed unpaid throughout, and the
-		// debt never changes sign without passing 0, so nothing past there pays for a tic before.
-		int to = last - SNAP_FREEZE_OWED;
-		int least = abs(freeze_Owed(told, walked, owedFrom, to));
-		for (int at = to + 1; (at <= last) && (least != 0); ++at)
+		debt.owed += ComputeFreezeOwed(told, walked, debt.from, back);
+		debt.from = back;
+		// [Kaori-Chani] The fewest too many at any tic since is what stayed unpaid throughout.
+		int unpaid = debt.owed;
+		for (int at = back + 1; (at <= last) && (unpaid < 0); ++at)
 		{
-			const int owed = abs(freeze_Owed(told, walked, owedFrom, at));
-			if (owed < least)
-			{
-				least = owed;
-				to = at;
-			}
+			const int owed = debt.owed + ComputeFreezeOwed(told, walked, back, at);
+			unpaid = (owed > unpaid) ? owed : unpaid;
 		}
-		owedFrom = to;
+		debt.owed -= (unpaid < 0) ? unpaid : 0;
 	}
-	const int owed = freeze_Owed(told, walked, owedFrom, last);
+	const int owed = debt.owed + ComputeFreezeOwed(told, walked, debt.from, last);
 	return (owed != 0) ? (owed > 0) : bTold;
+}
+
+int ComputeFreezeDiffers(const SnapFreezeHist& told, const SnapFreezeHist& walked)
+{
+	if ((told.bHave == false) || (walked.bHave == false))
+		return walked.last;
+	int from = (walked.first > told.first) ? walked.first - 1 : told.first - 1;
+	if (from < walked.last - SNAP_FREEZE_OWED)
+		from = walked.last - SNAP_FREEZE_OWED;
+	while ((from < walked.last)
+		&& (ComputeFreezeFrozen(told, from + 1) == ComputeFreezeFrozen(walked, from + 1)))
+		++from;
+	return (from < walked.last) ? from : walked.last;
+}
+
+int ComputeFreezeMended(int tics, int owed)
+{
+	if (tics <= 0)
+		return tics;
+	return (tics + owed > 0) ? tics + owed : 1;
+}
+
+void ComputeFreezeRetake(SnapFreezeHist& walked, const SnapFreezeHist& told, int from)
+{
+	const int end = walked.last;
+	for (walked.last = from; walked.last < end;)
+		freeze_Push(walked, ComputeFreezeFrozen(told, walked.last + 1));
 }
 
 bool ComputeFreezeStep(const SnapFreezeHist& walked, const SnapFreezeHist& told, int tic)

@@ -28,7 +28,7 @@ import { png } from "./png.mjs";
 import { actorsNear } from "./actors.mjs";
 import { pixelToFace } from "./camera.mjs";
 import { sectorOf } from "./sectorof.mjs";
-import { scenarioOptions, scenarioRun, scenarioBeside, templateScenarioFiles, probeScenario, sideAdjust, matrixSets, matrixAdjust, portAdjust, quickAdjust, pickAdjust, pickMissing, workerPort, runPool, WORKER_PORT_SPAN, apiOptions, noUzdoomAdjust, scenarioApiPasses, launchRenderer, readScenarioTimes, writeScenarioTimes, suiteJobs } from "./template.mjs";
+import { scenarioOptions, scenarioRun, scenarioBeside, templateScenarioFiles, probeScenario, sideAdjust, matrixSets, matrixAdjust, portAdjust, quickAdjust, pickAdjust, failedGamesAdjust, pickMissing, workerPort, runPool, WORKER_PORT_SPAN, apiOptions, noUzdoomAdjust, scenarioApiPasses, launchRenderer, readScenarioTimes, writeScenarioTimes, suiteJobs } from "./template.mjs";
 import { describeValidation, withValidationReports } from "./validation.mjs";
 import { collectTempDirs, removeTempDirs } from "./tempdir.mjs";
 import { parseExpectFail, classifyOutcome, staleEntries } from "./expectfail.mjs";
@@ -224,7 +224,7 @@ const USAGE = `fuactl <command>
   mapdata <MAP> (--preset ID | --file a.pk3,b.wad) [--sector N,..] [--line N,..] [--special N] [--tag N] [--thing TYPE,..] [--scripts REGEX]   a level's summary (UDMF, Doom or Hexen format), sectors, lines, things of the given types and ACS source lines, read from its files
   actors [--near x,y] [--radius R] [--toward YAW | --ahead] [--cone DEG] [--class REGEX]   actors near a point (default the player), nearest first, optionally only in a direction
   probe <scenario.mjs> [--map M] [--vantage V] [--side S] [--engine path/to/forkundera.exe] [<command> ...]   launch a template scenario's map at a vantage and run console commands there
-  scenarios [name ...] [--engine path/to/forkundera.exe] [--side S --cvar k=v,...] [--opengl | --d3d12 | --d3d11 | --no-opengl | --webgpu] [--matrix k=a,b] [--validate core|sync|gpu] [--port P] [--jobs N] [--quick] [--map A,B] [--config a,b] [--expect-fail FILE] [--no-uzdoom] [--visible]   run every template scenario (or the named ones, * matching any run of characters as in net*; exact names print each passing box with what it measured) in turn and summarise, each with its time; --jobs N (4 by default on hidden desktops with --port, its engines below normal priority) runs up to N scenarios side by side (netgames anywhere, the rest on hidden desktops unless a scenario is marked alone), each waiting twice as long for its level loads, every pass in one pool, the longest by the last run's times first and never one scenario twice at once, worker k on --port P + 20k (--port needed), then the rest one at a time, and one that failed beside others again alone, passing if it passes there; --expect-fail FILE names the failures a gate knows of, one "scenario FAIL ..." line each, the start of the scenario's own FAIL line, and a scenario failing only those is neither run again alone nor counted as failed, while an entry its scenario no longer fails is named for dropping; --quick runs each netgame on the first config each of its maps runs, leaving ping, loss and other modes to a full run; --map and --config keep only those maps and netgame configs of each scenario, skipping one that has none of them and refusing a name no scenario has, and with no --config each netgame runs its configs at snapshot level 3 alone; --engine picks the binary, as FUACTL_ENGINE does; --side/--cvar adds cvars to one side, to show a test fails under the old behaviour (scenarios without that side are skipped); a scenario judged against UZDoom (template-maps skill) takes UZDoom's pictures from a hidden UZDoom run, kept between runs until the scenario or the UZDoom build changes; --no-uzdoom, for a machine with none (Linux), skips that pass for such a scenario and judges its OpenGL pass against our Vulkan, skipping one judged by UZDoom's own run; each scenario then runs again with its sides on OpenGL, against UZDoom when it has a UZDoom side and against Vulkan at OPENGL_CEILING otherwise (--opengl runs that pass alone, --no-opengl or --side skips it); --webgpu runs each one's Vulkan side on WebGPU against Vulkan alone, every box at WEBGPU_CEILING; --matrix runs the suite once per value with the cvar on every side, a netgame's server and clients included (fua_gamethread=0,1); --validate runs every launch under the Khronos validation layer (sync adds its synchronization checks, gpu its checks inside shaders; the Vulkan SDK's layer must be installed) and fails a scenario whose launches reported anything; --port runs every engine on that port rather than each scenario's own; on Windows every engine runs on a hidden desktop, off the screen, unless --visible
+  scenarios [name ...] [--engine path/to/forkundera.exe] [--side S --cvar k=v,...] [--opengl | --d3d12 | --d3d11 | --no-opengl | --webgpu] [--matrix k=a,b] [--validate core|sync|gpu] [--port P] [--jobs N] [--quick] [--map A,B] [--config a,b] [--expect-fail FILE] [--no-uzdoom] [--visible]   run every template scenario (or the named ones, * matching any run of characters as in net*; exact names print each passing box with what it measured) in turn and summarise, each with its time; --jobs N (4 by default on hidden desktops with --port, its engines below normal priority) runs up to N scenarios side by side (netgames anywhere, the rest on hidden desktops unless a scenario is marked alone), each waiting twice as long for its level loads, every pass in one pool, the longest by the last run's times first and never one scenario twice at once, worker k on --port P + 20k (--port needed), then the rest one at a time, and one that failed beside others again alone, a netgame scenario's failed games only, passing if it passes there; --expect-fail FILE names the failures a gate knows of, one "scenario FAIL ..." line each, the start of the scenario's own FAIL line, and a scenario failing only those is neither run again alone nor counted as failed, while an entry its scenario no longer fails is named for dropping; --quick runs each netgame on the first config each of its maps runs, leaving ping, loss and other modes to a full run; --map and --config keep only those maps and netgame configs of each scenario, skipping one that has none of them and refusing a name no scenario has, and with no --config each netgame runs its configs at snapshot level 3 alone; --engine picks the binary, as FUACTL_ENGINE does; --side/--cvar adds cvars to one side, to show a test fails under the old behaviour (scenarios without that side are skipped); a scenario judged against UZDoom (template-maps skill) takes UZDoom's pictures from a hidden UZDoom run, kept between runs until the scenario or the UZDoom build changes; --no-uzdoom, for a machine with none (Linux), skips that pass for such a scenario and judges its OpenGL pass against our Vulkan, skipping one judged by UZDoom's own run; each scenario then runs again with its sides on OpenGL, against UZDoom when it has a UZDoom side and against Vulkan at OPENGL_CEILING otherwise (--opengl runs that pass alone, --no-opengl or --side skips it); --webgpu runs each one's Vulkan side on WebGPU against Vulkan alone, every box at WEBGPU_CEILING; --matrix runs the suite once per value with the cvar on every side, a netgame's server and clients included (fua_gamethread=0,1); --validate runs every launch under the Khronos validation layer (sync adds its synchronization checks, gpu its checks inside shaders; the Vulkan SDK's layer must be installed) and fails a scenario whose launches reported anything; --port runs every engine on that port rather than each scenario's own; on Windows every engine runs on a hidden desktop, off the screen, unless --visible
   ready [--port P --token T] [--timeout S]   wait until an instance answers (defaults to the last play session)
   goto (--spot NAME | --at x,y,z --face yaw,pitch) [--port P]   stand the player there
   motion [--spot NAME | --at x,y,z --face yaw,pitch] [--box x0,y0,x1,y1] [--interval MS]   per-pixel change between two captures apart, sim running
@@ -484,8 +484,8 @@ async function main() {
       const hidden = process.env.FUACTL_HIDDEN !== "0";
       const items = runs.flatMap((r) => files.map((f, i) => ({ r, f, url: urls[i], id: `${r.label}|${f}` })));
       const beside = ({ url }) => scenarioBeside(url, hidden);
-      const runOne = async ({ r, f, url, id }, worker, again = false) => {
-        const run = scenarioRun(url, r.adjustFor(worker));
+      const runOne = async ({ r, f, url, id }, worker, again = false, games = null) => {
+        const run = scenarioRun(url, failedGamesAdjust(games, r.adjustFor(worker)));
         if (!run) return null;
         const t0 = Date.now();
         // [rc4l] A scenario that throws is one failure, not the end of the run.
@@ -496,7 +496,9 @@ async function main() {
         const { value: { value: result, reports }, dirs } = await collectTempDirs(() => withValidationReports(() => stoppingLeftInstances(besideOthers ? () => runBeside(guarded) : guarded)));
         let out = result;
         const validation = describeValidation(reports);
-        if (validation.length) out = { ...out, lines: [...out.lines, ...validation], code: 1 };
+        // [Kaori-Chani] The layer's messages don't say which game sent them, so all of it runs again.
+        if (validation.length)
+          out = { ...out, lines: [...out.lines, ...validation], code: 1, failedGames: null };
         const secs = (Date.now() - t0) / 1000;
         if (!out.skipped && !again) times[id] = secs;
         if (expectations && !out.skipped) {
@@ -514,10 +516,11 @@ async function main() {
       };
       const outs = await runPool(items, jobs, runOne, { beside, key: ({ f }) => f, cost: ({ id }) => times[id] ?? Infinity });
       // [Doruk-Aksoy] One that failed beside others runs again alone, a busy machine having moved its timing, and passes if it passes there.
+      // [Kaori-Chani] A netgame scenario runs only the games that failed again.
       let aloneOnly = 0;
       if (jobs > 1) for (const [i, out] of outs.entries()) {
         if (!out || out.code === 0 || out.expected || !beside(items[i])) continue;
-        outs[i] = await runOne(items[i], 0, true);
+        outs[i] = await runOne(items[i], 0, true, out.failedGames);
         if (outs[i] && outs[i].code === 0) aloneOnly++;
       }
       writeScenarioTimes(times);

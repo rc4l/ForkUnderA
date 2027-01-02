@@ -1017,6 +1017,9 @@ bool AActor::SetState (FState *newstate, bool nofunction)
 	// [BB] Workaround to break client side infinite loops in DECORATE definitions.
 	int numActions = 0;
 
+	// [Kaori-Chani] features/net-snapshot: a mirror at rest is paid its old state's tics first.
+	WakeResting( );
+
 	// [Doruk-Aksoy] features/net-snapshot: a server notes a zero-tic detour no record will show.
 	if ( g_bSnapDetourWatch )
 		zx::netsnapshot::NoteDetour( this, newstate );
@@ -6346,6 +6349,9 @@ void AActor::Destroy ()
 	// [Doruk-Aksoy] features/effects: a stand-in destroyed by the record it runs ends that record and stays.
 	if (zx::effects::DestroyStandIn( this ))
 		return;
+
+	// [Kaori-Chani] features/net-snapshot: nor does a mirror that goes rest on.
+	WakeResting( );
 
 	// [Doruk-Aksoy] features/teleport-dests: an exit gone.
 	zx::teleportdests::NoteChanged( this );

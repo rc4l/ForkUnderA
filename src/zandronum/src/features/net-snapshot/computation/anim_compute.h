@@ -29,6 +29,9 @@
 // compared by == (the engine's const FState*).
 static const unsigned int SNAP_MS_RING = 16;
 static const int SNAP_MS_SLACK = 4;			// tics a mirror may predict early
+// [Kaori-Chani] The most tics a mirror makes up at once, running all it passes (A13), and the most
+// one may be owed and still be skipped by the rotor.
+static const int SNAP_STALL_MOST = 64, SNAP_FAR_OWED_MOST = 8;
 static const int SNAP_MS_BEHIND = 8;		// tics past a record's age a mirror may run behind
 static const int SNAP_MS_CATCHUP = 16;		// tics a record walks a mirror its clamp left short
 // [Kaori-Chani] The most tics +RANDOMIZE takes off a missile's first stay, P_CheckMissileSpawn's
@@ -204,6 +207,10 @@ inline bool ComputeMsResync(const SnapMsRing<State> & ring,
 // recClock, not a loop's earlier one: within the state's longest stay and the slack, under its lap.
 bool ComputeMsSameRun(int clock, int recClock, int longest, int lap);
 
+// [Kaori-Chani] The tics a freezer held between a ring's entry on `clock` and a record's on
+// recClock, `apart` tics that ran apart: to take off the record's, below 0 where it is the earlier.
+int ComputeMsHeldBetween(int clock, int recClock, int apart);
+
 // The oldest entry, of a ring that must not be empty.
 template <typename State>
 inline const SnapMsEntry<State> & ComputeMsOldest(const SnapMsRing<State> & ring)
@@ -312,7 +319,7 @@ bool ComputeMsStepRan(bool bHeld, int overTic, int tic);
 
 // [Kaori-Chani] Whether a ring starts over: a new one, a mirror not animated till now, or a gap of
 // over SNAP_MS_CATCHUP tics, but for one all in this frame, `frameTics`, as the whole client stood
-// still, with the server up to SNAP_HEAD_HORIZON tics on, `behind`.
+// still, with the server up to SNAP_STALL_MOST tics on, `behind`.
 bool ComputeMsRingRestarts(bool made, bool animated, int gap, int frameTics, int behind);
 
 // [Kaori-Chani] Whether a ring that starts over takes its next record as a seed: not one whose
@@ -383,7 +390,9 @@ bool ComputeMsEarlySeeded(bool seed, bool fresh);
 
 // [Kaori-Chani] Whether a record reads a ring as seeded and spawns nothing: re-seeded by a gap,
 // or seeded this tic, as a fresh ring seeded earlier has followed the server since its mirror came.
-bool ComputeMsRecordSeeded(bool seed, bool fresh, bool seededThisTic);
+// [Kaori-Chani] A re-seeded one has too for a state entered past the newest tic it was seeded on,
+// `seedClock`; entryTic is INT_MIN where the record can't say.
+bool ComputeMsRecordSeeded(bool seed, bool fresh, bool seededThisTic, int entryTic, int seedClock);
 
 // [Kaori-Chani] The tics a record walks a mirror at clockTic before setting it, to the tic before
 // its entry, none where it is there or past or further than SNAP_MS_CATCHUP short (c44d6).
@@ -833,14 +842,16 @@ int ComputeWalkTics(int tics, bool bFastState, bool bSlowState, bool bFast, bool
 // ALWAYSFAST first, then NEVERFAST, else the skill's.
 bool ComputeWalkFast(bool bAlwaysFast, bool bNeverFast, bool bSkillFast);
 
-// [Kaori-Chani] A mirror's advance this frame: the tics since its last, capped at 8 for each frame
-// since then, counted to 8, or at the client's own tics this frame where more, so none is lost.
-static const int SNAP_ANIM_CAP_TICS = 8, SNAP_ANIM_CAP_FRAMES = 8;
-int ComputeAnimCatchUp(int sinceTics, int framesSince, int frameTics);
+// [Kaori-Chani] A mirror's advance this frame: the tics since its last, whole up to 64, else none.
+int ComputeAnimCatchUp(int sinceTics);
+
+// [Kaori-Chani] Those it walks with no effects instead: all of them where they are over 64 (A13).
+// None for a tic over half the word off, another stream's (ComputeWalkSince).
+int ComputePastTics(int sinceTics);
 
 // [Kaori-Chani] Whether the rotor skips a FAR mirror this frame: off its phase, while it is under 2
 // tics or under 2 frames since its last advance, the whole off tic at high rates. Not one owed more
-// than a frame's 8 tics, which only the frame its clock made them up in runs whole.
+// than 8 tics, which would stand that far behind for a frame more.
 bool ComputeFarSkips(bool bOffPhase, int sinceTics, int framesSince);
 
 // [Kaori-Chani] What the rotor's earlier test reads of a mirror as last drawn, its distances from
@@ -910,13 +921,8 @@ int ComputeSetOwed(int owedBefore, int clock, int walkClock);
 int ComputeWalkSince(int clock, unsigned int walkTic);
 
 // [Kaori-Chani] The tic mirrors advance to this frame: the client's tics on, held 1 behind to 4
-// past the newest server tic told, caught up at once from SNAP_HEAD_HORIZON behind or less, as from
-// more than 64, and 8 a frame between.
+// past the newest server tic told, caught up at once.
 int ComputeMirrorClock(int clock, int ticsSince, int newestTic);
-
-// [Kaori-Chani] The tics a mirror keeping up is owed whole this frame: the client's own, or those
-// the mirrors' clock went since the last tic's run where more, but not past 64 behind (A13).
-int ComputeMirrorFrameTics(int frameTics, int clockStep);
 
 // [Kaori-Chani] A new mirror's tics in the state the wire names: the wire's remaining less their
 // age, at least 1, as +RANDOMIZE cuts a missile's first state on the server; else the class's.
@@ -930,9 +936,15 @@ int ComputeRecordLeaves(int entryTic, int wireTics, int stateTics);
 // walk leaves the record's state over a tic from when the record's does, both known.
 bool ComputeAgreedRecordSets(int mirrorLeaves, int recordLeaves);
 
-// [Kaori-Chani] Whether a stale wire's state ended by the mirror's clock, so a mirror past it on
-// its chain walked on as the server derives and takes no hard set.
-bool ComputeWireEnded(int recordLeaves, int clock);
+// [Kaori-Chani] Whether a record that agrees with a mirror by frame alone sets one made this visit
+// (bNew) and still in its spawn state, as its walk doesn't come to the record's in time. One that
+// left it, in a replay or before, may be past an old record.
+bool ComputeNewMirrorSets(bool bNew, bool bInSpawn, bool bOnState, int mirrorLeaves);
+
+// [Kaori-Chani] Whether a stale wire's state ended by the mirror's clock, or ends within
+// SNAP_MS_SLACK tics of it with the mirror in its own state from no earlier than as long before, as
+// one that far ahead walked there; `entered` is INT_MIN where that tic isn't known.
+bool ComputeWireEnded(int recordLeaves, int clock, int entered);
 
 // [Kaori-Chani] Exactly elapsedTics on from a state with ticsRemaining left (negative, held), the
 // landing returned, a null key where the chain ends; bFast and bSlow are the skill's scaling.
@@ -1056,6 +1068,17 @@ inline bool ComputeMsReachesBranching(State from, int ticsLeft, State to, int bu
 	return ComputeMsBranchWalk(ops.Next(from), ticsLeft, to, budget, ops, SNAP_MS_BRANCH_DEPTH, steps);
 }
 
+// [Kaori-Chani] Whether a mirror in `at` since `entered` walked on past a stale wire's state, as
+// the server derives, so takes no hard set: that ended (ComputeWireEnded), and its chain or a
+// synced draw reaches `at` by then and the slack.
+template <typename State, typename Ops>
+inline bool ComputeMsWalkedOn(State wire, State at, int recordLeaves, int clock, int entered,
+	const Ops & ops)
+{
+	return ComputeWireEnded(recordLeaves, clock, entered)
+		&& ComputeMsReachesBranching(wire, 0, at, clock - recordLeaves + SNAP_MS_SLACK, ops);
+}
+
 // [MGOOOOOO] The states from p on to `to` within budget tics, by the chain or a synced draw's targets depth draws deep, written to pOut from its nth on: how many it then holds, `to` left out, or -1 where no way of at most max states leads there.
 template <typename State, typename Ops>
 inline int ComputeMsPath(State p, int spent, State to, int budget, const Ops & ops, int depth, int & steps, State * pOut, bool * pJumped, int n, int max)
@@ -1113,6 +1136,80 @@ static const int SNAP_MS_WAY = 64;
 static const int SNAP_MS_WAY_TARGETS = 16;
 static const int SNAP_MS_WAY_STEPS = 1024;
 
+// [Kaori-Chani] The most states a frame's own ways on are followed through before they are unsure.
+static const int SNAP_MS_LEFT_REACH = 256;
+
+// [Kaori-Chani] The frames from `from` to `to` by the default chain that act (ops.Acts) and that an
+// actor in `to` can't come back to, in order, `to` itself last where it can't enter that again;
+// none for a frame a jump on the way may have skipped, nor where `to` is off the chain.
+template <typename State, typename Ops>
+inline int ComputeMsLeftForGood(State from, State to, const Ops & ops, State * pOut)
+{
+	State path[SNAP_MS_WAY];
+	State targets[SNAP_MS_WAY_TARGETS];
+	int n = 0;
+	bool bActs = false;
+	for (State p = from; ; p = ops.Next(p))
+	{
+		if ((p == State()) || (n >= SNAP_MS_WAY))
+			return 0;
+		path[n++] = p;
+		bActs = bActs || ops.Acts(p);
+		if (p == to)
+			break;
+	}
+	if (bActs == false)
+		return 0;
+	// [Kaori-Chani] Every state `to` leads to, `to` among them only by a way back to it.
+	State seen[SNAP_MS_LEFT_REACH];
+	int nSeen = 0;
+	State at = to;
+	for (int i = 0; ; ++i)
+	{
+		const int jumps = ops.Targets(at, targets, SNAP_MS_WAY_TARGETS);
+		for (int k = -1; k < jumps; ++k)
+		{
+			const State on = (k < 0) ? ops.Next(at) : targets[k];
+			int j = 0;
+			while ((j < nSeen) && (seen[j] != on))
+				++j;
+			if ((on == State()) || (j < nSeen))
+				continue;
+			if (nSeen >= SNAP_MS_LEFT_REACH)
+				return 0;
+			seen[nSeen++] = on;
+		}
+		if (i >= nSeen)
+			break;
+		at = seen[i];
+	}
+	// [Kaori-Chani] A jump that comes back further down may have skipped those between.
+	bool unsure[SNAP_MS_WAY] = {};
+	for (int i = 0; i + 1 < n; ++i)
+	{
+		const int jumps = ops.Targets(path[i], targets, SNAP_MS_WAY_TARGETS);
+		for (int k = 0; k < jumps; ++k)
+		{
+			State p = targets[k];
+			int j = n;
+			for (int s = 0; (s < SNAP_MS_WAY) && (p != State()) && (j == n); ++s, p = ops.Next(p))
+				for (j = 0; (j < n) && (path[j] != p); )
+					++j;
+			for (int u = i + 1; (j < n) && (u < j); ++u)
+				unsure[u] = true;
+		}
+	}
+	int left = 0;
+	for (int i = 0; i < n; ++i)
+	{
+		int j = 0;
+		while ((j < nSeen) && (seen[j] != path[i]))
+			++j;
+		if ((j == nSeen) && (unsure[i] == false) && ops.Acts(path[i]))
+			pOut[left++] = path[i];
+	}
+	return left;
+}
 // [Kaori-Chani] The ways a server can have gone in one tic: how many, whether any took a jump, and
 // the frames every one of them ran, in their order.
 template <typename State>

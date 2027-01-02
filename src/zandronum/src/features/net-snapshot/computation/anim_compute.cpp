@@ -33,9 +33,10 @@ bool zx::netsnapshot::ComputeMsEarlySeeded(bool seed, bool fresh)
 	return seed && (fresh == false);
 }
 
-bool zx::netsnapshot::ComputeMsRecordSeeded(bool seed, bool fresh, bool seededThisTic)
+bool zx::netsnapshot::ComputeMsRecordSeeded(bool seed, bool fresh, bool seededThisTic, int entryTic,
+	int seedClock)
 {
-	return seed && ((fresh == false) || seededThisTic);
+	return seed && (seededThisTic || ((fresh == false) && (entryTic <= seedClock)));
 }
 
 int zx::netsnapshot::ComputeMsCatchUpTics(int clockTic, int entryTic)
@@ -93,7 +94,7 @@ bool zx::netsnapshot::ComputeMsRingRestarts(bool made, bool animated, int gap, i
 {
 	if (made || (animated == false))
 		return true;
-	return (gap > SNAP_MS_CATCHUP) && ((gap > frameTics) || (behind > SNAP_HEAD_HORIZON));
+	return (gap > SNAP_MS_CATCHUP) && ((gap > frameTics) || (behind > SNAP_STALL_MOST));
 }
 
 bool zx::netsnapshot::ComputeMsRestartSeeds(bool made, bool rests, bool told)
@@ -165,6 +166,11 @@ bool zx::netsnapshot::ComputeMsSameRun(int clock, int recClock, int longest, int
 		return true;
 	const int apart = (clock > recClock) ? clock - recClock : recClock - clock;
 	return (apart <= longest + SNAP_MS_SLACK) && ((lap <= 0) || (apart < lap));
+}
+
+int zx::netsnapshot::ComputeMsHeldBetween(int clock, int recClock, int apart)
+{
+	return (clock < recClock) ? recClock - clock - apart : -(clock - recClock - apart);
 }
 
 int zx::netsnapshot::ComputeMsLappedSlack(int slack, int ranClock, int clock, bool lapped)
@@ -262,18 +268,19 @@ int zx::netsnapshot::ComputeWalkTics(int tics, bool bFastState, bool bSlowState,
 	return tics;
 }
 
-int zx::netsnapshot::ComputeAnimCatchUp(int sinceTics, int framesSince, int frameTics)
+int zx::netsnapshot::ComputeAnimCatchUp(int sinceTics)
 {
-	const int frames = (framesSince < 1) ? 1
-		: ((framesSince > SNAP_ANIM_CAP_FRAMES) ? SNAP_ANIM_CAP_FRAMES : framesSince);
-	const int perFrame = SNAP_ANIM_CAP_TICS * frames;
-	const int cap = (frameTics > perFrame) ? frameTics : perFrame;
-	return (sinceTics > cap) ? cap : sinceTics;
+	return ((sinceTics > 0) && (sinceTics <= SNAP_STALL_MOST)) ? sinceTics : 0;
+}
+
+int zx::netsnapshot::ComputePastTics(int sinceTics)
+{
+	return ((sinceTics > SNAP_STALL_MOST) && (sinceTics < 0x8000)) ? sinceTics : 0;
 }
 
 bool zx::netsnapshot::ComputeFarSkips(bool bOffPhase, int sinceTics, int framesSince)
 {
-	return bOffPhase && ((sinceTics < 2) || (framesSince < 2)) && (sinceTics <= SNAP_ANIM_CAP_TICS);
+	return bOffPhase && ((sinceTics < 2) || (framesSince < 2)) && (sinceTics <= SNAP_FAR_OWED_MOST);
 }
 
 bool zx::netsnapshot::ComputeFarSkipsEarly(const SnapFarEarly& f)
@@ -376,7 +383,7 @@ int zx::netsnapshot::ComputeWalkSince(int clock, unsigned int walkTic)
 {
 	const int since = (int)(short)(unsigned short)((unsigned int)clock - walkTic);
 	// [Kaori-Chani] Further past than that is another stream's tic, which the catch-up soon mends.
-	const bool bPast = (since < 0) && (since >= -SNAP_ANIM_CAP_TICS * SNAP_ANIM_CAP_FRAMES);
+	const bool bPast = (since < 0) && (since >= -SNAP_STALL_MOST);
 	return bPast ? since : (int)(unsigned short)since;
 }
 
@@ -384,23 +391,11 @@ int zx::netsnapshot::ComputeMirrorClock(int clock, int ticsSince, int newestTic)
 {
 	const int lo = newestTic - 1, hi = lo + SNAP_MS_SLACK;
 	const int next = clock + ((ticsSince > 0) ? ticsSince : 0);
-	if (lo - next > SNAP_ANIM_CAP_TICS * SNAP_ANIM_CAP_FRAMES)
-		return lo;
 	if (next < lo)
-	{
-		if (lo - clock <= SNAP_HEAD_HORIZON)
-			return lo;
-		return (next > clock + SNAP_ANIM_CAP_TICS) ? next : clock + SNAP_ANIM_CAP_TICS;
-	}
+		return lo;
 	if (next > hi)
 		return (hi > clock) ? hi : clock;
 	return next;
-}
-
-int zx::netsnapshot::ComputeMirrorFrameTics(int frameTics, int clockStep)
-{
-	return ((clockStep > frameTics) && (clockStep <= SNAP_ANIM_CAP_TICS * SNAP_ANIM_CAP_FRAMES))
-		? clockStep : frameTics;
 }
 
 int zx::netsnapshot::ComputeNewMirrorTics(int classTics, int wireTics, int ageTics)
@@ -426,9 +421,18 @@ bool zx::netsnapshot::ComputeAgreedRecordSets(int mirrorLeaves, int recordLeaves
 	return (off > 1) || (off < -1);
 }
 
-bool zx::netsnapshot::ComputeWireEnded(int recordLeaves, int clock)
+bool zx::netsnapshot::ComputeNewMirrorSets(bool bNew, bool bInSpawn, bool bOnState,
+	int mirrorLeaves)
 {
-	return (recordLeaves >= 0) && (recordLeaves <= clock);
+	return bNew && bInSpawn && (bOnState == false) && (mirrorLeaves < 0);
+}
+
+bool zx::netsnapshot::ComputeWireEnded(int recordLeaves, int clock, int entered)
+{
+	if (recordLeaves < 0)
+		return false;
+	return (recordLeaves <= clock) || ((recordLeaves - clock <= SNAP_MS_SLACK)
+		&& (entered >= recordLeaves - SNAP_MS_SLACK) && (entered <= clock));
 }
 
 bool zx::netsnapshot::ComputeWalkFast(bool bAlwaysFast, bool bNeverFast, bool bSkillFast)

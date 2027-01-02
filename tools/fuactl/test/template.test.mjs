@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { directRunArgs, directRunPick, level3Configs, compareCounter, compareEachLaunch, compareNetplay, compareOfflineAndOnline, withConfigCvars, compareOverTime, compareQuit, compareTemplate, compareSequence, compareSoak, judge, judgeCounter, holdWaitMs, judgeQuit, judgeSoak, judgeWindowPoint, judgeNoteBeside, scenarioOutcome, isMain, sideCommands, vantageCommands, boxWithin, runScenarioIfMain, scenarioOptions, scenarioRun, platformSkip, templateScenarioFiles, probeChoices, withSideCvars, withEverySideCvars, matrixSets, matrixAdjust, portAdjust, launchRenderer, sideAdjust, webgpuOptions, openglOptions, apiOptions, noUzdoomAdjust, judgedAgainstUzdoom, scenarioApiPasses, launchBackendApi, writeTemplateFile, writeFileOnce, readScenarioTimes, writeScenarioTimes, FILL_CHECK, WEBGPU_CEILING, OPENGL_CEILING, UZDOOM_VS_OURS, ComputeMatchedSides, ComputeUzdoomSide, uzdoomVsOurs, grab, TWIN_FRAME_CLOCK, sideApi, sideApiArgs, assertLaunchMode, firstConfigs, quickAdjust, pickAdjust, pickMissing, workerPort, WORKER_PORT_SPAN, suiteJobs, DEFAULT_SUITE_JOBS, runPool, scenarioBeside, compareHosted, ComputeOursPinnedTics } from "../src/template.mjs";
+import { directRunArgs, directRunPick, level3Configs, compareCounter, compareEachLaunch, compareNetplay, compareOfflineAndOnline, withConfigCvars, compareOverTime, compareQuit, compareTemplate, compareSequence, compareSoak, judge, judgeCounter, holdWaitMs, judgeQuit, judgeSoak, judgeWindowPoint, judgeNoteBeside, scenarioOutcome, isMain, sideCommands, vantageCommands, boxWithin, runScenarioIfMain, scenarioOptions, scenarioRun, platformSkip, templateScenarioFiles, probeChoices, withSideCvars, withEverySideCvars, matrixSets, matrixAdjust, failedGamesAdjust, portAdjust, launchRenderer, sideAdjust, webgpuOptions, openglOptions, apiOptions, noUzdoomAdjust, judgedAgainstUzdoom, scenarioApiPasses, launchBackendApi, writeTemplateFile, writeFileOnce, readScenarioTimes, writeScenarioTimes, FILL_CHECK, WEBGPU_CEILING, OPENGL_CEILING, UZDOOM_VS_OURS, ComputeMatchedSides, ComputeUzdoomSide, uzdoomVsOurs, grab, TWIN_FRAME_CLOCK, sideApi, sideApiArgs, assertLaunchMode, firstConfigs, quickAdjust, pickAdjust, pickMissing, workerPort, WORKER_PORT_SPAN, suiteJobs, DEFAULT_SUITE_JOBS, runPool, scenarioBeside, compareHosted, ComputeOursPinnedTics } from "../src/template.mjs";
 import { pathToFileURL, fileURLToPath } from "node:url";
 import { OURS_BESIDE_UZDOOM, HOLD_TICS, PINNED_SETTLE_TICS } from "../src/uzdoomvantage.mjs";
 import { encodePNG } from "../src/pngcore.mjs";
@@ -677,6 +677,37 @@ test("a matrix reaches every netplay config's server and clients, over each one'
   const both = matrixAdjust({ y: "1" })({ name: "b", sides: [{ name: "vk", cvars: { x: "2" } }], configs: [{ name: "lan" }] });
   assert.deepEqual(both.sides.map((s) => s.cvars), [{ x: "2", y: "1" }]);
   assert.deepEqual(both.configs.map((c) => [c.serverCvars, c.clientCvars]), [[{ y: "1" }, { y: "1" }]]);
+});
+
+test("a netgame scenario run again plays only the map and config pairs that failed", async () => {
+  const opts = { name: "n", maps: ["MAP01", "MAP02", "MAP03"],
+    configs: [{ name: "lan", lag: "1" }, { name: "ping" }, { name: "loss", maps: ["MAP01"] }] };
+  const games = [["MAP01", "lan"], ["MAP02", "ping"], ["MAP01", "ping"]];
+  const again = failedGamesAdjust(games)(opts);
+  assert.deepEqual(again.maps, ["MAP01", "MAP02"]);
+  assert.deepEqual(again.configs, [{ name: "lan", lag: "1", maps: ["MAP01"] },
+    { name: "ping", maps: ["MAP02", "MAP01"] }]);
+  const played = [];
+  const deps = { launch: async (o) => { played.push(o.map); return { clients: [] }; },
+    close: () => {}, seams: () => [], fills: () => [], crash: () => null, replication: () => null };
+  const judgeNetplay = async (set, label) =>
+    ({ line: label, failed: label === "MAP01 ping" ? 1 : 0 });
+  const first = await compareNetplay({ ...opts, wad: Buffer.from("PWAD"), judgeNetplay }, deps);
+  assert.deepEqual([first.failed, first.failedGames, played.length], [1, [["MAP01", "ping"]], 7]);
+  const out = scenarioOutcome("n", first);
+  assert.deepEqual([out.code, out.failedGames], [1, [["MAP01", "ping"]]]);
+  const second = await compareNetplay({ ...failedGamesAdjust(out.failedGames)(opts),
+    wad: Buffer.from("PWAD"),
+    judgeNetplay: async (set, label) => ({ line: label, failed: 0 }) }, deps);
+  assert.deepEqual(second, { lines: ["MAP01 ping"], failed: 0 });
+});
+
+test("a scenario that can't tell its failed games, or isn't run, is adjusted as it was", () => {
+  const opts = { name: "n", maps: ["MAP01"], configs: [{ name: "lan" }] };
+  for (const none of [undefined, null, []]) assert.equal(failedGamesAdjust(none)(opts), opts);
+  const games = [["MAP01", "lan"]], skip = { skip: "why" };
+  assert.equal(failedGamesAdjust(games, () => skip)(opts), skip);
+  assert.equal(failedGamesAdjust(games, () => null)(opts), null);
 });
 
 test("a suite's port goes on every scenario over the run's own adjustment, a skipped or absent one left as it is", () => {

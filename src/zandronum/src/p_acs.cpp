@@ -10328,6 +10328,8 @@ static void AddScriptTranslationRange( FRemapTable *translation, const zx::trnsl
 int DLevelScript::RunScript ()
 {
 	zx::acsqz::ScriptRun qzRun;	// [Doruk-Aksoy] puts back an unlagged rewind this run took and left held
+	if (activator != NULL)
+		activator->WakeResting();	// [Kaori-Chani] a mirror at rest, which its script may change
 	// [Doruk-Aksoy] features/effects: an effect actor's script draws from the effects' stream, as its record's would.
 	const zx::effects::RunScope fuaEffectDraws(activator != NULL && (activator->fua_flags & FUAF_EFFECT) != 0 && zx::effects::DrawsApart(activator));
 	DACSThinker *controller = DACSThinker::ActiveThinker;

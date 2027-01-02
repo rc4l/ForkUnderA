@@ -114,7 +114,8 @@ no Touch marked it (`fua_net_replication`; `fua_net_replication_misses 1` prints
 - **Running many at once.** `scenarios 'net*' --jobs 3 --port P` runs the scenarios three side by side, worker k
   on P + 20k (`WORKER_PORT_SPAN`): netgames always, the others on the hidden desktops a suite uses unless their
   comparison is marked `alone`. The longest (by the last run's times) start first, and one that fails beside
-  others runs again alone, passing if it passes there; each line ends with the scenario's time. A gate that knows
+  others runs again alone, only the games that failed, passing if it passes there;
+  each line ends with the scenario's time. A gate that knows
   some scenarios fail (a mode not finished yet) lists them in a file for `--expect-fail FILE`, one
   `scenario FAIL ...` line each, the start of that scenario's FAIL line: a scenario failing only listed lines is not
   run again alone and does not fail the run, any other failing line still does, and an entry that no longer fails

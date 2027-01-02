@@ -3151,7 +3151,8 @@ unsigned int zx::netsnapshot::ApplyDelta(const BYTE* pData, unsigned int size,
 			g.haveProps = false;
 			g.haveDied = false;
 			g.enterMS = wallMS;
-			g.spawnTic = gameTic - (int)st.spawnAge;
+			g.spawnTic = ComputeEnterSpawnTic(gameTic, (int)st.spawnAge, (int)st.appearAge,
+				SNAP_SPAWNAGE_HORIZON);
 			if (pStats != NULL)
 				pStats->enters++;
 

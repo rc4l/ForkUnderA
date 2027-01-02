@@ -40,6 +40,11 @@ bool ComputeNotedSince(bool bNoted, int notedTic, int lastTic)
 	return bNoted && (notedTic >= lastTic);
 }
 
+int ComputeEnterSpawnTic(int enterTic, int spawnAge, int appearAge, int horizon)
+{
+	return enterTic - (((spawnAge == 0) && (appearAge > 0)) ? horizon + 1 : spawnAge);
+}
+
 int ComputeNotedSpawnTic(bool bNoted, int notedTic, int now)
 {
 	return bNoted ? notedTic : now;

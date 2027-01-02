@@ -14,9 +14,11 @@
 namespace zx { namespace actorrefs {
 
 // [Doruk-Aksoy] The actor a TID argument in the reference range names, or null once it is gone.
+// [Kaori-Chani] To compare or read alone: call-free for the interpreter, so it wakes no mirror.
 inline AActor *ActorOfRef(int tid)
 {
-	return zx::acshandles::ActorOf(tid);
+	return const_cast<AActor *>(
+		static_cast<const AActor *>(zx::acshandles::detail::g_table.Resolve(tid)));
 }
 
 // [Doruk-Aksoy] The one actor a TID argument names: `defactor` for 0, a reference's actor, else the TID's first.
@@ -25,7 +27,7 @@ inline AActor *ActorOfTidArg(int tid, AActor *defactor)
 	if (tid == 0)
 		return defactor;
 	if (ComputeIsRef(tid))
-		return ActorOfRef(tid);
+		return zx::acshandles::ActorOf(tid);
 	FActorIterator iterator(tid);
 	return iterator.Next();
 }

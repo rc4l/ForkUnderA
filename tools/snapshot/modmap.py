@@ -85,7 +85,7 @@ COLUMNS = [
             'jumpdraw_compute', 'statecode_compute', 'clientscript_compute', 'filename_compute',
             'toldrender_compute', 'fade_compute', 'entryage_compute', 'uvreapply_compute',
             'boxplane_compute', 'teleport_compute', 'mirrorcheck_compute', 'detour_compute',
-            'generation_compute', 'segtime_compute', 'freeze_compute',
+            'generation_compute', 'segtime_compute', 'rest_compute', 'freeze_compute',
             'drawntic_compute', 'stand_compute', 'watchplay_compute',
             'shownlog_compute', 'lead_compute', 'viewtold_compute', 'missilelog_compute',
             'missilerun_compute', 'ended_compute', 'turn_compute',

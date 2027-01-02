@@ -573,6 +573,10 @@ enum ActorFlag7
 	// gameplay; nothing sets it yet.
 	NETFL_MIRROR				= 0x00000100,
 
+	// [Kaori-Chani] features/net-snapshot: a mirror at rest, which AActor::WakeResting pays its
+	// slept tics before anything changes it or reads them.
+	NETFL_RESTING				= 0x00000200,
+
 	// [BC] End of new ST flags.
 
 };
@@ -1146,6 +1150,9 @@ struct fixedvec2 { fixed_t x, y; };
 struct fixedvec3 { fixed_t x, y, z; };
 
 // Map Object definition.
+// [Kaori-Chani] AActor::WakeResting's far end, which pays and wakes a mirror.
+namespace zx { namespace netsnapshot { void WakeResting (AActor *actor); } }
+
 class AActor : public DThinker
 {
 	DECLARE_CLASS (AActor, DThinker)
@@ -1716,6 +1723,13 @@ public:
 	bool InStateSequence(FState * newstate, FState * basestate);
 	int GetTics(FState * newstate);
 	bool SetState (FState *newstate, bool nofunction=false);
+	// [Kaori-Chani] Called where a script or an action reaches an actor: one test but for a
+	// resting mirror.
+	void WakeResting ()
+	{
+		if (NetworkFlags & NETFL_RESTING)
+			zx::netsnapshot::WakeResting (this);
+	}
 	// [BB] Free the network ID of the actor.
 	void FreeNetID ();
 	// [BB] Completely hides the actor if it's still needed for a map reset, otherwise destroys the actor.
@@ -1787,7 +1801,13 @@ public:
 		if (id <= 0)
 		{
 			if (id <= zx::acshandles::kRefMax)
-				return base = base != NULL ? NULL : static_cast<AActor *> (const_cast<void *> (zx::acshandles::detail::g_table.Resolve (id)));
+			{
+				base = base != NULL ? NULL : static_cast<AActor *> (const_cast<void *> (
+					zx::acshandles::detail::g_table.Resolve (id)));
+				if (base != NULL)
+					base->WakeResting ();
+				return base;
+			}
 			if (id == 0)
 				return NULL;
 		}
@@ -1799,6 +1819,8 @@ public:
 		while (base && base->tid != id)
 			base = base->inext;
 
+		if (base != NULL)
+			base->WakeResting ();
 		return base;
 	}
 private:

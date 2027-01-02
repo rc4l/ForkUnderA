@@ -329,6 +329,14 @@ bool zx::netsnapshot::ComputeThingNear(const SnapWallPath& p, double tx, double 
 	return (off <= far) && (along >= from - far) && (along <= to + far);
 }
 
+bool zx::netsnapshot::ComputeBoxNear(const SnapWallPath& p, double left, double bottom,
+	double right, double top, double hitRadius, double from, double to)
+{
+	// [Kaori-Chani] As an actor at its middle that drifted to a corner at most.
+	const double w = (right - left) * 0.5, h = (top - bottom) * 0.5;
+	return ComputeThingNear(p, left + w, bottom + h, hitRadius, from, to, sqrt((w * w) + (h * h)));
+}
+
 unsigned int zx::netsnapshot::ComputeSweepCapMS(unsigned int capMS, int aheadTics)
 {
 	if (aheadTics <= 0)

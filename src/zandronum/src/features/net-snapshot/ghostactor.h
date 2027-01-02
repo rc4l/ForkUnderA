@@ -130,6 +130,9 @@ void StopMirrorSounds(unsigned int netID);
 // [Kaori-Chani] The client tic's drain, before the thinkers: a waiting call runs on its actor once
 // found, else with none once its id left, traffic stopped, or 35 tics and 35 frames passed.
 void RunEarlyCalls();
+// [Kaori-Chani] Before a client tic's thinkers: mirrors its body walked up to since the last run
+// turn solid, as a frame can run a stall's tics at once.
+void SolidAhead();
 
 // The property sets this client is holding, and where they have gone.
 unsigned int PropsKept();
@@ -192,6 +195,10 @@ bool ShownAtCommand(int player, fixed_t at[3], fixed_t& back);
 // [MGOOOOOO] Poses the mirror of copy (its legacy copy) when a higher feature holds that copy in place, features/sticky installing it; false leaves the pose as it is.
 typedef bool (*MirrorPoseFn)(AActor *copy, fixed_t pos[3], fixed_t prev[3]);
 void SetMirrorPose(MirrorPoseFn pose);
+// [Kaori-Chani] Whether the model a mirror's frame draws blends by its tics into the next frame's;
+// features/change-model installs it.
+typedef bool (*MirrorModelBlendsFn)(const AActor *mirror);
+void SetMirrorModelBlends(MirrorModelBlendsFn blends);
 // [Doruk-Aksoy] Called once a fill after every mirror is posed, so what rides one is drawn with it; features/sticky installs it.
 typedef void (*MirrorsPosedFn)();
 void SetMirrorsPosed(MirrorsPosedFn posed);

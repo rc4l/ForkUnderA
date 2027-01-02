@@ -3107,7 +3107,7 @@ delivery on the wrong clock, a frame number less a game tic, so delivery is its 
   difference (`ghost_TakeHealth`). Below level 3 the server sends `SetThingHealth` to the hidden
   legacy copy, so the mirror keeps the class default, which only client-side ACS could read.
 - A mirror more than 64 tics behind the newest server tic loses the tics it jumps, their spawns
-  included (A13).
+  included but for those of frames its actor left for good (A13).
 - The server traces a monster where it stands now, as stock does, since unlagged rewinds players
   only. Its mirror draws a walking one a step or two behind, so a shot near its edge can hit on one
   side alone, one in six at `level3-lan` by the monster's radius (c44j-c44m), and
@@ -3539,14 +3539,15 @@ record, as A10's do (4b, Kaori, 2026-12-14).
 
 ### A13. A mirror more than 64 tics behind jumps
 
-A mirror is owed every tic its clock runs: 8 for each frame since its last advance, to 8 frames, or
-the tics the client or that clock made this frame where more (`ComputeAnimCatchUp`,
-`ComputeMirrorFrameTics`), so one keeping up at any frame rate loses none, and the rotor skips a FAR
-mirror off its phase only while it is under 2 tics or 2 frames since, and never one owed more than 8
-tics (`ComputeFarSkips`). A clock more than 64 tics behind the newest server tic, after a stall or a
-hitch, is set there at once (`ComputeMirrorClock`), and its mirrors lose the tics between, their
-spawns included: run in one frame, a backlog's spawns and scripts would all land in it at once (4b,
-Kaori, 2026-12-14).
+A mirror is owed every tic its clock runs, up to 64 at once (`ComputeAnimCatchUp`), so one keeping
+up at any frame rate loses none, and the rotor skips a FAR mirror off its phase only while it is
+under 2 tics or 2 frames since, and never one owed more than 8 tics (`ComputeFarSkips`). A clock
+more than 64 tics behind the newest server tic, after a stall or a hitch, is set there at once
+(`ComputeMirrorClock`), and its mirrors lose the tics between, their spawns included, and walk
+only their states through them (`ComputePastTics`): run in one frame, a backlog's spawns and scripts
+would all land in it at once (4b, Kaori, 2026-12-14). Only the frames an actor left for good in
+them, which no later lap makes up, run once each, late and in order (`ComputeMsLeftForGood`), as
+legacy's do, or a variable one sets stays unset for the script that reads it.
 
 ### A14. A mirror runs actions only at confirmed tics
 
