@@ -57,8 +57,9 @@ struct TextBoxPlace
 	int textX, textY, room;
 	bool masked;		// [rc4l] Drawn as asterisks, as a password is.
 	bool selection;		// [rc4l] Whether what is selected shows.
+	bool codes;			// [rc4l] Colour codes stand in grey and colour what follows them.
 
-	TextBoxPlace( FFont *f, int c ) : font( f ), color( c ), x( 0 ), y( 0 ), w( 0 ), h( 0 ), textX( 0 ), textY( 0 ), room( 0 ), masked( false ), selection( true ) {}
+	TextBoxPlace( FFont *f, int c ) : font( f ), color( c ), x( 0 ), y( 0 ), w( 0 ), h( 0 ), textX( 0 ), textY( 0 ), room( 0 ), masked( false ), selection( true ), codes( false ) {}
 };
 
 void DrawTextBox( const TextSurface &surface, const TextBoxPlace &place, const TextInput &in, TextBoxState &state, bool focused );

@@ -3,6 +3,8 @@
 
 #include "features/menu-widgets/textbox.h"
 
+#include "features/menu-widgets/computation/codedtext_compute.h"
+
 #include "d_event.h"
 #include "d_gui.h"
 #include "zstring.h"
@@ -48,6 +50,28 @@ std::vector<int> EdgesOf( FFont *font, const std::string &text )
 	return edges;
 }
 
+// [rc4l] The text in view with its colour codes in grey and the rest in the colours they give it, as FFont's text would be after them.
+void DrawCodedText( const TextSurface &surface, const TextBoxPlace &place, const std::string &text, const std::vector<int> &edges, const TextBoxView &view )
+{
+	const int bold = ( place.color != 0 ) ? place.color - 1 : NumTextColors - 1;
+	int color = place.color;
+	for ( const TextRun &run : ComputeCodedRuns( text ))
+	{
+		if ( run.code && ( run.count > 2 ))
+		{
+			const BYTE *code = reinterpret_cast<const BYTE *>( text.c_str( )) + run.first + 2;
+			const EColorRange given = V_ParseFontColor( code, place.color, bold );
+			if ( given != CR_UNDEFINED )
+				color = given;
+		}
+
+		const TextRun shown = ComputeShownRun( run, view.first, view.count );
+		if ( shown.count > 0 )
+			surface.Text( place.font, run.code ? CR_DARKGRAY : color, place.textX + edges[shown.first] - edges[view.first], place.textY,
+				text.substr( shown.first, shown.count ).c_str( ));
+	}
+}
+
 } // namespace
 
 CleanTextSurface::CleanTextSurface( int left, int top, bool optionScale ) : mLeft( left ), mTop( top ),
@@ -73,7 +97,8 @@ void CleanTextSurface::Caret( int x, int y, int w, int h ) const
 void DrawTextBox( const TextSurface &surface, const TextBoxPlace &place, const TextInput &in, TextBoxState &state, bool focused )
 {
 	const std::string text = ShownText( place, in );
-	const TextBoxView view = ComputeTextBoxView( EdgesOf( place.font, text ), in, state.first, place.room );
+	const std::vector<int> edges = EdgesOf( place.font, text );
+	const TextBoxView view = ComputeTextBoxView( edges, in, state.first, place.room );
 	state.first = view.first;
 	const TextBand band = ComputeTextBand( place.textY, place.font->GetHeight( ), place.y, place.h );
 
@@ -84,7 +109,10 @@ void DrawTextBox( const TextSurface &surface, const TextBoxPlace &place, const T
 			surface.Y( band.bottom ) - top );
 	}
 
-	surface.Text( place.font, place.color, place.textX, place.textY, text.substr( view.first, view.count ).c_str( ));
+	if ( place.codes )
+		DrawCodedText( surface, place, text, edges, view );
+	else
+		surface.Text( place.font, place.color, place.textX, place.textY, text.substr( view.first, view.count ).c_str( ));
 
 	// [rc4l] Blinks, so an empty box with the keyboard is still visibly where typing goes.
 	if ( focused && ((( DMenu::MenuTime / 16 ) % 2 ) == 0 ))

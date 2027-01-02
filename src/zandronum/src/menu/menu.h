@@ -534,6 +534,8 @@ public:
 //
 //=============================================================================
 
+class DTextEnterMenu;
+
 class FPlayerNameBox : public FListMenuItemSelectable
 {
 	const char *mText;
@@ -542,20 +544,27 @@ class FPlayerNameBox : public FListMenuItemSelectable
 	int mFrameSize;
 	// [AK] Increased the size to MAXPLAYERNAMEBUFFER.
 	char mPlayerName[MAXPLAYERNAMEBUFFER+1];
-	char mEditName[MAXPLAYERNAMEBUFFER+2];
-	bool mEntering;
-	int mNameboxWidth; // [AK]
+	char mEditName[MAXPLAYERNAMEBUFFER*3/2];	// [rc4l] Its colour codes as they are typed, each a character longer.
+	int mRight = 312;
 
-	void DrawBorder (int x, int y, int len);
+	// [rc4l] Where its box was last drawn.
+	std::shared_ptr<const zx::TextSurface> mSurface;
+	zx::TextBoxPlace mPlace;
+
+	DTextEnterMenu *Open (bool fromcontroller);
 
 public:
+	// [rc4l] What SetValue takes: where the box ends at the right.
+	enum { BOX_RIGHT = 1 };
 
 	FPlayerNameBox(int x, int y, int height, int frameofs, const char *text, FFont *font, EColorRange color, FName action);
 	~FPlayerNameBox();
 	bool SetString(int i, const char *s);
 	bool GetString(int i, char *s, int len);
+	bool SetValue(int i, int value);
 	void Drawer(bool selected);
 	bool MenuEvent (int mkey, bool fromcontroller);
+	bool MouseEvent(int type, int x, int y);
 };
 
 //=============================================================================
@@ -982,8 +991,11 @@ class DTextEnterMenu : public DMenu
 
 public:
 
-	// [rc4l] For a value typed over where it stands: it starts selected, and Enter on nothing or a press elsewhere closes it too.
-	void EditInPlace();
+	// [rc4l] For a value typed over where it stands: Enter on nothing or a press elsewhere closes it too.
+	void EditInPlace(bool selected = true);
+
+	// [rc4l] The press that opened it, as if it had been drawn there already.
+	void PressAt(const std::shared_ptr<const zx::TextSurface> &surface, const zx::TextBoxPlace &place, int x, int y);
 
 	// [rc4l] Whether this buffer is being typed into now.
 	static bool Editing(const char *buffer);

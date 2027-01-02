@@ -276,6 +276,38 @@ async function colours(c, checks) {
   checks.push(["a typed number sets the player's colour", await value(c, "color"), "40 14 f0"], ["and recolours the bars", colourFaults((await look("typed")).bars, [0x40, 20, 0xf0]), ""]);
 }
 
+// [rc4l] Whether a typed colour code is on screen with what it colours right after it.
+export function codeBeside(texts) {
+  const code = texts.find((t) => t.text === "\\cv");
+  return Boolean(code) && texts.some((t) => t.text === "Name" && t.y === code.y && Math.abs(code.x + code.w - t.x) <= 3);
+}
+
+async function playerName(c, checks) {
+  await cap.exec(c, 'name "Plain"', { quietMs: 200 });
+  await open(c, "PlayerMenu");
+  const shown = async () => (await readMenu(c)).texts;
+  const plain = (await shown()).find((t) => t.text === "Plain");
+  checks.push(["the player's name is drawn", Boolean(plain), true]);
+  if (!plain) return;
+  // [rc4l] The dump stretches clean text over the height of the screen, which is not where it is drawn.
+  const { h, w } = decodePNG(await (await import("../src/shot.mjs")).captureVulkan(c, path.join(tempDir("optionwidgets-"), "name.png")));
+  const scale = Math.min(Math.floor(w / 320), Math.floor(h / 200));
+  const y = Math.round(h / 2 + ((plain.y * 200) / h - 100 + 3) * scale);
+
+  await click(c, plain.x + 2, y);
+  await chords(c, ["ctrl+a"]);
+  await typeText(c, "\\cvName");
+  await cap.sleep(120);
+  checks.push(["its colour code stands beside what it colours", codeBeside(await shown()), true]);
+  await click(c, plain.x, y + 60 * scale);
+  await settle();
+  checks.push(["a press elsewhere takes the name", (await shown()).some((t) => t.text === "Name" && t.x === plain.x), true], ["in its colour", (await value(c, "name")).replace(/[^ -~]/g, ""), "vName-"]);
+  await click(c, plain.x + 2, y);
+  await cap.sleep(150);
+  checks.push(["opened again, the code is there to change", codeBeside(await shown()), true]);
+  await menuNav(c, ["back"]);
+}
+
 async function search(c, checks) {
   const typed = async () => { const r = searchRowOf(await readMenu(c)); return r?.value?.text.trim() ?? ""; };
   await open(c, "OptionsMenu");
@@ -324,7 +356,7 @@ async function saves(c, checks) {
 
 export async function judgeOptionWidgets(c, inst, label) {
   const checks = [];
-  for (const part of [longList, fields, colours, search, saves]) await part(c, checks);
+  for (const part of [longList, fields, colours, playerName, search, saves]) await part(c, checks);
   await cap.exec(c, "closemenu");
   return judgeOptionWidgetsFrom(label, checks);
 }

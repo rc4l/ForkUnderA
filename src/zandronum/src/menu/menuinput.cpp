@@ -107,10 +107,17 @@ bool DTextEnterMenu::TranslateKeyboardEvents()
 //
 //=============================================================================
 
-void DTextEnterMenu::EditInPlace()
+void DTextEnterMenu::EditInPlace(bool selected)
 {
 	mInPlace = true;
-	mInput = zx::SelectAll(mInput);
+	if (selected) mInput = zx::SelectAll(mInput);
+}
+
+void DTextEnterMenu::PressAt(const std::shared_ptr<const zx::TextSurface> &surface, const zx::TextBoxPlace &place, int x, int y)
+{
+	mSurface = surface;
+	mPlace = place;
+	zx::TextBoxMouse(*mSurface, mPlace, mInput, mBox, zx::PointerEventOf(MOUSE_Click), x, y, false);
 }
 
 //=============================================================================

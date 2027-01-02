@@ -8,6 +8,7 @@ What every menu is built from: text boxes, scroll bars, lists that scroll, slide
 - `computation/textedit_compute`: what each key does (`EditText`): arrows and words, Home and End, Ctrl+A, copy, cut, paste, undo and redo. `computation/texthistory_compute` is the undo.
 - `computation/textbox_compute`: which part of a long text shows, where a click lands, and selecting with the mouse. `computation/doubleclick_compute` tells a double click.
 - `textbox.h`/`.cpp`: draws a box and takes its events. `TextSurface` is what it is drawn on, so a menu keeps its own scale and colours.
+- `computation/codedtext_compute`: splits a text at its colour codes, so the player's name shows each code in grey and what follows in its colour (`TextBoxPlace::codes`).
 
 `menu/menuinput.cpp` `DTextEnterMenu` is the box that opens over another menu's value: text fields, slider numbers, save names, the player's name and freeform fields. Its owner calls `DTextEnterMenu::DrawEntry` where the value is drawn.
 
@@ -42,6 +43,6 @@ What every menu is built from: text boxes, scroll bars, lists that scroll, slide
 
 ## Tests
 
-- `tools/fuactl/scenarios/optionwidgets.mjs`: option menus, sliders, text fields, colour sliders, the search and save names.
+- `tools/fuactl/scenarios/optionwidgets.mjs`: option menus, sliders, text fields, colour sliders, the player's name, the search and save names.
 - `tools/fuactl/scenarios/browserwidgets.mjs`: the online menu's search box and bars.
 - `tools/web/test/clipboard.test.mjs`: the page's clipboard.
