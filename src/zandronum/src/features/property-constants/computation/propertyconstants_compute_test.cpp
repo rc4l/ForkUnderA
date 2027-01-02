@@ -27,4 +27,12 @@ TEST(PropertyConstants, AnUnlistedKindGivesNoProblem)
 	EXPECT_EQ(nullptr, zx::ComputePropertyConstantProblem(static_cast<zx::PropertyConstantKind>(99)));
 }
 
+TEST(PropertyConstants, OnlyTheEmptyStringIsAnEmptyNumber)
+{
+	EXPECT_TRUE(zx::ComputeIsEmptyPropertyNumber(""));
+	EXPECT_FALSE(zx::ComputeIsEmptyPropertyNumber(" "));
+	EXPECT_FALSE(zx::ComputeIsEmptyPropertyNumber("0"));
+	EXPECT_FALSE(zx::ComputeIsEmptyPropertyNumber("DMG_FIRE"));
+}
+
 } // namespace
