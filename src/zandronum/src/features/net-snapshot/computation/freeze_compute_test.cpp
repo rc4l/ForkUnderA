@@ -39,12 +39,13 @@ std::string freezetest_Read(const SnapFreezeHist& h, int from, int to)
 	return out;
 }
 
-// [Kaori-Chani] `walked` carried on to `to` against what is told, `from` its owedFrom.
-std::string freezetest_WalkOn(const SnapFreezeHist& told, SnapFreezeHist& walked, int& from, int to)
+// [Kaori-Chani] `walked` carried on to `to` against what is told, `debt` its own.
+std::string freezetest_WalkOn(const SnapFreezeHist& told, SnapFreezeHist& walked,
+	SnapFreezeDebt& debt, int to)
 {
 	const int first = walked.last + 1;
 	for (int t = first; t <= to; ++t)
-		ComputeFreezeNote(walked, t, ComputeFreezeWalk(told, walked, t, from));
+		ComputeFreezeNote(walked, t, ComputeFreezeWalk(told, walked, t, debt));
 	return freezetest_Read(walked, first, to);
 }
 
@@ -156,13 +157,14 @@ TEST(SnapshotFreeze, AWalkAheadOfTheServerPaysItsWrongGuessesBack)
 	ComputeFreezeReset(told);
 	ComputeFreezeReset(walked);
 	const int first = 1000, ahead = 2;
-	int end = first, from = 0;
+	int end = first;
+	SnapFreezeDebt debt = { 0, 0 };
 	for (int k = 0; tics[k] != '\0'; ++k, end = first + k)
 	{
 		ComputeFreezeNote(server, first + k, tics[k] == '#');
 		ComputeFreezeTake(told, first + k, ComputeFreezeMask(server, first + k));
 		const int clock = first + k + ahead;
-		ComputeFreezeNote(walked, clock, ComputeFreezeWalk(told, walked, clock, from));
+		ComputeFreezeNote(walked, clock, ComputeFreezeWalk(told, walked, clock, debt));
 	}
 	EXPECT_TRUE(ComputeFreezeFrozen(server, first + 6));
 	EXPECT_FALSE(ComputeFreezeFrozen(walked, first + 6)) << "walked before it was told";
@@ -175,16 +177,18 @@ TEST(SnapshotFreeze, AFreezeToldAfterItEndedIsStillOwed)
 {
 	SnapFreezeHist walked = freezetest_Of(10, "......");
 	const SnapFreezeHist told = freezetest_Of(10, "..##..");
-	int from = 9;
-	EXPECT_EQ("##..", freezetest_WalkOn(told, walked, from, 19));
+	SnapFreezeDebt debt = { 9, 0 };
+	EXPECT_EQ("##..", freezetest_WalkOn(told, walked, debt, 19));
 	SnapFreezeHist over = freezetest_Of(10, "#####");
-	from = 9;
-	EXPECT_EQ(".#", freezetest_WalkOn(freezetest_Of(10, ".#####"), over, from, 16))
+	debt = { 9, 0 };
+	EXPECT_EQ(".#", freezetest_WalkOn(freezetest_Of(10, ".#####"), over, debt, 16))
 		<< "one skipped too many is walked";
 	SnapFreezeHist none;
 	ComputeFreezeReset(none);
-	EXPECT_TRUE(ComputeFreezeWalk(told, none, 12, from));
-	EXPECT_EQ(11, from) << "a walk begun owes nothing";
+	debt.owed = 3;
+	EXPECT_TRUE(ComputeFreezeWalk(told, none, 12, debt));
+	EXPECT_EQ(11, debt.from);
+	EXPECT_EQ(0, debt.owed) << "a walk begun owes nothing";
 }
 
 // [Kaori-Chani] Tic 12 was guessed frozen and paid for at 15: with 12 past the horizon and 15 not,
@@ -193,39 +197,66 @@ TEST(SnapshotFreeze, AGuessAndItsPaymentAreForgottenTogether)
 {
 	const SnapFreezeHist told = freezetest_Of(10, "##...#......");
 	SnapFreezeHist walked = freezetest_Of(10, "###.........");
-	int from = 9;
-	EXPECT_EQ(std::string(300, '.'), freezetest_WalkOn(told, walked, from, 321));
+	SnapFreezeDebt debt = { 9, 0 };
+	EXPECT_EQ(std::string(300, '.'), freezetest_WalkOn(told, walked, debt, 321));
 	// [Kaori-Chani] Five skipped too many and two of them paid back: three are forgotten, whole.
 	const SnapFreezeHist told2 = freezetest_Of(10, ".....##.....");
 	SnapFreezeHist walked2 = freezetest_Of(10, "#####.......");
-	from = 9;
-	EXPECT_EQ(std::string(300, '.'), freezetest_WalkOn(told2, walked2, from, 321));
+	debt = { 9, 0 };
+	EXPECT_EQ(std::string(300, '.'), freezetest_WalkOn(told2, walked2, debt, 321));
 }
 
-TEST(SnapshotFreeze, AGuessLongUnpaidIsForgottenAndALaterOneIsNot)
+TEST(SnapshotFreeze, ASkipLongUnpaidIsForgottenAndALaterOneIsNot)
 {
-	SnapFreezeHist lasting = freezetest_Of(0, "......");
-	ComputeFreezeNote(lasting, 6 + SNAP_FREEZE_OWED, false);
-	int from = -1;
-	const SnapFreezeHist early = freezetest_Of(0, "##....");
-	EXPECT_FALSE(ComputeFreezeWalk(early, lasting, 7 + SNAP_FREEZE_OWED, from));
 	// [Kaori-Chani] One skipped too many at 10, and none told frozen to pay it back with.
 	SnapFreezeHist told = freezetest_Of(10, ".."), walked = freezetest_Of(10, "#.");
-	from = 9;
-	freezetest_WalkOn(told, walked, from, 9 + SNAP_FREEZE_OWED);
+	SnapFreezeDebt debt = { 9, 0 };
+	freezetest_WalkOn(told, walked, debt, 9 + SNAP_FREEZE_OWED);
 	SnapFreezeHist soon = told, soonWalked = walked;
-	int soonFrom = from;
+	SnapFreezeDebt soonDebt = debt;
 	ComputeFreezeNote(soon, soonWalked.last + 1, true);
-	EXPECT_EQ(".#", freezetest_WalkOn(soon, soonWalked, soonFrom, soonWalked.last + 2));
-	freezetest_WalkOn(told, walked, from, walked.last + 1);
+	EXPECT_EQ(".#", freezetest_WalkOn(soon, soonWalked, soonDebt, soonWalked.last + 2));
+	freezetest_WalkOn(told, walked, debt, walked.last + 1);
 	ComputeFreezeNote(told, walked.last + 1, true);
-	EXPECT_EQ("##", freezetest_WalkOn(told, walked, from, walked.last + 2)) << "forgotten";
-	// [Kaori-Chani] An old guess unpaid and one newer: only the old goes.
+	EXPECT_EQ("##", freezetest_WalkOn(told, walked, debt, walked.last + 2)) << "forgotten";
+	// [Kaori-Chani] An old skip unpaid and one newer: only the old goes.
 	const SnapFreezeHist two = freezetest_Of(10, std::string(100, '.').c_str());
 	SnapFreezeHist both = freezetest_Of(10, ("#" + std::string(60, '.') + "##.....").c_str());
-	from = 9;
-	EXPECT_FALSE(ComputeFreezeWalk(two, both, both.last + 1, from));
-	EXPECT_EQ(2, ComputeFreezeCount(both, from, both.last));
+	debt = { 9, 0 };
+	EXPECT_FALSE(ComputeFreezeWalk(two, both, both.last + 1, debt));
+	EXPECT_EQ(-2, debt.owed - ComputeFreezeCount(both, debt.from, both.last));
+}
+
+// [Kaori-Chani] Mirrors `lead` tics ahead as a freeze starts and told of its thaw in time: however
+// long it lasts, past a whole history too, they come out of it where the server is.
+TEST(SnapshotFreeze, ATicRunIntoAFreezeIsOwedTillTheThawHoweverLong)
+{
+	static const int FIRST = 1000, BEFORE = 20, AFTER = 20;
+	const int lengths[] = { 10, SNAP_FREEZE_OWED, 200, 420, 3 * SNAP_FREEZE_TICS };
+	for (int lead = 1; lead <= 6; ++lead)
+	{
+		for (int length : lengths)
+		{
+			SnapFreezeHist told, walked;
+			ComputeFreezeReset(told);
+			ComputeFreezeReset(walked);
+			SnapFreezeDebt debt = { 0, 0 };
+			int skipped = 0, clock = FIRST - 1;
+			for (int k = 0; k < BEFORE + length + AFTER; ++k)
+			{
+				const int now = FIRST + k;
+				ComputeFreezeNote(told, now, (k >= BEFORE) && (k < BEFORE + length));
+				// [Kaori-Chani] Ahead up to the freeze's middle, and no more by its end.
+				for (const int to = now + ((k < BEFORE + length / 2) ? lead : 0); clock < to;)
+				{
+					const bool bSkip = ComputeFreezeWalk(told, walked, ++clock, debt);
+					ComputeFreezeNote(walked, clock, bSkip);
+					skipped += bSkip ? 1 : 0;
+				}
+			}
+			EXPECT_EQ(length, skipped) << "lead " << lead << " length " << length;
+		}
+	}
 }
 
 // [Kaori-Chani] Two freezers' blinks, one tic in twenty told late, walked by the mirrors' own clock
@@ -249,7 +280,8 @@ TEST(SnapshotFreeze, LateRecordsNeverFreezeATicWellAfterTheThaw)
 		std::vector<std::vector<int> > due(count + MAX_LATE + 1);
 		std::vector<unsigned int> mask(count, 0);
 		std::vector<bool> sent(count, false);
-		int newest = BASE - 1, clock = BASE - 2, from = 0, sentTic = -1;
+		int newest = BASE - 1, clock = BASE - 2, sentTic = -1;
+		SnapFreezeDebt debt = { 0, 0 };
 		for (int k = 0; k < count; ++k)
 		{
 			const int now = BASE + k;
@@ -271,7 +303,7 @@ TEST(SnapshotFreeze, LateRecordsNeverFreezeATicWellAfterTheThaw)
 			}
 			clock = ComputeMirrorClock(clock, 1, newest);
 			for (int t = walked.bHave ? walked.last + 1 : clock; t <= clock; ++t)
-				ComputeFreezeNote(walked, t, ComputeFreezeWalk(told, walked, t, from));
+				ComputeFreezeNote(walked, t, ComputeFreezeWalk(told, walked, t, debt));
 		}
 		for (int t = BASE + 2 * MAX_LATE; t <= walked.last; ++t)
 		{

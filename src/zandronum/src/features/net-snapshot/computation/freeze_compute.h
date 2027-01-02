@@ -22,7 +22,7 @@ namespace zx { namespace netsnapshot {
 // a record tells, its own first.
 static const int SNAP_FREEZE_TICS = 1024;
 static const int SNAP_FREEZE_BITS = 32;
-// [Kaori-Chani] The tics a walk's wrong guess may stay unpaid before it is forgotten.
+// [Kaori-Chani] The tics a walk's skip too many may stay unpaid before it is forgotten.
 static const int SNAP_FREEZE_OWED = 64;
 
 // [Kaori-Chani] Each tic's count of the frozen ones up to it, so a span's is one subtraction; the
@@ -54,12 +54,20 @@ void ComputeFreezeTake(SnapFreezeHist& h, int tic, unsigned int mask);
 // is wrong about any up to `now`.
 bool ComputeFreezeSends(const SnapFreezeHist& h, int toldTic, bool bToldFrozen, int now);
 
+// [Kaori-Chani] What a walk owed up to `from`: frozen tics it still has to skip, or below 0 those
+// it skipped too many.
+struct SnapFreezeDebt
+{
+	int		from;
+	int		owed;
+};
+
 // [Kaori-Chani] Whether the mirrors skip `tic` as their clock first passes it: as told or guessed,
 // but for earlier guesses the server has since told otherwise, each paid back by a tic.
-// `owedFrom` is the walk's own, the tic past which they count: it moves on only once
-// SNAP_FREEZE_OWED behind, and only to where least was owed, so no payment outlasts its guess.
+// A tic run that the server froze is owed till the thaw, as no tic of the freeze can pay for it;
+// what was skipped too many is forgotten once SNAP_FREEZE_OWED tics went by with it unpaid.
 bool ComputeFreezeWalk(const SnapFreezeHist& told, const SnapFreezeHist& walked, int tic,
-	int& owedFrom);
+	SnapFreezeDebt& debt);
 // [Kaori-Chani] Whether a mirror skips its step on `tic`: as the mirrors walked it, or as told.
 bool ComputeFreezeStep(const SnapFreezeHist& walked, const SnapFreezeHist& told, int tic);
 

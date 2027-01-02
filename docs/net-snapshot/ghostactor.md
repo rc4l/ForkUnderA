@@ -473,9 +473,10 @@ client derives leaves those tics out, by server tic and not by when the record a
   guessed as the last one told. Each tic is settled once, as the clock first passes it
   (`ghost_TakeFreeze`), so every mirror skips the same ones, and a wrong guess, a freeze walked into
   or a thaw waited out, is paid back a tic at a time by the tics after (`ComputeFreezeWalk`).
-  What is owed is counted from a tic that moves on only to where least was owed, so a guess and its
-  payment leave the count together: with a plain 64-tic window a payment outlasted its guess, and a
-  tic was skipped long after the thaw. One unpaid for 64 tics is forgotten.
+  A tic walked into a freeze is owed until the thaw, however long that takes, as no tic of the
+  freeze can pay for it: forgotten after 64 tics, it left every mirror ahead of the server, and an
+  effect made on the mirror's own tic was made again as its record came. Only a skip too many is
+  forgotten, once 64 tics went by with it unpaid, as no tic pays for it before the next freeze.
 - **A record's stay already counts them.** The tics a late record gives its state are those it had
   left plus its age, the frozen ones included, so a set counts frozen tics only past the capture
   that told it (`appearToldTics`), and the tic a told state ends moves back by those
@@ -1932,8 +1933,8 @@ tics' running counts of the frozen ones:
   over what it held or guessed, in whatever order records come.
 - `ComputeFreezeSends`: whether a client's guess since the record it holds is wrong.
 - `ComputeFreezeWalk`, `ComputeFreezeStep`: whether the mirrors skip a tic their clock comes to, a
-  wrong guess paid back unless `SNAP_FREEZE_OWED` (64) tics went by unpaid, and whether a step skips
-  one.
+  wrong guess paid back (`SnapFreezeDebt`) unless it is a skip too many that `SNAP_FREEZE_OWED` (64)
+  tics went by with unpaid, and whether a step skips one.
 - `ComputeFreezeLeaves`: a state's end put back by the tics it was held.
 - `ComputeFreezeAgeMS`, `ComputeFreezeThawed`: the frozen part of an age in ms, and a span of tics
   less its frozen ones, for the server's predictions.

@@ -1135,8 +1135,8 @@ static unsigned int g_restCount = 0, g_restTurn = 0, g_restWakes = 0, g_restMode
 // [Kaori-Chani] The tics to that clock the mirrors skipped for a freezer, each settled once, as the
 // clock first passes it (ComputeFreezeWalk), so they all skip the same ones.
 static SnapFreezeHist g_walkFreeze = { false, 0, 0, { 0 } };
-// [Kaori-Chani] The tic past which wrong ones are still paid back (ComputeFreezeWalk sets it).
-static int g_walkOwedFrom = 0;
+// [Kaori-Chani] The wrong ones among them still to be paid back (ComputeFreezeWalk).
+static SnapFreezeDebt g_walkDebt = { 0, 0 };
 // [Kaori-Chani] The client's tics in the frame the clock was last taken on (ComputeMsRingRestarts).
 static int g_mirrorFrameTics = 0;
 // [Kaori-Chani] How far the server was past the mirrors' clock as the frame came, in its tics, as
@@ -12261,7 +12261,7 @@ static void ghost_TakeFreeze()
 	for (int tic = g_walkFreeze.bHave ? g_walkFreeze.last + 1 : g_mirrorClock;
 		tic <= g_mirrorClock; ++tic)
 	{
-		const bool bSkip = ComputeFreezeWalk(ClientFreeze(), g_walkFreeze, tic, g_walkOwedFrom);
+		const bool bSkip = ComputeFreezeWalk(ClientFreeze(), g_walkFreeze, tic, g_walkDebt);
 		ComputeFreezeNote(g_walkFreeze, tic, bSkip);
 	}
 	if (ServerTellsFreeze() == false)
