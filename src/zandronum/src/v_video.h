@@ -308,7 +308,7 @@ protected:
 	zx::ClipRect Clip;
 
 	// [rc4l] A fill's rectangle cut to the clip; false when nothing of it is left.
-	bool ClipFill (int &left, int &top, int &right, int &bottom) const { return zx::CutToClip (Clip, left, top, right, bottom); }
+	bool ClipFill (int &left, int &top, int &right, int &bottom) const { return zx::CutFillToClip (Clip, left, top, right, bottom); }
 
 	bool ClipBox (int &left, int &top, int &width, int &height, const BYTE *&src, const int srcpitch) const;
 	virtual void STACK_ARGS DrawTextureV (FTexture *img, double x, double y, uint32 tag, va_list tags);
@@ -346,7 +346,7 @@ protected:
 	DSimpleCanvas() {}
 };
 
-// [rc4l] Keeps the screen's drawing to a rectangle for as long as it lives, and inside the one it was already kept to.
+// [rc4l] Keeps the screen's drawing to a rectangle for as long as it lives, and inside the one it was already kept to, wherever that has been moved.
 class ScreenClip
 {
 public:

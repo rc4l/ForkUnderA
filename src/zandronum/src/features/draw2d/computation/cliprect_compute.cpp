@@ -42,4 +42,20 @@ bool CutToClip(const ClipRect &clip, int &left, int &top, int &right, int &botto
 	return (left < right) && (top < bottom);
 }
 
+bool CutFillToClip(const ClipRect &clip, int &left, int &top, int &right, int &bottom)
+{
+	top += clip.shift;
+	bottom += clip.shift;
+	return CutToClip(clip, left, top, right, bottom);
+}
+
+bool CutPictureToClip(const ClipRect &clip, int canvasHeight, int &left, int &top, int &right, int &bottom)
+{
+	if (top > 0)
+		top += clip.shift;
+	if (bottom < canvasHeight)
+		bottom += clip.shift;
+	return CutToClip(clip, left, top, right, bottom);
+}
+
 } // namespace zx

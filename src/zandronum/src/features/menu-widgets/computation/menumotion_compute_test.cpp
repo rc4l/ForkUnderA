@@ -50,3 +50,47 @@ TEST(StepGlide, ALongJumpStartsNoFurtherThanItsReach)
 	EXPECT_EQ(9900, StepGlide(glide, 10000, 0, 100));
 	EXPECT_EQ(100, StepGlide(glide, 0, 0, 100));
 }
+
+TEST(StepGlide, WaitsWhileItIsPressed)
+{
+	Glide glide;
+	EXPECT_EQ(40, StepGlide(glide, 40, 1000, 200, true));
+	StepGlide(glide, 90, 1010, 200);
+	const int at = StepGlide(glide, 90, 1030, 200);
+	EXPECT_GT(at, 40);
+	EXPECT_LT(at, 90);
+	EXPECT_EQ(at, StepGlide(glide, 90, 1200, 200, true));
+	EXPECT_EQ(at, StepGlide(glide, 90, 1400, 200, true));
+	EXPECT_EQ(90, StepGlide(glide, 90, 2400, 200));
+}
+
+TEST(StepGlide, APressDoesNotKeepItFromSomewhereNew)
+{
+	Glide glide;
+	StepGlide(glide, 40, 1000, 200);
+	StepGlide(glide, 90, 1010, 200);
+	EXPECT_EQ(20, StepGlide(glide, 20, 3000, 200, true));
+}
+
+TEST(ShiftedRows, AreTheListsOwnAtRest)
+{
+	const RowSpan rows = ComputeShiftedRows(3, 10, 40, 0, 20.0);
+	EXPECT_EQ(3, rows.first);
+	EXPECT_EQ(13, rows.end);
+	EXPECT_EQ(4, ComputeShiftedRows(0, 10, 4, 0, 20.0).end);
+	EXPECT_EQ(0, ComputeShiftedRows(0, 10, 0, 0, 20.0).end);
+}
+
+TEST(ShiftedRows, TakeInTheOnesStillPassing)
+{
+	const RowSpan down = ComputeShiftedRows(6, 10, 40, 41, 20.0);
+	EXPECT_EQ(3, down.first);
+	EXPECT_EQ(16, down.end);
+
+	const RowSpan up = ComputeShiftedRows(6, 10, 40, -20, 20.0);
+	EXPECT_EQ(6, up.first);
+	EXPECT_EQ(17, up.end);
+
+	EXPECT_EQ(0, ComputeShiftedRows(1, 10, 40, 90, 20.0).first);
+	EXPECT_EQ(12, ComputeShiftedRows(2, 10, 12, -90, 20.0).end);
+}

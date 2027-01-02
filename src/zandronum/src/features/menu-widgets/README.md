@@ -16,8 +16,9 @@ What every menu is built from: text boxes, scroll bars, lists that scroll, slide
 
 - `computation/rowlist_compute`: where each row of a list is, the height a row needs for its text box, and the least scroll that shows one.
 - `computation/scrollbar_compute`, `computation/scrollview_compute`, `computation/pointerdrag_compute`: a bar's handle, dragging it, and content that is scrolled by pixels.
-- `computation/menumotion_compute`: a list closing on where it should be (`StepGlide`), and how long a menu counts as in use (`ComputeMenuInUse`).
+- `computation/menumotion_compute`: a list closing on where it should be (`StepGlide`) and waiting while the mouse is pressed on it, the rows that pass meanwhile (`ComputeShiftedRows`), and how long a menu counts as in use (`ComputeMenuInUse`).
 - `listscroll.h`/`.cpp`: `ListScroll`, an option menu's or the saves list's rows with their bar.
+- `scrollglide.h`/`.cpp`: `ScrollGlide`, for a list that keeps its own position and bar, as every one in Play Online does. The position changes at once; the list is drawn and clicked `Shift()` pixels away from it until it gets there.
 
 ## Sliders and pictures
 
@@ -35,9 +36,9 @@ What every menu is built from: text boxes, scroll bars, lists that scroll, slide
 - `d_net.cpp` `TryRunTics`: `MenuInUse` lifts the wait for the next tic.
 - `menu/optionmenu.cpp`, `menu/loadsavemenu.cpp`: a `ListScroll` each.
 - `menu/optionmenuitems.h`: sliders and text fields. `menu/playermenu.cpp` and `features/freeform-menu/freeformmenu.cpp`: their text fields.
-- `features/server-browser/zx_serverbrowsermenu.cpp` and `features/controls-search/controlsmenu.cpp`: their text boxes, and the browser's bars.
+- `features/server-browser/zx_serverbrowsermenu.cpp` and `features/controls-search/controlsmenu.cpp`: their text boxes, and the browser's bars and a `ScrollGlide` for each of its lists.
 - `gi.cpp`: `menuslidercolor`.
-- `v_video.h` `ScreenClip` (`features/draw2d`): rows are cut at the list's edge.
+- `v_video.h` `ScreenClip` and `DCanvas::SetClip` (`features/draw2d`): rows are cut at the list's edge, and drawn `ClipRect::shift` pixels lower while the list moves.
 - `posix/sdl/sdlhost.h`: the clipboard, which a browser page gets from `web/clipboard.js`.
 - `src/CMakeLists.txt`: the `.cpp` files here.
 
@@ -45,4 +46,5 @@ What every menu is built from: text boxes, scroll bars, lists that scroll, slide
 
 - `tools/fuactl/scenarios/optionwidgets.mjs`: option menus, sliders, text fields, colour sliders, the player's name, the search and save names.
 - `tools/fuactl/scenarios/browserwidgets.mjs`: the online menu's search box and bars.
+- `tools/fuactl/scenarios/browserglide.mjs`: its lists on their way to a row, and a press on them meanwhile.
 - `tools/web/test/clipboard.test.mjs`: the page's clipboard.

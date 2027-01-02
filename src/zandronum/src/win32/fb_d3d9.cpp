@@ -2761,7 +2761,7 @@ void D3DFB::Clear (int left, int top, int right, int bottom, int palcolor, uint3
 		Super::Clear(left, top, right, bottom, palcolor, color);
 		return;
 	}
-	if (!InScene || !ClipFill(left, top, right, bottom))
+	if (!InScene)
 	{
 		return;
 	}
@@ -2772,6 +2772,10 @@ void D3DFB::Clear (int left, int top, int right, int bottom, int palcolor, uint3
 	else if (APART(color) < 255)
 	{
 		Dim(color, APART(color)/255.f, left, top, right - left, bottom - top);
+		return;
+	}
+	if (!ClipFill(left, top, right, bottom))
+	{
 		return;
 	}
 	AddColorOnlyQuad(left, top, right - left, bottom - top, color | 0xFF000000);

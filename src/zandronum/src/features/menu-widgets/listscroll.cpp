@@ -4,6 +4,7 @@
 #include "features/menu-widgets/listscroll.h"
 
 #include "features/menu-widgets/menupicture.h"
+#include "features/menu-widgets/menurate.h"
 #include "i_system.h"
 
 namespace zx
@@ -29,7 +30,7 @@ void ListScroll::Place( const RowList &list, int top, int right, int scale )
 void ListScroll::Step( int first )
 {
 	// [rc4l] While it is dragged the list sits exactly where the handle says, between rows too.
-	mOffset = StepGlide( mGlide, mDragging ? mDragTo : ComputeListOffset( rows, first ), I_MSTime( ), rows.view );
+	mOffset = StepGlide( mGlide, mDragging ? mDragTo : ComputeListOffset( rows, first ), I_MSTime( ), rows.view, !mDragging && MenuPressed( ));
 }
 
 bool ListScroll::Mouse( PointerEvent event, int x, int y, int &first )

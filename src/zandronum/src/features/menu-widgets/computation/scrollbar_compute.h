@@ -64,6 +64,9 @@ bool ScrollBarShown(const ScrollBarBox &box);
 
 ScrollThumb ComputeScrollThumb(const ScrollBarBox &box, int first);
 
+// [rc4l] The same bar for a position counted in pixels, `step` of them to one of its own.
+ScrollBarBox ComputePixelBar(const ScrollBarBox &box, double step);
+
 bool OverScrollBar(const ScrollBarBox &box, int x, int y);
 
 // [rc4l] One mouse event on a bar: a press takes it, moves follow however far the pointer strays and the release lets go; true when it was the bar's.

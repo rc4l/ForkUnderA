@@ -261,3 +261,18 @@ TEST(ScrollBarBox, AListThatShrinksToFitKeepsTheGrabAndMovesNothing)
 	EXPECT_EQ(3, first);
 	EXPECT_TRUE(dragging);
 }
+
+TEST(PixelBar, KeepsTheThumbAndCountsFiner)
+{
+	zx::ScrollBarBox box;
+	box.width = 10;
+	box.height = 200;
+	box.visible = 10;
+	box.total = 40;
+	box.maxFirst = 30;
+	const zx::ScrollBarBox fine = zx::ComputePixelBar(box, 12.5);
+	EXPECT_EQ(375, fine.maxFirst);
+	EXPECT_EQ(zx::ComputeScrollThumb(box, 0).height, zx::ComputeScrollThumb(fine, 0).height);
+	EXPECT_EQ(zx::ComputeScrollThumb(box, 30).top, zx::ComputeScrollThumb(fine, 375).top);
+	EXPECT_EQ(zx::ComputeScrollThumb(box, 10).top, zx::ComputeScrollThumb(fine, 125).top);
+}

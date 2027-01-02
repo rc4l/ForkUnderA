@@ -74,3 +74,43 @@ TEST(ClipRect, OneInsideAnother)
 	int left = 0, top = 0, right = 640, bottom = 480;
 	EXPECT_FALSE(CutToClip(ComputeClipWithin(outer, ComputeClipRect(300, 300, 9, 9, 640, 480)), left, top, right, bottom));
 }
+
+TEST(ClipRect, MovesAFillBeforeCuttingIt)
+{
+	ClipRect clip = ComputeClipRect(0, 100, 640, 100, 640, 480);
+	clip.shift = -15;
+	int left = 10, top = 110, right = 20, bottom = 130;
+	EXPECT_TRUE(CutFillToClip(clip, left, top, right, bottom));
+	EXPECT_EQ(100, top);
+	EXPECT_EQ(115, bottom);
+
+	top = 200, bottom = 210;
+	EXPECT_TRUE(CutFillToClip(clip, left, top, right, bottom));
+	EXPECT_EQ(185, top);
+	EXPECT_EQ(195, bottom);
+
+	top = 100, bottom = 110;
+	EXPECT_FALSE(CutFillToClip(clip, left, top, right, bottom));
+}
+
+TEST(ClipRect, MovesOnlyThePictureEdgesACallerGave)
+{
+	ClipRect clip = ComputeClipRect(0, 100, 640, 100, 640, 480);
+	clip.shift = 150;
+	int left = 0, top = 0, right = 640, bottom = 480;
+	EXPECT_TRUE(CutPictureToClip(clip, 480, left, top, right, bottom));
+	EXPECT_EQ(100, top);
+	EXPECT_EQ(200, bottom);
+
+	top = 10, bottom = 30;
+	EXPECT_TRUE(CutPictureToClip(clip, 480, left, top, right, bottom));
+	EXPECT_EQ(160, top);
+	EXPECT_EQ(180, bottom);
+}
+
+TEST(ClipRect, KeepsTheInnerShift)
+{
+	ClipRect inner = ComputeClipRect(0, 0, 10, 10, 640, 480);
+	inner.shift = 4;
+	EXPECT_EQ(4, ComputeClipWithin(ComputeClipRect(5, 5, 50, 50, 640, 480), inner).shift);
+}

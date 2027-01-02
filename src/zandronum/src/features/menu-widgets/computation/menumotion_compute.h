@@ -17,14 +17,24 @@ bool ComputeMenuInUse(unsigned now, unsigned lastInput);
 struct Glide
 {
 	double shown;
+	int target;
 	unsigned last;
 	bool started;
 
-	Glide() : shown(0), last(0), started(false) {}
+	Glide() : shown(0), target(0), last(0), started(false) {}
 };
 
-// [rc4l] The offset to draw at `now`, closing on `target` fast and then slower from no more than `reach` away; the first call starts on it.
-int StepGlide(Glide &glide, int target, unsigned now, int reach);
+// [rc4l] The offset to draw at `now`, closing on `target` fast and then slower from no more than `reach` away; the first call starts on it. A list the pointer is `pressed` on waits, so the row under it stays there, unless it is sent somewhere new.
+int StepGlide(Glide &glide, int target, unsigned now, int reach, bool pressed = false);
+
+// [rc4l] Rows from `first` up to the one before `end`.
+struct RowSpan
+{
+	int first, end;
+};
+
+// [rc4l] The rows that show of `total` when the list, `visible` of them high with row `first` at its top, is drawn `shift` pixels further down.
+RowSpan ComputeShiftedRows(int first, int visible, int total, int shift, double rowPixels);
 
 } // namespace zx
 

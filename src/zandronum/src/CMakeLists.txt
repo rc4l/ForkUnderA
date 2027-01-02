@@ -1115,7 +1115,6 @@ set( ONLINE_SOURCES
 	features/server-browser/computation/browserchrome_compute.cpp
 	features/server-browser/computation/choicerow_compute.cpp
 	features/server-browser/computation/browserfocus_compute.cpp
-	features/server-browser/computation/browserhit_compute.cpp
 	features/server-browser/computation/dialog_compute.cpp
 	features/server-browser/computation/pillflow_compute.cpp
 	features/server-browser/computation/flagset_compute.cpp
@@ -1578,6 +1577,7 @@ add_executable( zdoom WIN32
 	features/menu-widgets/listscroll.cpp
 	features/menu-widgets/menupicture.cpp
 	features/menu-widgets/menurate.cpp
+	features/menu-widgets/scrollglide.cpp
 	features/menu-widgets/textbox.cpp
 	features/global-header/computation/globalheader_compute.cpp
 	features/global-header/computation/headerreach_compute.cpp

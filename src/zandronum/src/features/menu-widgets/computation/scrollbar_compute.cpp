@@ -75,6 +75,13 @@ ScrollThumb ComputeScrollThumb(const ScrollBarBox &box, int first)
 	return out;
 }
 
+ScrollBarBox ComputePixelBar(const ScrollBarBox &box, double step)
+{
+	ScrollBarBox out = box;
+	out.maxFirst = static_cast<int>(box.maxFirst * step + 0.5);
+	return out;
+}
+
 bool OverScrollBar(const ScrollBarBox &box, int x, int y)
 {
 	return ScrollBarShown(box) && (x >= box.left - box.slack) && (x < box.left + box.width + box.slack) &&

@@ -43,6 +43,7 @@
 #include "features/menu-widgets/computation/doubleclick_compute.h"
 #include "features/menu-widgets/computation/scrollbar_compute.h"
 #include "features/menu-widgets/computation/scrollview_compute.h"
+#include "features/menu-widgets/scrollglide.h"
 #include "features/menu-widgets/textbox.h"
 #include "features/menu-widgets/computation/pointerdrag_compute.h"
 #include "features/server-browser/computation/dialog_compute.h"
@@ -94,7 +95,6 @@
 #include "features/server-hosting/computation/hostsettings_compute.h"	// [rc4l] and what a preset folder may carry
 #include "features/port-mapping/zx_portmap.h" // [rc4l] and may ask the router to open the port
 #include "features/server-browser/computation/bytesize_compute.h"
-#include "features/server-browser/computation/browserhit_compute.h"
 #include "features/server-browser/computation/colortext_compute.h"
 #include "features/server-browser/computation/serverbrowser_compute.h"
 #include "features/server-browser/computation/joinintent_compute.h"
@@ -728,6 +728,7 @@ static	int				g_Selected = -1;
 // [MGOOOOOO] The server the player picked, or -1, which the selection stays with as answers sort the list again.
 static	int				g_PickedServer = -1;
 static	int				g_ScrollFirst = 0;
+static	zx::ScrollGlide	g_ListGlide;
 
 // [rc4l] Which row the mouse was pressed on, so a release somewhere else cancels instead of joining
 // whatever ended up under the cursor. Reset whenever a release lands anywhere.
@@ -1496,13 +1497,16 @@ static	TArray<FString>	g_HostEntryPwads;
 // [rc4l] The list scrolls independently of the settings: it grows with the catalogue and they never
 // do, so sharing one offset would drag the form off screen as entries were added.
 static	int				g_HostListScroll = 0;
+static	zx::ScrollGlide	g_HostListGlide;
 
 // The detail region's own offset. An entry with many files scrolls here without moving the form.
 static	int				g_HostDetailScroll = 0;
+static	zx::ScrollGlide	g_HostDetailGlide;
 
 // [rc4l] The running status scrolls independently of the details above it, and its height is measured
 // as it is drawn: the text wraps, so the line count is not something the layout can know in advance.
 static	int				g_HostStatusScroll = 0;
+static	zx::ScrollGlide	g_HostStatusGlide;
 
 // Which of the running panel's two bars a held drag belongs to, so sliding off one sideways does not
 // hand the grab to the other.
@@ -1677,6 +1681,7 @@ static	zx::TextBoxState	g_HostFieldBox[kHostFieldCount];
 // a fifth row was imagined, and a form that simply overflows is one whose last setting cannot be
 // reached at all.
 static	int				g_HostScroll = 0;
+static	zx::ScrollGlide	g_HostFormGlide;
 
 static	bool			g_HostButtonHot = false;
 
@@ -1777,6 +1782,7 @@ static	std::vector<std::pair<std::string, std::string> >	g_NewCvars;
 static	std::vector<zx::FlagField>	g_NewFlags;
 static	bool				g_NewFlagsLoaded = false;
 static	int					g_NewFlagsScroll = 0;
+static	zx::ScrollGlide	g_NewFlagsGlide;
 static	int					g_NewFlagHot = -1;
 static	int					g_NewFlagFieldHot = -1;
 static	int					g_NewToolHot = -1;
@@ -1823,6 +1829,7 @@ static	std::vector<bool>	g_NewFlagCollapsed;
 // scrolled to, what the pointer is over, and where the keyboard cursor is.
 static	int					g_NewVarsScroll = 0;
 static	int					g_NewGameScroll = 0;
+static	zx::ScrollGlide	g_NewGameGlide;
 static	int					g_NewBoxHot = -1;
 static	int					g_NewBoxSel = 0;
 static	bool				g_DraggingNewBoxBar = false;
@@ -1891,6 +1898,7 @@ static	bool				g_CustomSearchHot = false;
 static	CustomFocus			g_CustomFocus = CustomFocus::List;
 static	int					g_CustomSel = 0;
 static	int					g_CustomScroll = 0;
+static	zx::ScrollGlide	g_CustomGlide;
 static	int					g_CustomHot = -1;
 static	bool				g_CustomRevealSel = true;
 static	int					g_CustomBtnHot = -1;
@@ -1901,6 +1909,7 @@ static	bool				g_DraggingCustomBar = false;
 // The detail column's own scroll, separate from the list's: they are two views and moving one must
 // not move the other.
 static	int					g_CustomDetailScroll = 0;
+static	zx::ScrollGlide	g_CustomDetailGlide;
 static	bool				g_DraggingCustomDetailBar = false;
 
 // The read-only map list a saved preset opens. See DrawCustomMapsModal for why it cannot be edited.
@@ -1908,6 +1917,7 @@ static	bool				g_CustomMapsOpen = false;
 static	bool				g_CustomMapsHot = false;
 static	bool				g_CustomMapsDoneHot = false;
 static	int					g_CustomMapsScroll = 0;
+static	zx::ScrollGlide	g_CustomMapsGlide;
 static	bool				g_DraggingCustomMapsBar = false;
 
 // Which preset a delete question is about. The dialog answers with a yes or a no and nothing else,
@@ -1958,6 +1968,7 @@ static	int					g_ModalFootHot = -1;
 static	FString				g_NewMapsKey;
 static	int					g_NewMapSel = 0;
 static	int					g_NewMapScroll = 0;
+static	zx::ScrollGlide	g_NewMapGlide;
 static	int					g_NewMapHot = -1;
 static	int					g_NewMapBtnHot = -1;
 static	int					g_NewMapBtnSel = 0;		// which of the row's buttons the keyboard is on
@@ -1971,6 +1982,7 @@ static	int					g_NewOrderBtnSel = 0;
 // selection itself, so backing out of it changes nothing.
 static	int					g_NewIwadModalSel = 0;
 static	int					g_NewIwadModalScroll = 0;
+static	zx::ScrollGlide	g_NewIwadGlide;
 static	int					g_NewIwadModalHot = -1;
 static	bool				g_NewIwadRefreshHot = false;
 static	bool				g_NewIwadConfirmHot = false;
@@ -2003,8 +2015,10 @@ static	bool				g_NewIwadRevealSel = true;
 static	int					g_NewIwadEpoch = 0;
 static	int					g_NewWadSel = 0;
 static	int					g_NewWadScroll = 0;
+static	zx::ScrollGlide	g_NewWadGlide;
 static	int					g_NewOrderSel = 0;
 static	int					g_NewOrderScroll = 0;
+static	zx::ScrollGlide	g_NewOrderGlide;
 
 // Hover, so the mouse lights what it is over exactly as everywhere else on this screen.
 static	int					g_NewIwadHot = -1;
@@ -2054,6 +2068,7 @@ static	int					g_LastModifiers = 0;
 struct BrowserTip
 {
 	int x, y, w, h;			// virtual coordinates, the same ones the drawing used
+	int shift;				// [rc4l] And how many pixels further down a moving list drew it.
 	FString text;
 };
 
@@ -2080,6 +2095,7 @@ static void serverbrowser_Tip( int x, int y, int w, int h, const char *text )
 	tip.y = y;
 	tip.w = w;
 	tip.h = h;
+	tip.shift = screen->GetClip( ).shift;
 	tip.text = text;
 	g_Tips.Push( tip );
 }
@@ -2175,6 +2191,7 @@ static	TArray<FString>		g_DetailWadHashes;
 // Mouse only, deliberately: nothing in this list is selectable, so giving it keyboard focus would put
 // a stop on the way to the JOIN button that does nothing when you get there.
 static	int				g_WadScroll = 0;
+static	zx::ScrollGlide	g_WadGlide;
 static	bool			g_DraggingWadBar = false;
 
 // Where the list was last DRAWN, in virtual coordinates, so the wheel and the drag can be tested
@@ -2188,6 +2205,7 @@ static	int				g_WadListRows = 0;
 // rather than a shared one: the two lists are different lengths and a player reading down the names
 // has not asked to lose their place in the files.
 static	int				g_PlayerScroll = 0;
+static	zx::ScrollGlide	g_PlayerGlide;
 static	bool			g_DraggingPlayerBar = false;
 static	int				g_PlayerListTop = 0;
 static	int				g_PlayerListBottom = 0;
@@ -2362,14 +2380,27 @@ static zx::ScrollBarBox BarBox( int x, int w, int top, int bottom, int visible, 
 	return box;
 }
 
-static void DrawBar( const zx::ScrollBarBox &box, int first, zx::SkinTint track, zx::SkinTint thumb )
+static void DrawBar( const zx::ScrollBarBox &box, const zx::ScrollGlide &glide, zx::SkinTint track, zx::SkinTint thumb )
 {
 	if ( !zx::ScrollBarShown( box ))
 		return;
 
-	const zx::ScrollThumb at = zx::ComputeScrollThumb( box, first );
+	const zx::ScrollThumb at = glide.Thumb( box );
 	zx::DrawSkinTint( track, box.left, box.top, box.width, box.height );
 	zx::DrawSkinTint( thumb, box.left, box.top + at.top, box.width, at.height );
+}
+
+// [rc4l] Once a frame, before a list between `top` and `bottom` is drawn, whose position counts steps of `units`.
+static void StepGlide( zx::ScrollGlide &glide, int scroll, int most, int units, int top, int bottom, bool dragging )
+{
+	glide.Step( scroll, most, ( serverbrowser_ToScreenY( 100 * units ) - serverbrowser_ToScreenY( 0 )) / 100.0,
+		serverbrowser_ToScreenY( bottom ) - serverbrowser_ToScreenY( top ), dragging );
+}
+
+// [rc4l] What a pointer at `y` is level with in that list as it rests, or nothing when it is not over it.
+static int PointerIn( const zx::ScrollGlide &glide, int y, int top, int bottom )
+{
+	return (( y >= serverbrowser_ToScreenY( top )) && ( y < serverbrowser_ToScreenY( bottom ))) ? y - glide.Shift( ) : INT_MIN;
 }
 
 // [rc4l] Screen pixels back to virtual units, for the one thing that genuinely needs it: the mouse
@@ -2460,8 +2491,10 @@ static void serverbrowser_RefreshWadCache( int lServer )
 
 	// A different server means a different list, so the old scroll position describes nothing.
 	g_WadScroll = 0;
+	g_WadGlide.Jump( );
 	g_DraggingWadBar = false;
 	g_PlayerScroll = 0;
+	g_PlayerGlide.Jump( );
 	g_DraggingPlayerBar = false;
 
 	const char *pszIwad = BROWSER_GetIWADName( lServer );
@@ -3431,7 +3464,7 @@ public:
 			if ( zx::TooltipRectContains( serverbrowser_ToScreenX( tip.x ), serverbrowser_ToScreenY( tip.y ),
 				serverbrowser_ToScreenX( tip.x + tip.w ) - serverbrowser_ToScreenX( tip.x ),
 				serverbrowser_ToScreenY( tip.y + tip.h ) - serverbrowser_ToScreenY( tip.y ),
-				g_TipPointerX, g_TipPointerY ))
+				g_TipPointerX, g_TipPointerY - tip.shift ))
 			{
 				found = &tip;
 				break;
@@ -3990,15 +4023,18 @@ public:
 	// indication that it was. Fourteen rows of a twenty-server list looked exactly like a
 	// twenty-server list that was fourteen long, so there was nothing to tell a player there was more
 	// below. Drawn only when it means something: a list that fits needs no bar.
+	int ListTop( )		{ return SB_FIRST_ROW_Y - 2; }
+	int ListBottom( )	{ return ListTop( ) + SB_VISIBLE_ROWS * SB_ROW_HEIGHT; }
+
 	zx::ScrollBarBox ListBarBox( int total )
 	{
-		return BarBox( SB_SCROLLBAR_X, SB_SCROLLBAR_W, SB_FIRST_ROW_Y - 2, SB_FIRST_ROW_Y - 2 + SB_VISIBLE_ROWS * SB_ROW_HEIGHT,
+		return BarBox( SB_SCROLLBAR_X, SB_SCROLLBAR_W, ListTop( ), ListBottom( ),
 			SB_VISIBLE_ROWS, total, total - SB_VISIBLE_ROWS, serverbrowser_ToScreenY( 8 ) - serverbrowser_ToScreenY( 0 ), 2 );
 	}
 
-	void DrawListScrollbar( int total, int first )
+	void DrawListScrollbar( int total )
 	{
-		DrawBar( ListBarBox( total ), first, zx::SkinTint::ScrollTrack, zx::SkinTint::ScrollThumb );
+		DrawBar( ListBarBox( total ), g_ListGlide, zx::SkinTint::ScrollTrack, zx::SkinTint::ScrollThumb );
 	}
 
 	//*************************************************************************
@@ -4028,26 +4064,21 @@ public:
 		// open, so a position that was in range a second ago may not be one now.
 		g_ScrollFirst = zx::ComputeRestoredScroll( g_ScrollFirst, total, SB_VISIBLE_ROWS );
 
-		zx::RowWindow window;
-		window.first = g_ScrollFirst;
-		window.count = total - g_ScrollFirst;
-		if ( window.count > SB_VISIBLE_ROWS )
-			window.count = SB_VISIBLE_ROWS;
-		if ( window.count < 0 )
-			window.count = 0;
+		StepGlide( g_ListGlide, g_ScrollFirst, MAX( 0, total - SB_VISIBLE_ROWS ), SB_ROW_HEIGHT, ListTop( ), ListBottom( ), g_DraggingScrollbar );
+		const zx::RowSpan rows = g_ListGlide.Rows( g_ScrollFirst, SB_VISIBLE_ROWS, total );
 
-		DrawListScrollbar( total, window.first );
+		DrawListScrollbar( total );
 
 		// Column headings, dim so they never compete with the data.
 		screen->DrawText( UiFont( ), Ink( zx::SkinInk::Columns ), SB_COL_NAME, SB_HEADER_Y, Words( zx::SkinLabel::Server ), DTA_VirtualWidth, SB_VIRT_W, DTA_VirtualHeight, SB_VIRT_H, DTA_KeepRatio, true, TAG_DONE );
 		screen->DrawText( UiFont( ), Ink( zx::SkinInk::Columns ), SB_COL_PLAYERS, SB_HEADER_Y, Words( zx::SkinLabel::Players ), DTA_VirtualWidth, SB_VIRT_W, DTA_VirtualHeight, SB_VIRT_H, DTA_KeepRatio, true, TAG_DONE );
 		DrawRightAligned( UiFont( ), Ink( zx::SkinInk::Columns ), SB_COL_PING, SB_HEADER_Y, Words( zx::SkinLabel::Ping ) );
 
-		for ( int i = 0; i < window.count; i++ )
+		PushGlide( g_ListGlide, ListTop( ), ListBottom( ));
+		for ( int row = rows.first; row < rows.end; row++ )
 		{
-			const int row = window.first + i;
 			const int lServer = g_SortedServers[row];
-			const int y = SB_FIRST_ROW_Y + i * SB_ROW_HEIGHT;
+			const int y = SB_FIRST_ROW_Y + ( row - g_ScrollFirst ) * SB_ROW_HEIGHT;
 			const bool bSelected = ( row == g_Selected );
 
 			// [rc4l] The same rule the HOSTING CATALOGUE uses for the experience it is serving, from
@@ -4115,6 +4146,7 @@ public:
 				SB_COL_PING, ty, pingText );
 			DrawRowIcon( serverbrowser_PingIcon( ping ), SB_COL_PING - ListFont( )->StringWidth( pingText ) - SB_ICON_SIZE - 2, y );
 		}
+		PopClip( );
 
 		// [rc4l] There used to be a "querying N more" line under the list here. It went because it was
 		// the third thing on the footer saying the same thing: the button already reads CHECKING while
@@ -4166,9 +4198,18 @@ public:
 	//*************************************************************************
 	//
 	// [rc4l] Keeps everything drawn to the rows of a viewport, so a row half in and half out is half drawn.
-	void PushClip( int topPx, int bottomPx )
+	void PushClip( int topPx, int bottomPx, int shift = 0 )
 	{
-		screen->SetClipRect( 0, topPx, screen->GetWidth( ), bottomPx - topPx );
+		zx::ClipRect clip = zx::ComputeClipRect( 0, topPx, screen->GetWidth( ), bottomPx - topPx, screen->GetWidth( ), screen->GetHeight( ));
+		clip.shift = shift;
+		screen->SetClip( clip );
+	}
+
+	// [rc4l] The same for a list of whole rows, which needs it only on its way to one.
+	void PushGlide( const zx::ScrollGlide &glide, int top, int bottom )
+	{
+		if ( glide.Shift( ) != 0 )
+			PushClip( serverbrowser_ToScreenY( top ), serverbrowser_ToScreenY( bottom ), glide.Shift( ));
 	}
 
 	void PopClip( )
@@ -4596,6 +4637,7 @@ public:
 
 		g_ServerBoxOpen = true;
 		g_HostScroll = 0;
+		g_HostFormGlide.Jump( );
 
 		// [rc4l] Onto the first field, not the DONE button: somebody who opened this came to change
 		// something, and landing on the way out would make the first Down the price of arriving.
@@ -5532,6 +5574,9 @@ public:
 	// Hover moves the keyboard focus with the pointer, the same as everywhere else in the browser --
 	// so picking a field up with the mouse and then reaching for the arrows carries on from what you
 	// are looking at rather than from wherever the keyboard was left.
+	// [rc4l] The settings' own PointerIn, for the form and for the SERVER box, which draws the same column.
+	int HostFormPointer( int y )	{ return PointerIn( g_HostFormGlide, y, SB_HOST_VIEW_TOP, SB_HOST_VIEW_BOTTOM ); }
+
 	// [rc4l] Is there anything on the hosting panel under this point?
 	//
 	// One answer, read by the click-away rule and matching what the handlers below actually claim --
@@ -5554,12 +5599,12 @@ public:
 		}
 
 		// The catalogue rows, using the same y helper the drawing uses, bounded to the left column.
+		const int listY = PointerIn( g_HostListGlide, y, SB_HOST_VIEW_TOP, SB_HOST_VIEW_BOTTOM );
 		for ( int row = SB_HOST_CATALOGUE_FIRST; row < HostCatalogueRowCount( ); ++row )
 		{
 			const int rowY = HostCatalogueRowY( row );
-			if ( HostRowVisible( rowY, SB_HOST_ENTRY_H ) &&
-				( y >= serverbrowser_ToScreenY( rowY )) &&
-				( y < serverbrowser_ToScreenY( rowY + SB_HOST_ENTRY_H )) &&
+			if (( listY >= serverbrowser_ToScreenY( rowY )) &&
+				( listY < serverbrowser_ToScreenY( rowY + SB_HOST_ENTRY_H )) &&
 				( x >= serverbrowser_ToScreenX( SB_HOST_LIST_LEFT )) &&
 				( x < serverbrowser_ToScreenX( SB_HOST_LIST_RIGHT )))
 			{
@@ -5573,12 +5618,12 @@ public:
 		if ( !g_HostShowSettings || !bForm )
 			return false;
 
+		const int formY = HostFormPointer( y );
 		int fieldY = HostFirstFieldY( );
 		for ( int i = 0; i < HostFormFieldCount( ); ++i )
 		{
-			if ( HostRowVisible( fieldY, SB_HOST_FIELD_H ) &&
-				( y >= serverbrowser_ToScreenY( fieldY )) &&
-				( y < serverbrowser_ToScreenY( fieldY + SB_HOST_FIELD_H )) &&
+			if (( formY >= serverbrowser_ToScreenY( fieldY )) &&
+				( formY < serverbrowser_ToScreenY( fieldY + SB_HOST_FIELD_H )) &&
 				( x >= serverbrowser_ToScreenX( SB_HOST_RCOL_LEFT )) &&
 				( x < serverbrowser_ToScreenX( SB_HOST_RCOL_RIGHT )))
 			{
@@ -5589,9 +5634,8 @@ public:
 		}
 
 		const int visY = HostVisibilityY( );
-		if ( HostRowVisible( visY, SB_CHOICE_H ) &&
-			( y >= serverbrowser_ToScreenY( visY )) &&
-			( y < serverbrowser_ToScreenY( visY + SB_CHOICE_H )))
+		if (( formY >= serverbrowser_ToScreenY( visY )) &&
+			( formY < serverbrowser_ToScreenY( visY + SB_CHOICE_H )))
 		{
 			const int rowX = HostVisRowX( );
 			const int rowW = HostVisRowW( );
@@ -5996,6 +6040,8 @@ public:
 	// to move whenever the column does, and the first click to land in the gap would say so.
 	bool HostFormMouse( int type, int x, int y )
 	{
+		const int formY = HostFormPointer( y );
+
 		// The fields.
 		int fieldY = HostFirstFieldY( );
 		for ( int i = 0; i < HostFormFieldCount( ); ++i )
@@ -6003,8 +6049,7 @@ public:
 			const int rowTop = serverbrowser_ToScreenY( fieldY );
 			const int rowBottom = serverbrowser_ToScreenY( fieldY + SB_HOST_FIELD_H );
 
-			if ( HostRowVisible( fieldY, SB_HOST_FIELD_H ) &&
-				( y >= rowTop ) && ( y < rowBottom ) &&
+			if (( formY >= rowTop ) && ( formY < rowBottom ) &&
 				( x >= serverbrowser_ToScreenX( SB_HOST_RCOL_LEFT )) &&
 				( x < serverbrowser_ToScreenX( SB_HOST_RCOL_RIGHT )))
 			{
@@ -6021,7 +6066,7 @@ public:
 					g_HostFocus = zx::HostFocusPos( zx::HostSlot::Field, i );
 
 					zx::TextBoxMouse( BrowserTextSurface( ), HostFieldPlace( field, SB_HOST_RCOL_LEFT, fieldY ),
-						g_HostFields[field], g_HostFieldBox[field], zx::PointerEvent::Press, x, y, bShiftHeld( ));
+						g_HostFields[field], g_HostFieldBox[field], zx::PointerEvent::Press, x, formY, bShiftHeld( ));
 				}
 				return true;
 			}
@@ -6032,9 +6077,8 @@ public:
 		// The visibility row. Which CELL the pointer is in decides the answer -- the gaps belong to
 		// nobody, so a click between the two is not evidence for either.
 		const int visY = HostVisibilityY( );
-		if ( HostRowVisible( visY, SB_CHOICE_H ) &&
-			( y >= serverbrowser_ToScreenY( visY )) &&
-			( y < serverbrowser_ToScreenY( visY + SB_CHOICE_H )))
+		if (( formY >= serverbrowser_ToScreenY( visY )) &&
+			( formY < serverbrowser_ToScreenY( visY + SB_CHOICE_H )))
 		{
 			const int rowX = HostVisRowX( );
 			const int rowW = HostVisRowW( );
@@ -6168,13 +6212,13 @@ public:
 		{
 			const std::vector<zx::CatalogueEntry> &entries = zx::CatalogueLoad( );
 			const std::vector<zx::HostListRow> rows = HostListRows( );
+			const int listY = PointerIn( g_HostListGlide, y, SB_HOST_VIEW_TOP, SB_HOST_VIEW_BOTTOM );
 
 			for ( int row = SB_HOST_CATALOGUE_FIRST; row < static_cast<int>( rows.size( )); ++row )
 			{
 				const int rowY = HostCatalogueRowY( row );
-				if ( !HostRowVisible( rowY, SB_HOST_ENTRY_H ) ||
-					( y < serverbrowser_ToScreenY( rowY )) ||
-					( y >= serverbrowser_ToScreenY( rowY + SB_HOST_ENTRY_H )) ||
+				if (( listY < serverbrowser_ToScreenY( rowY )) ||
+					( listY >= serverbrowser_ToScreenY( rowY + SB_HOST_ENTRY_H )) ||
 					( x < serverbrowser_ToScreenX( SB_HOST_LIST_LEFT )) ||
 					( x >= serverbrowser_ToScreenX( SB_HOST_LIST_RIGHT )))
 				{
@@ -6225,7 +6269,8 @@ public:
 
 		// [rc4l] The sliders, whichever settings they belong to. One handler over the rects recorded
 		// as they were drawn, so adding a second slider needs nothing here.
-		if ( HostSliderMouseEvent( type, x, y ))
+		const int detailY = PointerIn( g_HostDetailGlide, y, SB_HOST_RTOP_TOP, HostDetailViewBottom( ));
+		if ( HostSliderMouseEvent( type, x, detailY ))
 			return true;
 
 		// [rc4l] The gameplay rows, inside the scrolled detail region. Tested against what the last
@@ -6238,8 +6283,8 @@ public:
 		{
 			const HostGameplayRow &row = g_HostGameRows[i];
 
-			if (( y < serverbrowser_ToScreenY( row.y - 1 )) ||
-				( y >= serverbrowser_ToScreenY( row.y + row.h - 1 )) ||
+			if (( detailY < serverbrowser_ToScreenY( row.y - 1 )) ||
+				( detailY >= serverbrowser_ToScreenY( row.y + row.h - 1 )) ||
 				( x < serverbrowser_ToScreenX( row.x )) ||
 				( x >= serverbrowser_ToScreenX( row.x + row.w )))
 			{
@@ -6300,9 +6345,10 @@ public:
 		{
 			const int copyY = HostCopyY( );
 
-			if ( HostRowVisible( copyY, HostCopyH( )) &&
-				( y >= serverbrowser_ToScreenY( copyY )) &&
-				( y < serverbrowser_ToScreenY( copyY + HostCopyH( ))) &&
+			const int formY = HostFormPointer( y );
+
+			if (( formY >= serverbrowser_ToScreenY( copyY )) &&
+				( formY < serverbrowser_ToScreenY( copyY + HostCopyH( ))) &&
 				( x >= serverbrowser_ToScreenX( SB_HOST_RCOL_LEFT )) &&
 				( x < serverbrowser_ToScreenX( SB_HOST_RCOL_RIGHT )))
 			{
@@ -6698,7 +6744,7 @@ public:
 			return;
 
 		DrawBar( BarBox( SB_HOST_BAR_X, SB_HOST_BAR_W, SB_HOST_RBOT_TOP, SB_HOST_RBOT_BOTTOM, SB_HOST_RBOT_H, HostContentH( ),
-			HostMaxScroll( ), 8, 3 ), g_HostScroll, zx::SkinTint::ScrollHostTrack, zx::SkinTint::ScrollHostThumb );
+			HostMaxScroll( ), 8, 3 ), g_HostFormGlide, zx::SkinTint::ScrollHostTrack, zx::SkinTint::ScrollHostThumb );
 	}
 
 	// [rc4l] One of this tab's bars over a view and its content, which the drawing and the mouse both ask for so they cannot disagree.
@@ -6707,10 +6753,10 @@ public:
 		return BarBox( barX, SB_HOST_BAR_W, viewTop, viewBottom, viewBottom - viewTop, contentH, maxScroll, 8, 3 );
 	}
 
-	void DrawHostRegionScrollBar( int viewTop, int viewBottom, int contentH, int scroll,
+	void DrawHostRegionScrollBar( int viewTop, int viewBottom, int contentH, int maxScroll, const zx::ScrollGlide &glide,
 		int barX = SB_HOST_BAR_X )
 	{
-		DrawBar( RegionBarBox( viewTop, viewBottom, contentH, contentH - ( viewBottom - viewTop ), barX ), scroll,
+		DrawBar( RegionBarBox( viewTop, viewBottom, contentH, maxScroll, barX ), glide,
 			zx::SkinTint::ScrollHostTrack, zx::SkinTint::ScrollHostThumb );
 	}
 
@@ -6721,9 +6767,9 @@ public:
 	// the same currency. `contentH` and the view are in virtual pixels because that is what decides
 	// the size of the thumb, and the thumb has to be the one on screen.
 	bool RegionBarMouse( int type, int x, int y, int viewTop, int viewBottom, int contentH,
-		int maxScroll, int &scroll, bool &dragging, int barX = SB_HOST_BAR_X )
+		int maxScroll, int &scroll, zx::ScrollGlide &glide, bool &dragging, int barX = SB_HOST_BAR_X )
 	{
-		return zx::StepScrollBar( RegionBarBox( viewTop, viewBottom, contentH, maxScroll, barX ), zx::PointerEventOf( type ),
+		return glide.Mouse( RegionBarBox( viewTop, viewBottom, contentH, maxScroll, barX ), zx::PointerEventOf( type ),
 			x, y, scroll, dragging );
 	}
 
@@ -6735,7 +6781,7 @@ public:
 	bool HostListBarMouseEvent( int type, int x, int y )
 	{
 		return RegionBarMouse( type, x, y, SB_HOST_VIEW_TOP, SB_HOST_VIEW_BOTTOM, HostCatalogueH( ),
-			HostListMaxScroll( ), g_HostListScroll, g_DraggingHostListBar, SB_HOST_LBAR_X );
+			HostListMaxScroll( ), g_HostListScroll, g_HostListGlide, g_DraggingHostListBar, SB_HOST_LBAR_X );
 	}
 
 	// [rc4l] The two running-panel bars, answered in the order they are drawn. Returns true when one
@@ -6748,19 +6794,19 @@ public:
 		if ( !zx::HostIsActive( ) && !g_HostShowSettings )
 		{
 			return RegionBarMouse( type, x, y, SB_HOST_RTOP_TOP, HostDetailViewBottom( ),
-				HostDetailH( ), HostDetailMaxScroll( ), g_HostDetailScroll, g_DraggingHostDetailBar );
+				HostDetailH( ), HostDetailMaxScroll( ), g_HostDetailScroll, g_HostDetailGlide, g_DraggingHostDetailBar );
 		}
 
 		// The detail bar is asked first because it is drawn first. A held drag stays with whichever
 		// one took the press, which is the shared helper's own rule rather than one written here.
 		if ( RegionBarMouse( type, x, y, SB_HOST_RTOP_TOP, SB_HOST_RUN_TOP_BOT, HostDetailH( ),
-			HostDetailMaxScroll( ), g_HostDetailScroll, g_DraggingHostDetailBar ))
+			HostDetailMaxScroll( ), g_HostDetailScroll, g_HostDetailGlide, g_DraggingHostDetailBar ))
 		{
 			return true;
 		}
 
 		return RegionBarMouse( type, x, y, SB_HOST_RUN_BOT_TOP, SB_HOST_RTOP_BOTTOM, g_HostStatusH,
-			HostStatusMaxScroll( ), g_HostStatusScroll, g_DraggingHostStatusBar );
+			HostStatusMaxScroll( ), g_HostStatusScroll, g_HostStatusGlide, g_DraggingHostStatusBar );
 	}
 
 	// [rc4l] The port as typed, falling back to the default. Read by the reachability check before
@@ -6822,6 +6868,7 @@ public:
 	void HostSelectionChanged( )
 	{
 		g_HostDetailScroll = 0;
+		g_HostDetailGlide.Jump( );
 	}
 
 	void ClampHostDetailScroll( )
@@ -7038,17 +7085,20 @@ public:
 	// [rc4l] Both buttons now sit at the foot of the RIGHT column, in one row, drawn and hit-tested
 	// from the same SB_HOST_FOOT_* constants. See DrawHostFootButtons.
 
+	// [rc4l] Where the list being drawn has a row at `vy` now, in pixels.
+	int ShownRow( int vy )	{ return serverbrowser_ToScreenY( vy ) + screen->GetClip( ).shift; }
+
 	// Whether a row at `vy` is inside the viewport at all. A control scrolled out of sight must not
 	// be clickable -- that is the invisible-but-clickable bug this browser avoids everywhere else.
 	bool HostRowVisible( int vy, int vh )
 	{
-		return zx::RowIntersectsView( vy, vh, SB_HOST_VIEW_TOP, SB_HOST_VIEW_BOTTOM );
+		return zx::RowIntersectsView( ShownRow( vy ), ShownRow( vy + vh ) - ShownRow( vy ), serverbrowser_ToScreenY( SB_HOST_VIEW_TOP ), serverbrowser_ToScreenY( SB_HOST_VIEW_BOTTOM ));
 	}
 
 	// [rc4l] Whether a row is ENTIRELY inside the viewport, which a tooltip waits for.
 	bool HostRowFullyVisible( int vy, int vh )
 	{
-		return zx::RowFullyInView( vy, vh, SB_HOST_VIEW_TOP, SB_HOST_VIEW_BOTTOM );
+		return zx::RowFullyInView( ShownRow( vy ), ShownRow( vy + vh ) - ShownRow( vy ), serverbrowser_ToScreenY( SB_HOST_VIEW_TOP ), serverbrowser_ToScreenY( SB_HOST_VIEW_BOTTOM ));
 	}
 
 	// [rc4l] Whether the selected entry has any gameplay setting to show, which is what decides
@@ -7192,12 +7242,12 @@ public:
 	// [rc4l] Whether any of a detail row shows, and whether all of it does, which its controls and tooltips wait for.
 	bool HostDetailRowVisible( int vy, int vh )
 	{
-		return zx::RowIntersectsView( vy, vh, SB_HOST_RTOP_TOP, HostDetailViewBottom( ));
+		return zx::RowIntersectsView( ShownRow( vy ), ShownRow( vy + vh ) - ShownRow( vy ), serverbrowser_ToScreenY( SB_HOST_RTOP_TOP ), serverbrowser_ToScreenY( HostDetailViewBottom( )));
 	}
 
 	bool HostDetailRowWhole( int vy, int vh )
 	{
-		return zx::RowFullyInView( vy, vh, SB_HOST_RTOP_TOP, HostDetailViewBottom( ));
+		return zx::RowFullyInView( ShownRow( vy ), ShownRow( vy + vh ) - ShownRow( vy ), serverbrowser_ToScreenY( SB_HOST_RTOP_TOP ), serverbrowser_ToScreenY( HostDetailViewBottom( )));
 	}
 
 	//*************************************************************************
@@ -7472,7 +7522,7 @@ public:
 	{
 		return RegionBarMouse( type, x, y, SB_NEW_WADS_TOP, SB_NEW_WADS_BOTTOM,
 			static_cast<int>( NewRows( ).size( )) * SB_NEW_ROW_H, NewWadMaxScroll( ),
-			g_NewWadScroll, g_DraggingNewWadBar, SB_HOST_LBAR_X );
+			g_NewWadScroll, g_NewWadGlide, g_DraggingNewWadBar, SB_HOST_LBAR_X );
 	}
 
 	int NewOrderRowsVisible( )
@@ -7490,7 +7540,7 @@ public:
 	{
 		return RegionBarMouse( type, x, y, SB_NEW_ORDER_TOP, SB_NEW_ORDER_BOTTOM,
 			static_cast<int>( g_NewOrder.size( )) * SB_NEW_ROW_H, NewOrderMaxScroll( ),
-			g_NewOrderScroll, g_DraggingNewOrderBar, SB_HOST_BAR_X );
+			g_NewOrderScroll, g_NewOrderGlide, g_DraggingNewOrderBar, SB_HOST_BAR_X );
 	}
 
 	// Keep a selection on screen by moving the VIEW, never the selection. See the server list, which
@@ -9409,6 +9459,11 @@ public:
 		return g_NewFlagsScroll;
 	}
 
+	zx::ScrollGlide &BoxGlide( NewModal which )
+	{
+		return ( which == NewModal::Gameplay ) ? g_NewGameGlide : g_NewFlagsGlide;
+	}
+
 	int BoxMaxScroll( NewModal which )
 	{
 		int total = 0;
@@ -9990,9 +10045,10 @@ public:
 					NewMapMaxScroll( ) + 1 );
 			}
 
-			for ( int row = g_NewMapScroll;
-				( row < static_cast<int>( g_NewMaps.size( ))) && ( row < g_NewMapScroll + visible );
-				++row )
+			StepGlide( g_NewMapGlide, g_NewMapScroll, NewMapMaxScroll( ), SB_NEW_ROW_H, top, top + visible * SB_NEW_ROW_H, g_DraggingNewMapBar );
+			const zx::RowSpan rows = g_NewMapGlide.Rows( g_NewMapScroll, visible, static_cast<int>( g_NewMaps.size( )));
+			PushGlide( g_NewMapGlide, top, top + visible * SB_NEW_ROW_H );
+			for ( int row = rows.first; row < rows.end; ++row )
 			{
 				const int rowY = NewRowY( top, row, g_NewMapScroll );
 				const bool bSel = ( row == g_NewMapSel );
@@ -10017,9 +10073,10 @@ public:
 					( row + 1 == static_cast<int>( g_NewMaps.size( ))), false,
 					"X", !g_NewMaps[row].bIn, true, g_NewMaps[row].bIn );
 			}
+			PopClip( );
 
 			DrawHostRegionScrollBar( top, top + visible * SB_NEW_ROW_H,
-				static_cast<int>( g_NewMaps.size( )) * SB_NEW_ROW_H, g_NewMapScroll * SB_NEW_ROW_H,
+				static_cast<int>( g_NewMaps.size( )) * SB_NEW_ROW_H, NewMapMaxScroll( ), g_NewMapGlide,
 				NewBigBarX( ));
 		}
 
@@ -10088,7 +10145,7 @@ public:
 		// The bar first, through the shared helper every other list uses.
 		if ( RegionBarMouse( type, x, y, top, top + visible * SB_NEW_ROW_H,
 			static_cast<int>( g_NewMaps.size( )) * SB_NEW_ROW_H, NewMapMaxScroll( ),
-			g_NewMapScroll, g_DraggingNewMapBar, NewBigBarX( )))
+			g_NewMapScroll, g_NewMapGlide, g_DraggingNewMapBar, NewBigBarX( )))
 		{
 			return true;
 		}
@@ -10126,14 +10183,14 @@ public:
 			}
 		}
 
-		for ( int row = g_NewMapScroll;
-			( row < static_cast<int>( g_NewMaps.size( ))) && ( row < g_NewMapScroll + visible );
-			++row )
+		const int listY = PointerIn( g_NewMapGlide, y, top, top + visible * SB_NEW_ROW_H );
+		const zx::RowSpan rows = g_NewMapGlide.Rows( g_NewMapScroll, visible, static_cast<int>( g_NewMaps.size( )));
+		for ( int row = rows.first; row < rows.end; ++row )
 		{
 			const int rowY = NewRowY( top, row, g_NewMapScroll );
 
-			if (( y < serverbrowser_ToScreenY( rowY )) ||
-				( y >= serverbrowser_ToScreenY( rowY + SB_NEW_ROW_H )))
+			if (( listY < serverbrowser_ToScreenY( rowY )) ||
+				( listY >= serverbrowser_ToScreenY( rowY + SB_NEW_ROW_H )))
 			{
 				continue;
 			}
@@ -10146,7 +10203,7 @@ public:
 
 			g_NewMapHot = row;
 
-			const int button = OrderButtonAt( left, right, rowY, x, y );
+			const int button = OrderButtonAt( left, right, rowY, x, listY );
 			if ( button >= 0 )
 			{
 				g_NewMapBtnHot = row * 3 + button;
@@ -10365,15 +10422,17 @@ public:
 		// nothing would leave the orb pointing at a wad row underneath it.
 		FocusAnchor( zx::BrowserFocus::Host, NewBigContentLeft( ) - 8, NewBigContentTop( ));
 
+		StepGlide( BoxGlide( which ), scroll, BoxMaxScroll( which ), SB_NEW_PILL_ROW_H, top, top + visible * SB_NEW_PILL_ROW_H, g_DraggingNewBoxBar );
+		const zx::RowSpan rows = BoxGlide( which ).Rows( scroll, visible, totalRows );
+		PushGlide( BoxGlide( which ), top, top + visible * SB_NEW_PILL_ROW_H );
 		for ( size_t i = 0; i < items.size( ); ++i )
 		{
 			const BoxItem &item = items[i];
 
-			const int r = item.row - scroll;
-			if (( r < 0 ) || ( r >= visible ))
+			if (( item.row < rows.first ) || ( item.row >= rows.end ))
 				continue;
 
-			const int y = top + r * SB_NEW_PILL_ROW_H;
+			const int y = top + ( item.row - scroll ) * SB_NEW_PILL_ROW_H;
 
 			if ( g_NewBoxSel == static_cast<int>( i ))
 			{
@@ -10467,10 +10526,12 @@ public:
 			}
 		}
 
+		PopClip( );
+
 		if ( totalRows > visible )
 		{
 			DrawHostRegionScrollBar( top, top + visible * SB_NEW_PILL_ROW_H,
-				totalRows * SB_NEW_PILL_ROW_H, scroll * SB_NEW_PILL_ROW_H, NewBigBarX( ));
+				totalRows * SB_NEW_PILL_ROW_H, BoxMaxScroll( which ), BoxGlide( which ), NewBigBarX( ));
 		}
 
 		DrawFlagFooter( footFields );
@@ -10738,14 +10799,17 @@ public:
 					MAX( 1, totalRows - visibleRows + 1 ));
 			}
 
+			StepGlide( g_NewIwadGlide, g_NewIwadModalScroll, NewModalMaxScroll( ), SB_NEW_PILL_ROW_H, gridTop, gridTop + visibleRows * SB_NEW_PILL_ROW_H,
+				g_DraggingIwadBar );
+			const zx::RowSpan rows = g_NewIwadGlide.Rows( g_NewIwadModalScroll, visibleRows, totalRows );
+			PushGlide( g_NewIwadGlide, gridTop, gridTop + visibleRows * SB_NEW_PILL_ROW_H );
 			for ( size_t i = 0; i < placed.size( ); ++i )
 			{
-				const int row = placed[i].row - g_NewIwadModalScroll;
-				if (( row < 0 ) || ( row >= visibleRows ))
+				if (( placed[i].row < rows.first ) || ( placed[i].row >= rows.end ))
 					continue;
 
 				const int px = left + placed[i].x;
-				const int py = gridTop + row * SB_NEW_PILL_ROW_H;
+				const int py = gridTop + ( placed[i].row - g_NewIwadModalScroll ) * SB_NEW_PILL_ROW_H;
 
 				// [rc4l] The SAME pill the gameplay panel's MIX row is made of: green when chosen,
 				// with the halo and the lit dot. Shared rather than imitated, because two drawings
@@ -10761,6 +10825,7 @@ public:
 				if ( static_cast<int>( i ) == g_NewIwadModalSel )
 					FocusAnchor( zx::BrowserFocus::Host, px - 8, py + SB_NEW_PILL_H / 2 );
 			}
+			PopClip( );
 
 			// [rc4l] Only when there is something to scroll, and IN THIS BOX.
 			//
@@ -10770,7 +10835,7 @@ public:
 			if ( totalRows > visibleRows )
 			{
 				DrawHostRegionScrollBar( gridTop, gridTop + visibleRows * SB_NEW_PILL_ROW_H,
-					totalRows * SB_NEW_PILL_ROW_H, g_NewIwadModalScroll * SB_NEW_PILL_ROW_H,
+					totalRows * SB_NEW_PILL_ROW_H, NewModalMaxScroll( ), g_NewIwadGlide,
 					right - SB_NEW_MODAL_BAR_W + 2 );
 			}
 		}
@@ -10865,8 +10930,10 @@ public:
 				MAX( 1, static_cast<int>( rows.size( )) - visible + 1 ));
 		}
 
-		for ( int row = g_NewWadScroll;
-			row < static_cast<int>( rows.size( )) && row < g_NewWadScroll + visible; ++row )
+		StepGlide( g_NewWadGlide, g_NewWadScroll, NewWadMaxScroll( ), SB_NEW_ROW_H, SB_NEW_WADS_TOP, SB_NEW_WADS_BOTTOM, g_DraggingNewWadBar );
+		const zx::RowSpan span = g_NewWadGlide.Rows( g_NewWadScroll, visible, static_cast<int>( rows.size( )));
+		PushGlide( g_NewWadGlide, SB_NEW_WADS_TOP, SB_NEW_WADS_TOP + visible * SB_NEW_ROW_H );
+		for ( int row = span.first; row < span.end; ++row )
 		{
 			const int rowY = NewRowY( SB_NEW_WADS_TOP, row, g_NewWadScroll );
 			const zx::LibraryFile &file = files[rows[row].index];
@@ -10915,11 +10982,13 @@ public:
 				DTA_VirtualWidth, SB_VIRT_W, DTA_VirtualHeight, SB_VIRT_H, DTA_KeepRatio, true, TAG_DONE );
 		}
 
+		PopClip( );
+
 		// [rc4l] The bar, in the gutter the catalogue list's own bar uses, and only when there is
 		// something to scroll. On a collection of any size this list is the one thing on the screen
 		// that always overflows, so it is also the one that most needed saying how far down it is.
 		DrawHostRegionScrollBar( SB_NEW_WADS_TOP, SB_NEW_WADS_BOTTOM,
-			static_cast<int>( rows.size( )) * SB_NEW_ROW_H, g_NewWadScroll * SB_NEW_ROW_H,
+			static_cast<int>( rows.size( )) * SB_NEW_ROW_H, NewWadMaxScroll( ), g_NewWadGlide,
 			SB_HOST_LBAR_X );
 	}
 
@@ -11081,8 +11150,10 @@ public:
 				MAX( 1, static_cast<int>( g_NewOrder.size( )) - visible + 1 ));
 		}
 
-		for ( int row = g_NewOrderScroll;
-			row < static_cast<int>( g_NewOrder.size( )) && row < g_NewOrderScroll + visible; ++row )
+		StepGlide( g_NewOrderGlide, g_NewOrderScroll, NewOrderMaxScroll( ), SB_NEW_ROW_H, SB_NEW_ORDER_TOP, SB_NEW_ORDER_BOTTOM, g_DraggingNewOrderBar );
+		const zx::RowSpan span = g_NewOrderGlide.Rows( g_NewOrderScroll, visible, static_cast<int>( g_NewOrder.size( )));
+		PushGlide( g_NewOrderGlide, SB_NEW_ORDER_TOP, SB_NEW_ORDER_TOP + visible * SB_NEW_ROW_H );
+		for ( int row = span.first; row < span.end; ++row )
 		{
 			const int rowY = NewRowY( SB_NEW_ORDER_TOP, row, g_NewOrderScroll );
 			const bool bSel = ( row == g_NewOrderSel );
@@ -11119,10 +11190,12 @@ public:
 				( row == 0 ), ( row + 1 == static_cast<int>( g_NewOrder.size( ))), false );
 		}
 
+		PopClip( );
+
 		// Outside the rows, where the host panel's own right-column bars sit, so the buttons at the
 		// end of each row keep their full width.
 		DrawHostRegionScrollBar( SB_NEW_ORDER_TOP, SB_NEW_ORDER_BOTTOM,
-			static_cast<int>( g_NewOrder.size( )) * SB_NEW_ROW_H, g_NewOrderScroll * SB_NEW_ROW_H,
+			static_cast<int>( g_NewOrder.size( )) * SB_NEW_ROW_H, NewOrderMaxScroll( ), g_NewOrderGlide,
 			SB_HOST_BAR_X );
 	}
 
@@ -11760,17 +11833,15 @@ public:
 
 		g_CustomDetailScroll = zx::ClampScroll( g_CustomDetailScroll, maxScroll );
 
-		for ( size_t i = 0; i < lines.size( ); ++i )
+		const int shown = CustomDetailRowsShown( );
+		StepGlide( g_CustomDetailGlide, g_CustomDetailScroll, maxScroll, lineH, CustomDetailTop( ), CustomTextBottom( ), g_DraggingCustomDetailBar );
+		const zx::RowSpan span = g_CustomDetailGlide.Rows( g_CustomDetailScroll, shown, static_cast<int>( lines.size( )));
+		PushGlide( g_CustomDetailGlide, CustomDetailTop( ), CustomDetailTop( ) + shown * lineH );
+		for ( int i = span.first; i < span.end; ++i )
 		{
 			const DetailLine &line = lines[i];
 
-			const int y = CustomDetailTop( ) +
-				( static_cast<int>( i ) - g_CustomDetailScroll ) * lineH;
-
-			// The presets column's own rule about which rows are drawn, so a line never half
-			// appears at an edge.
-			if ( !zx::RowFullyInView( y, lineH, CustomDetailTop( ), CustomTextBottom( )))
-				continue;
+			const int y = CustomDetailTop( ) + ( i - g_CustomDetailScroll ) * lineH;
 
 			if ( line.kind == DetailLine::Blank )
 				continue;
@@ -11814,8 +11885,10 @@ public:
 			}
 		}
 
+		PopClip( );
+
 		DrawHostRegionScrollBar( CustomDetailTop( ), CustomTextBottom( ),
-			static_cast<int>( lines.size( )) * lineH, g_CustomDetailScroll * lineH, SB_HOST_BAR_X );
+			static_cast<int>( lines.size( )) * lineH, maxScroll, g_CustomDetailGlide, SB_HOST_BAR_X );
 
 		FString maps;
 		maps.Format( "MAPS  (%d)", static_cast<int>( chosen->maps.size( )));
@@ -11879,9 +11952,10 @@ public:
 		}
 		else
 		{
-			for ( int row = g_CustomMapsScroll;
-				( row < static_cast<int>( chosen->maps.size( ))) &&
-				( row < g_CustomMapsScroll + visible ); ++row )
+			StepGlide( g_CustomMapsGlide, g_CustomMapsScroll, maxScroll, SB_NEW_ROW_H, top, top + visible * SB_NEW_ROW_H, g_DraggingCustomMapsBar );
+			const zx::RowSpan span = g_CustomMapsGlide.Rows( g_CustomMapsScroll, visible, static_cast<int>( chosen->maps.size( )));
+			PushGlide( g_CustomMapsGlide, top, top + visible * SB_NEW_ROW_H );
+			for ( int row = span.first; row < span.end; ++row )
 			{
 				const int rowY = NewRowY( top, row, g_CustomMapsScroll );
 
@@ -11893,9 +11967,11 @@ public:
 				DrawNewRowText( left, rowY, ( row == 0 ) ? Ink( zx::SkinInk::Bright ) : Ink( zx::SkinInk::Normal ), line );
 			}
 
+			PopClip( );
+
 			DrawHostRegionScrollBar( top, top + visible * SB_NEW_ROW_H,
 				static_cast<int>( chosen->maps.size( )) * SB_NEW_ROW_H,
-				g_CustomMapsScroll * SB_NEW_ROW_H, NewBigBarX( ));
+				maxScroll, g_CustomMapsGlide, NewBigBarX( ));
 		}
 
 		if ( !chosen->maps.empty( ))
@@ -11928,7 +12004,7 @@ public:
 		const int visible = MAX( 1, ( NewBigButtonTop( ) - 8 - top ) / SB_NEW_ROW_H );
 
 		if ( RegionBarMouse( type, x, y, top, top + visible * SB_NEW_ROW_H,
-			lines * SB_NEW_ROW_H, MAX( 0, lines - visible ), g_CustomMapsScroll,
+			lines * SB_NEW_ROW_H, MAX( 0, lines - visible ), g_CustomMapsScroll, g_CustomMapsGlide,
 			g_DraggingCustomMapsBar, NewBigBarX( )))
 		{
 			return true;
@@ -12013,8 +12089,11 @@ public:
 				MAX( 1, static_cast<int>( rows.size( )) - visible + 1 ));
 		}
 
-		for ( int row = g_CustomScroll;
-			( row < static_cast<int>( rows.size( ))) && ( row < g_CustomScroll + visible ); ++row )
+		const int maxScroll = MAX( 0, static_cast<int>( rows.size( )) - visible );
+		StepGlide( g_CustomGlide, g_CustomScroll, maxScroll, SB_NEW_ROW_H, CustomListTop( ), CustomListBottom( ), g_DraggingCustomBar );
+		const zx::RowSpan span = g_CustomGlide.Rows( g_CustomScroll, visible, static_cast<int>( rows.size( )));
+		PushGlide( g_CustomGlide, CustomListTop( ), CustomListTop( ) + visible * SB_NEW_ROW_H );
+		for ( int row = span.first; row < span.end; ++row )
 		{
 			const zx::CustomEntry &entry = CustomEntries( )[rows[row]];
 
@@ -12054,8 +12133,10 @@ public:
 				bPending ? Ink( zx::SkinInk::Dim ) : ( missing.empty( ) ? Ink( zx::SkinInk::Dim ) : Ink( zx::SkinInk::Warn ) ), note );
 		}
 
+		PopClip( );
+
 		DrawHostRegionScrollBar( CustomListTop( ), CustomListBottom( ),
-			static_cast<int>( rows.size( )) * SB_NEW_ROW_H, g_CustomScroll * SB_NEW_ROW_H,
+			static_cast<int>( rows.size( )) * SB_NEW_ROW_H, maxScroll, g_CustomGlide,
 			SB_HOST_LBAR_X );
 
 		// What the selected one IS, in the column the PRESETS tab uses for the same question.
@@ -12168,7 +12249,7 @@ public:
 		if ( RegionBarMouse( type, x, y, CustomListTop( ), CustomListBottom( ),
 			static_cast<int>( rows.size( )) * SB_NEW_ROW_H,
 			MAX( 0, static_cast<int>( rows.size( )) - CustomRowsVisible( )),
-			g_CustomScroll, g_DraggingCustomBar, SB_HOST_LBAR_X ))
+			g_CustomScroll, g_CustomGlide, g_DraggingCustomBar, SB_HOST_LBAR_X ))
 		{
 			return true;
 		}
@@ -12181,7 +12262,7 @@ public:
 			if ( RegionBarMouse( type, x, y, CustomDetailTop( ), CustomTextBottom( ),
 				detailLines * CustomDetailLineH( ),
 				MAX( 0, detailLines - CustomDetailRowsShown( )),
-				g_CustomDetailScroll, g_DraggingCustomDetailBar, SB_HOST_BAR_X ))
+				g_CustomDetailScroll, g_CustomDetailGlide, g_DraggingCustomDetailBar, SB_HOST_BAR_X ))
 			{
 				return true;
 			}
@@ -12262,7 +12343,7 @@ public:
 
 		// The rows.
 		{
-			const int row = NewRowAt( y, CustomListTop( ), CustomListBottom( ), g_CustomScroll,
+			const int row = NewRowAt( g_CustomGlide, y, CustomListTop( ), CustomListBottom( ), g_CustomScroll,
 				static_cast<int>( rows.size( )));
 
 			if (( row >= 0 ) &&
@@ -12277,7 +12358,10 @@ public:
 
 					// A different preset is a different column of text, read from the top.
 					if ( row != g_CustomSel )
+					{
 						g_CustomDetailScroll = 0;
+						g_CustomDetailGlide.Jump( );
+					}
 
 					g_CustomSel = row;
 					g_CustomRevealSel = true;
@@ -12384,6 +12468,7 @@ public:
 					g_CustomSel = next;
 					g_CustomRevealSel = true;
 					g_CustomDetailScroll = 0;		// a different preset, read from the top
+					g_CustomDetailGlide.Jump( );
 				}
 				else if ( step < 0 )
 					g_CustomFocus = CustomFocus::Search;
@@ -12971,19 +13056,15 @@ public:
 
 	// Which row of a list a screen-space y lands on, or -1. One helper for all three, so a row can
 	// never be clickable somewhere other than where it was drawn.
-	int NewRowAt( int y, int top, int bottom, int scroll, int count )
+	int NewRowAt( const zx::ScrollGlide &glide, int y, int top, int bottom, int scroll, int count )
 	{
-		if (( y < serverbrowser_ToScreenY( top )) || ( y >= serverbrowser_ToScreenY( bottom )))
-			return -1;
-
-		for ( int row = scroll; row < count; ++row )
+		const int listY = PointerIn( glide, y, top, bottom );
+		const zx::RowSpan rows = glide.Rows( scroll, ( bottom - top ) / SB_NEW_ROW_H, count );
+		for ( int row = rows.first; row < rows.end; ++row )
 		{
 			const int rowY = NewRowY( top, row, scroll );
-			if ( rowY >= bottom )
-				break;
-
-			if (( y >= serverbrowser_ToScreenY( rowY )) &&
-				( y < serverbrowser_ToScreenY( rowY + SB_NEW_ROW_H )))
+			if (( listY >= serverbrowser_ToScreenY( rowY )) &&
+				( listY < serverbrowser_ToScreenY( rowY + SB_NEW_ROW_H )))
 			{
 				return row;
 			}
@@ -13035,7 +13116,7 @@ public:
 
 		return RegionBarMouse( type, x, y, gridTop, gridBottom,
 			zx::PillFlowRowCount( NewIwadPills( )) * SB_NEW_PILL_ROW_H, NewModalMaxScroll( ),
-			g_NewIwadModalScroll, g_DraggingIwadBar,
+			g_NewIwadModalScroll, g_NewIwadGlide, g_DraggingIwadBar,
 			NewModalContentRight( ) - SB_NEW_MODAL_BAR_W + 2 );
 	}
 
@@ -13104,7 +13185,7 @@ public:
 				// Back into the grid's own space -- offset from its left edge, and scrolled -- which
 				// is what the hit test was written against.
 				const int vx = serverbrowser_ToVirtualX( x ) - left;
-				const int vy = serverbrowser_ToVirtualY( y ) - gridTop
+				const int vy = serverbrowser_ToVirtualY( y - g_NewIwadGlide.Shift( )) - gridTop
 					+ g_NewIwadModalScroll * SB_NEW_PILL_ROW_H;
 
 				const int hit = zx::PillFlowHitTest( placed, SB_NEW_PILL_ROW_H, vx, vy );
@@ -13205,7 +13286,7 @@ public:
 		// The bar first: it sits in its own lane beside the content, and a click that scrolled AND
 		// pressed whatever was under it would be pressing at random.
 		if ( RegionBarMouse( type, x, y, top, top + visible * SB_NEW_PILL_ROW_H,
-			totalRows * SB_NEW_PILL_ROW_H, BoxMaxScroll( which ), BoxScroll( which ),
+			totalRows * SB_NEW_PILL_ROW_H, BoxMaxScroll( which ), BoxScroll( which ), BoxGlide( which ),
 			g_DraggingNewBoxBar, NewBigBarX( )))
 		{
 			return true;
@@ -13223,23 +13304,24 @@ public:
 
 		// The sliders, through the hosting panel's own handler -- the steps, the track and the drag
 		// are that control's behaviour rather than this box's.
-		if ( HostSliderMouseEvent( type, x, y ))
+		const int listY = PointerIn( BoxGlide( which ), y, top, top + visible * SB_NEW_PILL_ROW_H );
+		if ( HostSliderMouseEvent( type, x, listY ))
 			return true;
 
 		const int scroll = BoxScroll( which );
+		const zx::RowSpan rows = BoxGlide( which ).Rows( scroll, visible, totalRows );
 
 		for ( size_t i = 0; i < items.size( ); ++i )
 		{
 			const BoxItem &item = items[i];
 
-			const int r = item.row - scroll;
-			if (( r < 0 ) || ( r >= visible ))
+			if (( item.row < rows.first ) || ( item.row >= rows.end ))
 				continue;
 
-			const int iy = top + r * SB_NEW_PILL_ROW_H;
+			const int iy = top + ( item.row - scroll ) * SB_NEW_PILL_ROW_H;
 
-			if (( y < serverbrowser_ToScreenY( iy )) ||
-				( y >= serverbrowser_ToScreenY( iy + SB_NEW_PILL_H )))
+			if (( listY < serverbrowser_ToScreenY( iy )) ||
+				( listY >= serverbrowser_ToScreenY( iy + SB_NEW_PILL_H )))
 			{
 				continue;
 			}
@@ -13272,7 +13354,7 @@ public:
 					g_NewFlagEditing = -1;
 				}
 
-				if ( FieldMouse( type, x, y, SettingControlX( ), iy, SettingControlW( ),
+				if ( FieldMouse( type, x, listY, SettingControlX( ), iy, SettingControlW( ),
 					SB_NEW_PILL_H, SettingInput( item.setting ), SettingBox( item.setting ).box ))
 				{
 					return true;
@@ -13450,7 +13532,7 @@ public:
 			}
 
 			const std::vector<zx::LibraryRow> &rows = NewRows( );
-			const int wadRow = NewRowAt( y, SB_NEW_WADS_TOP, SB_NEW_WADS_BOTTOM, g_NewWadScroll,
+			const int wadRow = NewRowAt( g_NewWadGlide, y, SB_NEW_WADS_TOP, SB_NEW_WADS_BOTTOM, g_NewWadScroll,
 				static_cast<int>( rows.size( )));
 			if ( wadRow >= 0 )
 			{
@@ -13478,7 +13560,7 @@ public:
 
 		if ( bRightColumn )
 		{
-			const int orderRow = NewRowAt( y, SB_NEW_ORDER_TOP, SB_NEW_ORDER_BOTTOM, g_NewOrderScroll,
+			const int orderRow = NewRowAt( g_NewOrderGlide, y, SB_NEW_ORDER_TOP, SB_NEW_ORDER_BOTTOM, g_NewOrderScroll,
 				static_cast<int>( g_NewOrder.size( )));
 			if ( orderRow >= 0 )
 			{
@@ -13910,6 +13992,7 @@ public:
 				// the top rather than to whatever happened to land there.
 				g_CustomSel = 0;
 				g_CustomScroll = 0;
+				g_CustomGlide.Jump( );
 			}
 
 			g_CustomSearch = next;
@@ -14160,6 +14243,7 @@ public:
 					// list is a different file every keystroke.
 					g_NewWadSel = 0;
 					g_NewWadScroll = 0;
+					g_NewWadGlide.Jump( );
 					g_NewRowsValid = false;
 				}
 				else
@@ -14278,19 +14362,24 @@ public:
 		// long as you were hosting: you could not look at what else you might run without stopping
 		// what you were already running first. The list stays; only the column that was describing
 		// your selection now describes your server.
+		ClampHostListScroll( );
+		StepGlide( g_HostListGlide, g_HostListScroll, HostListMaxScroll( ), 1, SB_HOST_VIEW_TOP, SB_HOST_VIEW_BOTTOM, g_DraggingHostListBar );
 		if ( bLive || ( state == zx::HostState::Failed ))
 		{
+			PushGlide( g_HostListGlide, SB_HOST_VIEW_TOP, SB_HOST_VIEW_BOTTOM );
 			DrawHostCatalogue( SB_HOST_LIST_LEFT );
+			PopClip( );
 
 			// Top half: whatever is SELECTED, so the list is worth browsing. Clipped and scrolled on
 			// its own, exactly as on the form.
 			ClampHostDetailScroll( );
+			StepGlide( g_HostDetailGlide, g_HostDetailScroll, HostDetailMaxScroll( ), 1, SB_HOST_RTOP_TOP, HostDetailViewBottom( ), g_DraggingHostDetailBar );
 			PushClip( serverbrowser_ToScreenY( SB_HOST_RTOP_TOP ),
-				serverbrowser_ToScreenY( SB_HOST_RUN_TOP_BOT ));
+				serverbrowser_ToScreenY( SB_HOST_RUN_TOP_BOT ), g_HostDetailGlide.Shift( ));
 			DrawHostDetail( );
 			PopClip( );
 			DrawHostRegionScrollBar( SB_HOST_RTOP_TOP, SB_HOST_RUN_TOP_BOT,
-				HostDetailH( ), g_HostDetailScroll );
+				HostDetailH( ), HostDetailMaxScroll( ), g_HostDetailGlide );
 
 			// The seam, in the same faded rule the panel uses everywhere else.
 			DrawSeparatorSpan( SB_HOST_RUN_SPLIT, SB_HOST_RCOL_LEFT, SB_HOST_RCOL_RIGHT );
@@ -14299,7 +14388,8 @@ public:
 			// it is looking at next frame.
 			ClampHostStatusScroll( );
 
-			PushClip( serverbrowser_ToScreenY( SB_HOST_RUN_BOT_TOP ), serverbrowser_ToScreenY( SB_HOST_RTOP_BOTTOM ));
+			StepGlide( g_HostStatusGlide, g_HostStatusScroll, HostStatusMaxScroll( ), 1, SB_HOST_RUN_BOT_TOP, SB_HOST_RTOP_BOTTOM, g_DraggingHostStatusBar );
+			PushClip( serverbrowser_ToScreenY( SB_HOST_RUN_BOT_TOP ), serverbrowser_ToScreenY( SB_HOST_RTOP_BOTTOM ), g_HostStatusGlide.Shift( ));
 
 			const int statusTop = SB_HOST_RUN_BOT_TOP - g_HostStatusScroll;
 			const int endY = DrawHostStatus( SB_HOST_RCOL_LEFT, statusTop, state );
@@ -14308,7 +14398,7 @@ public:
 
 			g_HostStatusH = endY - statusTop;
 			DrawHostRegionScrollBar( SB_HOST_RUN_BOT_TOP, SB_HOST_RTOP_BOTTOM,
-				g_HostStatusH, g_HostStatusScroll );
+				g_HostStatusH, HostStatusMaxScroll( ), g_HostStatusGlide );
 
 			DrawHostFootButtons( );
 			return;
@@ -14344,7 +14434,7 @@ public:
 		// reintroduce it.
 		ClampHostScroll( );
 		PushClip( serverbrowser_ToScreenY( SB_HOST_VIEW_TOP ),
-			serverbrowser_ToScreenY( SB_HOST_VIEW_BOTTOM ));
+			serverbrowser_ToScreenY( SB_HOST_VIEW_BOTTOM ), g_HostListGlide.Shift( ));
 
 		DrawHostCatalogue( SB_HOST_LIST_LEFT );
 
@@ -14353,8 +14443,10 @@ public:
 		// [rc4l] The right column gets its OWN clip, ending above the remix row when there is one.
 		// It used to share the list's, which was fine while both columns ran to the same line; the
 		// remix row belongs to this column alone, and the list must not lose height to it.
-		PushClip( serverbrowser_ToScreenY( SB_HOST_VIEW_TOP ),
-			serverbrowser_ToScreenY( HostRightBottom( )));
+		StepGlide( g_HostFormGlide, g_HostScroll, HostMaxScroll( ), 1, SB_HOST_VIEW_TOP, HostRightBottom( ), false );
+		StepGlide( g_HostDetailGlide, g_HostDetailScroll, HostDetailMaxScroll( ), 1, SB_HOST_RTOP_TOP, HostDetailViewBottom( ), g_DraggingHostDetailBar );
+		PushClip( serverbrowser_ToScreenY( SB_HOST_VIEW_TOP ), serverbrowser_ToScreenY( HostRightBottom( )),
+			( g_HostShowSettings ? g_HostFormGlide : g_HostDetailGlide ).Shift( ));
 
 		// One face at a time. Both used to be on screen at once, each with its own bar, and the
 		// settings bled over the boundary because two regions in one clip cannot mask each other.
@@ -14395,7 +14487,7 @@ public:
 		// at all, so once the catalogue grew past a screenful there was nothing saying the list went
 		// on -- the wheel worked and gave no reason to try it.
 		DrawHostRegionScrollBar( SB_HOST_VIEW_TOP, SB_HOST_VIEW_BOTTOM, HostCatalogueH( ),
-			g_HostListScroll, SB_HOST_LBAR_X );
+			HostListMaxScroll( ), g_HostListGlide, SB_HOST_LBAR_X );
 
 		// [rc4l] The detail column's own bar. It had one only while a server was running, so for the
 		// panel a player actually reads before pressing anything there was nothing saying the column
@@ -14404,7 +14496,7 @@ public:
 		if ( !g_HostShowSettings && !zx::HostIsActive( ))
 		{
 			DrawHostRegionScrollBar( SB_HOST_RTOP_TOP, HostDetailViewBottom( ), HostDetailH( ),
-				g_HostDetailScroll );
+				HostDetailMaxScroll( ), g_HostDetailGlide );
 		}
 
 		DrawHostScrollBar( );
@@ -16088,7 +16180,7 @@ public:
 		screen->DrawText( UiFont( ), colour, x, y, code,
 			DTA_VirtualWidth, SB_VIRT_W, DTA_VirtualHeight, SB_VIRT_H, DTA_KeepRatio, true, TAG_DONE );
 
-		if ( zx::RowFullyInView( y, SB_HOST_LINE, SB_HOST_RUN_BOT_TOP, SB_HOST_RTOP_BOTTOM ))
+		if ( zx::RowFullyInView( ShownRow( y ), ShownRow( y + SB_HOST_LINE ) - ShownRow( y ), serverbrowser_ToScreenY( SB_HOST_RUN_BOT_TOP ), serverbrowser_ToScreenY( SB_HOST_RTOP_BOTTOM )))
 		{
 			// Only while the row is actually on screen. A tooltip for a line the mask is hiding is a
 			// hover target over something the player cannot see.
@@ -16268,6 +16360,7 @@ public:
 
 		const int entering = static_cast<int>( kind );
 		g_ScrollFirst = g_TabScroll[entering];
+		g_ListGlide.Jump( );
 		g_PickedServer = g_TabPicked[entering];
 		g_Selected = -1;
 
@@ -16811,14 +16904,16 @@ public:
 		g_WadListTop = y;
 		g_WadListBottom = y + rows * SB_DETAIL_LINE;
 		g_WadListRows = rows;
+		StepGlide( g_WadGlide, g_WadScroll, MAX( 0, total - rows ), SB_DETAIL_LINE, g_WadListTop, g_WadListBottom, g_DraggingWadBar );
 
 		const bool bScrolls = ( total > rows );
 		const int textW = SB_WADBAR_X + SB_WADBAR_W - x - ( bScrolls ? ( SB_WADBAR_W + 3 ) : 0 );
 
-		for ( int i = 0; ( i < rows ) && (( g_WadScroll + i ) < total ); i++ )
+		const zx::RowSpan span = g_WadGlide.Rows( g_WadScroll, rows, total );
+		PushGlide( g_WadGlide, g_WadListTop, g_WadListBottom );
+		for ( int entry = span.first; entry < span.end; entry++ )
 		{
-			const int entry = g_WadScroll + i;
-			const int lineY = y + i * SB_DETAIL_LINE;
+			const int lineY = y + ( entry - g_WadScroll ) * SB_DETAIL_LINE;
 
 			// The size first: it is fixed and short, so the name gets whatever is left rather than the
 			// other way round -- truncating "23mb" to save room in a filename helps nobody.
@@ -16867,8 +16962,10 @@ public:
 				DrawInPanel( Ink( zx::SkinInk::Dim ), x + UiFont( )->StringWidth( name ) + gap, lineY, size );
 		}
 
+		PopClip( );
+
 		if ( bScrolls )
-			DrawBar( WadBarBox( total ), g_WadScroll, zx::SkinTint::ScrollTrack, zx::SkinTint::ScrollThumb );
+			DrawBar( WadBarBox( total ), g_WadGlide, zx::SkinTint::ScrollTrack, zx::SkinTint::ScrollThumb );
 
 		return g_WadListBottom;
 	}
@@ -16919,14 +17016,16 @@ public:
 		g_PlayerListTop = y;
 		g_PlayerListBottom = y + rows * SB_DETAIL_LINE;
 		g_PlayerListRows = rows;
+		StepGlide( g_PlayerGlide, g_PlayerScroll, MAX( 0, total - rows ), SB_DETAIL_LINE, g_PlayerListTop, g_PlayerListBottom, g_DraggingPlayerBar );
 
 		const bool bScrolls = ( total > rows );
 		const int textW = SB_PLRBAR_X + SB_PLRBAR_W - x - ( bScrolls ? ( SB_PLRBAR_W + 3 ) : 0 );
 
-		for ( int i = 0; ( i < rows ) && (( g_PlayerScroll + i ) < total ); i++ )
+		const zx::RowSpan span = g_PlayerGlide.Rows( g_PlayerScroll, rows, total );
+		PushGlide( g_PlayerGlide, g_PlayerListTop, g_PlayerListBottom );
+		for ( int entry = span.first; entry < span.end; entry++ )
 		{
-			const int entry = g_PlayerScroll + i;
-			const int lineY = y + i * SB_DETAIL_LINE;
+			const int lineY = y + ( entry - g_PlayerScroll ) * SB_DETAIL_LINE;
 
 			const bool bBot = BROWSER_IsPlayerBot( lServer, entry );
 			const bool bSpec = ( BROWSER_GetPlayerSpectating( lServer, entry ) != 0 );
@@ -16988,8 +17087,10 @@ public:
 			}
 		}
 
+		PopClip( );
+
 		if ( bScrolls )
-			DrawBar( PlayerBarBox( total ), g_PlayerScroll, zx::SkinTint::ScrollTrack, zx::SkinTint::ScrollThumb );
+			DrawBar( PlayerBarBox( total ), g_PlayerGlide, zx::SkinTint::ScrollTrack, zx::SkinTint::ScrollThumb );
 
 		return g_PlayerListBottom;
 	}
@@ -17326,6 +17427,11 @@ public:
 		if ( g_Focus != owner )
 			return;
 
+		// [rc4l] A row still passing the edge of a moving list is not where the marker is going.
+		const zx::ClipRect &clip = screen->GetClip( );
+		if (( clip.shift != 0 ) && (( serverbrowser_ToScreenY( vcy ) < clip.top ) || ( serverbrowser_ToScreenY( vcy ) >= clip.bottom )))
+			return;
+
 		g_FocusGlowX = vcx;
 		g_FocusGlowY = vcy;
 		g_FocusGlowValid = true;
@@ -17588,7 +17694,7 @@ public:
 		// the bar that started it rather than by whichever one the pointer has wandered over.
 		if ( parts & zx::kPartDetail )
 		{
-			if ( zx::StepScrollBar( WadBarBox( static_cast<int>( g_DetailWads.Size( ))), zx::PointerEventOf( type ), x, y,
+			if ( g_WadGlide.Mouse( WadBarBox( static_cast<int>( g_DetailWads.Size( ))), zx::PointerEventOf( type ), x, y,
 				g_WadScroll, g_DraggingWadBar ))
 			{
 				return true;
@@ -17599,7 +17705,7 @@ public:
 			const int plrTotal = bHaveSel
 				? static_cast<int>( BROWSER_GetNumPlayers( g_SortedServers[g_Selected] )) : 0;
 
-			if ( zx::StepScrollBar( PlayerBarBox( plrTotal ), zx::PointerEventOf( type ), x, y, g_PlayerScroll,
+			if ( g_PlayerGlide.Mouse( PlayerBarBox( plrTotal ), zx::PointerEventOf( type ), x, y, g_PlayerScroll,
 				g_DraggingPlayerBar ))
 			{
 				return true;
@@ -17612,7 +17718,7 @@ public:
 		if ( parts & zx::kPartList )
 		{
 			// Moves the VIEW only. What is selected is none of the scrollbar's business.
-			if ( zx::StepScrollBar( ListBarBox( total ), zx::PointerEventOf( type ), x, y, g_ScrollFirst, g_DraggingScrollbar ))
+			if ( g_ListGlide.Mouse( ListBarBox( total ), zx::PointerEventOf( type ), x, y, g_ScrollFirst, g_DraggingScrollbar ))
 				return true;
 		}
 
@@ -17621,17 +17727,13 @@ public:
 
 		if (( parts & zx::kPartList ) && ( total > 0 ) && ( x >= left ) && ( x < right ))
 		{
-			for ( int slot = 0; slot < SB_VISIBLE_ROWS; ++slot )
+			const int listY = PointerIn( g_ListGlide, y, ListTop( ), ListBottom( ));
+			const zx::RowSpan rows = g_ListGlide.Rows( g_ScrollFirst, SB_VISIBLE_ROWS, total );
+			for ( int row = rows.first; row < rows.end; ++row )
 			{
-				const int vy = SB_FIRST_ROW_Y + slot * SB_ROW_HEIGHT;
-				const int top = serverbrowser_ToScreenY( vy - 2 );
-				const int bottom = serverbrowser_ToScreenY( vy - 2 + SB_ROW_HEIGHT );
-				if (( y < top ) || ( y >= bottom ))
+				const int vy = ListTop( ) + ( row - g_ScrollFirst ) * SB_ROW_HEIGHT;
+				if (( listY < serverbrowser_ToScreenY( vy )) || ( listY >= serverbrowser_ToScreenY( vy + SB_ROW_HEIGHT )))
 					continue;
-
-				const int row = zx::ComputeServerAtSlot( slot, SB_VISIBLE_ROWS, g_ScrollFirst, total );
-				if ( row < 0 )
-					break;					// an empty slot past the last server
 
 				// [rc4l] Hover marks the row and nothing more. Moving the SELECTION on hover meant
 				// dragging the pointer down the list rewrote the detail panel for every row on the
@@ -18323,6 +18425,7 @@ public:
 	{
 		serverbrowser_RebuildList( );
 		g_ScrollFirst = 0;
+		g_ListGlide.Jump( );
 		g_RevealSelection = true;
 	}
 

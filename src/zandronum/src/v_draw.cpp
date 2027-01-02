@@ -724,7 +724,7 @@ bool DCanvas::ParseDrawTextureTags (FTexture *img, double x, double y, DWORD tag
 	}
 	va_end (tags);
 
-	if (!ClipFill(parms->lclip, parms->uclip, parms->rclip, parms->dclip))
+	if (!zx::CutPictureToClip(Clip, Height, parms->lclip, parms->uclip, parms->rclip, parms->dclip))
 	{
 		return false;
 	}
@@ -734,6 +734,7 @@ bool DCanvas::ParseDrawTextureTags (FTexture *img, double x, double y, DWORD tag
 		VirtualToRealCoords(parms->x, parms->y, parms->destwidth, parms->destheight,
 			parms->virtWidth, parms->virtHeight, virtBottom, !parms->keepratio);
 	}
+	parms->y += Clip.shift;
 
 	if (parms->destwidth <= 0 || parms->destheight <= 0)
 	{
@@ -1158,7 +1159,17 @@ void DCanvas::Clear (int left, int top, int right, int bottom, int palcolor, uin
 	int x, y;
 	BYTE *dest;
 
-	if (left == right || top == bottom || !ClipFill (left, top, right, bottom))
+	if (left == right || top == bottom)
+	{
+		return;
+	}
+	// [rc4l] Before the clip, which Dim brings to it itself.
+	if (palcolor < 0 && APART(color) != 255)
+	{
+		Dim(color, APART(color)/255.f, left, top, right - left, bottom - top);
+		return;
+	}
+	if (!ClipFill (left, top, right, bottom))
 	{
 		return;
 	}
@@ -1177,12 +1188,6 @@ void DCanvas::Clear (int left, int top, int right, int bottom, int palcolor, uin
 
 	if (palcolor < 0)
 	{
-		if (APART(color) != 255)
-		{
-			Dim(color, APART(color)/255.f, left, top, right - left, bottom - top);
-			return;
-		}
-
 		palcolor = PalFromRGB(color);
 	}
 

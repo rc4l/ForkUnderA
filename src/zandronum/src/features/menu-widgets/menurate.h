@@ -13,6 +13,9 @@ void MenuTouched( );
 
 bool MenuInUse( );
 
+// [rc4l] The mouse is held down on the open menu.
+bool MenuPressed( );
+
 } // namespace zx
 
 #endif // ZX_MENU_MENURATE_H

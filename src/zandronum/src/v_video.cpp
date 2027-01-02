@@ -232,7 +232,9 @@ DCanvas *DCanvas::CanvasChain = NULL;
 ScreenClip::ScreenClip (int x, int y, int w, int h)
 	: Before (screen->GetClip ())
 {
-	screen->SetClip (zx::ComputeClipWithin (Before, zx::ComputeClipRect (x, y, w, h, screen->GetWidth (), screen->GetHeight ())));
+	zx::ClipRect clip = zx::ComputeClipRect (x, y + Before.shift, w, h, screen->GetWidth (), screen->GetHeight ());
+	clip.shift = Before.shift;
+	screen->SetClip (zx::ComputeClipWithin (Before, clip));
 }
 
 ScreenClip::~ScreenClip ()

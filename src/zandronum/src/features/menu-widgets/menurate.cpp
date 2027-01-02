@@ -29,4 +29,9 @@ bool MenuInUse( )
 	return g_Touched && ( menuactive != MENU_Off ) && ( DMenu::CurrentMenu != NULL ) && ComputeMenuInUse( I_MSTime( ), g_LastInput );
 }
 
+bool MenuPressed( )
+{
+	return ( DMenu::CurrentMenu != NULL ) && DMenu::CurrentMenu->HasCapture( );
+}
+
 } // namespace zx

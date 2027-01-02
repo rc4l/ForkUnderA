@@ -44,8 +44,8 @@ const joinedWithin = async (c, ms) => {
 // [MGOOOOOO] The two servers the HOST tab offers, the second in another wad.
 export const PRESETS = [{ id: "zxone", name: "Room One", wad: buildWadDownloadWad }, { id: "zxtwo", name: "Room Two", wad: buildUpdatedWad }];
 
-// [MGOOOOOO] The engine in a folder of its own with PRESETS in its catalogue and `files` beside it, linked rather than copied where that can be done.
-export function engineWithPresets(engine, files) {
+// [MGOOOOOO] The engine in a folder of its own with `presets` in its catalogue and `files` beside it, linked rather than copied where that can be done.
+export function engineWithPresets(engine, files, presets = PRESETS) {
   const dir = tempDir("hostfromgame-"), from = path.dirname(engine);
   const parts = fs.readdirSync(from).filter((f) => /\.(pk3|wad|dll|dylib)$|\.so(\.\d+)*$/i.test(f)).map((f) => path.join(from, f));
   for (const f of [engine, ...parts, ...files]) {
@@ -53,7 +53,7 @@ export function engineWithPresets(engine, files) {
     if (fs.existsSync(to)) continue;
     try { fs.linkSync(fs.realpathSync(f), to); } catch { fs.copyFileSync(f, to); }
   }
-  for (const { id, name, wad } of PRESETS) {
+  for (const { id, name, wad } of presets) {
     const lump = wad(), folder = path.join(dir, "catalogue", id), file = `${id}.wad`;
     fs.mkdirSync(folder, { recursive: true });
     fs.writeFileSync(path.join(dir, file), lump);
