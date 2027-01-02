@@ -110,16 +110,31 @@ const std::vector<std::string> &KnownIwadNames()
 
 bool IsKnownIwadName(const std::string &name)
 {
-	const std::string lower = LowerCopy(name);
-	const std::vector<std::string> &known = KnownIwadNames();
+	return ComputeNameIndex(KnownIwadNames(), name) >= 0;
+}
 
-	for (size_t i = 0; i < known.size(); ++i)
+int ComputeNameIndex(const std::vector<std::string> &names, const std::string &name)
+{
+	const std::string lower = LowerCopy(name);
+
+	for (size_t i = 0; i < names.size(); ++i)
 	{
-		if (lower == known[i])
-			return true;
+		if (lower == LowerCopy(names[i]))
+			return static_cast<int>(i);
 	}
 
-	return false;
+	return -1;
+}
+
+bool IsGameName(const std::string &name)
+{
+	const std::string ext = ExtensionOf(name);
+	return ext == "iwad" || ext == "ipk3" || ext == "ipk7";
+}
+
+bool IsWadName(const std::string &name)
+{
+	return ExtensionOf(name) == "wad";
 }
 
 std::string SearchFold(const std::string &text)
@@ -181,7 +196,7 @@ struct ByName
 } // namespace
 
 std::vector<LibraryRow> BuildLibraryRows(const std::vector<LibraryFile> &files,
-	const std::string &key)
+	const std::string &key, const std::vector<std::string> &games)
 {
 	// [rc4l] SORT, THEN MERGE NEIGHBOURS. Deduplicating by searching the rows built so far is
 	// quadratic, which at the twenty thousand files this is designed for is four hundred million
@@ -192,7 +207,7 @@ std::vector<LibraryRow> BuildLibraryRows(const std::vector<LibraryFile> &files,
 
 	for (size_t i = 0; i < files.size(); ++i)
 	{
-		if (LibraryMatches(files[i], key))
+		if (LibraryMatches(files[i], key) && ComputeNameIndex(games, files[i].name) < 0)
 			out.push_back(LibraryRow(i, 1));
 	}
 

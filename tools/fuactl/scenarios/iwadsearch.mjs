@@ -21,7 +21,7 @@ export function seenList(iwadinfo) {
   return [...names.matchAll(/"([^"]+)\.[^".]+"/g)].map((m) => m[1].toLowerCase()).join(";");
 }
 
-export const decoy = () => wad([{ name: "IWADINFO", data: "IWAD { Decoy = \"yes\" }" }]);
+export const decoy = () => wad([{ name: "IWADINFO", data: "IWAD { Game = \"Decoy\" }" }]);
 export const gameinfo = (name) => pk3([{ name: "GAMEINFO.txt", data: `IWAD = "${name}"\n` }]);
 
 // [Doruk-Aksoy] How each launch knows its IWAD, which config section lists the folder, how often it starts, and whether it has to open everything.

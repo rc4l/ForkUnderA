@@ -52,7 +52,9 @@
 #include "doomerrors.h"
 
 #include "features/iwad-startup/computation/iwadstartup_compute.h" // [rc4l] which IWAD starts, and whether to ask
+#include "features/iwad-startup/zx_gamefiles.h" // [rc4l] games under names of their own
 #include "features/wad-folders/zx_wadfolders.h" // [rc4l] the player's WAD folders
+#include "features/wad-library/computation/wadlibrary_compute.h" // [rc4l] IsGameName
 #include "features/config-import/zx_configimport.h" // [Doruk-Aksoy] the first launch's offer of another port's settings
 #include <cstddef>
 #include <cstring>
@@ -110,7 +112,8 @@ int FIWadManager::GetIWadInfo()
 {
 	for(unsigned i=0; i< mIWads.Size(); i++)
 	{
-		if (mLumpsFound[i] == (1 << mIWads[i].Lumps.Size()) - 1)
+		// [rc4l] A game a file declared may list no lumps, which any file at all would match.
+		if (mIWads[i].Lumps.Size() > 0 && mLumpsFound[i] == (1 << mIWads[i].Lumps.Size()) - 1)
 		{
 			return i;
 		}
@@ -192,7 +195,7 @@ void FIWadManager::ParseIWadInfo(const char *fn, const char *data, int datasize,
 						else if(sc.Compare("Extended")) iwad->flags |= GI_MENUHACK_EXTENDED;
 						else if(sc.Compare("Shorttex")) iwad->flags |= GI_COMPATSHORTTEX;
 						else if(sc.Compare("Stairs")) iwad->flags |= GI_COMPATSTAIRS;
-						else sc.ScriptError(NULL);
+						else if (result == NULL) sc.ScriptError(NULL);	// [rc4l] A file's own may have another port's.
 					}
 					while (sc.CheckString(","));
 				}
@@ -236,9 +239,17 @@ void FIWadManager::ParseIWadInfo(const char *fn, const char *data, int datasize,
 					sc.MustGetString();
 					iwad->Required = sc.String;
 				}
-				else
+				else if (result == NULL)
 				{
 					sc.ScriptError("Unknown keyword '%s'", sc.String);
+				}
+				else if (sc.CheckString("="))	// [rc4l] Another port's setting in a file's own IWADINFO is skipped, so its game still starts.
+				{
+					do
+					{
+						sc.MustGetString();
+					}
+					while (sc.CheckString(","));
 				}
 			}
 			if (iwad->MapInfo.IsEmpty())
@@ -332,6 +343,40 @@ void FIWadManager::ParseIWadInfos(const char *fn)
 // Scan the contents of an IWAD to determine which one it is
 //==========================================================================
 
+int FIWadManager::DeclareGame(const char *fn, const char *data, int datasize)
+{
+	int found = -1;
+
+	try
+	{
+		FIWADInfo declared;
+		ParseIWadInfo(fn, data, datasize, &declared);
+
+		// A block that named nothing is not a claim, and pushing it would grow an anonymous
+		// entry that the first file with any lump at all would match.
+		if (declared.Name.IsEmpty())
+			return -1;
+
+		// Already known by that name, so this is another copy of a game we can describe, which
+		// is the rule that stops a shelf full of one IWAD filling the picker with duplicates.
+		for (unsigned j = 0; j < mIWads.Size(); ++j)
+		{
+			if (mIWads[j].Name.CompareNoCase(declared.Name) == 0)
+				return (int)j;
+		}
+
+		found = (int)mIWads.Push(declared);
+	}
+	catch (CRecoverableError &err)
+	{
+		// A malformed declaration costs that file its claim and nothing else, where letting the
+		// error escape would stop the engine starting at all.
+		Printf(TEXTCOLOR_RED "%s: %s\nIgnoring its IWADINFO.\n", fn, err.GetMessage());
+	}
+
+	return found;
+}
+
 // [rc4l] Adapted from uzdoom@cdff5bdc08a2f4eac784f3984b18cd788e16be42 ("rewrite of the IWAD loading
 // mechanism"), which introduced FIWadManager::CheckIWADInfo so that a file carrying its own
 // IWADINFO says what it is instead of being guessed at from the lumps it happens to contain.
@@ -359,38 +404,7 @@ int FIWadManager::CheckIWADInfo(const char *fn)
 		if ((lmp->Namespace != ns_global) || stricmp(lmp->Name, "IWADINFO"))
 			continue;
 
-		try
-		{
-			FIWADInfo declared;
-			ParseIWadInfo(fn, (const char *)lmp->CacheLump(), lmp->LumpSize, &declared);
-
-			// A block that named nothing is not a claim, and pushing it would grow an anonymous
-			// entry that the first file with any lump at all would match.
-			if (declared.Name.IsEmpty())
-				break;
-
-			// Already known by that name, so this is another copy of a game we can describe, which
-			// is the rule that stops a shelf full of one IWAD filling the picker with duplicates.
-			for (unsigned j = 0; j < mIWads.Size(); ++j)
-			{
-				if (mIWads[j].Name.CompareNoCase(declared.Name) == 0)
-				{
-					found = (int)j;
-					break;
-				}
-			}
-
-			if (found < 0)
-				found = (int)mIWads.Push(declared);
-		}
-		catch (CRecoverableError &err)
-		{
-			// A malformed declaration costs that file its claim and nothing else, where letting the
-			// error escape would stop the engine starting at all.
-			Printf(TEXTCOLOR_RED "%s: %s\nIgnoring its IWADINFO.\n", fn, err.GetMessage());
-			found = -1;
-		}
-
+		found = DeclareGame(fn, (const char *)lmp->CacheLump(), lmp->LumpSize);
 		break;
 	}
 
@@ -512,8 +526,34 @@ bool FIWadManager::ScanIwadInto (const FString &path, WadStuff &found)
 		return false;
 	found.Path = path;
 	found.Name = mIWads[type].Name;
+	found.SaveName = ExtractFileBase (path);
 	found.Type = type;
 	return true;
+}
+
+int FIWadManager::ScanGameFile (const char *path)
+{
+	// [rc4l] One with a game's extension has to say what it is, as by its lumps any mod with a MAP01 would pass for a game.
+	return zx::IsGameName (path) ? CheckIWADInfo (path) : ScanIWAD (path);
+}
+
+void FIWadManager::CheckGameFiles (const std::vector<std::string> &folders, TArray<WadStuff> &wads)
+{
+	const std::vector<std::string> paths = zx::gamefiles::List (folders);
+	for (size_t i = 0; i < paths.size(); ++i)
+	{
+		WadStuff game;
+		game.Path = paths[i].c_str();
+		game.SaveName = ExtractFileBase (game.Path, true);
+		// [rc4l] The first of a name wins, as with the known ones.
+		bool have = false;
+		for (unsigned j = 0; j < wads.Size() && !have; ++j)
+			have = wads[j].Path.IsNotEmpty() && ExtractFileBase (wads[j].Path, true).CompareNoCase (game.SaveName) == 0;
+		if (have || (game.Type = ScanGameFile (game.Path)) < 0)
+			continue;
+		game.Name = mIWads[game.Type].Name;
+		wads.Push (game);
+	}
 }
 
 bool FIWadManager::FindOneIwad (const std::vector<int> &slots, const std::vector<std::string> &folders, const FString &mustBe, WadStuff &found)
@@ -557,8 +597,7 @@ int FIWadManager::CheckIWAD (const char *doomwaddir, WadStuff *wads, unsigned in
 	return numfound;
 }
 
-// [Doruk-Aksoy] Every folder an IWAD is looked for in, in order.
-static std::vector<std::string> IwadSearchFolders ()
+std::vector<std::string> FIWadManager::SearchFolders ()
 {
 	std::vector<std::string> folders;
 	if (GameConfig->SetSection ("IWADSearch.Directories"))
@@ -670,7 +709,7 @@ rescan:
 	// [Doruk-Aksoy] A path is opened as given, before the search folders are even listed.
 	WadStuff picked, companion;
 	bool pickfound = FindOneIwad (wanted, folders, "", picked);
-	const std::vector<std::string> searched = (pickfound && mIWads[picked.Type].Required.IsEmpty()) ? std::vector<std::string>() : IwadSearchFolders ();
+	const std::vector<std::string> searched = (pickfound && mIWads[picked.Type].Required.IsEmpty()) ? std::vector<std::string>() : SearchFolders ();
 	if (!pickfound)
 		pickfound = FindOneIwad (wanted, searched, "", picked);
 	if (pickfound && mIWads[picked.Type].Required.IsNotEmpty())
@@ -702,6 +741,7 @@ rescan:
 		for (i = 0; i < searched.size(); ++i)
 			CheckIWAD (searched[i].c_str(), &wads[0], wads.Size());
 		iwadparmfound = iwadparm != NULL && !wads[0].Path.IsEmpty();
+		CheckGameFiles (searched, wads);
 	}
 
 	// [rc4l] Scanning above can have grown both tables (a candidate file's IWADINFO declaring new
@@ -718,7 +758,7 @@ rescan:
 		memset(&foundwads[oldsize], 0, (foundwads.Size() - oldsize) * sizeof(foundwads[0]));
 	}
 
-	for (i = numwads = 0; i < mIWadNames.Size(); i++)
+	for (i = numwads = 0; i < wads.Size(); i++)
 	{
 		if (!wads[i].Path.IsEmpty())
 		{
@@ -726,7 +766,9 @@ rescan:
 			{
 				wads[numwads] = wads[i];
 			}
-			foundwads[wads[numwads].Type] = numwads + 1;
+			// [rc4l] The first of a game, so what another one needs is loaded from its known name before any other.
+			if (foundwads[wads[numwads].Type] == 0)
+				foundwads[wads[numwads].Type] = numwads + 1;
 			numwads++;
 		}
 	}
@@ -812,7 +854,7 @@ rescan:
 		for (i = 0; i < numwads; ++i)
 		{
 			zx::IwadStartupCandidate candidate;
-			candidate.base = ExtractFileBase (wads[i].Path).GetChars();
+			candidate.base = wads[i].SaveName.GetChars();
 			candidate.autoname = mIWads[wads[i].Type].Autoname.GetChars();
 			found.push_back(candidate);
 		}
@@ -832,8 +874,7 @@ rescan:
 		if (pickwad >= 0)
 		{
 			// The newly selected IWAD becomes the new default
-			FString basename = ExtractFileBase (wads[pickwad].Path);
-			defaultiwad = basename;
+			defaultiwad = wads[pickwad].SaveName;
 			fua_iwads_seen = zx::ComputeIwadSeenList(found).c_str();
 		}
 	}
@@ -908,5 +949,9 @@ bool FIWadManager::DoesDirectoryHaveIWADs( const char *pszPath )
 {
 	TArray<WadStuff> wads;
 	wads.Resize(mIWadNames.Size());
-	return ( CheckIWAD( pszPath, &wads[0], wads.Size() ) > 0 );
+	if ( CheckIWAD( pszPath, &wads[0], wads.Size() ) > 0 )
+		return true;
+	wads.Clear();
+	CheckGameFiles( std::vector<std::string>( 1, pszPath ), wads );
+	return ( wads.Size() > 0 );
 }

@@ -65,6 +65,10 @@ struct LibraryRow
 // thing this whole unit exists to avoid.
 bool IsLoadableWadName(const std::string &name);
 
+// [rc4l] An .iwad, .ipk3 or .ipk7, which is a game when it says so itself, and a plain .wad.
+bool IsGameName(const std::string &name);
+bool IsWadName(const std::string &name);
+
 // [rc4l] Files that are ours, or that belong to a different picker, and must never appear.
 //
 // The engine's own pk3s would load twice, and an IWAD is the OTHER list on this screen -- offering
@@ -103,8 +107,13 @@ bool LibraryFileLess(const LibraryFile &a, const LibraryFile &b);
 // Deduplication keeps the FIRST copy in scan order and counts the rest. Scan order is search-path
 // order, so the copy that wins here is the copy the engine's own name search would have found, and
 // the two cannot disagree about which file "map01.wad" means.
+//
+// Files named in `games` are left out, being in the IWAD list instead.
 std::vector<LibraryRow> BuildLibraryRows(const std::vector<LibraryFile> &files,
-	const std::string &key);
+	const std::string &key, const std::vector<std::string> &games = std::vector<std::string>());
+
+// [rc4l] Where `name` is in `names`, ignoring case, or -1.
+int ComputeNameIndex(const std::vector<std::string> &names, const std::string &name);
 
 // How many files a scan may take before it gives up, and how deep it may recurse.
 //
