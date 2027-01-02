@@ -1162,7 +1162,7 @@ static void WelcomeImport( HWND hDlg, bool browse )
 		if (( picked < 0 ) || ( (size_t)picked >= inis.size( ))) return;
 		path = inis[picked].path;
 	}
-	if ( zx::configimport::ImportAtStartup( path, note )) EndDialog( hDlg, zx::kIwadPickRescan );
+	if ( zx::configimport::ImportAtStartup( path, false, note )) EndDialog( hDlg, zx::kIwadPickRescan );
 	else SetDlgItemText( hDlg, IDC_WELCOME_IMPORTNOTE, note.c_str( ));
 }
 

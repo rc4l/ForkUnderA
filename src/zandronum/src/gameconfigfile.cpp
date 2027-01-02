@@ -67,7 +67,7 @@ extern HWND Window;
 #include "g_shared/pwo.h"
 #include "features/save-settings/computation/cvarsave_compute.h"   // [MobiusU9B] ComputeResetChangesCVar
 #include "features/config-migrate/computation/configmigrate_compute.h"   // [Doruk-Aksoy] Version-fua resets
-#include "features/config-import/zx_configimport.h"   // [Doruk-Aksoy] TakeStartupKeys
+#include "features/config-import/zx_configimport.h"   // [Doruk-Aksoy] IsCarriedConfig, MergeStartupKeys
 // [RC] For name cleaning
 #include "v_text.h"
 
@@ -98,7 +98,8 @@ FGameConfigFile::FGameConfigFile (FIWadManager *iwad_man)
 	EnableMergeOnWrite ();	// [Doruk-Aksoy] features/config-merge: a server and its client share this file, and neither undoes the other's settings.
 	pathname = GetConfigPath (true);
 	ChangePathName (pathname);
-	LoadConfigFile ();
+	if (!zx::configimport::IsCarriedConfig (pathname))
+		LoadConfigFile ();
 
 	// If zdoom.ini was read from the program directory, switch
 	// to the user directory now. If it was read from the user
@@ -515,16 +516,15 @@ void FGameConfigFile::DoKeySetup(const char *gamename)
 
 	C_SetDefaultBindings ();
 	bKeySetup = true;
-	// [Doruk-Aksoy] Keys imported on a first launch go over our defaults, as an import into a running game does.
-	const bool overDefaults = zx::configimport::TakeStartupKeys();
 
 	for (int i = 0; binders[i].label != NULL; ++i)
 	{
 		strncpy(subsection, binders[i].label, sublen);
+		zx::configimport::MergeStartupKeys(section, *binders[i].bindings);
 		if (SetSection(section))
 		{
 			FKeyBindings *bindings = binders[i].bindings;
-			if (!overDefaults) bindings->UnbindAll();
+			bindings->UnbindAll();
 			while (NextInSection(key, value))
 			{
 				bindings->DoBind(key, value);

@@ -127,7 +127,7 @@ test('a file is read for what it is, whatever its name, and anything else is ref
   const { settings } = await visit(fakeStores(), GVH);
   const got = await settings.read(file('settings.txt', ZAN));
   assert.deepEqual([got.name, got.from], ['settings.txt', 'zandronum']);
-  assert.match(got.text, /q=taunt/);
+  assert.equal(got.text, ZAN);
   assert.equal(await settings.read(file('skyrim.ini', '[Display]\niSize=3')), null);
   assert.equal(await settings.read({ name: 'big.wad', size: 1e9 }), null);
 });
@@ -198,8 +198,8 @@ test('while the engine runs, the file chosen waits for the next start and this o
 });
 
 test('the engine is given its settings, in place of the ones a restart held', () => {
-  assert.deepEqual(startArgs(['-iwad', 'doom2.wad']), ['-iwad', 'doom2.wad', '-config', PATH]);
-  assert.deepEqual(startArgs(['-config', '/ini/old.ini', '-iwad', 'doom2.wad']), ['-iwad', 'doom2.wad', '-config', PATH]);
+  assert.deepEqual(startArgs(['-iwad', 'doom2.wad']), ['-iwad', 'doom2.wad', '-config', PATH, '-fua_importconfig']);
+  assert.deepEqual(startArgs(['-config', '/ini/old.ini', '-fua_importconfig', '-iwad', 'doom2.wad']), ['-iwad', 'doom2.wad', '-config', PATH, '-fua_importconfig']);
 });
 
 test('a time reads by its day', () => {

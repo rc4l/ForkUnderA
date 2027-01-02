@@ -444,7 +444,7 @@ static int ImportThenRescan (size_t index)
 {
 	std::string note;
 	const std::string path = zx::configimport::StartupInis()[index].path;
-	if (!zx::configimport::ImportAtStartup (path, note))
+	if (!zx::configimport::ImportAtStartup (path, false, note))
 		fprintf (stderr, "%s\n", note.c_str());
 	return zx::kIwadPickRescan;
 }

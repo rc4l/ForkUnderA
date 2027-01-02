@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <cstdio>
 #include <cstdlib>
 
 #ifdef _WIN32
@@ -58,7 +59,9 @@ const char *const kReviewMenu = "FUAImportReview";
 const size_t kMenuLabelChars = 40;
 
 std::vector<FoundIni> g_startupInis;
-bool g_startupLooked = false, g_startupImported = false, g_startupKeys = false;
+bool g_startupLooked = false, g_startupImported = false;
+std::vector<std::string> g_startupKeys;
+std::string g_carriedPath;
 std::string g_startupNote;
 
 std::vector<FoundIni> g_listed;
@@ -144,18 +147,30 @@ bool LookUpSetting(const std::string &name, SettingInfo &info)
 	return true;
 }
 
+std::string FirstLine(const std::string &path)
+{
+	char line[256] = "";
+	if (FILE *file = fopen(path.c_str(), "r"))
+	{
+		if (fgets(line, sizeof(line), file) == NULL) line[0] = 0;
+		fclose(file);
+	}
+	return line;
+}
+
 // [Doruk-Aksoy] What importing the ini at `path` would do to the config as it stands, false with the reason in `problem`.
-bool MakePlan(const std::string &path, const char *game, bool untouched, ImportPlan &plan, std::string &problem)
+bool MakePlan(const std::string &path, const char *game, bool untouched, bool carried, ImportPlan &plan, std::string &problem)
 {
 	FConfigFile old(path.c_str());
 	const ConfigText text = old.ToConfigText();
-	const ImportSource source = ComputeImportSource(text, ComputePathFile(path));
+	const ImportSource source = ComputeImportSource(text, FirstLine(path), carried ? "" : ComputePathFile(path));
 	if (source.kind == SourceKind::Own) problem = "That is a " GAMENAME " ini already.";
 	else if (source.kind == SourceKind::Unknown) problem = "No other port's settings in that file.";
 	if (!problem.empty()) return false;
 
 	ImportOptions options;
 	options.includeUntouched = untouched;
+	options.carried = carried;
 #ifdef _WIN32
 	options.windows = true;
 #else
@@ -190,7 +205,7 @@ bool ImportNow(const std::string &path, bool untouched, std::string &note)
 		return false;
 	}
 	ImportPlan plan;
-	if (!MakePlan(path, gameinfo.ConfigName, untouched, plan, note)) return false;
+	if (!MakePlan(path, gameinfo.ConfigName, untouched, false, plan, note)) return false;
 
 	const std::string backup = ComputeBackupPath(GameConfig->GetPathName(), [](const std::string &file) { return FileExists(file.c_str()); });
 	if (!M_SaveDefaults(backup.c_str()))
@@ -242,7 +257,7 @@ void ShowReview()
 {
 	ImportPlan plan;
 	std::string problem;
-	if (!MakePlan(g_reviewPath, gameinfo.ConfigName, g_reviewUntouched, plan, problem))
+	if (!MakePlan(g_reviewPath, gameinfo.ConfigName, g_reviewUntouched, false, plan, problem))
 	{
 		Say(problem);
 		return;
@@ -315,25 +330,65 @@ bool StartupAsks()
 	return g_startupImported || !StartupInis().empty();
 }
 
-bool TakeStartupKeys()
+void MergeStartupKeys(const char *section, FKeyBindings &defaults)
 {
-	const bool taken = g_startupKeys;
-	g_startupKeys = false;
-	return taken;
+	const std::vector<std::string>::iterator brought = std::find(g_startupKeys.begin(), g_startupKeys.end(), section);
+	if (brought == g_startupKeys.end()) return;
+	g_startupKeys.erase(brought);
+
+	FConfigFile ours;
+	ours.SetSection("Keys", true);
+	defaults.ArchiveBindings(&ours);
+	const ConfigText config = GameConfig->ToConfigText();
+	for (const ConfigSectionText &keys : config)
+		if (keys.name == section)
+			GameConfig->SetSectionText(ConfigSectionText{ keys.name, ComputeMergedKeys(keys.entries, ours.ToConfigText()[0].entries) });
+}
+
+bool IsCarriedConfig(const char *path)
+{
+	if (!Args->CheckParm("-fua_importconfig")) return false;
+	const SourceKind kind = ComputeImportSource(FConfigFile(path).ToConfigText(), FirstLine(path), "").kind;
+	if (kind != SourceKind::Zandronum && kind != SourceKind::GZDoom) return false;
+	g_carriedPath = path;
+	return true;
+}
+
+void ImportCarriedConfig()
+{
+	if (!Args->CheckParm("-fua_importconfig")) return;
+	std::string note;
+	if (!g_carriedPath.empty())
+	{
+		if (!ImportAtStartup(g_carriedPath, true, note)) Printf("%s\n", note.c_str());
+		return;
+	}
+#ifndef _WIN32
+	for (ConfigSectionText &global : GameConfig->ToConfigText())
+	{
+		if (global.name != "GlobalSettings" || !ComputeMovedMouse(global)) continue;
+		GameConfig->SetSectionText(global);
+		GameConfig->DoGlobalSetup();
+	}
+#endif
 }
 
 const std::string &StartupNote() { return g_startupNote; }
 
-bool ImportAtStartup(const std::string &path, std::string &note)
+bool ImportAtStartup(const std::string &path, bool carried, std::string &note)
 {
 	ImportPlan plan;
-	if (!MakePlan(path, "Doom", false, plan, note)) return false;
+	// [Doruk-Aksoy] An ini carried here stands for the player's whole setup, defaults too.
+	if (!MakePlan(path, "Doom", carried, carried, plan, note)) return false;
+	// [Doruk-Aksoy] Key sections new to our config, which the key setup would take for all a player wants.
+	const ConfigText before = GameConfig->ToConfigText();
+	for (const ConfigSectionText &section : plan.sections)
+		if (std::none_of(before.begin(), before.end(), [&section](const ConfigSectionText &ours) { return ours.name == section.name; })) g_startupKeys.push_back(section.name);
 	WritePlan(plan);
 	GameConfig->DoGlobalSetup();
 	note = "Imported " + ComputeImportSummary(plan) + ".";
 	Printf("%s (%s)\n", note.c_str(), path.c_str());
 	g_startupImported = true;
-	g_startupKeys = true;
 	g_startupInis.clear();
 	g_startupNote = note;
 	return true;
