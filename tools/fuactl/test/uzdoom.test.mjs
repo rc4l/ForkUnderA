@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { uzdoomExe, uzdoomIni, pictureSizeFault, PARITY_SIZE, MATCHED_LIGHTING, MATCHED_FRAMING, MATCHED_FILTERING, matchedCvars, uzdoomCommandLine, logFileIn, runUzdoom, runUzdoomIn, newestPng, uzdoomScreenshot, uzdoomEntered, LOG_NAME, UZDOOM_BACKENDS, parityApis, parityUzdoomBackend, ourApiFault, OUR_API_NAMES } from "../src/uzdoom.mjs";
+import { uzdoomExe, uzdoomIni, pictureSizeFault, PARITY_SIZE, MATCHED_LIGHTING, MATCHED_FRAMING, MATCHED_FILTERING, matchedCvars, uzdoomCommandLine, logFileIn, runUzdoom, runUzdoomIn, runUzdoomBeside, runUzdoomBesideIn, runBesideUs, newestPng, uzdoomScreenshot, uzdoomEntered, LOG_NAME, UZDOOM_BACKENDS, parityApis, parityUzdoomBackend, ourApiFault, OUR_API_NAMES } from "../src/uzdoom.mjs";
 import { tempDir } from "../src/tempdir.mjs";
 
 test("the UZDoom to run is FUACTL_UZDOOM, else the Release build beside the repository", () => {
@@ -236,4 +236,25 @@ test("objparity holds our picture to UZDoom's by its mean and worst block", asyn
   assert.deepEqual(judgeObjPictures(same, moved), [`it differs from UZDoom's by 3.75 on average, past ${MAX_MEAN}`, `a block differs by 60.00, past ${MAX_BLOCK}`]);
   const dim = img((d) => d.fill(98));
   assert.deepEqual(judgeObjPictures(same, dim), [`it differs from UZDoom's by 2.00 on average, past ${MAX_MEAN}`]);
+});
+
+// [Doruk-Aksoy] A scenario's UZDoom runs with the suite's process free, so the scenarios beside it go on.
+test("UZDoom run beside others lets this process go on, tries again as the held run does, and gives the same log", async () => {
+  const f = fake(2);
+  let ticks = 0;
+  const beat = setInterval(() => ticks++, 5);
+  const run = async (...a) => { await new Promise((r) => setTimeout(r, 60)); f.run(...a); };
+  const got = await runUzdoomBesideIn({ exe: f.exe, map: "MAP01", chain: "quit", dir: f.dir, run });
+  clearInterval(beat);
+  assert.deepEqual(got, { log: "MAP01 - Test\nparity 1\n", dir: path.join(f.dir, "try2") });
+  assert.ok(ticks >= 5, `${ticks} beats while UZDoom ran`);
+  assert.equal(await runUzdoomBeside({ exe: f.exe, map: "MAP01", chain: "quit", dir: path.join(f.dir, "none"), run: async () => {}, tries: 1 }), "");
+  await assert.rejects(runUzdoomBeside({ exe: path.join(f.dir, "missing.exe"), chain: "quit", dir: f.dir }), /no UZDoom at/);
+});
+
+test("a program run beside us settles when it ends and when it cannot start", async () => {
+  const dir = tempDir("uzbeside-"), out = path.join(dir, "ran");
+  await runBesideUs(process.execPath, ["-e", `require("fs").writeFileSync(${JSON.stringify(out)}, "1")`], {});
+  assert.ok(fs.existsSync(out));
+  assert.equal((await runBesideUs(path.join(dir, "missing.exe"), [], {})).code, "ENOENT");
 });

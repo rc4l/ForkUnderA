@@ -1,7 +1,7 @@
 // BridgeClient: an RPC/event connection to a running engine's native bridge (loopback NDJSON v2).
 import net from "node:net";
 import { drainLines, frameRequest, classify } from "./proto.mjs";
-import { scaled, slowCvarScale, slowCvarsSet } from "./timeouts.mjs";
+import { answerTimeout, scaled, slowCvarScale, slowCvarsSet } from "./timeouts.mjs";
 
 // [rc4l] Why a connection got no hello: the engine took it but never greeted it, which an older bridge also did to every client but its first.
 export function helloTimeoutMessage(timeoutMs) {
@@ -79,8 +79,8 @@ export class BridgeClient {
   waitHello(timeoutMs = scaled(8000)) {
     if (this.hello) return Promise.resolve(this.hello);
     return new Promise((resolve, reject) => {
-      const to = setTimeout(() => reject(new Error(helloTimeoutMessage(timeoutMs))), timeoutMs);
-      this._helloWaiters.push((m) => { clearTimeout(to); resolve(m); });
+      const heard = answerTimeout(() => reject(new Error(helloTimeoutMessage(timeoutMs))), timeoutMs);
+      this._helloWaiters.push((m) => { heard(); resolve(m); });
     });
   }
 
@@ -90,10 +90,10 @@ export class BridgeClient {
     if (cmd === "console.exec") this.noteCvars(slowCvarsSet(args?.text));
     const id = this.nextId++;
     return new Promise((resolve, reject) => {
-      const to = setTimeout(() => { this.pending.delete(id); reject(new Error(rpcTimeoutMessage(cmd, timeoutMs))); }, timeoutMs);
+      const heard = answerTimeout(() => { this.pending.delete(id); reject(new Error(rpcTimeoutMessage(cmd, timeoutMs))); }, timeoutMs);
       this.pending.set(id, {
-        resolve: (r) => { clearTimeout(to); resolve(r); },
-        reject: (e) => { clearTimeout(to); reject(e); },
+        resolve: (r) => { heard(); resolve(r); },
+        reject: (e) => { heard(); reject(e); },
       });
       this.sock.write(frameRequest(id, cmd, args));
     });
@@ -102,10 +102,10 @@ export class BridgeClient {
   // Wait for a specific event once.
   waitEvent(name, timeoutMs = scaled(15000)) {
     return new Promise((resolve, reject) => {
-      const to = setTimeout(() => reject(new Error(`event timeout: ${name}`)), timeoutMs);
+      const heard = answerTimeout(() => reject(new Error(`event timeout: ${name}`)), timeoutMs);
       const h = (event, data) => {
         if (event === name) {
-          clearTimeout(to);
+          heard();
           this.eventHandlers = this.eventHandlers.filter((x) => x !== h);
           resolve(data);
         }

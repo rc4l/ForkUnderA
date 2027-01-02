@@ -10,6 +10,13 @@ export function scaled(ms, env = process.env) {
   return Math.round(ms * timeoutScale(env));
 }
 
+// [Doruk-Aksoy] Calls late() after ms with nothing heard, once what already reached this process's sockets is read, since a process held past the time runs its timers before reading them; returns what calls it off.
+export function answerTimeout(late, ms) {
+  let turn = null;
+  const timer = setTimeout(() => { turn = setImmediate(late); }, ms);
+  return () => { clearTimeout(timer); clearImmediate(turn); };
+}
+
 // [Doruk-Aksoy] Cvar values that leave an engine slow to answer, each with how far its waits stretch: the SPIR-V optimizer compiles every shader about 6 times slower, past 8 s on a busy machine.
 export const SLOW_CVARS = { fua_dg_spirv_optimize: { 1: 4 } };
 
