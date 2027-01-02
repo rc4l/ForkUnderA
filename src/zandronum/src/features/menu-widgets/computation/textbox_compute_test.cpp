@@ -91,6 +91,72 @@ TEST( TextCharAt, CountsFromTheCharacterTheBoxIsScrolledTo )
 	EXPECT_EQ( 0u, ComputeTextCharAt( std::vector<int>( ), 4, 12 ));
 }
 
+namespace
+{
+// [rc4l] A press and its release on one character.
+void Click( TextInput &in, TextBoxState &state, size_t at, int now )
+{
+	StepTextBoxMouse( in, state, PointerEvent::Press, true, at, now, false );
+	StepTextBoxMouse( in, state, PointerEvent::Release, true, at, now + 2, false );
+}
+} // namespace
+
+TEST( TextBoxMouse, AClickIntoTheBoxTakesEverythingAndTheNextPutsTheCaret )
+{
+	TextInput in( "one two", 0 );
+	TextBoxState state;
+	Click( in, state, 3, 100 );
+	EXPECT_EQ( "one two", SelectedText( in ));
+	EXPECT_FALSE( StepTextBoxMouse( in, state, PointerEvent::Move, false, 1, 103, false ));
+	EXPECT_EQ( "one two", SelectedText( in ));
+
+	Click( in, state, 3, 200 );
+	EXPECT_FALSE( HasSelection( in ));
+	EXPECT_EQ( 3u, in.caret );
+
+	// [rc4l] Once it has lost the keyboard, a click is the first again.
+	state.entered = false;
+	Click( in, state, 3, 300 );
+	EXPECT_EQ( "one two", SelectedText( in ));
+}
+
+TEST( TextBoxMouse, ADragFromTheFirstPressSelectsOnlyWhatItCrosses )
+{
+	TextInput in( "one two", 0 );
+	TextBoxState state;
+	StepTextBoxMouse( in, state, PointerEvent::Press, true, 0, 100, false );
+	StepTextBoxMouse( in, state, PointerEvent::Move, true, 3, 101, false );
+	StepTextBoxMouse( in, state, PointerEvent::Release, true, 3, 102, false );
+	EXPECT_EQ( "one", SelectedText( in ));
+}
+
+TEST( TextBoxMouse, ThreeInARowTakeEverythingAndAFourthStartsAgain )
+{
+	TextInput in( "one two", 0 );
+	TextBoxState state;
+	state.entered = true;
+	Click( in, state, 5, 100 );
+	EXPECT_FALSE( HasSelection( in ));
+	Click( in, state, 5, 108 );
+	EXPECT_EQ( "two", SelectedText( in ));
+	Click( in, state, 5, 116 );
+	EXPECT_EQ( "one two", SelectedText( in ));
+	Click( in, state, 5, 124 );
+	EXPECT_FALSE( HasSelection( in ));
+}
+
+TEST( TextBoxMouse, AClickThatOpensABoxCountsAsItsFirst )
+{
+	TextInput in( "one two", 0 );
+	TextBoxState state;
+	TakeWholeText( in, state, 100 );
+	EXPECT_EQ( "one two", SelectedText( in ));
+	Click( in, state, 1, 108 );
+	EXPECT_EQ( "one", SelectedText( in ));
+	Click( in, state, 1, 200 );
+	EXPECT_FALSE( HasSelection( in ));
+}
+
 TEST( TextBoxMouse, APressPutsTheCaretAndADragSelects )
 {
 	TextInput in( "one two", 0 );

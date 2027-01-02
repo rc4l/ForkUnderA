@@ -6,7 +6,7 @@ What every menu is built from: text boxes, scroll bars, lists that scroll, slide
 
 - `computation/textinput_compute`: a line of text with its caret and selection, and every edit to it.
 - `computation/textedit_compute`: what each key does (`EditText`): arrows and words, Home and End, Ctrl+A, copy, cut, paste, undo and redo. `computation/texthistory_compute` is the undo.
-- `computation/textbox_compute`: which part of a long text shows, where a click lands, and selecting with the mouse. `computation/doubleclick_compute` tells a double click.
+- `computation/textbox_compute`: which part of a long text shows, where a click lands, and selecting with the mouse. A click into a box takes all of its text and the next one puts the caret; two in a row take the word, three everything. `computation/doubleclick_compute` tells a double click on a list's row.
 - `textbox.h`/`.cpp`: draws a box and takes its events. `TextSurface` is what it is drawn on, so a menu keeps its own scale and colours.
 - `computation/codedtext_compute`: splits a text at its colour codes, so the player's name shows each code in grey and what follows in its colour (`TextBoxPlace::codes`).
 
@@ -22,7 +22,7 @@ What every menu is built from: text boxes, scroll bars, lists that scroll, slide
 
 ## Sliders and pictures
 
-- `computation/menuslider_compute`: where a slider's bar, knob and number go, what a typed number means, and the colours a red, green or blue bar shows.
+- `computation/menuslider_compute`: where a slider's bar, knob and number go, what a typed number means, and the colours a red, green or blue bar shows. Every slider plays its sound once a drag, when it is let go of.
 - `menu/colorpickermenu.cpp` and `menu/playermenu.cpp`: the two menus with those bars (`DrawColorSlider`).
 - `menupicture.h`/`.cpp`: draws sliders, boxes and the other `fua_` pictures in `wadsrc/static/graphics/`, which a mod replaces by name (`docs/modding/lumps/Menu_pictures.html`).
 

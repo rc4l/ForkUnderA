@@ -1584,6 +1584,7 @@ struct HostSliderRect
 static	TArray<HostSliderRect>	g_HostSliders;
 static	FString					g_HostSliderHot;		// id under the pointer, or empty
 static	FString					g_HostSliderDragging;	// id being dragged, or empty
+static	int						g_HostSliderFrom;		// [rc4l] its value when the drag began
 
 // [rc4l] One entry per ROW of the gameplay panel, in the order it draws, so the keyboard has
 // something to walk.
@@ -6003,6 +6004,7 @@ public:
 			if (( type == MOUSE_Click ) && bOnTrack )
 			{
 				g_HostSliderDragging = s.id.c_str( );
+				g_HostSliderFrom = s.value;
 				FocusHostGameplayRow( true, s.id );
 			}
 
@@ -6022,13 +6024,15 @@ public:
 			const int now = clamp( s.min + steps, s.min, s.max );
 
 			if ( now != s.value )
-			{
 				HostSliderSet( s.id, now );
-				zx::PlaySkinSound( zx::SkinSound::Move );
-			}
 
 			if ( type == MOUSE_Release )
+			{
+				// [rc4l] Once a drag, when it is let go of.
+				if ( now != g_HostSliderFrom )
+					zx::PlaySkinSound( zx::SkinSound::Move );
 				g_HostSliderDragging = "";
+			}
 
 			return true;
 		}

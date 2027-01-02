@@ -200,7 +200,7 @@ bool FPlayerNameBox::MenuEvent(int mkey, bool fromcontroller)
 	return mkey == MKEY_Abort;
 }
 
-// [rc4l] A press puts the caret where it lands, and may go on to select.
+// [rc4l] A click takes the whole name, and a press may go on to select a part.
 bool FPlayerNameBox::MouseEvent(int type, int x, int y)
 {
 	if (type == DMenu::MOUSE_Click && mSurface != NULL)
@@ -507,6 +507,7 @@ bool FSliderItem::MouseEvent(int type, int x, int y)
 	if (type == DMenu::MOUSE_Click)
 	{
 		if (x < slide_left || x >= slide_right) return true;
+		mDragFrom = mSelection;
 	}
 
 	x = clamp(x, slide_left, slide_right);
@@ -517,9 +518,10 @@ bool FSliderItem::MouseEvent(int type, int x, int y)
 		v = mMinrange + int(at * (mMaxrange - mMinrange) + 0.5);
 	}
 	v = zx::slidermousestep::ComputeSliderMouseValueInt(v, mMinrange, mMaxrange, mMouseStep);	// [rc4l]
-	if (v != mSelection)
+	mSelection = v;
+	// [rc4l] Once a drag, when it is let go of.
+	if (type == DMenu::MOUSE_Release && mSelection != mDragFrom)
 	{
-		mSelection = v;
 		S_Sound (CHAN_VOICE | CHAN_UI, "menu/change", snd_menuvolume, ATTN_NONE);
 	}
 	if (type == DMenu::MOUSE_Click)

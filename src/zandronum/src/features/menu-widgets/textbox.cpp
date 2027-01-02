@@ -100,6 +100,7 @@ void DrawTextBox( const TextSurface &surface, const TextBoxPlace &place, const T
 	const std::vector<int> edges = EdgesOf( place.font, text );
 	const TextBoxView view = ComputeTextBoxView( edges, in, state.first, place.room );
 	state.first = view.first;
+	state.entered = state.entered && focused;
 	const TextBand band = ComputeTextBand( place.textY, place.font->GetHeight( ), place.y, place.h );
 
 	if ( place.selection && ( view.selectionRight > view.selectionLeft ))
@@ -150,7 +151,9 @@ FieldKey EditTextEvent( TextInput &in, TextBoxState &state, const event_t *ev, c
 	key.shift = (( ev->data3 & GKM_SHIFT ) != 0 );
 
 	SystemClipboard clipboard;
-	return EditText( in, state.history, key, rules, clipboard );
+	const FieldKey did = EditText( in, state.history, key, rules, clipboard );
+	state.entered = state.entered || ( did == FieldKey::Handled );
+	return did;
 }
 
 PointerEvent PointerEventOf( int type )

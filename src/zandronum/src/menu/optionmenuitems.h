@@ -584,6 +584,7 @@ class FOptionMenuSliderBase : public FOptionMenuItem
 	bool mDeferApply;
 	bool mDragging;
 	double mPendingValue;
+	double mDragFrom = 0;
 
 public:
 	// [TP] Now takes menu as well
@@ -740,6 +741,7 @@ public:
 		if (type == DMenu::MOUSE_Click)
 		{
 			if (x < mDrawX || x >= mDrawX + mPlace.length * CleanXfac_1) return true;
+			mDragFrom = GetSliderValue();
 		}
 
 		double v = mMin + BarFractionAt(x - mDrawX, mPlace.length) * (mMax - mMin);
@@ -759,7 +761,11 @@ public:
 			if (v != GetSliderValue())
 			{
 				SetSliderValue(v);
-				//S_Sound (CHAN_VOICE | CHAN_UI, "menu/change", snd_menuvolume, ATTN_NONE);
+			}
+			// [rc4l] Once a drag, when it is let go of.
+			if (type == DMenu::MOUSE_Release && GetSliderValue() != mDragFrom)
+			{
+				S_Sound (CHAN_VOICE | CHAN_UI, "menu/change", snd_menuvolume, ATTN_NONE);
 			}
 		}
 
@@ -1215,6 +1221,13 @@ public:
 		}
 
 		return FOptionMenuItem::MenuEvent( mkey, fromcontroller );
+	}
+
+	bool MouseEvent ( int type, int x, int y ) override
+	{
+		const bool used = FOptionMenuFieldBase::MouseEvent( type, x, y );
+		DTextEnterMenu::TakeWhole( mEditName );
+		return used;
 	}
 
 private:

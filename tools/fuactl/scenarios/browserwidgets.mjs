@@ -37,6 +37,7 @@ export const STEPS = [
   { do: { drag: [1.1, -0.1], type: "K" }, reads: "K" },
   { do: { type: "mno", keys: ["shift+left", "shift+left"], then: "P" }, reads: "KmP" },
   { do: { click: 0.01, type: "J" }, reads: "JKmP" },
+  { do: { times: 3, double: 0.5, type: "all" }, reads: "all" },
   { do: { keys: ["ctrl+a", "backspace"], type: LONG }, ends: LONG.slice(-6) },
   { do: { keys: ["home"] }, starts: LONG.slice(0, 6) },
 ];
@@ -85,7 +86,7 @@ export function judgeBrowserWidgetsFrom(label, faults) {
 
 async function runStep(c, { do: act }) {
   const at = async (share) => { const t = searchText((await readMenu(c)).texts); return { x: Math.round(t.x + t.w * share), y: t.y + 4 }; };
-  if (act.double !== undefined) { const p = await at(act.double); await click(c, p.x, p.y); await click(c, p.x, p.y); }
+  if (act.double !== undefined) { await cap.sleep(700); const p = await at(act.double); for (let i = 0; i < (act.times ?? 2); i++) await click(c, p.x, p.y); }
   if (act.drag) { const a = await at(act.drag[0]), b = await at(act.drag[1]); await drag(c, a.x, a.y, b.x, b.y); }
   // [rc4l] A wait first, so the click is not the second half of a double.
   if (act.click !== undefined) { await cap.sleep(700); const p = await at(act.click); await click(c, p.x, p.y); }
