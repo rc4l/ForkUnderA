@@ -1152,6 +1152,14 @@ fixedvec3 portals_PosInGroup (const AActor *actor, int group);
 fixedvec3 portals_PosRelative (const AActor *actor, const AActor *other);
 fixedvec3 portals_PosRelative (const AActor *actor, const sector_t *sec);
 fixedvec3 portals_PosRelative (const AActor *actor, const line_t *line);
+bool portals_Intersects (const AActor *actor, const AActor *other);
+template<class Seer>
+FUA_NOINLINE void portals_PlaceSeen (const AActor *actor, const Seer *other, fixed_t &ax, fixed_t &ay)
+{
+	const fixedvec3 at = portals_PosRelative (actor, other);
+	ax = at.x;
+	ay = at.y;
+}
 
 // Map Object definition.
 class AActor : public DThinker
@@ -1373,13 +1381,8 @@ public:
 
 	bool intersects(AActor *other) const
 	{
+		if (portalGroupsActive) return portals_Intersects (this, other);	// [Doruk-Aksoy] features/portals, kept out of line so callers still take this in
 		fixed_t blockdist = radius + other->radius;
-		// [Doruk-Aksoy] features/portals: PosRelative, its z left unread in a test every move makes.
-		if (portalGroupsActive)
-		{
-			const fixedvec3 o = portals_PosRelative (other, this);
-			return abs(x - o.x) < blockdist && abs(y - o.y) < blockdist;
-		}
 		return ( abs(x - other->x) < blockdist && abs(y - other->y) < blockdist);
 	}
 
@@ -1704,7 +1707,7 @@ public:
 	void LinkToWorld (bool buggy=false);
 	void LinkToWorld (sector_t *sector);
 	void UnlinkFromWorld ();
-	void LinkToBlocks (fixed_t atx, fixed_t aty, fixed_t linkradius, int group, bool elsewhere, FBlockNode **&alink);	// [Doruk-Aksoy] features/portals
+	template<bool kGroups> void LinkToBlocks (fixed_t atx, fixed_t aty, fixed_t linkradius, int group, bool elsewhere, FBlockNode **&alink);	// [Doruk-Aksoy] features/portals
 	void LinkToGroups (fixed_t linkradius, FBlockNode **&alink);
 	void RelinkInPlace ();		// [Doruk-Aksoy] features/relink-in-place: what unlinking and linking again where the last link was would do
 	// [ZandroX] Change radius/height at runtime (relinks to the world so blockmap
@@ -1729,11 +1732,18 @@ public:
 	// [Doruk-Aksoy] uzdoom CheckPortalTransition: past a linked ceiling or floor, moved into the space beyond; `linked` when it is in the world's lists now.
 	void CheckPortalTransition (bool linked) { if (g_linkedPlanes) ThroughLinkedPlane (linked); }
 	void ThroughLinkedPlane (bool linked);
-	// [Doruk-Aksoy] The distance, angle and offset to another actor, each through PosRelative.
-	fixed_t AproxDistance (const AActor *other) const { const fixedvec3 o = other->PosRelative (this); return P_AproxDistance (x - o.x, y - o.y); }
+	// [Doruk-Aksoy] PosRelative's x and y for what runs most, by reference since MSVC checks the stack of every function with a fixedvec2 or fixedvec3 on it.
+	template<class Seer>
+	void PlaceSeen (const Seer *other, fixed_t &ax, fixed_t &ay) const
+	{
+		ax = x;
+		ay = y;
+		if (portalGroupsActive) portals_PlaceSeen (this, other, ax, ay);
+	}
+	// [Doruk-Aksoy] The distance, angle and offset to another actor, each as PosRelative places it.
+	fixed_t AproxDistance (const AActor *other) const { fixed_t ox, oy; other->PlaceSeen (this, ox, oy); return P_AproxDistance (x - ox, y - oy); }
 	fixed_t AproxDistance3D (const AActor *other) const { return P_AproxDistance (AproxDistance (other), z - other->PosRelative (this).z); }
-	angle_t AngleTo (const AActor *other) const { const fixedvec3 o = other->PosRelative (this); return R_PointToAngle2 (x, y, o.x, o.y); }
-	angle_t AngleTo (const AActor *other, fixed_t oxofs, fixed_t oyofs) const { const fixedvec3 o = other->PosRelative (this); return R_PointToAngle2 (x, y, o.x + oxofs, o.y + oyofs); }
+	angle_t AngleTo (const AActor *other, fixed_t oxofs = 0, fixed_t oyofs = 0) const { fixed_t ox, oy; other->PlaceSeen (this, ox, oy); return R_PointToAngle2 (x, y, ox + oxofs, oy + oyofs); }
 	fixedvec2 Vec2To (const AActor *other) const { const fixedvec3 o = other->PosRelative (this); fixedvec2 ret = { o.x - x, o.y - y }; return ret; }
 	fixedvec3 Vec3To (const AActor *other) const { const fixedvec3 o = other->PosRelative (this); fixedvec3 ret = { o.x - x, o.y - y, o.z - z }; return ret; }
 	virtual void SetOrigin (fixed_t x, fixed_t y, fixed_t z);

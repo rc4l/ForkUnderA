@@ -344,7 +344,9 @@ struct FLineOpening
 	bool			abovemidtex;
 	struct F3DFloor	*topffloor;		// [Doruk-Aksoy] features/destructible: the 3D floor bounding the opening, as UZDoom's
 	struct F3DFloor	*bottomffloor;
-	fixed_t			sidefloor[2];	// [Doruk-Aksoy] features/portals: each side's floor through its linked ones, set for a line beside a linked plane
+	// [Doruk-Aksoy] features/portals: each side's floor through its linked ones, set for a line beside a linked plane; no array, for which MSVC would check every user's stack.
+	fixed_t			frontlow, backlow;
+	fixed_t			&SideFloor(int back) { return back ? backlow : frontlow; }
 	bool			lowfloorthroughportal;	// [Doruk-Aksoy] uzdoom's: the lower floor lies past a linked one
 };
 

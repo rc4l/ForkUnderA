@@ -99,6 +99,25 @@ fixedvec3 portals_PosRelative(const AActor *actor, const line_t *line)
 	return portals_PosInGroup(actor, line->frontsector->PortalGroup);
 }
 
+bool portals_Intersects(const AActor *actor, const AActor *other)
+{
+	const fixedvec3 at = portals_PosRelative(other, actor);
+	const fixed_t blockdist = actor->radius + other->radius;
+	return abs(actor->x - at.x) < blockdist && abs(actor->y - at.y) < blockdist;
+}
+
+FUA_NOINLINE bool portals_LinkedNear(const sector_t *sec, fixed_t x, fixed_t y, fixed_t radius)
+{
+	return P_HasOpenPlane(sec) || P_PortalsRound(x, y, radius, true);
+}
+
+FUA_NOINLINE void portals_ToSeen(const sector_t *sec, const line_t *line, fixed_t &x, fixed_t &y)
+{
+	const fixedvec2 at = P_SeenFrom(sec, line, x, y);
+	x = at.x;
+	y = at.y;
+}
+
 void portals_Displace(AActor *actor, fixed_t dx, fixed_t dy)
 {
 	actor->x += dx;
@@ -629,13 +648,13 @@ void P_OpenLinkedPlanes(FLineOpening &open, const line_t *line, fixed_t x, fixed
 	fixed_t *const ceilings[2] = { &frontCeiling, &backCeiling }, *const floors[2] = { &frontFloor, &backFloor };
 	for (int i = 0; i < 2; i++)
 	{
-		open.sidefloor[i] = *floors[i];
+		open.SideFloor(i) = *floors[i];
 		if (flags & FFCF_NOPORTALS) continue;
 		if (!sides[i]->PortalBlocksMovement(sector_t::ceiling)) *ceilings[i] = LINEOPEN_MAX;
 		if (sides[i]->PortalBlocksMovement(sector_t::floor)) continue;
 		*floors[i] = LINEOPEN_MIN;
 		// [Doruk-Aksoy] UZDoom means this but tests for the wrong number, so its monsters never step beside a linked floor.
-		open.sidefloor[i] = (flags & FFCF_NODROPOFF) ? LINEOPEN_MIN : portals_FloorPast(sides[i], x, y);
+		open.SideFloor(i) = (flags & FFCF_NODROPOFF) ? LINEOPEN_MIN : portals_FloorPast(sides[i], x, y);
 	}
 }
 

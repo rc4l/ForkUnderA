@@ -113,6 +113,7 @@ class SightCheck
 	int P_SightBlockLinesIterator (int x, int y);
 	bool P_SightTraverseIntercepts ();
 	void NotePlanePortals (const line_t *li, fixed_t frac, int frontflag) const;
+	void NoteLinkedLine (const FLinePortal &portal, fixed_t frac) const;
 
 public:
 	bool P_SightPathTraverse (fixed_t x1, fixed_t y1, fixed_t x2, fixed_t y2);
@@ -223,8 +224,7 @@ bool SightCheck<kLinked>::PTR_SightTraverse (intercept_t *in)
 	}
 	if (linkedline)
 	{
-		const SightTask past = { in->frac, topslope, bottomslope, portaldir, lport->mDestination->frontsector->PortalGroup };
-		sightTasks.Push (past);
+		NoteLinkedLine (*lport, in->frac);
 		return false;
 	}
 
@@ -400,9 +400,17 @@ bool SightCheck<kLinked>::LineBlocksSight (const line_t *ld) const
 	return false;
 }
 
+// [Doruk-Aksoy] The look goes on past a linked line, noted out of line so the plain check carries no task on its stack.
+template<bool kLinked>
+FUA_NOINLINE void SightCheck<kLinked>::NoteLinkedLine (const FLinePortal &portal, fixed_t frac) const
+{
+	const SightTask past = { frac, topslope, bottomslope, portaldir, portal.mDestination->frontsector->PortalGroup };
+	sightTasks.Push (past);
+}
+
 // [Doruk-Aksoy] uzdoom PTR_SightTraverse: a linked plane a line opens onto, which the sector before it has not, is looked through from there.
 template<bool kLinked>
-void SightCheck<kLinked>::NotePlanePortals (const line_t *li, fixed_t frac, int frontflag) const
+FUA_NOINLINE void SightCheck<kLinked>::NotePlanePortals (const line_t *li, fixed_t frac, int frontflag) const
 {
 	const sector_t *const near_ = frontflag ? li->backsector : li->frontsector, *const far_ = frontflag ? li->frontsector : li->backsector;
 	if (far_ == NULL) return;

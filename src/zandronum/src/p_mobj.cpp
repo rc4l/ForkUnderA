@@ -5224,8 +5224,9 @@ void AActor::Tick ()
 
 #ifdef _3DFLOORS
 			// Check 3D floors as well
-			const fixedvec3 at = PosRelative(floorsector);	// [Doruk-Aksoy] features/portals: as the floor's own group sees it
-			floorplane = P_FindFloorPlane(floorsector, at.x, at.y, floorz);
+			fixed_t atx, aty;	// [Doruk-Aksoy] features/portals: as the floor's own group sees it
+			PlaceSeen(floorsector, atx, aty);
+			floorplane = P_FindFloorPlane(floorsector, atx, aty, floorz);
 #else
 			floorplane = floorsector->floorplane;
 #endif
@@ -5233,7 +5234,7 @@ void AActor::Tick ()
 			// [Doruk-Aksoy] The class's MaxSlopeSteepness (uzdoom@a72fdd7e), looked up only on a sloped floor, where alone it pushes.
 			const fixed_t steep = floorplane.c < FRACUNIT ? zx::decorateuzdoom::MaxSlopeSteepness(this) : 0;
 			if (floorplane.c < steep &&
-				floorplane.ZatPoint (at.x, at.y) <= floorz)
+				floorplane.ZatPoint (atx, aty) <= floorz)
 			{
 				const msecnode_t *node;
 				bool dopush = true;
@@ -5245,7 +5246,7 @@ void AActor::Tick ()
 						const sector_t *sec = node->m_sector;
 						if (sec->floorplane.c >= steep)
 						{
-							if (floorplane.ZatPoint (at.x, at.y) >= z - MaxStepHeight)
+							if (floorplane.ZatPoint (atx, aty) >= z - MaxStepHeight)
 							{
 								dopush = false;
 								break;

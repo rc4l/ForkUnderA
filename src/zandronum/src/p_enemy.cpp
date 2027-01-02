@@ -686,15 +686,17 @@ bool P_Move (AActor *actor)
 	// [Doruk-Aksoy] features/portals: the steps count from basex and basey, which a crossing moves to its far side with the rest of the move turned.
 	fixed_t basex = origx, basey = origy;
 	bool crossed = false;
+	// [Doruk-Aksoy] The whole of a move is no division, which the last step, most often the only one, would pay for.
+	const auto part = [&](fixed_t whole, int i) { return i == steps ? whole : Scale(whole, i, steps); };
 	const auto stepOn = [&](int i)
 	{
-		if (!P_TryMove (actor, basex + Scale(deltax, i, steps), basey + Scale(deltay, i, steps), dropoff, NULL, tm)) return false;
+		if (!P_TryMove (actor, basex + part(deltax, i), basey + part(deltay, i), dropoff, NULL, tm)) return false;
 		if (tm.portalcrossed)
 		{
 			crossed = true;
 			P_TurnPastPortal(tm, deltax, deltay);
-			basex = actor->x - Scale(deltax, i, steps);
-			basey = actor->y - Scale(deltay, i, steps);
+			basex = actor->x - part(deltax, i);
+			basey = actor->y - part(deltay, i);
 		}
 		return true;
 	};
@@ -757,9 +759,10 @@ bool P_Move (AActor *actor)
 			}
 			else
 			{ // The monster just hit the floor, so trigger any actions.
-				const fixedvec3 at = actor->PosRelative(actor->floorsector);	// [Doruk-Aksoy] features/portals
+				fixed_t atx, aty;	// [Doruk-Aksoy] features/portals
+				actor->PlaceSeen(actor->floorsector, atx, aty);
 				if (actor->floorsector->SecActTarget != NULL &&
-					actor->floorz == actor->floorsector->floorplane.ZatPoint(at.x, at.y))
+					actor->floorz == actor->floorsector->floorplane.ZatPoint(atx, aty))
 				{
 					actor->floorsector->SecActTarget->TriggerAction(actor, SECSPAC_HitFloor);
 				}

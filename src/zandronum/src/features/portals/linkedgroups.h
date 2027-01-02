@@ -38,6 +38,9 @@ inline fixedvec2 P_SeenFrom(const sector_t *sec, const sector_t *by, fixed_t x, 
 	return { x + o.x, y + o.y };
 }
 inline fixedvec2 P_SeenFrom(const sector_t *sec, const line_t *line, fixed_t x, fixed_t y) { return P_SeenFrom(sec, line->frontsector, x, y); }
+// [Doruk-Aksoy] P_SeenFrom in place, for moves (AActor::PlaceSeen says why).
+FUA_NOINLINE void portals_ToSeen(const sector_t *sec, const line_t *line, fixed_t &x, fixed_t &y);
+inline void P_ToSeen(const sector_t *sec, const line_t *line, fixed_t &x, fixed_t &y) { if (portalGroupsActive) portals_ToSeen(sec, line, x, y); }
 
 // [Doruk-Aksoy] An actor and where it was last tic moved by a linked portal's displacement, so frames run on across the seam.
 void portals_Displace(AActor *actor, fixed_t dx, fixed_t dy);
@@ -113,10 +116,8 @@ inline bool P_PortalsRound(fixed_t x, fixed_t y, fixed_t radius, bool planes)
 }
 
 // [Doruk-Aksoy] Whether a thing this wide at a spot in this sector can meet anything of a linked portal, so that all the rest of a level with some goes by the plain checks.
-inline bool P_LinkedNear(const sector_t *sec, fixed_t x, fixed_t y, fixed_t radius)
-{
-	return portalGroupsActive && (P_HasOpenPlane(sec) || P_PortalsRound(x, y, radius, true));
-}
+FUA_NOINLINE bool portals_LinkedNear(const sector_t *sec, fixed_t x, fixed_t y, fixed_t radius);
+inline bool P_LinkedNear(const sector_t *sec, fixed_t x, fixed_t y, fixed_t radius) { return portalGroupsActive && portals_LinkedNear(sec, x, y, radius); }
 
 // [Doruk-Aksoy] uzdoom AActor::GetPortalTransition and p_trace.cpp's: a point that high carried through the linked planes it is past, its sector moved along; a point right on a plane is above it with `onplane`, as an actor's is, and below for a trace.
 void P_ThroughLinkedPlanes(fixed_t &x, fixed_t &y, fixed_t z, sector_t *&sec, bool onplane);

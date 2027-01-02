@@ -143,6 +143,10 @@ bool P_LinePortalShows(const FLinePortal &p);
 
 // [Doruk-Aksoy] Whether things cross a line: it holds a portal with a destination and the passable flag.
 bool portals_Passable(const line_t *line);
+extern bool portalGroupsActive;	// [Doruk-Aksoy] actor.h's, for a file that has only this
+// [Doruk-Aksoy] Whether this level has any portal a thing, a shot or a look could go through, asked once where a check is built both ways.
+inline bool P_LevelHasPortals() { return portalGroupsActive || linePortals.Size() != 0; }
+
 // [Doruk-Aksoy] A level without line portals answers from the table's size alone, so a walk of its lines reads nothing more.
 inline bool P_LinePortalPassable(const line_t *line) { return linePortals.Size() != 0 && portals_Passable(line); }
 

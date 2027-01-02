@@ -961,8 +961,8 @@ bool P_IsBlockedByLine (AActor *actor, line_t *line)
 	return zx::mbf21::ComputeLineBlocks (in);
 }
 
-// [Doruk-Aksoy] features/portals: kLinked is the check on a level with linked portals, tm.x and tm.y the spot as the line's group sees it and portalflags how that group lies to the mover's.
-template<bool kLinked>
+// [Doruk-Aksoy] features/portals: kPortals is the check on a level with portals, kLinked beside a linked one, tm.x and tm.y the spot as the line's group sees it and portalflags how that group lies to the mover's.
+template<bool kPortals, bool kLinked>
 static // killough 3/26/98: make static
 bool PIT_CheckLine(line_t *ld, const FBoundingBox &box, FCheckPosition &tm, int portalflags = 0)
 {
@@ -990,7 +990,7 @@ bool PIT_CheckLine(line_t *ld, const FBoundingBox &box, FCheckPosition &tm, int 
 	if (!ld->backsector)
 	{ // One sided line
 		// [Doruk-Aksoy] uzdoom: a polyobject's one-sided portal line lets things through.
-		if ((ld->sidedef[0]->Flags & WALLF_POLYOBJ) && P_LinePortalPassable(ld))
+		if (kPortals && (ld->sidedef[0]->Flags & WALLF_POLYOBJ) && P_LinePortalPassable(ld))
 		{
 			portalhit.Push(ld);
 			return true;
@@ -1192,7 +1192,7 @@ bool PIT_CheckLine(line_t *ld, const FBoundingBox &box, FCheckPosition &tm, int 
 		spechit.Push(ld);
 	}
 	// [Doruk-Aksoy] features/portals: a line that leads elsewhere, for the far side's check and the crossing.
-	if (P_LinePortalPassable(ld))
+	if (kPortals && P_LinePortalPassable(ld))
 	{
 		portalhit.Push(ld);
 	}
@@ -1883,7 +1883,9 @@ MOVEMENT CLIPPING
 //
 //==========================================================================
 
-bool P_CheckPosition(AActor *thing, fixed_t x, fixed_t y, FCheckPosition &tm, bool actorsonly)
+// [Doruk-Aksoy] features/portals: kPortals false is the whole check on a level without portals, so its movers pay for none; `groups` takes the groups past linked portals the spot reaches.
+template<bool kPortals>
+static bool CheckPosition(AActor *thing, fixed_t x, fixed_t y, FCheckPosition &tm, bool actorsonly, FPortalGroupArray *groups)
 {
 	sector_t *newsec;
 	AActor *thingblocker;
@@ -1916,7 +1918,7 @@ bool P_CheckPosition(AActor *thing, fixed_t x, fixed_t y, FCheckPosition &tm, bo
 	//Added by MC: Fill the tmsector.
 	tm.sector = newsec;
 	// [Doruk-Aksoy] features/portals
-	if (portalGroupsActive)
+	if (kPortals && portalGroupsActive)
 	{
 		tm.z = thing->z;
 		tm.dropoffisportal = tm.portalstep = false;
@@ -1947,7 +1949,7 @@ bool P_CheckPosition(AActor *thing, fixed_t x, fixed_t y, FCheckPosition &tm, bo
 			if (ff_top > tm.floorz && abs(delta1) < abs(delta2))
 			{
 				tm.floorz = tm.dropoffz = ff_top;
-				tm.dropoffisportal = false;	// [Doruk-Aksoy] features/portals
+				if (kPortals) tm.dropoffisportal = false;	// [Doruk-Aksoy] features/portals
 				tm.floorpic = *rover->top.texture;
 			}
 			if (ff_bottom < tm.ceilingz && abs(delta1) >= abs(delta2))
@@ -1963,7 +1965,6 @@ bool P_CheckPosition(AActor *thing, fixed_t x, fixed_t y, FCheckPosition &tm, bo
 
 	validcount++;
 	spechit.Clear();
-	portalhit.Clear();
 
 	// [AK] Ignore spectators without physical restrictions; they have noclip.
 	if ((thing->flags & MF_NOCLIP) && !(thing->flags & MF_SKULLFLY) && P_IsSpectatorUnrestricted(thing) == false)
@@ -1987,10 +1988,9 @@ bool P_CheckPosition(AActor *thing, fixed_t x, fixed_t y, FCheckPosition &tm, bo
 	tm.stepthing = NULL;
 	FBoundingBox box(x, y, thing->radius);
 
-	// [Doruk-Aksoy] features/portals: the groups past linked portals this spot reaches, none where no such portal is near.
-	FPortalGroupArray groups;
-	const bool linked = P_LinkedNear(newsec, x, y, thing->radius);
-	if (linked) P_CollectGroups(groups, newsec, x, y, thing->z, thing->z + thing->height, thing->radius);
+	// [Doruk-Aksoy] features/portals: whether a linked portal is near enough to matter.
+	const bool linked = kPortals && P_LinkedNear(newsec, x, y, thing->radius);
+	if (linked) P_CollectGroups(*groups, newsec, x, y, thing->z, thing->z + thing->height, thing->radius);
 
 	// [Doruk-Aksoy] features/thing-walks: a THRUACTORS mover clips against no thing, so the walk that would pass each one is skipped.
 	// [Doruk-Aksoy] features/bounce: so does a client's copy of a server's bouncing missile, which froze against a monster the server's copy missed.
@@ -2062,7 +2062,7 @@ bool P_CheckPosition(AActor *thing, fixed_t x, fixed_t y, FCheckPosition &tm, bo
 			while ((th = it2.Next()))
 			{
 				// [Doruk-Aksoy] features/portals: a large thing may reach here from another group with no portal near the mover.
-				if (portalGroupsActive && th->Sector->PortalGroup != newsec->PortalGroup)
+				if (kPortals && portalGroupsActive && th->Sector->PortalGroup != newsec->PortalGroup)
 				{
 					if (!meets(th, P_GroupOffset(newsec->PortalGroup, th->Sector->PortalGroup))) return false;
 				}
@@ -2071,7 +2071,7 @@ bool P_CheckPosition(AActor *thing, fixed_t x, fixed_t y, FCheckPosition &tm, bo
 		}
 		else
 		{
-			FMultiThingsIterator it2(newsec, x, y, thing->z, thing->z + thing->height, thing->radius, &groups);
+			FMultiThingsIterator it2(newsec, x, y, thing->z, thing->z + thing->height, thing->radius, groups);
 			it2.CompactFor(thing);
 			while ((th = it2.Next()))
 			{
@@ -2092,7 +2092,7 @@ bool P_CheckPosition(AActor *thing, fixed_t x, fixed_t y, FCheckPosition &tm, bo
 	// a pickup they cannot get, because their validcount will prevent them from
 	// being considered for collision with the player.
 	validcount++;
-	portalhit.Clear();	// [Doruk-Aksoy] uzdoom: what a move a pickup above made may have left
+	if (kPortals) portalhit.Clear();	// [Doruk-Aksoy] uzdoom: what a move a pickup above made may have left
 
 	thing->BlockingMobj = NULL;
 	restoreReach();
@@ -2129,12 +2129,12 @@ bool P_CheckPosition(AActor *thing, fixed_t x, fixed_t y, FCheckPosition &tm, bo
 			{
 				if (ld->special)
 					spechit.Push(ld);
-				P_NoteStraddledPortal(ld, box);
+				if (kPortals) P_NoteStraddledPortal(ld, box);
 
 				return;
 			}
 
-			good &= linked ? PIT_CheckLine<true>(ld, box, tm) : PIT_CheckLine<false>(ld, box, tm);
+			good &= linked ? PIT_CheckLine<kPortals, kPortals>(ld, box, tm) : PIT_CheckLine<kPortals, false>(ld, box, tm);
 		};
 		// [Doruk-Aksoy] features/blockmap-filter: on a map without polyobjects the lines come from the cells' arrays, less those whose box misses this one, which PIT_CheckLine and the secnode replay pass by.
 		if (!specUnrestricted && po_NumPolyobjs == 0)
@@ -2150,14 +2150,14 @@ bool P_CheckPosition(AActor *thing, fixed_t x, fixed_t y, FCheckPosition &tm, bo
 		// [Doruk-Aksoy] features/portals: then the lines of the groups past it, and up and down to the floor and ceiling its planes leave open.
 		if (linked && !specUnrestricted)
 		{
-			FGroupLinesIterator past(groups, newsec, x, y, thing->radius);
+			FGroupLinesIterator past(*groups, newsec, x, y, thing->radius);
 			past.Know(above, below);
 			FGroupLinesIterator::CheckResult met;
 			while (past.Next(met))
 			{
 				tm.x = met.x;
 				tm.y = met.y;
-				good &= PIT_CheckLine<true>(met.line, past.Box(), tm, met.portalflags);
+				good &= PIT_CheckLine<kPortals, kPortals>(met.line, past.Box(), tm, met.portalflags);
 			}
 			tm.x = x;
 			tm.y = y;
@@ -2176,7 +2176,7 @@ bool P_CheckPosition(AActor *thing, fixed_t x, fixed_t y, FCheckPosition &tm, bo
 		return false;
 	}
 	// [Doruk-Aksoy] features/portals: the floors and ceilings on the far side of the portals touched narrow the move too.
-	if (portalhit.Size() > 0 && !specUnrestricted) P_CheckPastPortals(tm);
+	if (kPortals && portalhit.Size() > 0 && !specUnrestricted) P_CheckPastPortals(tm);
 	// [AK] Ignore spectators without physical restrictions; they have noclip.
 	// [rc4l] Ported from zandronum@236f06df1450a63d8bdf3d73aaccbc0feb1f258f: unrestricted spectators pass through slopes.
 	if (tm.ceilingz - tm.floorz < thing->height && P_IsSpectatorUnrestricted(thing) == false)
@@ -2193,6 +2193,18 @@ bool P_CheckPosition(AActor *thing, fixed_t x, fixed_t y, FCheckPosition &tm, bo
 	}
 
 	return (thing->BlockingMobj = thingblocker) == NULL;
+}
+
+static bool CheckPositionByPortals(AActor *thing, fixed_t x, fixed_t y, FCheckPosition &tm, bool actorsonly)
+{
+	FPortalGroupArray groups;
+	return CheckPosition<true>(thing, x, y, tm, actorsonly, &groups);
+}
+
+bool P_CheckPosition(AActor *thing, fixed_t x, fixed_t y, FCheckPosition &tm, bool actorsonly)
+{
+	portalhit.Clear();
+	return P_LevelHasPortals() ? CheckPositionByPortals(thing, x, y, tm, actorsonly) : CheckPosition<false>(thing, x, y, tm, actorsonly, NULL);
 }
 
 bool P_CheckPosition(AActor *thing, fixed_t x, fixed_t y, bool actorsonly)
@@ -2941,10 +2953,12 @@ bool P_TryMove(AActor *thing, fixed_t x, fixed_t y,
 		while (spechit.Pop(ld))
 		{
 			// see if the line was crossed
-			const fixedvec3 here = thing->PosRelative(ld);	// [Doruk-Aksoy] features/portals: both ends as the line's group sees them
-			const fixedvec2 seen = P_SeenFrom(oldsec, ld, oldx, oldy);
-			side = P_PointOnLineSide(here.x, here.y, ld);
-			oldside = P_PointOnLineSide(seen.x, seen.y, ld);
+			// [Doruk-Aksoy] features/portals: both ends as the line's group sees them.
+			fixed_t herex, herey, seenx = oldx, seeny = oldy;
+			thing->PlaceSeen(ld, herex, herey);
+			P_ToSeen(oldsec, ld, seenx, seeny);
+			side = P_PointOnLineSide(herex, herey, ld);
+			oldside = P_PointOnLineSide(seenx, seeny, ld);
 			if (side != oldside && ld->special && !(thing->flags6 & MF6_NOTRIGGER))
 			{
 				if (thing->player)
@@ -3052,8 +3066,9 @@ pushline:
 		{
 			// see which lines were pushed
 			ld = spechit[--numSpecHitTemp];
-			const fixedvec3 here = thing->PosRelative(ld);	// [Doruk-Aksoy] features/portals
-			side = P_PointOnLineSide(here.x, here.y, ld);
+			fixed_t herex, herey;	// [Doruk-Aksoy] features/portals
+			thing->PlaceSeen(ld, herex, herey);
+			side = P_PointOnLineSide(herex, herey, ld);
 			CheckForPushSpecial(ld, side, thing, true);
 		}
 	}

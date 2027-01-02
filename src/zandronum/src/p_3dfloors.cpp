@@ -789,7 +789,7 @@ void P_LineOpening_XFloors (FLineOpening &open, AActor * thing, const line_t *li
 			fixed_t    lowestfloor[2] = {
 				linedef->frontsector->floorplane.ZatPoint(x, y), 
 				linedef->backsector->floorplane.ZatPoint(x, y) };
-			if (linedef->flags & ML_PORTALCONNECT) for (int j = 0; j < 2; j++) lowestfloor[j] = open.sidefloor[j];	// [Doruk-Aksoy] features/portals
+			if (linedef->flags & ML_PORTALCONNECT) for (int j = 0; j < 2; j++) lowestfloor[j] = open.SideFloor(j);	// [Doruk-Aksoy] features/portals
 			FTextureID highestfloorpic;
 			FTextureID lowestceilingpic;
 			F3DFloor *lowestceilingffloor = NULL, *highestfloorffloor = NULL;	// [Doruk-Aksoy] as UZDoom's

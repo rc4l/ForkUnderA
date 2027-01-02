@@ -954,8 +954,6 @@ struct sector_t : SectorReads<sector_t>
 
 	// [Doruk-Aksoy] features/portals: each plane's slot in sectorPortals, 0 the default skybox, 1 the plain sky; the renderer's stack views are `portals` below.
 	unsigned Portals[2];
-	// [Doruk-Aksoy] features/portals: the group of sectors linked portals join this one to, 0 none.
-	int PortalGroup;
 
 	short						secretsector;		//jff 2/16/98 remembers if sector WAS secret (automap)
 	int							sectornum;			// for comparing sector copies
@@ -968,6 +966,8 @@ struct sector_t : SectorReads<sector_t>
 	bool						transdoor;			// For transparent door hacks
 	fixed_t						transdoorheight;	// for transparent door hacks
 	int							subsectorcount;		// list of subsectors
+	// [Doruk-Aksoy] features/portals: the group of sectors linked portals join this one to, 0 none; here it fills a gap, so the fields every mover reads stay where they were.
+	int PortalGroup;
 	subsector_t **				subsectors;
 	FPortal *					portals[2];			// floor and ceiling stack views the renderer builds from `Portals` (gl_InitPortals)
 	FLightNode *			lighthead;
