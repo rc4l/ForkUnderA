@@ -219,6 +219,63 @@ TEST(ModelReachBox, HoldsBothSpotsAndTheReach)
 	EXPECT_DOUBLE_EQ(80, b.top);
 }
 
+// [Doruk-Aksoy] Ar Luminae's tower is a model on PLAY, the player's own sprite, and every step the player took looked for the sectors under a tower.
+TEST(ModelReachTable, AModelWidensItsOwnClassAndNoOtherOnTheSprite)
+{
+	const int tower = 0, player = 0;
+	ReachTable t;
+	ComputeAddFrameReach({ 4000.f, 3000.f }, Plain(), t.At(&tower, 7));
+	ASSERT_NE(nullptr, t.ComputeFind(&tower, 7));
+	EXPECT_FLOAT_EQ(3000.f, t.ComputeFind(&tower, 7)->flatScaled);
+	EXPECT_EQ(nullptr, t.ComputeFind(&player, 7));
+	EXPECT_EQ(nullptr, t.ComputeFind(&tower, 8));
+	t.Clear();
+	EXPECT_EQ(nullptr, t.ComputeFind(&tower, 7));
+}
+
+TEST(ModelReachAdd, HoldsBothInEveryPart)
+{
+	ModelReach r = { 1.f, 20.f, 3.f, 40.f, 5.f, false };
+	ComputeAddReach({ 10.f, 2.f, 30.f, 4.f, 50.f, true }, r);
+	EXPECT_FLOAT_EQ(10.f, r.flatScaled);
+	EXPECT_FLOAT_EQ(20.f, r.flatFixed);
+	EXPECT_FLOAT_EQ(30.f, r.fullScaled);
+	EXPECT_FLOAT_EQ(40.f, r.fullFixed);
+	EXPECT_FLOAT_EQ(5.f, r.floor);
+	EXPECT_FALSE(r.off);
+}
+
+TEST(ModelReachSlack, GrowsWithTheReachFromALeast)
+{
+	EXPECT_DOUBLE_EQ(16., ComputeReachSlack(40.));
+	EXPECT_DOUBLE_EQ(500., ComputeReachSlack(4000.));
+}
+
+// [Doruk-Aksoy] An actor walking on looks for its sectors once every slack of ground, not once a tic.
+TEST(ModelReachSlack, SectorsServeUntilTheActorLeavesTheWidenedBox)
+{
+	const double slack = 16.;
+	const Box found = ComputeWidenedBox({ 0, 0, 100, 100 }, slack);
+	EXPECT_DOUBLE_EQ(-16, found.left);
+	EXPECT_DOUBLE_EQ(-16, found.bottom);
+	EXPECT_DOUBLE_EQ(116, found.right);
+	EXPECT_DOUBLE_EQ(116, found.top);
+	EXPECT_TRUE(ComputeFootprintServes(found, { 0, 0, 100, 100 }, slack));
+	EXPECT_TRUE(ComputeFootprintServes(found, { 16, -16, 116, 84 }, slack));
+	EXPECT_FALSE(ComputeFootprintServes(found, { -17, 0, 83, 100 }, slack));
+	EXPECT_FALSE(ComputeFootprintServes(found, { 0, -17, 100, 83 }, slack));
+	EXPECT_FALSE(ComputeFootprintServes(found, { 17, 0, 117, 100 }, slack));
+	EXPECT_FALSE(ComputeFootprintServes(found, { 0, 17, 100, 117 }, slack));
+}
+
+TEST(ModelReachSlack, AShrunkActorDoesNotKeepItsOldSectors)
+{
+	const double slack = 16.;
+	const Box found = { 0, 0, 1000, 1000 };
+	EXPECT_FALSE(ComputeFootprintServes(found, { 400, 0, 500, 1000 }, slack));
+	EXPECT_FALSE(ComputeFootprintServes(found, { 0, 400, 1000, 500 }, slack));
+}
+
 TEST(ModelReachLine, LineThroughTheBoxCrosses)
 {
 	const Box b = { 0, 0, 100, 100 };
@@ -301,16 +358,6 @@ TEST(ModelReachFootprint, CentreAndBothSidesOfEveryCrossingLine)
 	EXPECT_EQ((std::vector<int>{ 1, 3, 5, 6 }), out);
 	ComputeFootprintSectors(lines, 0, b, -1, out);
 	EXPECT_TRUE(out.empty());
-}
-
-TEST(ModelReachReached, AnyStampedSectorWithinTheStamps)
-{
-	const unsigned stamps[] = { 7, 3, 7 };
-	const int some[] = { 1, 2 };
-	const int none[] = { 1, -1, 5 };
-	EXPECT_TRUE(ComputeAnyReached(some, 2, stamps, 3, 7));
-	EXPECT_FALSE(ComputeAnyReached(none, 3, stamps, 3, 7));
-	EXPECT_FALSE(ComputeAnyReached(some, 0, stamps, 3, 7));
 }
 
 TEST(ModelReachLastFootprint, CursorFirstThenSortedIds)

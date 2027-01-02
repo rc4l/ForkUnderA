@@ -219,7 +219,8 @@ public:
 	void Clear();
 	void AddPolySegs(FPolySeg *segs, int numsegs);
 	void AddSegs(seg_t *segs, int numsegs);
-	void BuildMini(bool makeGLNodes);
+	// [Doruk-Aksoy] `quick` tries a few splitters a set whatever they cut, for a tree a frame builds and only walks for its order.
+	void BuildMini(bool makeGLNodes, bool quick = false);
 	void ExtractMini(FMiniBSP *bsp);
 
 	static angle_t PointToAngle (fixed_t dx, fixed_t dy);
@@ -253,6 +254,9 @@ private:
 	DWORD HackMate;			// Seg to use in front of hack seg
 	FLevel &Level;
 	bool GLNodes;			// Add minisegs to make GL nodes?
+	bool Mini = false;		// [Doruk-Aksoy] Building a polyobject BSP, which a drawing lane may do, so nothing goes to the console.
+
+	bool Quick = false;		// [Doruk-Aksoy] Building one in haste (BuildMini).
 
 	// Progress meter stuff
 	int SegsStuffed;
@@ -267,7 +271,7 @@ private:
 	bool GetPolyExtents (int polynum, fixed_t bbox[4]);
 	int MarkLoop (DWORD firstseg, int loopnum);
 	void AddSegToBBox (fixed_t bbox[4], const FPrivSeg *seg);
-	int CreateNode (DWORD set, unsigned int count, fixed_t bbox[4]);
+	int CreateNode (DWORD set, unsigned int count, fixed_t bbox[4], unsigned int depth = 0);
 	int CreateSubsector (DWORD set, fixed_t bbox[4]);
 	void CreateSubsectorsForReal ();
 	bool CheckSubsector (DWORD set, node_t &node, DWORD &splitseg);
@@ -276,6 +280,7 @@ private:
 	void SplitSegs (DWORD set, node_t &node, DWORD splitseg, DWORD &outset0, DWORD &outset1, unsigned int &count0, unsigned int &count1);
 	DWORD SplitSeg (DWORD segnum, int splitvert, int v1InFront);
 	int Heuristic (node_t &node, DWORD set, bool honorNoSplit);
+	int SideOfSeg (node_t &node, const FPrivSeg &seg, int sidev[2], double &frac);
 
 	// Returns:
 	//	0 = seg is in front

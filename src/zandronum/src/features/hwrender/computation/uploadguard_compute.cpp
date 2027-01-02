@@ -32,14 +32,24 @@ bool ComputeKeptDiffers(float *last, const float *now, int count)
 	return differs;
 }
 
-std::vector<UploadRun> ComputeChangedRuns(const unsigned *was, const unsigned *now, unsigned entries, unsigned stride, unsigned bridge)
+std::vector<UploadRun> ComputeTakeChangedBlocks(std::vector<unsigned> &was, const unsigned *now, unsigned words, unsigned block, const std::vector<unsigned> &touched)
 {
 	std::vector<UploadRun> runs;
-	for (unsigned i = 0; i < entries; i++)
+	if (was.size() != words)
 	{
-		if (std::memcmp(was + (size_t)i * stride, now + (size_t)i * stride, stride * sizeof(unsigned)) == 0) continue;
-		if (!runs.empty() && i - (runs.back().first + runs.back().count) < bridge) runs.back().count = i + 1 - runs.back().first;
-		else runs.push_back({ i, 1 });
+		was.assign(now, now + words);
+		if (words > 0) runs.push_back({ 0, words });
+		return runs;
+	}
+	for (unsigned b : touched)
+	{
+		const unsigned at = b * block;
+		if (at >= words) break;
+		const unsigned n = std::min(block, words - at);
+		if (std::memcmp(&was[at], now + at, n * sizeof(unsigned)) == 0) continue;
+		std::memcpy(&was[at], now + at, n * sizeof(unsigned));
+		if (!runs.empty() && runs.back().first + runs.back().count == at) runs.back().count += n;
+		else runs.push_back({ at, n });
 	}
 	return runs;
 }

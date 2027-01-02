@@ -36,7 +36,7 @@ struct SpriteCorner { float x, y, z, u, v; };
 // [rc4l] The 32-bit words a packed sprite takes, a multiple of four so each starts on a word offset whose low two bits can carry a corner.
 enum { kSpriteWords = 36 };
 
-// [Doruk-Aksoy] The most pieces of sprites cut at translucent walls one pass draws, for which the dynamic words and refs keep room behind the frame's own (ComputeSpritePiece).
+// [Doruk-Aksoy] The most pieces of sprites cut at translucent walls and planes one pass draws, for which the dynamic words and refs keep room behind the frame's own (ComputeSpritePiece).
 enum { kSpritePiecesMax = 4096, kSpritePieceRefs = 6 };
 
 // [Doruk-Aksoy] A face sprite the shader turns to the view and interpolates, its tic centre and perpendicular (scene x, map y) and the tic's move (x, height, map y), in words 27-34; xy when it is XY-billboarded, face when it faces the camera.
@@ -64,11 +64,14 @@ unsigned ComputeGeneralRef(unsigned index);
 // [Doruk-Aksoy] Half the way across the map from an upright quad's left edge to its right, corners as ComputeSpritePack takes them, or 0 and 0 for one that leans.
 void ComputeSpriteLine(const SpriteCorner c[4], float &ex, float &ey);
 
-// [Doruk-Aksoy] The part of a quad from `from` to `to` across it, 0 its left edge and 1 its right, which come back bit for bit.
-void ComputeSpritePart(const SpriteCorner in[4], float from, float to, SpriteCorner out[4]);
+// [Doruk-Aksoy] The part of an upright quad from `from` to `to` across it, 0 its left edge and 1 its right, and from `low` to `high` up it, 0 its foot and 1 its top.
+struct SpriteCut { float from = 0.f, to = 1.f, low = 0.f, high = 1.f; };
+
+// [Doruk-Aksoy] That part of a quad, whose own edges come back bit for bit.
+void ComputeSpritePart(const SpriteCorner in[4], const SpriteCut &cut, SpriteCorner out[4]);
 
 // [Doruk-Aksoy] The part of the quad whose first vertex is ref in the dynamic words, a packed sprite as this view draws it or six general vertices: the kSpriteWords words to put at word offset at (a multiple of twelve), and the six refs that draw them.
-void ComputeSpritePiece(const unsigned *words, unsigned ref, const SpriteFrameView &view, float from, float to, unsigned at, unsigned out[kSpriteWords], unsigned refs[kSpritePieceRefs]);
+void ComputeSpritePiece(const unsigned *words, unsigned ref, const SpriteFrameView &view, const SpriteCut &cut, unsigned at, unsigned out[kSpriteWords], unsigned refs[kSpritePieceRefs]);
 
 // [Doruk-Aksoy] Whether a pass draws dynamic run `run`: a camera texture's pass leaves out the first `ticRuns`, the player's tic stream, since it draws its own view's sprites.
 bool ComputePassDrawsRun(unsigned run, unsigned ticRuns, bool cameraPass);
@@ -78,9 +81,6 @@ bool ComputeTicSpritesSupported(bool bindless, bool bindsEachMaterial);
 
 // [Doruk-Aksoy] Whether the tic stream must be packed again for the atlas: it was reset since (a new generation), or it came on or off (a texture filter change).
 bool ComputeTicAtlasChanged(unsigned builtGen, bool builtActive, unsigned gen, bool active);
-
-// [Doruk-Aksoy] Each piece's place in a region packed at the pieces' own indices once it closes up past those that did not pack, -1 for those, and how many packed.
-int ComputeClosedPlaces(const char *packed, int count, int *place);
 
 }} // namespace zx::hwrender
 

@@ -93,3 +93,12 @@ TEST(Batch, RebatchedPiecesAreAppendedUnlessTheListWasCut)
 	EXPECT_EQ(hwrender::ComputeRebatchPlan(8192, true), hwrender::RebatchPlan::Rebuild);
 	EXPECT_EQ(hwrender::ComputeRebatchPlan(0, true), hwrender::RebatchPlan::Rebuild);
 }
+
+// [Doruk-Aksoy] Ar Luminae's boss arena swaps 150 textures a second, and a batch left behind by each rebuilt the level, a 400 ms frame, every 47 s.
+TEST(Batch, ABatchOfOneSlotIsItsPiecesAlone)
+{
+	EXPECT_TRUE(hwrender::ComputeHoldsOneSlot(600, 6, 600, 6));
+	EXPECT_FALSE(hwrender::ComputeHoldsOneSlot(600, 12, 600, 6));   // [Doruk-Aksoy] shared with the piece after it
+	EXPECT_FALSE(hwrender::ComputeHoldsOneSlot(594, 12, 600, 6));   // [Doruk-Aksoy] shared with the piece before it
+	EXPECT_FALSE(hwrender::ComputeHoldsOneSlot(600, 0, 600, 0));    // [Doruk-Aksoy] emptied
+}

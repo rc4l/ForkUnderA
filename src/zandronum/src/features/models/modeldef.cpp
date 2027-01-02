@@ -114,13 +114,17 @@ static void DeleteModelHash()
 	SpriteModelHash = NULL;
 }
 
-// [Doruk-Aksoy] Every sprite's model reach, built once the models are loaded; empty on a dedicated server, which draws nothing.
+// [Doruk-Aksoy] Every sprite's voxel reach and every class's model reach, built once the models are loaded; empty on a dedicated server, which draws nothing.
 static TArray<zx::modelreach::ModelReach> SpriteReach;
+static zx::modelreach::ReachTable ClassReach;
 
-const zx::modelreach::ModelReach &SpriteModelReach(int sprite)
+zx::modelreach::ModelReach ActorModelReach(const PClass *type, int sprite)
 {
-	static const zx::modelreach::ModelReach none = {};
-	return sprite >= 0 && (unsigned)sprite < SpriteReach.Size() ? SpriteReach[sprite] : none;
+	zx::modelreach::ModelReach r = {};
+	if (sprite >= 0 && (unsigned)sprite < SpriteReach.Size()) r = SpriteReach[sprite];
+	if (!GetDefaultByType(type)->hasmodel) return r;
+	if (const zx::modelreach::ModelReach *const models = ClassReach.ComputeFind(type, sprite)) zx::modelreach::ComputeAddReach(*models, r);
+	return r;
 }
 
 // [Doruk-Aksoy] How a MODELDEF frame places its models, in ModelPoseFor's (x, up, y).
@@ -153,32 +157,33 @@ static zx::modelreach::VertexReach ReachOfModel(FModel *model, std::unordered_ma
 	return r;
 }
 
-// [Doruk-Aksoy] Each sprite's reach from the MODELDEF frames on it and the VOXELDEF voxels on its frames, found as gl_FindModelFrame finds them.
+// [Doruk-Aksoy] Each class's reach from its MODELDEF frames and each sprite's from the VOXELDEF voxels on its frames, found as gl_FindModelFrame finds them.
 static void BuildSpriteReach()
 {
 	SpriteReach.Clear();
+	ClassReach.Clear();
 	if (zx::net::IsServer()) return;
 	static const zx::modelreach::ModelReach none = {};
 	SpriteReach.Resize(sprites.Size());
 	for (unsigned i = 0; i < SpriteReach.Size(); i++) SpriteReach[i] = none;
 	std::unordered_map<FModel *, zx::modelreach::VertexReach> known;
-	const auto add = [&](unsigned frameIndex, unsigned sprite)
+	const auto add = [&](unsigned frameIndex, zx::modelreach::ModelReach &into)
 	{
-		if (frameIndex >= SpriteModelFrames.Size() || sprite >= SpriteReach.Size()) return;
+		if (frameIndex >= SpriteModelFrames.Size()) return;
 		const FSpriteModelFrame &smf = SpriteModelFrames[frameIndex];
 		const zx::modelreach::FramePlacement p = PlacementOf(smf);
 		for (int k = 0; k < MAX_MODELS_PER_FRAME; k++)
-			if (smf.models[k] != NULL) zx::modelreach::ComputeAddFrameReach(ReachOfModel(smf.models[k], known), p, SpriteReach[sprite]);
+			if (smf.models[k] != NULL) zx::modelreach::ComputeAddFrameReach(ReachOfModel(smf.models[k], known), p, into);
 	};
 	for (unsigned i = 0; i < SpriteModelFrames.Size(); i++)
-		if (SpriteModelFrames[i].type != NULL) add(i, (unsigned)SpriteModelFrames[i].sprite);
+		if (SpriteModelFrames[i].type != NULL) add(i, ClassReach.At(SpriteModelFrames[i].type, SpriteModelFrames[i].sprite));
 	for (unsigned s = 0; s < sprites.Size(); s++)
 		for (int f = 0; f < sprites[s].numframes; f++)
 		{
 			const FVoxelDef *voxel = SpriteFrames[sprites[s].spriteframes + f].Voxel;
 			if (voxel == NULL) continue;
-			add((unsigned)voxel->VoxeldefIndex, s);
-			if (voxel->DroppedSpin != voxel->PlacedSpin) add((unsigned)voxel->VoxeldefIndex + 1, s);
+			add((unsigned)voxel->VoxeldefIndex, SpriteReach[s]);
+			if (voxel->DroppedSpin != voxel->PlacedSpin) add((unsigned)voxel->VoxeldefIndex + 1, SpriteReach[s]);
 		}
 }
 

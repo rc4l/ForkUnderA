@@ -23,6 +23,10 @@
 #ifndef ZX_SURFACEORDER_COMPUTE_H
 #define ZX_SURFACEORDER_COMPUTE_H
 
+#include "features/hwrender/computation/flatplane_compute.h"
+#include "features/hwrender/computation/heightsplit_compute.h"
+
+#include <cstddef>
 #include <vector>
 
 namespace zx { namespace hwrender {
@@ -86,15 +90,16 @@ inline bool ComputeFacesAway(const float n[3], float x, float y, float z, float 
 	return n[0] * (eyeX - x) + n[1] * (eyeY - y) + n[2] * (eyeZ - z) < -kFacesAwayBy;
 }
 
-// [rc4l] A translucent draw's height span, and whether it is a piece of the level (a sprite never splits the order).
-struct BlendSpan
-{
-	float lo, hi;
-	bool  surface;
-};
+// [Doruk-Aksoy] A piece of item `item` from height lo to hi, and the layer it lies in.
+struct BlendPiece { int item; float lo, hi; int layer; };
 
-// [rc4l] GL's GLDrawList sort against translucent flats: layers[i] counts the level-plane heights item i lies wholly beyond from the eye (a straddler counts as the eye's side, where GL would split it), planes[i] marks the planes, and the return is how many heights there are.
-int ComputeBlendLayers(const BlendSpan *spans, int n, float viewZ, int *layers, bool *planes);
+// [Doruk-Aksoy] Whether something over `plane` may stand between an eye at (x, y) and something over `item`, never missing one that does.
+bool ComputeMayStandBetween(float x, float y, const FlatFootprint &item, const FlatFootprint &plane);
+
+// [rc4l] GL's GLDrawList sort against translucent flats: layers[i] counts the level-plane heights item i lies wholly beyond from the eye, planes[i] marks the planes, and the return is how many heights split the order.
+// [Doruk-Aksoy] uzdoom@9f9c1eb18a HWDrawList::SortWallIntoPlane and SortSpriteIntoPlane: an item that may be cut and stands across such heights is, its layer -1 and its parts in pieces, while any other counts as on the eye's side, as does one past pieceLimit.
+// [Doruk-Aksoy] A height that is in front of nothing splits nothing, so a level's far floors cut no sprite, and nor does one whose planes distance already has in order (ComputeHeightSplits).
+int ComputeBlendLayers(const BlendSpan *spans, int n, const BlendEye &eye, size_t pieceLimit, int *layers, bool *planes, std::vector<BlendPiece> &pieces);
 
 // [rc4l] The BUILD-time order: which piece's vertices go into the buffer before which.
 //
@@ -112,6 +117,7 @@ struct ScenePiece
 	int         blendMode;    // 0 opaque/alpha-tested, non-zero blended
 	const void *material;
 	const void *baseTex;      // the animation identity: two frames of one flat share a material
+	int         place = 0;    // [Doruk-Aksoy] the subsector or sidedef it stands on, so one batch's neighbours on the map lie together
 };
 
 bool ComputePiecesBefore(const ScenePiece &a, const ScenePiece &b);

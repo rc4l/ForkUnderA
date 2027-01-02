@@ -1,7 +1,9 @@
 // [Doruk-Aksoy] Tests for lightbin_compute: the banded binning against the single pass BuildLightClusters made before it.
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cstddef>
+#include <random>
 #include <vector>
 
 #include "features/hwrender/computation/lightbin_compute.h"
@@ -289,4 +291,51 @@ TEST(LightBin, AGridWithNoCellsHasNoBands)
 	const ClusterBand b = ComputeClusterBand(Grid(4, 0, 3), 1, 2);
 	EXPECT_EQ(1, b.zBegin);
 	EXPECT_EQ(0, b.yBegin); EXPECT_EQ(0, b.yEnd);
+}
+
+TEST(LightBin, TouchingOnlyTheReachedCellsGivesEachCellTheLightsOnePassDid)
+{
+	std::mt19937 rng(11);
+	SparseLightBins sparse;
+	for (int trial = 0; trial < 60; trial++)
+	{
+		// [Doruk-Aksoy] The grid's size changes now and then, and between changes each frame must clear what the last one reached.
+		const ClusterGrid g = Grid(5 + trial / 20, 4, 6);
+		std::vector<ClusterRange> ranges;
+		for (int l = (int)(rng() % 30); l > 0; l--)
+		{
+			const int x = (int)(rng() % 8) - 1, y = (int)(rng() % 6) - 1, z = (int)(rng() % 8) - 1;
+			ranges.push_back(Range(x, x + (int)(rng() % 3), y, y + (int)(rng() % 3), z, z + (int)(rng() % 3)));
+			ranges.back().empty = rng() % 9 == 0;
+		}
+		std::vector<ClusterRange> cut = ranges;
+		for (ClusterRange &r : cut)
+		{
+			r.x0 = std::max(r.x0, 0); r.y0 = std::max(r.y0, 0); r.z0 = std::max(r.z0, 0);
+			r.x1 = std::min(r.x1, g.tilesX - 1); r.y1 = std::min(r.y1, g.tilesY - 1); r.z1 = std::min(r.z1, g.slices - 1);
+		}
+		const Bins one = Reference(g, cut, 3, 1u << 20);
+		ASSERT_TRUE(sparse.Build(g, ranges.data(), (int)ranges.size(), 3, 1u << 20));
+		ASSERT_EQ(one.counts.size() * 2, sparse.Table().size());
+		EXPECT_EQ(one.total, sparse.Total());
+		EXPECT_EQ(one.truncated, sparse.Truncated());
+		for (size_t c = 0; c < one.counts.size(); c++)
+		{
+			ASSERT_EQ(one.counts[c], sparse.Table()[c * 2 + 1]) << trial << " " << c;
+			for (unsigned k = 0; k < one.counts[c]; k++)
+				ASSERT_EQ(one.indices[one.offsets[c] + k], sparse.Indices()[sparse.Table()[c * 2] + k]) << trial << " " << c;
+		}
+	}
+}
+
+TEST(LightBin, MoreCellsThanAskedForAreLeftToTheBands)
+{
+	const ClusterGrid g = Grid(4, 4, 4);
+	const ClusterRange ranges[2] = { Range(0, 3, 0, 3, 0, 3), Range(0, 0, 0, 0, 0, 0) };
+	SparseLightBins sparse;
+	EXPECT_FALSE(sparse.Build(g, ranges, 2, 8, 64));
+	EXPECT_TRUE(sparse.Build(g, ranges, 2, 8, 65));
+	EXPECT_EQ(65u, sparse.Total());
+	EXPECT_TRUE(sparse.Build(g, ranges, 0, 8, 0));
+	EXPECT_EQ(0u, sparse.Total());
 }

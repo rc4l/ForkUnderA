@@ -89,6 +89,31 @@ DecalScreenRect ComputeDecalClippedRect(const float centre[3], float radius, con
 	return r;
 }
 
+DecalView ComputeDecalView(const float *mvp)
+{
+	DecalView v;
+	for (int i = 0; i < 5; i++)
+	{
+		// [Doruk-Aksoy] w + x, w - x, w + y, w - y and z, each at least 0 inside.
+		const int row = i < 4 ? i / 2 : 2;
+		const float sign = i < 4 && (i & 1) ? -1.f : 1.f;
+		for (int k = 0; k < 4; k++) v.plane[i][k] = sign * mvp[k * 4 + row] + (i < 4 ? mvp[k * 4 + 3] : 0.f);
+		v.reach[i] = fabsf(v.plane[i][0]) + fabsf(v.plane[i][1]) + fabsf(v.plane[i][2]);
+	}
+	return v;
+}
+
+bool ComputeDecalInView(const DecalView &v, const float centre[3], float radius)
+{
+	for (int i = 0; i < 5; i++)
+	{
+		const float *p = v.plane[i], reach = v.reach[i] * radius;
+		// [Doruk-Aksoy] A thousandth of its reach over, so rounding never leaves out a mark at the very edge.
+		if (p[0] * centre[0] + p[1] * centre[1] + p[2] * centre[2] + p[3] < -1.001f * reach) return false;
+	}
+	return true;
+}
+
 bool ComputeDecalRectShows(const DecalScreenRect &r)
 {
 	return r.hi[0] > r.lo[0] && r.hi[1] > r.lo[1];

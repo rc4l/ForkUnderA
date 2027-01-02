@@ -427,7 +427,7 @@ FModel *ModelAt(int index);
 // [Doruk-Aksoy] Counts each time gl_InitModels deletes every model, so a renderer holding their geometry knows to drop it.
 unsigned ModelsGeneration();
 
-// [Doruk-Aksoy] How far the models a sprite can be drawn as reach from the actor, the largest of every MODELDEF frame and VOXELDEF voxel on it, whatever class or cvar picks them; nothing for a sprite no model replaces.
-const zx::modelreach::ModelReach &SpriteModelReach(int sprite);
+// [Doruk-Aksoy] How far the models an actor drawn as class `type` can show on a sprite reach from it, the largest of the class's MODELDEF frames and the sprite's VOXELDEF voxels, whatever cvar picks them; nothing for a sprite neither replaces.
+zx::modelreach::ModelReach ActorModelReach(const PClass *type, int sprite);
 
 #endif // ZX_MODELS_H
