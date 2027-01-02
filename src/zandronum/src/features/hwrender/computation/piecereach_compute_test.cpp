@@ -44,6 +44,21 @@ TEST(PieceReach, OnlyTheReachedPiecesAreSent)
 	EXPECT_EQ(Runs(), RunsOf(reach, {}));
 }
 
+// [Doruk-Aksoy] More ids than the lists are fetched ahead by.
+TEST(PieceReach, AViewOfManyIdsReachesThemAll)
+{
+	PieceReach reach;
+	std::vector<int> ids;
+	Runs every;
+	for (int i = 0; i < 40; i++)
+	{
+		reach.Add(i * 12, 6, i);
+		ids.push_back(39 - i);
+		every.push_back({ (unsigned)i * 12, 6 });
+	}
+	EXPECT_EQ(every, RunsOf(reach, ids));
+}
+
 TEST(PieceReach, NeighboursAndNearOnesJoin)
 {
 	PieceReach reach;
