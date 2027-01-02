@@ -533,6 +533,25 @@ TEST(SnapshotAnim, AResyncsEntryIsItsOwnOnlyWithinItsStay)
 	EXPECT_TRUE(ComputeMsSameRun(0, 1000, -1, 4)) << "a state that never ends has no lap";
 }
 
+// [Kaori-Chani] A mirror entered a loop's 44-tic state on 1048, which the server, frozen from that
+// tic to 1191, entered on 1192: one visit by the tics that ran, and two by the clock's.
+TEST(SnapshotAnim, AnEntryAFreezeHeldTheServerFromIsTheSameVisit)
+{
+	SnapMsRing<int> ring;
+	memset(&ring, 0, sizeof(ring));
+	ComputeMsPush(ring, 2, 468, 1048, true);
+	EXPECT_EQ(-1, ComputeMsResyncAt(ring, 2, 44, 612));
+	EXPECT_FALSE(ComputeMsSameRun(1048, 1192, 44, 45));
+	const int held = ComputeMsHeldBetween(1048, 1192, 1);
+	EXPECT_EQ(143, held);
+	EXPECT_EQ(0, ComputeMsResyncAt(ring, 2, 44, 612 - held));
+	EXPECT_TRUE(ComputeMsSameRun(1048, 1192 - held, 44, 45));
+	EXPECT_EQ(-143, ComputeMsHeldBetween(1192, 1048, 1)) << "the ring's the later";
+	EXPECT_EQ(0, ComputeMsHeldBetween(1192, 1192, 0));
+	EXPECT_FALSE(ComputeMsSameRun(1048, 1236 - ComputeMsHeldBetween(1048, 1236, 45), 44, 45))
+		<< "a lap on is another visit, freeze or not";
+}
+
 // [Kaori-Chani] A resync's entry a lap of its state's loop from the record's is the lap before, as
 // A_Tracer's two 2-tic states enter each 4 tics, so the record's state runs on its own tic.
 TEST(SnapshotAnim, AResyncsEntryALapBeforeIsAnotherVisit)

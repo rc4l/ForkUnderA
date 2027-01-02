@@ -2478,13 +2478,19 @@ static int ms_Classify(const MsRing& ring, AActor* pActor, const FState* pWire, 
 		bHeld ? INT_MIN : entryTic, ring.seedClock))
 		return MS_SEED;
 	const int longest = zx::subtic::ComputeLongestStay(pWire->Tics, pWire->TicRange, pWire->TicFrac);
-	matched = ComputeMsResyncAt(ring, pWire, bHeld ? -1 : longest, recTic);
+	// [Kaori-Chani] By the tics that ran since the ring's newest entry of it, as a mirror may walk
+	// into a state on a freeze's first tic that the server enters after it.
+	const int last = ComputeMsResyncAt(ring, pWire, -1, 0);
+	const int newest = (last >= 0) ? ComputeMsEntryAt(ring, (unsigned int)last).clock : entryTic;
+	const int held = ComputeMsHeldBetween(newest, entryTic,
+		ms_TicsApart(pActor, MIN(newest, entryTic), MAX(newest, entryTic)));
+	matched = ComputeMsResyncAt(ring, pWire, bHeld ? -1 : longest, recTic - held);
 	if (bHeld && ((matched >= 0) || (ring.toldState == pWire)))
 		return MS_RESYNC;
 	// [Kaori-Chani] Only the record's own entry, not one a loop made before (ComputeMsSameRun).
 	// [Doruk-Aksoy] Nor one a loop closed by a jump made, a lap or more before (netmirrorloops).
 	const int at = (matched >= 0) ? ComputeMsEntryAt(ring, (unsigned int)matched).clock : entryTic;
-	if ((matched >= 0) && ComputeMsSameRun(at, entryTic, longest, ms_Lap(pActor, pWire))
+	if ((matched >= 0) && ComputeMsSameRun(at, entryTic - held, longest, ms_Lap(pActor, pWire))
 		&& (ms_AnotherPass(ring, pActor, pWire, at, entryTic) == false))
 		return MS_RESYNC;
 	// [Kaori-Chani] And the lap the record names, where the mirror has gone on to a later one.

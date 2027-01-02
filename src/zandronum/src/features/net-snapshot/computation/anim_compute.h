@@ -207,6 +207,10 @@ inline bool ComputeMsResync(const SnapMsRing<State> & ring,
 // recClock, not a loop's earlier one: within the state's longest stay and the slack, under its lap.
 bool ComputeMsSameRun(int clock, int recClock, int longest, int lap);
 
+// [Kaori-Chani] The tics a freezer held between a ring's entry on `clock` and a record's on
+// recClock, `apart` tics that ran apart: to take off the record's, below 0 where it is the earlier.
+int ComputeMsHeldBetween(int clock, int recClock, int apart);
+
 // The oldest entry, of a ring that must not be empty.
 template <typename State>
 inline const SnapMsEntry<State> & ComputeMsOldest(const SnapMsRing<State> & ring)

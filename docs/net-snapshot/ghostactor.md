@@ -509,7 +509,9 @@ behind, undecidable or a jump. A resync's entry (`ComputeMsResyncAt`, read by it
 `ComputeMsEntryAt`) must be made within the state's longest stay and 4 tics of the record's
 server tic, and under a lap of the state's own loop (`ComputeMsSameRun`), by its default chain
 (`ms_Lap`) or any jump its frames name (`ms_LapsWithin`), as a loop's earlier entry of it is another
-visit. How soon a state may run again also counts a synced jump's targets (`ComputeMsFirstStay`).
+visit. The tics a freezer held between the two are left out (`ComputeMsHeldBetween`), as a mirror
+may walk into a state on a freeze's first tic that the server enters after it. How soon a state may
+run again also counts a synced jump's targets (`ComputeMsFirstStay`).
 Every verdict but a seed runs the new state's spawners on arrival,
 and those of the states the record's age walks it into, with the mirror placed where it was then.
 What any step spawns is owed the tics the mirrors' clock stands past the step's, up to 8
@@ -2274,6 +2276,8 @@ The lane `tools/fuactl/scenarios/netstallmarks.mjs` holds a client still for 1.2
 monsters that make effects in turn: it must make each the other client does, once.
 The lane `tools/fuactl/scenarios/netstallclock.mjs` holds one still for eight seconds from early in
 a time freeze: it must then make the monsters' effects when the other client does.
+The lane `tools/fuactl/scenarios/netfreezeacts.mjs` has a monster act on each tic of a loop
+through two freezes and their blinks, its clients' packets up to 200 ms late: each once a loop.
 The lane `tools/fuactl/scenarios/netclimbframes.mjs` has actors make effects as they go straight
 up, each at the height the server's was at on its tic, one as soon as its climb begins.
 The lane `tools/fuactl/scenarios/netlapframes.mjs` has trails, barrels and monsters go round a loop
