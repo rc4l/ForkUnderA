@@ -78,7 +78,12 @@ export async function judgeLaunch(c, inst, label) {
   await cap.waitTics(c, 10);
   await cap.exec(c, "puke 1", { quietMs: 100 });
   await cap.waitTics(c, 15);
-  const faults = judgeSounds(await cap.exec(c, "listsoundchannels", { quietMs: 300 }));
+  // [Doruk-Aksoy] The floor's sound comes in bursts a busy machine can look between, so a missing one is looked for again.
+  let faults = judgeSounds(await cap.exec(c, "listsoundchannels", { quietMs: 300 }));
+  for (let look = 0; look < 8 && faults.some((f) => f.endsWith("isn't playing")); look++) {
+    await cap.waitTics(c, 3);
+    faults = judgeSounds(await cap.exec(c, "listsoundchannels", { quietMs: 300 }));
+  }
   for (const command of ["fly", "chase"]) await cap.exec(c, command, { quietMs: 100 });
   for (const spot of CHASES) {
     await c.rpc("player.setpos", spot.at);
