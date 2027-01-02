@@ -77,6 +77,13 @@ public:
 	// [Doruk-Aksoy] features/config-merge: a save to its own path keeps what another run wrote there and this run never changed.
 	void EnableMergeOnWrite () { MergeOnWrite = true; }
 
+	// [Doruk-Aksoy] Every section as text, the form config-merge and config-import read.
+	zx::configmerge::ConfigText ToConfigText () const;
+	// [Doruk-Aksoy] Makes one section hold exactly these entries, creating it when missing.
+	void SetSectionText (const zx::configmerge::ConfigSectionText &section);
+	// [Doruk-Aksoy] Whether the last load found a file.
+	bool ExistedOnDisk () const { return FileExisted; }
+
 protected:
 	virtual void WriteCommentHeader (FILE *file) const;
 
@@ -127,7 +134,6 @@ private:
 	// [Doruk-Aksoy] features/config-merge: what this run last read from or wrote to LoadedPath, the base its next save merges from.
 	mutable zx::configmerge::ConfigText LoadedText;
 	mutable FString LoadedPath;
-	zx::configmerge::ConfigText ToConfigText () const;
 	bool WriteText (const char *pathname, const zx::configmerge::ConfigText &text) const;
 
 public:
