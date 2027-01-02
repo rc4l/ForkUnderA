@@ -55,6 +55,9 @@ struct Pick
 Pick ComputePlayerClassPick( int storedClass, bool forbidRandom,
                              const std::vector<ClassCandidate> &candidates );
 
+// [Doruk-Aksoy] Whether a player whose class was just replaced is respawned at once: never an empty slot, one a loading save is about to fill, or one with no level to stand in.
+bool ComputeNewClassRespawns( bool inGame, bool loadingSave, bool levelLoaded );
+
 }} // namespace zx::playerclass
 
 #endif // ZX_PLAYERCLASSPICK_COMPUTE_H

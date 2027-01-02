@@ -3765,6 +3765,13 @@ void D_DoomMain (void)
 			StartScreen->LoadingStatus ("Checking network game status.", 0x3f);
 			D_CheckNetGame ();
 		}
+		else
+		{
+			// [Doruk-Aksoy] The class numbers are the last files' own, so the player's is looked up by name again (features/playerclass-fallback).
+			for (int i = 0; i < MAXPLAYERS; ++i)
+				players[i].CurrentPlayerClass = 0;
+			D_SetupUserInfo ();
+		}
 
 		// [BC] 
 		Printf( "Initializing network subsystem.\n" );
