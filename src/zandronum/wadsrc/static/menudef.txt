@@ -1822,6 +1822,7 @@ OptionMenu GameplayOptions
 	Option "Full blood brightness",	"sv_maxbloodscalar", "YesNo"
 	Option "Force software pitch limits",	"sv_forcesoftwarepitchlimits", "YesNo"
 	Option "Shoot through allies",	"sv_shootthroughallies", "YesNo"
+	Option "Shots land on the crosshair",	"sv_accuratecrosshair", "YesNo" // [Doruk-Aksoy] features/accurate-aim
 	Option "Attacks push allies",	"sv_dontpushallies", "NoYes"
 	Option "Clear join queue between levels",	"sv_dontkeepjoinqueue", "YesNo"
 	Option "Don't override player colors",	"sv_dontoverrideplayercolors", "YesNo"
