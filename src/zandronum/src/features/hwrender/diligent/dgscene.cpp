@@ -1480,7 +1480,7 @@ void DrawSceneOnce(bool present, bool pump)
 			if (eye == 0) EndGpuPass(ctx, pass);
 		};
 		timedViews(kGpuSkyViews, [ctx] { RenderSkyPortal(ctx); RenderSkyLooks(ctx); });
-		timedViews(kGpuStackViews, [ctx] { RenderStackViews(ctx, -1, false, MirrorPassShown(-1)); });
+		timedViews(kGpuStackViews, [ctx] { RenderStackViews(ctx, -1, false, MirrorPassShown(-1), -1); });
 		timedViews(kGpuMirrorViews, [ctx] { RenderPlaneMirrors(ctx); RenderMirrors(ctx); });
 
 		// [rc4l] Colour and the G-buffer together, for the opaque world only. DrawWorld drops back to

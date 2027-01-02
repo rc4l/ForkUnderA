@@ -44,6 +44,8 @@
 #include "features/actormaterials/actormaterials.h"   // [Doruk-Aksoy] StartMaterial, ComputeMirrorMaterial
 #include "features/handoff/seam.h"
 #include "features/portals/portals.h"   // [Doruk-Aksoy] P_GetDefaultSkybox
+#include "features/gamecopy/portalactors.h"   // [Doruk-Aksoy] actors standing across a portal
+#include "features/portals/linkedgroups.h"   // [Doruk-Aksoy] R_TakePortalGroups
 #include "features/telemetry/telemetry.h"
 
 #include "c_cvars.h"
@@ -577,7 +579,8 @@ struct RecordSet
 	std::vector<ActorCullPoint> cullPoints;
 	std::vector<int> wide;   // [Doruk-Aksoy] the records whose model reaches past their radius, in record order
 	std::vector<int> reaching;   // [Doruk-Aksoy] the records whose model reaches at all, in record order
-	std::vector<zx::jobs::Part<int>> wideParts, reachingParts;   // [Doruk-Aksoy] and each chunk's share of them as the take found them
+	std::vector<int> nearPlanes;   // [Doruk-Aksoy] the records that may stand across a linked plane (MayCrossPlane)
+	std::vector<zx::jobs::Part<int>> wideParts, reachingParts, planeParts;   // [Doruk-Aksoy] and each chunk's share of them as the take found them
 	std::vector<int> partStarts;   // [Doruk-Aksoy] where each chunk's share begins once joined
 };
 
@@ -837,16 +840,31 @@ bool RecordIsWide(const ActorRecord &r)
 	return r.Sector != NULL && zx::modelreach::ComputeReachIsWide(r.modelFootprint, FIXED2FLOAT(r.radius));
 }
 
-// [Doruk-Aksoy] The wide and reaching records listed again from scratch, for a retake that changed either.
+// [Doruk-Aksoy] Which of a set's lists a record belongs in.
+struct RecordKinds
+{
+	explicit RecordKinds(const ActorRecord &r)
+		: wide(RecordIsWide(r)), reaching(zx::modelreach::ComputeReachIsSome(r.modelReach)), nearPlane(MayCrossPlane(r))
+	{
+	}
+	bool operator!=(const RecordKinds &o) const { return wide != o.wide || reaching != o.reaching || nearPlane != o.nearPlane; }
+	void List(int i, std::vector<int> &wides, std::vector<int> &reachings, std::vector<int> &nearPlanes) const
+	{
+		if (wide) wides.push_back(i);
+		if (reaching) reachings.push_back(i);
+		if (nearPlane) nearPlanes.push_back(i);
+	}
+	bool wide, reaching, nearPlane;
+};
+
+// [Doruk-Aksoy] The lists made again from scratch, for a retake that changed any.
 void RelistRecords(RecordSet &set)
 {
 	set.wide.clear();
 	set.reaching.clear();
+	set.nearPlanes.clear();
 	for (int i = 0; i < (int)set.actors.size(); i++)
-	{
-		if (RecordIsWide(set.actors[i])) set.wide.push_back(i);
-		if (zx::modelreach::ComputeReachIsSome(set.actors[i].modelReach)) set.reaching.push_back(i);
-	}
+		RecordKinds(set.actors[i]).List(i, set.wide, set.reaching, set.nearPlanes);
 }
 
 // [rc4l] Taken across the pool, each lane writing only its own actors and records, since Sunder MAP11's 6,029 took 0.9 ms of a browser's handoff.
@@ -859,9 +877,11 @@ void TakeRecords(const std::vector<AActor *> &list, const std::vector<int> &next
 	const int chunks = zx::jobs::ComputeChunkCount((int)list.size(), kActorChunk);
 	zx::jobs::ComputeEmptyParts(out.wideParts, chunks);
 	zx::jobs::ComputeEmptyParts(out.reachingParts, chunks);
+	zx::jobs::ComputeEmptyParts(out.planeParts, chunks);
 	auto take = [&list, &next, &out, noteRecord](int lo, int hi, int) {
 		std::vector<int> &wide = out.wideParts[lo / kActorChunk].items;
 		std::vector<int> &reaching = out.reachingParts[lo / kActorChunk].items;
+		std::vector<int> &nearPlanes = out.planeParts[lo / kActorChunk].items;
 		const size_t fetch = zx::actorlayout::CopyBytes();
 		for (int i = lo; i < hi; i++)
 		{
@@ -869,13 +889,13 @@ void TakeRecords(const std::vector<AActor *> &list, const std::vector<int> &next
 			if (i + kCopyAhead < hi) zx::actorlayout::PrefetchLines(list[i + kCopyAhead], fetch);
 			if (noteRecord) list[i]->rcRecord = i;
 			TakeRecord(*list[i], next[i], out.actors[i], out.cullPoints[i]);
-			if (RecordIsWide(out.actors[i])) wide.push_back(i);
-			if (zx::modelreach::ComputeReachIsSome(out.actors[i].modelReach)) reaching.push_back(i);
+			RecordKinds(out.actors[i]).List(i, wide, reaching, nearPlanes);
 		}
 	};
 	pool.ParallelChunks((int)list.size(), kActorChunk, take);
 	zx::jobs::ComputeJoinParts(out.wideParts, out.wide, out.partStarts);
 	zx::jobs::ComputeJoinParts(out.reachingParts, out.reaching, out.partStarts);
+	zx::jobs::ComputeJoinParts(out.planeParts, out.nearPlanes, out.partStarts);
 }
 
 RecordSet g_preTaken;  // [Doruk-Aksoy] the records the game thread took at its tic's end, which the handoff swaps in
@@ -909,9 +929,9 @@ void RetakeIcons()
 		AActor *const icon = players[p].pIcon;
 		const int r = icon->rcRecord;
 		if (!ComputeHoldsRecord(r, (int)g_records.actors.size()) || g_records.actors[r].who != icon) continue;
-		const bool wasWide = RecordIsWide(g_records.actors[r]), wasReaching = zx::modelreach::ComputeReachIsSome(g_records.actors[r].modelReach);
+		const RecordKinds was(g_records.actors[r]);
 		TakeRecord(*icon, g_records.actors[r].nextInSector, g_records.actors[r], g_records.cullPoints[r]);
-		listsChanged |= wasWide != RecordIsWide(g_records.actors[r]) || wasReaching != zx::modelreach::ComputeReachIsSome(g_records.actors[r].modelReach);
+		listsChanged |= was != RecordKinds(g_records.actors[r]);
 	}
 	if (listsChanged) RelistRecords(g_records);
 }
@@ -920,25 +940,31 @@ int g_extraRecords = 0;   // [Doruk-Aksoy] how many records at the end of the la
 int (*g_extraCount)() = NULL;
 bool (*g_extraTake)(int, ActorRecord &) = NULL;
 
-// [Doruk-Aksoy] Each extra record after the actors', first in its sector's list.
+// [Doruk-Aksoy] A record after the actors', first in its sector's list; `wide` when one whose sprite passes its radius is to be drawn from every sector it covers, as an actor is, which pooled effects aren't.
+void AppendExtra(const ActorRecord &record, bool wide)
+{
+	const int index = (int)g_records.actors.size();
+	const int sector = int(record.Sector - sectors);
+	g_records.actors.push_back(record);
+	g_records.actors.back().nextInSector = g_firstIn[sector];
+	g_firstIn[sector] = index;
+	RecordKinds kinds(record);
+	kinds.wide &= wide;
+	kinds.List(index, g_records.wide, g_records.reaching, g_records.nearPlanes);
+	g_records.cullPoints.push_back(CullPointOf(record));
+	g_extraRecords++;
+}
+
+// [Doruk-Aksoy] The extra source's records, then those standing across a portal once more on its far side, the source's among them.
 void AppendExtraActors()
 {
 	g_extraRecords = 0;
-	if (g_extraCount == NULL) return;
-	const int count = g_extraCount();
+	R_TakePortalGroups();
+	const int count = g_extraCount != NULL ? g_extraCount() : 0;
 	ActorRecord record;
 	for (int i = 0; i < count; i++)
-	{
-		if (!g_extraTake(i, record) || record.Sector == NULL) continue;
-		const int index = (int)g_records.actors.size();
-		const int sector = int(record.Sector - sectors);
-		record.nextInSector = g_firstIn[sector];
-		g_firstIn[sector] = index;
-		g_records.actors.push_back(record);
-		if (zx::modelreach::ComputeReachIsSome(record.modelReach)) g_records.reaching.push_back(index);
-		g_records.cullPoints.push_back(CullPointOf(record));
-		g_extraRecords++;
-	}
+		if (g_extraTake(i, record) && record.Sector != NULL) AppendExtra(record, false);
+	for (const ActorRecord &across : ActorsAcrossPortals(g_records.nearPlanes)) AppendExtra(across, true);
 }
 
 // [rc4l] Every actor in thinker order, then each sector's records linked in its thinglist's order, the list and links the tic's end made when they still hold (listed).
@@ -1663,6 +1689,7 @@ void InitLevel()
 	g_cullPoints.clear();
 	g_records.wide.clear();
 	g_records.reaching.clear();
+	g_records.nearPlanes.clear();
 	g_byIdBuilt = false;
 	g_level++;
 	g_firstIn.clear();

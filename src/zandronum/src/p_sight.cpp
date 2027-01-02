@@ -24,6 +24,8 @@
 #include "r_state.h"
 
 #include "stats.h"
+#include "features/portals/linkedgroups.h"	// [Doruk-Aksoy] sight through linked portals
+#include "features/portals/portals.h"
 #include "features/blockmap-filter/cellarrays.h"
 #include "features/fixed64/computation/blockwalk_compute.h"	// [Doruk-Aksoy] ComputeBlockWalk
 #include "features/reverse-gravity/reversegravity.h"	// [MGOOOOOO] SightZ, the looker's eye
@@ -49,6 +51,43 @@ static cycle_t MaxSightCycles;
 
 static TArray<intercept_t> intercepts (128);
 
+// [Doruk-Aksoy] uzdoom: a look that goes on from a portal: how far along the trace, the cone left there, the way it goes (-1 for any) and the group it goes on in.
+struct SightTask
+{
+	fixed_t frac;
+	fixed_t topslope, bottomslope;
+	int direction;
+	int portalgroup;
+};
+static TArray<SightTask> sightTasks;
+static const unsigned MAX_SIGHT_TASKS = 64;	// planes that lead back into each other would go on for ever
+
+// [Doruk-Aksoy] Whether a sector, or either side of a line, has a linked plane looked through.
+static bool P_HasSightPlane (const sector_t *sec)
+{
+	return !sec->PortalBlocksSight (sector_t::floor) || !sec->PortalBlocksSight (sector_t::ceiling);
+}
+static bool P_LineHasSightPlane (const line_t *li)
+{
+	return P_HasSightPlane (li->frontsector) || (li->backsector != NULL && P_HasSightPlane (li->backsector));
+}
+
+// [Doruk-Aksoy] uzdoom P_SightOpening: a line's opening with no top or bottom where a linked plane is looked through; a one-sided line has none.
+static void P_SightOpening (FLineOpening &open, const line_t *li, fixed_t x, fixed_t y)
+{
+	const sector_t *const sides[2] = { li->frontsector, li->backsector != NULL ? li->backsector : li->frontsector };
+	open.top = LINEOPEN_MAX;
+	open.bottom = LINEOPEN_MIN;
+	for (const sector_t *sec : sides)
+	{
+		if (sec->PortalBlocksSight (sector_t::ceiling)) open.top = MIN (open.top, sec->ceilingplane.ZatPoint (x, y));
+		if (sec->PortalBlocksSight (sector_t::floor)) open.bottom = MAX (open.bottom, sec->floorplane.ZatPoint (x, y));
+	}
+	open.range = li->backsector != NULL && open.bottom < open.top ? FRACUNIT : fixed_t(0);
+}
+
+// [Doruk-Aksoy] features/portals: kLinked looks through linked planes and lines and collects what goes on past them, so a level without any keeps the plain check.
+template<bool kLinked>
 class SightCheck
 {
 	fixed_t sightzstart;				// eye z of looker
@@ -62,11 +101,19 @@ class SightCheck
 	divline_t trace;
 	int myseethrough;
 
+	// [Doruk-Aksoy] features/portals, for kLinked alone: where the look starts along the trace, its way and group, and whether a cell it came through may hold a linked line.
+	fixed_t startfrac;
+	int portaldir, portalgroup;
+	bool portalfound;
+
 	bool PTR_SightTraverse (intercept_t *in);
+	bool LineBlocksSight (const line_t *ld) const;
 	bool P_SightCheckLine (line_t *ld);
 	bool P_SightCheckCrossedLine (line_t *ld);
-	bool P_SightBlockLinesIterator (int x, int y);
+	int P_SightBlockLinesIterator (int x, int y);
 	bool P_SightTraverseIntercepts ();
+	void NotePlanePortals (const line_t *li, fixed_t frac, int frontflag) const;
+	void NoteLinkedLine (const FLinePortal &portal, fixed_t frac) const;
 
 public:
 	bool P_SightPathTraverse (fixed_t x1, fixed_t y1, fixed_t x2, fixed_t y2);
@@ -82,6 +129,21 @@ public:
 		Flags = flags;
 
 		myseethrough = FF_SEETHROUGH;
+		startfrac = 0;
+		portaldir = -1;
+		portalgroup = 0;
+		portalfound = false;
+	}
+
+	// [Doruk-Aksoy] uzdoom SightCheck::init: one look of `task`'s, from `sec` or wherever it starts.
+	SightCheck(const AActor *t1, const AActor *t2, int flags, const SightTask &task, sector_t *sec) : SightCheck(t1, t2, flags)
+	{
+		lastsector = sec;
+		topslope = task.topslope;
+		bottomslope = task.bottomslope;
+		startfrac = task.frac;
+		portaldir = task.direction;
+		portalgroup = task.portalgroup;
 	}
 };
 
@@ -96,7 +158,8 @@ public:
 /*
 static bool PTR_SightTraverse (intercept_t *in)
 */
-bool SightCheck::PTR_SightTraverse (intercept_t *in)
+template<bool kLinked>
+bool SightCheck<kLinked>::PTR_SightTraverse (intercept_t *in)
 {
 	line_t  *li;
 	fixed_t slope;
@@ -114,22 +177,58 @@ bool SightCheck::PTR_SightTraverse (intercept_t *in)
 
 	fixed_t trX=trace.x + FixedMul (trace.dx, in->frac);
 	fixed_t trY=trace.y + FixedMul (trace.dy, in->frac);
-	P_LineOpening (open, NULL, li, trX, trY);
+	// [Doruk-Aksoy] features/portals: a linked look goes past a closed line only through the portals on it.
+	const FLinePortal *const lport = kLinked ? P_GetLinePortal (li) : NULL;
+	const bool linkedline = lport != NULL && lport->mType == zx::portaltable::kPorttLinked;
+	const bool planeportal = kLinked && (li->flags & ML_PORTALCONNECT) && P_LineHasSightPlane (li);
+	if (kLinked)
+	{
+		P_SightOpening (open, li, trX, trY);
+		if (LineBlocksSight (li))
+		{
+			open.range = 0;
+			if (open.bottom != LINEOPEN_MIN) open.bottom = open.top;
+		}
+		if (open.range <= 0 && !planeportal && !linkedline) return false;
+		if (in->frac == 0) return true;
+	}
+	else
+	{
+		P_LineOpening (open, NULL, li, trX, trY);
 
-	if (open.range <= 0)		// quick test for totally closed doors
-		return false;		// stop
+		if (open.range <= 0)		// quick test for totally closed doors
+			return false;		// stop
+	}
 
 	// check bottom
-	slope = FixedDiv (open.bottom - sightzstart, in->frac);
-	if (slope > bottomslope)
-		bottomslope = slope;
+	if (!kLinked || open.bottom > LINEOPEN_MIN)
+	{
+		slope = FixedDiv (open.bottom - sightzstart, in->frac);
+		if (slope > bottomslope)
+			bottomslope = slope;
+	}
 
 	// check top
-	slope = FixedDiv (open.top - sightzstart, in->frac);
-	if (slope < topslope)
-		topslope = slope;
+	if (!kLinked || open.top < LINEOPEN_MAX)
+	{
+		slope = FixedDiv (open.top - sightzstart, in->frac);
+		if (slope < topslope)
+			topslope = slope;
+	}
 
-	if (topslope <= bottomslope)
+	if (planeportal)
+	{
+		const int side = P_PointOnLineSidePrecise (trace.x, trace.y, li);
+		if (side != 0 && li->backsector == NULL) return false;	// from behind a one-sided line
+		NotePlanePortals (li, in->frac, side);
+	}
+	if (linkedline)
+	{
+		NoteLinkedLine (*lport, in->frac);
+		return false;
+	}
+
+	if (topslope <= bottomslope || (kLinked && open.range <= 0))
 		return false;		// stop
 
 #ifdef _3DFLOORS
@@ -138,7 +237,7 @@ bool SightCheck::PTR_SightTraverse (intercept_t *in)
 	{
 		int  frontflag;
 		
-		frontflag = P_PointOnLineSidePrecise(sightthing->x, sightthing->y, li);
+		frontflag = kLinked ? P_PointOnLineSidePrecise(trace.x, trace.y, li) : P_PointOnLineSidePrecise(sightthing->x, sightthing->y, li);
 		
 		//Check 3D FLOORS!
 		for(int i=1;i<=2;i++)
@@ -239,7 +338,8 @@ bool SightCheck::PTR_SightTraverse (intercept_t *in)
 ===================
 */
 
-bool SightCheck::P_SightCheckLine (line_t *ld)
+template<bool kLinked>
+bool SightCheck<kLinked>::P_SightCheckLine (line_t *ld)
 {
 	divline_t dl;
 
@@ -262,19 +362,20 @@ bool SightCheck::P_SightCheckLine (line_t *ld)
 	return P_SightCheckCrossedLine (ld);
 }
 
-// [Doruk-Aksoy] The rest of P_SightCheckLine, for a line the trace crosses and meets for the first time.
-bool SightCheck::P_SightCheckCrossedLine (line_t *ld)
+// [Doruk-Aksoy] uzdoom LineBlocksSight: what a line alone says, before any opening is looked at.
+template<bool kLinked>
+bool SightCheck<kLinked>::LineBlocksSight (const line_t *ld) const
 {
 	// try to early out the check
 	if (!ld->backsector || !(ld->flags & ML_TWOSIDED) || (ld->flags & ML_BLOCKSIGHT))
-		return false;	// stop checking
+		return true;	// stop checking
 
 	// [RH] don't see past block everything lines
 	if (ld->flags & ML_BLOCKEVERYTHING)
 	{
 		if (!(Flags & SF_SEEPASTBLOCKEVERYTHING))
 		{
-			return false;
+			return true;
 		}
 		// Pretend the other side is invisible if this is not an impact line
 		// that runs a script on the current map. Used to prevent monsters
@@ -284,18 +385,51 @@ bool SightCheck::P_SightCheckCrossedLine (line_t *ld)
 		{
 			if (!(ld->activation & SPAC_Impact))
 			{
-				return false;
+				return true;
 			}
 			if (ld->special != ACS_Execute && ld->special != ACS_ExecuteAlways)
 			{
-				return false;
+				return true;
 			}
 			if (ld->args[1] != 0 && ld->args[1] != level.levelnum)
 			{
-				return false;
+				return true;
 			}
 		}
 	}
+	return false;
+}
+
+// [Doruk-Aksoy] The look goes on past a linked line, noted out of line so the plain check carries no task on its stack.
+template<bool kLinked>
+FUA_NOINLINE void SightCheck<kLinked>::NoteLinkedLine (const FLinePortal &portal, fixed_t frac) const
+{
+	const SightTask past = { frac, topslope, bottomslope, portaldir, portal.mDestination->frontsector->PortalGroup };
+	sightTasks.Push (past);
+}
+
+// [Doruk-Aksoy] uzdoom PTR_SightTraverse: a linked plane a line opens onto, which the sector before it has not, is looked through from there.
+template<bool kLinked>
+FUA_NOINLINE void SightCheck<kLinked>::NotePlanePortals (const line_t *li, fixed_t frac, int frontflag) const
+{
+	const sector_t *const near_ = frontflag ? li->backsector : li->frontsector, *const far_ = frontflag ? li->frontsector : li->backsector;
+	if (far_ == NULL) return;
+	for (int plane = 0; plane < 2; plane++)
+	{
+		const int against = plane == sector_t::ceiling ? sector_t::floor : sector_t::ceiling;
+		if (portaldir == against || far_->PortalBlocksSight (plane) || !near_->PortalBlocksSight (plane)) continue;
+		const SightTask past = { frac, topslope, bottomslope, plane, P_GroupPastPlane (far_, plane) };
+		sightTasks.Push (past);
+	}
+}
+
+// [Doruk-Aksoy] The rest of P_SightCheckLine, for a line the trace crosses and meets for the first time.
+template<bool kLinked>
+bool SightCheck<kLinked>::P_SightCheckCrossedLine (line_t *ld)
+{
+	// [Doruk-Aksoy] uzdoom: past a cell with a linked line only the line's place in order tells whether it blocks.
+	if (!(kLinked && portalfound) && LineBlocksSight (ld))
+		return false;
 
 	sightcounts[3]++;
 	// store the line for later intersection testing
@@ -315,7 +449,8 @@ bool SightCheck::P_SightCheckCrossedLine (line_t *ld)
 ===================
 */
 
-bool SightCheck::P_SightBlockLinesIterator (int x, int y)
+template<bool kLinked>
+int SightCheck<kLinked>::P_SightBlockLinesIterator (int x, int y)
 {
 	int offset;
 	int *list;
@@ -325,6 +460,14 @@ bool SightCheck::P_SightBlockLinesIterator (int x, int y)
 	extern polyblock_t **PolyBlockMap;
 
 	offset = y*bmapwidth+x;
+
+	// [Doruk-Aksoy] uzdoom: a line may end the collecting past a cell with a linked one, never the look, which has that portal to go through.
+	int res = 1;
+	if (kLinked)
+	{
+		if (x < 0 || y < 0 || x >= bmapwidth || y >= bmapheight) return 1;
+		portalfound = portalfound || P_CellHasPortal (offset);
+	}
 
 	polyLink = PolyBlockMap[offset];
 	while (polyLink)
@@ -337,7 +480,10 @@ bool SightCheck::P_SightBlockLinesIterator (int x, int y)
 				for (i = 0; i < polyLink->polyobj->Linedefs.Size(); i++)
 				{
 					if (!P_SightCheckLine (polyLink->polyobj->Linedefs[i]))
-						return false;
+					{
+						if (!kLinked || !portalfound) return 0;
+						res = -1;
+					}
 				}
 			}
 		}
@@ -345,7 +491,7 @@ bool SightCheck::P_SightBlockLinesIterator (int x, int y)
 	}
 
 	// [Doruk-Aksoy] features/blockmap-filter: the crossing tests read the cell's array, and only a crossed line is marked and read.
-	if (po_NumPolyobjs == 0 && zx::cells::SightReady())
+	if (!(kLinked && portalfound) && po_NumPolyobjs == 0 && zx::cells::SightReady())
 	{
 		const int64_t tx = trace.x.Raw(), ty = trace.y.Raw(), tdx = trace.dx.Raw(), tdy = trace.dy.Raw();
 		for (const zx::cells::SightLineEntry &e : zx::cells::SightLines(offset))
@@ -354,9 +500,9 @@ bool SightCheck::P_SightBlockLinesIterator (int x, int y)
 			line_t *ld = &lines[e.line];
 			if (ld->validcount == validcount) continue;
 			ld->validcount = validcount;
-			if (!P_SightCheckCrossedLine (ld)) return false;
+			if (!P_SightCheckCrossedLine (ld)) return 0;
 		}
-		return true;
+		return 1;
 	}
 
 	offset = *(blockmap + offset);
@@ -364,10 +510,13 @@ bool SightCheck::P_SightBlockLinesIterator (int x, int y)
 	for (list = blockmaplump + offset + 1; *list != -1; list++)
 	{
 		if (!P_SightCheckLine (&lines[*list]))
-			return false;
+		{
+			if (!kLinked || !portalfound) return 0;
+			res = -1;
+		}
 	}
 
-	return true;			// everything was checked
+	return res;			// everything was checked
 }
 
 /*
@@ -379,7 +528,8 @@ bool SightCheck::P_SightBlockLinesIterator (int x, int y)
 ====================
 */
 
-bool SightCheck::P_SightTraverseIntercepts ()
+template<bool kLinked>
+bool SightCheck<kLinked>::P_SightTraverseIntercepts ()
 {
 	unsigned count;
 	fixed_t dist;
@@ -396,6 +546,11 @@ bool SightCheck::P_SightTraverseIntercepts ()
 		scan = &intercepts[scanpos];
 		P_MakeDivline (scan->d.line, &dl);
 		scan->frac = P_InterceptVector (&trace, &dl);
+		if (kLinked && scan->frac < startfrac)
+		{
+			scan->frac = FIXED_MAX;
+			count--;
+		}
 	}
 
 //
@@ -465,12 +620,22 @@ bool SightCheck::P_SightTraverseIntercepts ()
 ==================
 */
 
-bool SightCheck::P_SightPathTraverse (fixed_t x1, fixed_t y1, fixed_t x2, fixed_t y2)
+template<bool kLinked>
+bool SightCheck<kLinked>::P_SightPathTraverse (fixed_t x1, fixed_t y1, fixed_t x2, fixed_t y2)
 {
 	int count;
 
 	validcount++;
 	intercepts.Clear ();
+
+	const fixed_t fromx = x1, fromy = y1;
+	if (kLinked)
+	{
+		x1 += FixedMul (x2 - x1, startfrac);
+		y1 += FixedMul (y2 - y1, startfrac);
+		if (lastsector == NULL) lastsector = P_PointInSector (x1, y1);
+	}
+	bool checkfloor = true, checkceiling = true;
 
 #ifdef _3DFLOORS
 	// for FF_SEETHROUGH the following rule applies:
@@ -482,8 +647,11 @@ bool SightCheck::P_SightPathTraverse (fixed_t x1, fixed_t y1, fixed_t x2, fixed_
 
 		if(!(rover->flags & FF_EXISTS)) continue;
 		
-		fixed_t ff_bottom=rover->bottom.plane->ZatPoint(sightthing->x, sightthing->y);
-		fixed_t ff_top=rover->top.plane->ZatPoint(sightthing->x, sightthing->y);
+		fixed_t ff_bottom=rover->bottom.plane->ZatPoint(fromx, fromy);
+		fixed_t ff_top=rover->top.plane->ZatPoint(fromx, fromy);
+
+		if (sightzstart < ff_top) checkceiling = false;
+		if (sightzstart >= ff_bottom) checkfloor = false;
 
 		if (sightzstart < ff_top && sightzstart >= ff_bottom) 
 		{
@@ -497,10 +665,22 @@ bool SightCheck::P_SightPathTraverse (fixed_t x1, fixed_t y1, fixed_t x2, fixed_
 		x1 += FRACUNIT;							// don't side exactly on a line
 	if ( ((y1-bmaporgy)&(MAPBLOCKSIZE-1)) == 0)
 		y1 += FRACUNIT;							// don't side exactly on a line
-	trace.x = x1;
-	trace.y = y1;
-	trace.dx = x2 - x1;
-	trace.dy = y2 - y1;
+	trace.x = kLinked ? fromx : x1;
+	trace.y = kLinked ? fromy : y1;
+	trace.dx = x2 - trace.x;
+	trace.dy = y2 - trace.y;
+
+	// [Doruk-Aksoy] uzdoom: the planes open where the look starts are looked through from there.
+	if (kLinked)
+	{
+		const bool open[2] = { checkfloor && portaldir != sector_t::ceiling, checkceiling && portaldir != sector_t::floor };
+		for (int plane = 1; plane >= 0; plane--)
+		{
+			if (!open[plane] || lastsector->PortalBlocksSight (plane)) continue;
+			const SightTask past = { startfrac, topslope, bottomslope, plane, P_GroupPastPlane (lastsector, plane) };
+			sightTasks.Push (past);
+		}
+	}
 
 	const zx::BlockWalk walk = zx::ComputeBlockWalk((x1 - bmaporgx).Raw(), (y1 - bmaporgy).Raw(), (x2 - bmaporgx).Raw(), (y2 - bmaporgy).Raw());
 	int mapx = walk.mapx, mapy = walk.mapy;
@@ -508,8 +688,9 @@ bool SightCheck::P_SightPathTraverse (fixed_t x1, fixed_t y1, fixed_t x2, fixed_
 
 // points should never be out of bounds, but check once instead of
 // each block
-	if (mapx<0 || mapy<0 || mapx>=bmapwidth || mapy>=bmapheight
-	||  xt2<0 || yt2<0 || xt2>=bmapwidth || yt2>=bmapheight)
+	// [Doruk-Aksoy] But a linked look's may be, seen from the group past a portal, and its walk ends at the blockmap's edge instead.
+	if (!kLinked && (mapx<0 || mapy<0 || mapx>=bmapwidth || mapy>=bmapheight
+	||  xt2<0 || yt2<0 || xt2>=bmapwidth || yt2>=bmapheight))
 		return false;
 
 	int mapxstep = walk.stepx, mapystep = walk.stepy;
@@ -520,15 +701,22 @@ bool SightCheck::P_SightPathTraverse (fixed_t x1, fixed_t y1, fixed_t x2, fixed_
 // step through map blocks
 // Count is present to prevent a round off error from skipping the break
 
-	for (count = 0 ; count < 100 ; count++)
+	int walked = 1;
+	for (count = 0 ; count < (kLinked ? 1000 : 100) ; count++)
 	{
-		if (!P_SightBlockLinesIterator (mapx, mapy))
+		if (kLinked && (mapx < 0 || mapy < 0 || mapx >= bmapwidth || mapy >= bmapheight))
+		{
+			walked = -1;
+			break;
+		}
+		walked = P_SightBlockLinesIterator (mapx, mapy);
+		if (walked == 0)
 		{
 sightcounts[1]++;
 			return false;	// early out
 		}
 
-		if ((mapxstep | mapystep) == 0)
+		if ((kLinked && walked == -1) || (mapxstep | mapystep) == 0)
 			break;
 
 		switch ((((yintercept >> FRACBITS) == mapy) << 1) | ((xintercept >> FRACBITS) == mapx))
@@ -536,6 +724,7 @@ sightcounts[1]++;
 		case 0:		// neither xintercept nor yintercept match!
 sightcounts[5]++;
 			// Continuing won't make things any better, so we might as well stop right here
+			if (kLinked) return false;
 			count = 100;
 			break;
 
@@ -583,7 +772,10 @@ sightcounts[1]++;
 //
 sightcounts[2]++;
 
-	return P_SightTraverseIntercepts ( );
+	const bool seen = P_SightTraverseIntercepts ( );
+	// [Doruk-Aksoy] uzdoom: a walk a line ended only looked for more portals, and a look in another group than the seen thing's says nothing of it.
+	if (kLinked && (walked == -1 || seeingthing->Sector->PortalGroup != portalgroup)) return false;
+	return seen;
 }
 
 /*
@@ -598,6 +790,45 @@ sightcounts[2]++;
 =
 =====================
 */
+
+// [Doruk-Aksoy] uzdoom P_CheckSight's looks on a level with linked portals: the straight one, then those its portals led to, each in its own group.
+static bool P_SightThroughGroups (const AActor *t1, const AActor *t2, int flags)
+{
+	if (!P_GroupsJoined (t1->Sector->PortalGroup, t2->Sector->PortalGroup)) return false;	// no portal leads there, so no look does
+	// [Doruk-Aksoy] The straight look meets no portal outside the cells between the two, so where those hold none the plain look says it all, and nothing of another group is seen.
+	const bool same = t1->Sector->PortalGroup == t2->Sector->PortalGroup;
+	const fixedvec3 at = t2->PosRelative (t1);
+	FBoundingBox between (t1->x, t1->y, 0);
+	between.AddToBox (at.x, at.y);
+	if (!P_PortalsInBox (between, false))
+	{
+		if (same)
+		{
+			SightCheck<false> plain (t1, t2, flags);
+			if (plain.P_SightPathTraverse (t1->x, t1->y, t2->x, t2->y)) return true;	// linked planes only open the way further
+			if (P_BetweenLinkedPlanes (t1, t2)) return false;	// and every way to it stays between them
+		}
+		if (!P_HasSightPlane (t1->Sector) && !P_PortalsInBox (between, true)) return false;
+	}
+	const fixed_t eye = zx::reversegravity::SightZ (t1);
+	fixed_t x = t1->x, y = t1->y;
+	sector_t *sec = t1->Sector;
+	P_ThroughLinkedPlanes (x, y, eye, sec, true);
+	const fixed_t bottom = t2->z - eye;
+	const SightTask first = { 0, bottom + t2->height, bottom, -1, sec->PortalGroup };
+	sightTasks.Clear ();
+	sightTasks.Push (first);
+	const fixed_t step = FixedDiv (FRACUNIT, MAX<fixed_t> (FRACUNIT, t1->AproxDistance (t2)));
+	for (unsigned i = 0; i < MIN (sightTasks.Size (), MAX_SIGHT_TASKS); i++)
+	{
+		SightTask task = sightTasks[i];
+		if (i > 0) task.frac += step;
+		const fixedvec3 from = portals_PosInGroup (t1, task.portalgroup), to = portals_PosInGroup (t2, task.portalgroup);
+		SightCheck<true> s (t1, t2, flags, task, i == 0 ? sec : NULL);
+		if (s.P_SightPathTraverse (from.x, from.y, to.x, to.y)) return true;
+	}
+	return false;
+}
 
 bool P_CheckSight (const AActor *t1, const AActor *t2, int flags)
 {
@@ -673,8 +904,13 @@ sightcounts[0]++;
 	// Now look from eyes of t1 to any part of t2.
 
 	validcount++;
+	if (portalGroupsActive)	// [Doruk-Aksoy] features/portals
 	{
-		SightCheck s(t1, t2, flags);
+		res = P_SightThroughGroups (t1, t2, flags);
+	}
+	else
+	{
+		SightCheck<false> s(t1, t2, flags);
 		res = s.P_SightPathTraverse (t1->x, t1->y, t2->x, t2->y);
 	}
 

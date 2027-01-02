@@ -38,6 +38,7 @@
 #include "i_system.h"
 #include "doomdef.h"
 #include "p_local.h"
+#include "features/portals/linkedgroups.h"	// [Doruk-Aksoy] linked portals
 #include "features/portals/portalcross.h"	// [Doruk-Aksoy] things made and put beside an actor through an interactive portal
 #include "m_bbox.h"
 #include "p_lnspec.h"
@@ -209,9 +210,17 @@ static void NoiseMarkSector(sector_t *sec, AActor *soundtarget, bool splash, AAc
 
 static void P_RecursiveSound(sector_t *sec, AActor *soundtarget, bool splash, AActor *emitter, int soundblocks, fixed_t maxdist)
 {
+	const bool openplane = !sec->PortalBlocksSound(sector_t::floor) || !sec->PortalBlocksSound(sector_t::ceiling);
 	for (int i = 0; i < sec->linecount; i++)
 	{
 		line_t *check = sec->lines[i];
+		// [Doruk-Aksoy] uzdoom: and through its linked planes, asked for in the middle of each of its lines.
+		for (int plane = 1; openplane && plane >= 0; plane--)
+		{
+			if (sec->PortalBlocksSound(plane)) continue;
+			const fixedvec2 move = P_PlaneDisplacement(sec, plane);
+			NoiseMarkSector(P_PointInSector(check->v1->x + check->dx / 2 + move.x, check->v1->y + check->dy / 2 + move.y), soundtarget, splash, emitter, soundblocks, maxdist);
+		}
 		// [Doruk-Aksoy] features/portals: the noise also goes on where a portal leads, as in UZDoom.
 		if (sector_t *const beyond = P_PortalSoundSector(check))
 		{
@@ -677,15 +686,17 @@ bool P_Move (AActor *actor)
 	// [Doruk-Aksoy] features/portals: the steps count from basex and basey, which a crossing moves to its far side with the rest of the move turned.
 	fixed_t basex = origx, basey = origy;
 	bool crossed = false;
+	// [Doruk-Aksoy] The whole of a move is no division, which the last step, most often the only one, would pay for.
+	const auto part = [&](fixed_t whole, int i) { return i == steps ? whole : Scale(whole, i, steps); };
 	const auto stepOn = [&](int i)
 	{
-		if (!P_TryMove (actor, basex + Scale(deltax, i, steps), basey + Scale(deltay, i, steps), dropoff, NULL, tm)) return false;
+		if (!P_TryMove (actor, basex + part(deltax, i), basey + part(deltay, i), dropoff, NULL, tm)) return false;
 		if (tm.portalcrossed)
 		{
 			crossed = true;
 			P_TurnPastPortal(tm, deltax, deltay);
-			basex = actor->x - Scale(deltax, i, steps);
-			basey = actor->y - Scale(deltay, i, steps);
+			basex = actor->x - part(deltax, i);
+			basey = actor->y - part(deltay, i);
 		}
 		return true;
 	};
@@ -748,8 +759,10 @@ bool P_Move (AActor *actor)
 			}
 			else
 			{ // The monster just hit the floor, so trigger any actions.
+				fixed_t atx, aty;	// [Doruk-Aksoy] features/portals
+				actor->PlaceSeen(actor->floorsector, atx, aty);
 				if (actor->floorsector->SecActTarget != NULL &&
-					actor->floorz == actor->floorsector->floorplane.ZatPoint(actor->x, actor->y))
+					actor->floorz == actor->floorsector->floorplane.ZatPoint(atx, aty))
 				{
 					actor->floorsector->SecActTarget->TriggerAction(actor, SECSPAC_HitFloor);
 				}
@@ -3217,7 +3230,8 @@ bool P_CheckForResurrection(AActor *self, bool usevilestates, FState *customstat
 		P_PortalOffset (self->x, self->y, viletryx, viletryy);
 		AActor *corpsehit;
 
-		FBlockThingsIterator it(FBoundingBox(viletryx, viletryy, 32*FRACUNIT));
+		FMultiThingsIterator it(portalGroupsActive ? P_PointInSector(viletryx, viletryy) : self->Sector, viletryx, viletryy,
+			self->z - 64*FRACUNIT, self->z + self->height + 64*FRACUNIT, 32*FRACUNIT);	// [Doruk-Aksoy] features/portals
 		while ((corpsehit = it.Next()))
 		{
 			FState *raisestate = corpsehit->GetRaiseState();
@@ -3228,15 +3242,19 @@ bool P_CheckForResurrection(AActor *self, bool usevilestates, FState *customstat
 
 				maxdist = corpsehit->GetDefault()->radius + self->radius;
 
-				if (abs(corpsehit->x - viletryx) > maxdist ||
-					abs(corpsehit->y - viletryy) > maxdist)
+				const fixedvec2 at = it.At(corpsehit);
+				if (abs(corpsehit->x - at.x) > maxdist ||
+					abs(corpsehit->y - at.y) > maxdist)
 					continue;			// not actually touching
+				// [Doruk-Aksoy] uzdoom: one in another part of the map has to be in sight.
+				const bool apart = portalGroupsActive && corpsehit->Sector->PortalGroup != self->Sector->PortalGroup;
+				if (apart && !P_CheckSight(self, corpsehit)) continue;
 #ifdef _3DFLOORS
 				// Let's check if there are floors in between the archvile and its target
 				sector_t *vilesec = self->Sector;
 				sector_t *corpsec = corpsehit->Sector;
 				// We only need to test if at least one of the sectors has a 3D floor.
-				sector_t *testsec = vilesec->e->XFloor.ffloors.Size() ? vilesec :
+				sector_t *testsec = apart ? NULL : vilesec->e->XFloor.ffloors.Size() ? vilesec :
 					(vilesec != corpsec && corpsec->e->XFloor.ffloors.Size()) ? corpsec : NULL;
 				if (testsec)
 				{

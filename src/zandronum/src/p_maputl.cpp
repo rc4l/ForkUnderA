@@ -40,6 +40,7 @@
 #include "doomstat.h"
 #include "p_local.h"
 #include "features/portals/portals.h"	// [Doruk-Aksoy] PortalRelocate
+#include "features/portals/linkedgroups.h"	// [Doruk-Aksoy] linked portals
 #include "unlagged.h"	// [Kaori-Chani] UNLAGGED_BodyPlaced
 #include "p_3dmidtex.h"
 
@@ -170,6 +171,7 @@ void P_LineOpening (FLineOpening &open, AActor *actor, const line_t *linedef,
 					fixed_t x, fixed_t y, fixed_t refx, fixed_t refy, int flags)
 {
 	open.topffloor = open.bottomffloor = NULL;
+	open.lowfloorthroughportal = false;
 	if (!(flags & FFCF_ONLY3DFLOORS))
 	{
 		sector_t *front, *back;
@@ -189,6 +191,7 @@ void P_LineOpening (FLineOpening &open, AActor *actor, const line_t *linedef,
 		ff = front->floorplane.ZatPoint (x, y);
 		bc = back->ceilingplane.ZatPoint (x, y);
 		bf = back->floorplane.ZatPoint (x, y);
+		if (linedef->flags & ML_PORTALCONNECT) P_OpenLinkedPlanes (open, linedef, x, y, flags, fc, bc, ff, bf);	// [Doruk-Aksoy] features/portals
 
 		/*Printf ("]]]]]] %d %d\n", ff, bf);*/
 
@@ -234,6 +237,11 @@ void P_LineOpening (FLineOpening &open, AActor *actor, const line_t *linedef,
 			open.bottomsec = back;
 			open.floorpic = back->GetTexture(sector_t::floor);
 			open.lowfloor = ff;
+		}
+		if (linedef->flags & ML_PORTALCONNECT)
+		{
+			open.lowfloor = open.SideFloor(usefront);
+			open.lowfloorthroughportal = (usefront ? bf : ff) == LINEOPEN_MIN;
 		}
 	}
 	else
@@ -379,6 +387,61 @@ void AActor::LinkToWorld (bool buggy)
 	if (!buggy || numgamenodes == 0) FuaLinkedAt.byPoint = true;
 }
 
+// [RH] Link into every block this actor touches, not just the center one
+// [Doruk-Aksoy] features/portals: at a point of a portal group, `elsewhere` when it has or gets nodes in another group's blocks too; kGroups false, where no linked portal is near, builds neither in.
+template<bool kGroups>
+inline void AActor::LinkToBlocks (fixed_t atx, fixed_t aty, fixed_t linkradius, int group, bool elsewhere, FBlockNode **&alink)
+{
+	int x1 = GetSafeBlockX(atx - linkradius - bmaporgx);
+	int x2 = GetSafeBlockX(atx + linkradius - bmaporgx);
+	int y1 = GetSafeBlockY(aty - linkradius - bmaporgy);
+	int y2 = GetSafeBlockY(aty + linkradius - bmaporgy);
+
+	if (x1 >= bmapwidth || x2 < 0 || y1 >= bmapheight || y2 < 0) return;	// thing is off the map
+	x1 = MAX (0, x1);
+	y1 = MAX (0, y1);
+	x2 = MIN (bmapwidth - 1, x2);
+	y2 = MIN (bmapheight - 1, y2);
+	// [Doruk-Aksoy] features/blockmap-filter: whether the actor gets nodes in more than one cell, which the walks hash.
+	const bool multicell = (kGroups && elsewhere) || x2 > x1 || y2 > y1;
+	for (int y = y1; y <= y2; ++y)
+	{
+		for (int x = x1; x <= x2; ++x)
+		{
+			FBlockNode **link = &blocklinks[y*bmapwidth + x];
+			FBlockNode *node = FBlockNode::Create (this, x, y, kGroups ? group : -1);
+
+			// Link in to block
+			if ((node->NextActor = *link) != NULL)
+			{
+				(*link)->PrevActor = &node->NextActor;
+			}
+			node->PrevActor = link;
+			*link = node;
+
+			// Link in to actor
+			node->PrevBlock = alink;
+			node->NextBlock = NULL;
+			(*alink) = node;
+			alink = &node->NextBlock;
+			zx::cells::Link (node, this, multicell);	// [Doruk-Aksoy] features/blockmap-filter
+		}
+	}
+}
+
+// [Doruk-Aksoy] uzdoom: into its own group's blocks, then those of each group its box reaches.
+FUA_NOINLINE void AActor::LinkToGroups (fixed_t linkradius, FBlockNode **&alink)
+{
+	FPortalGroupArray reached;
+	P_CollectGroups (reached, Sector, x, y, z, z + height, linkradius);
+	LinkToBlocks<true> (x, y, linkradius, -1, reached.Size() > 0, alink);
+	for (size_t i = 0; i < reached.Size(); i++)
+	{
+		const fixedvec3 at = portals_PosInGroup (this, reached.Group(i));
+		LinkToBlocks<true> (at.x, at.y, linkradius, reached.Group(i), true, alink);
+	}
+}
+
 void AActor::LinkToWorld (sector_t *sec)
 {
 	if (sec == NULL)
@@ -443,48 +506,10 @@ void AActor::LinkToWorld (sector_t *sec)
 		// occupies; every non-attack collision test still gates on the physical radius, so a
 		// wide-linked actor is merely considered and then rejected (the old MAXRADIUS role).
 		fixed_t linkradius = MAX(radius, GetAttackRadius());
-		int x1 = GetSafeBlockX(x - linkradius - bmaporgx);
-		int x2 = GetSafeBlockX(x + linkradius - bmaporgx);
-		int y1 = GetSafeBlockY(y - linkradius - bmaporgy);
-		int y2 = GetSafeBlockY(y + linkradius - bmaporgy);
-
-		if (x1 >= bmapwidth || x2 < 0 || y1 >= bmapheight || y2 < 0)
-		{ // thing is off the map
-			BlockNode = NULL;
-		}
-		else
-        { // [RH] Link into every block this actor touches, not just the center one
-			FBlockNode **alink = &this->BlockNode;
-			x1 = MAX (0, x1);
-			y1 = MAX (0, y1);
-			x2 = MIN (bmapwidth - 1, x2);
-			y2 = MIN (bmapheight - 1, y2);
-			// [Doruk-Aksoy] features/blockmap-filter: whether the actor gets nodes in more than one cell, which the walks hash.
-			const bool multicell = x2 > x1 || y2 > y1;
-			for (int y = y1; y <= y2; ++y)
-			{
-				for (int x = x1; x <= x2; ++x)
-				{
-					FBlockNode **link = &blocklinks[y*bmapwidth + x];
-					FBlockNode *node = FBlockNode::Create (this, x, y);
-
-					// Link in to block
-					if ((node->NextActor = *link) != NULL)
-					{
-						(*link)->PrevActor = &node->NextActor;
-					}
-					node->PrevActor = link;
-					*link = node;
-
-					// Link in to actor
-					node->PrevBlock = alink;
-					node->NextBlock = NULL;
-					(*alink) = node;
-					alink = &node->NextBlock;
-					zx::cells::Link (node, this, multicell);	// [Doruk-Aksoy] features/blockmap-filter
-				}
-			}
-		}
+		FBlockNode **alink = &this->BlockNode;
+		*alink = NULL;	// a thing off the map keeps none
+		if (!P_LinkedNear(Sector, x, y, linkradius)) LinkToBlocks<false> (x, y, linkradius, -1, false, alink);
+		else LinkToGroups (linkradius, alink);
 	}
 	FuaLinkedAt = ZxLinkedAt{ x.Raw(), y.Raw(), radius.Raw(), false, (flags & MF_NOSECTOR) != 0, Sector, subsector };
 }
@@ -688,7 +713,7 @@ void AActor::SetOrigin (fixed_t ix, fixed_t iy, fixed_t iz)
 
 FBlockNode *FBlockNode::FreeBlocks = NULL;
 
-FBlockNode *FBlockNode::Create (AActor *who, int x, int y)
+FBlockNode *FBlockNode::Create (AActor *who, int x, int y, int group)
 {
 	FBlockNode *block;
 
@@ -702,6 +727,7 @@ FBlockNode *FBlockNode::Create (AActor *who, int x, int y)
 		block = new FBlockNode;
 	}
 	block->BlockIndex = x + y*bmapwidth;
+	block->Group = group;
 	block->Me = who;
 	block->NextActor = NULL;
 	block->PrevActor = NULL;
@@ -895,6 +921,16 @@ FBlockThingsIterator::FBlockThingsIterator(const FBoundingBox &box)
 	maxx = GetSafeBlockX(box.Right() - bmaporgx);
 	minx = GetSafeBlockX(box.Left() - bmaporgx);
 	ClearHash();
+	Reset();
+}
+
+void FBlockThingsIterator::Restart(const FBoundingBox &box)
+{
+	FuaCompact = false;
+	maxy = GetSafeBlockY(box.Top() - bmaporgy);
+	miny = GetSafeBlockY(box.Bottom() - bmaporgy);
+	maxx = GetSafeBlockX(box.Right() - bmaporgx);
+	minx = GetSafeBlockX(box.Left() - bmaporgx);
 	Reset();
 }
 
@@ -1409,11 +1445,11 @@ intercept_t *FPathTraverse::Next()
 //
 //===========================================================================
 
-FPathTraverse::FPathTraverse (fixed_t x1, fixed_t y1, fixed_t x2, fixed_t y2, int flags, bool usePassWidth, fixed_t padRadius)
+FPathTraverse::FPathTraverse (fixed_t x1, fixed_t y1, fixed_t x2, fixed_t y2, int flags, bool usePassWidth, fixed_t padRadius, fixed_t startfrac)
 {
 	this->usePassWidth = usePassWidth;
 	this->padRadius = padRadius;
-	startfrac = 0;
+	this->startfrac = startfrac;
 	skipline = NULL;
 	intercept_index = intercepts.Size();
 		
@@ -1453,11 +1489,23 @@ bool FPathTraverse::PortalRelocate(const intercept_t *in, int flags, FPortalPos 
 	trace.y = start.y;
 	trace.dx = end.x - start.x;
 	trace.dy = end.y - start.y;
-	startfrac = in->frac;
-	skipline = portal.mDestination;
+	WalkOn(flags, in->frac, portal.mDestination);
+	return true;
+}
+
+void FPathTraverse::PortalRelocate(const fixedvec2 &displacement, int flags, fixed_t frac)
+{
+	trace.x += displacement.x;
+	trace.y += displacement.y;
+	WalkOn(flags, frac, NULL);
+}
+
+void FPathTraverse::WalkOn(int flags, fixed_t frac, const line_t *line)
+{
+	startfrac = frac;
+	skipline = line;
 	intercepts.Resize(intercept_index);
 	Walk(flags);
-	return true;
 }
 
 void FPathTraverse::Walk(int flags)

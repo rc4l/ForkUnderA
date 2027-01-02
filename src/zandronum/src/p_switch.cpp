@@ -53,6 +53,7 @@
 #include "network.h"
 #include "sv_commands.h"
 #include "features/net-replication/mapstate.h"
+#include "features/portals/linkedgroups.h"	// [Doruk-Aksoy] P_SeenFrom
 
 #include "gi.h"
 
@@ -150,7 +151,8 @@ bool P_CheckSwitchRange(AActor *user, line_t *line, int sideno, const FPortalPos
 	P_MakeDivline (line, &dll);
 
 	// [Doruk-Aksoy] features/portals: a use through a portal is judged from the far side.
-	const FPortalPos at = from != NULL ? *from : FPortalPos{ user->x, user->y, user->z, user->angle };
+	const fixedvec2 here = P_SeenFrom(user->Sector, line, user->x, user->y);
+	const FPortalPos at = from != NULL ? *from : FPortalPos{ here.x, here.y, user->z, user->angle };
 	dlu.x = at.x;
 	dlu.y = at.y;
 	dlu.dx = finecosine[at.angle >> ANGLETOFINESHIFT];

@@ -35,10 +35,14 @@
 **
 */
 
+#include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include "templates.h"
 #include "m_random.h"
 #include "p_local.h"
+#include "features/portals/portals.h"
+#include "features/portals/linkedgroups.h"	// [Doruk-Aksoy] lights past linked portals
 #include "features/portals/portalcross.h"	// [Doruk-Aksoy] things made and put beside an actor through an interactive portal
 #include "c_dispatch.h"
 #include "g_level.h"
@@ -613,7 +617,7 @@ static FLightNode * DeleteLightNode(FLightNode * node)
 //
 //==========================================================================
 
-float ADynamicLight::DistToSeg(seg_t *seg)
+float ADynamicLight::DistToSeg(seg_t *seg, const fixedvec2 &at)
 {
    float u, px, py;
 
@@ -621,19 +625,66 @@ float ADynamicLight::DistToSeg(seg_t *seg)
    float seg_dy = FIXED2FLOAT(seg->v2->y - seg->v1->y);
    float seg_length_sq = seg_dx * seg_dx + seg_dy * seg_dy;
 
-   u = (  FIXED2FLOAT(x - seg->v1->x) * seg_dx + FIXED2FLOAT(y - seg->v1->y) * seg_dy) / seg_length_sq;
+   u = (  FIXED2FLOAT(at.x - seg->v1->x) * seg_dx + FIXED2FLOAT(at.y - seg->v1->y) * seg_dy) / seg_length_sq;
    if (u < 0.f) u = 0.f; // clamp the test point to the line segment
    if (u > 1.f) u = 1.f;
 
    px = FIXED2FLOAT(seg->v1->x) + (u * seg_dx);
    py = FIXED2FLOAT(seg->v1->y) + (u * seg_dy);
 
-   px -= FIXED2FLOAT(x);
-   py -= FIXED2FLOAT(y);
+   px -= FIXED2FLOAT(at.x);
+   py -= FIXED2FLOAT(at.y);
 
    return (px*px) + (py*py);
 }
 
+
+// [Doruk-Aksoy] UZDoom's CollectWithinRadius past linked portals: where a light goes on in another group, walked once the group before it is done.
+namespace {
+struct LightWayOn { subsector_t *sub; int group; };
+std::vector<LightWayOn> g_waysOn;
+
+void NoteWayOn(fixed_t x, fixed_t y, int group)
+{
+	subsector_t *const sub = R_PointInSubsector(x, y);
+	if (sub->validcount != ::validcount) g_waysOn.push_back(LightWayOn{ sub, group });
+}
+}
+
+static bool g_lookOn = false;	// [Doruk-Aksoy] whether the light being linked may reach a linked portal
+
+// [Doruk-Aksoy] The linked lines and planes of a subsector the light reaches through.
+void ADynamicLight::CollectWaysOn(const subsector_t *subSec, const fixedvec2 &at, float radius)
+{
+	for (unsigned int i = 0; i < subSec->numlines; i++)
+	{
+		seg_t *const seg = subSec->firstline + i;
+		const line_t *const line = seg->linedef;
+		if (line == NULL || seg->sidedef != line->sidedef[0] || P_PointOnLineSide(at.x, at.y, line) != 0) continue;
+		const FLinePortal *const portal = P_GetLinePortal(line);
+		if (portal == NULL || portal->mType != zx::portaltable::kPorttLinked || DistToSeg(seg, at) > radius) continue;
+		// [Doruk-Aksoy] A unit in front of the far line, so the room it opens into is found and not what lies behind it.
+		const line_t *const exit = portal->mDestination;
+		const double len = MAX(1., FVector2(FIXED2FLOAT(exit->dx), FIXED2FLOAT(exit->dy)).Length());
+		NoteWayOn(exit->v1->x + exit->dx / 2 + FLOAT2FIXED(FIXED2DBL(exit->dy) / len), exit->v1->y + exit->dy / 2 - FLOAT2FIXED(FIXED2DBL(exit->dx) / len),
+			exit->frontsector->PortalGroup);
+	}
+	const sector_t *const sec = subSec->sector;
+	for (int plane = 0; plane < 2; plane++)
+	{
+		if (sec->PortalBlocksSight(plane)) continue;
+		const fixed_t planez = P_PortalPlaneZ(sec, plane);
+		if (plane == sector_t::ceiling ? planez >= z + this->radius : planez <= z - this->radius) continue;
+		// [Doruk-Aksoy] The room past the plane is entered over the subsector's middle.
+		fixedvec2 mid = P_PlaneDisplacement(sec, plane);
+		for (unsigned int i = 0; i < subSec->numlines; i++)
+		{
+			mid.x += subSec->firstline[i].v1->x / int(subSec->numlines);
+			mid.y += subSec->firstline[i].v1->y / int(subSec->numlines);
+		}
+		NoteWayOn(mid.x, mid.y, P_GroupPastPlane(sec, plane));
+	}
+}
 
 //==========================================================================
 //
@@ -642,7 +693,7 @@ float ADynamicLight::DistToSeg(seg_t *seg)
 //
 //==========================================================================
 
-void ADynamicLight::CollectWithinRadius(subsector_t *subSec, float radius)
+void ADynamicLight::CollectWithinRadius(subsector_t *subSec, const fixedvec2 &at, float radius)
 {
 	if (!subSec) return;
 
@@ -662,7 +713,7 @@ void ADynamicLight::CollectWithinRadius(subsector_t *subSec, float radius)
 		if (seg->sidedef && seg->linedef && seg->linedef->validcount!=::validcount)
 		{
 			// light is in front of the seg
-			if (DMulScale32 (y-seg->v1->y, seg->v2->x-seg->v1->x, seg->v1->x-x, seg->v2->y-seg->v1->y) <=0)
+			if (DMulScale32 (at.y-seg->v1->y, seg->v2->x-seg->v1->x, seg->v1->x-at.x, seg->v2->y-seg->v1->y) <=0)
 			{
 				seg->linedef->validcount=validcount;
 				g_reached.push_back(ReachedTarget{ kLinkSide, &seg->sidedef->lighthead, seg->sidedef });
@@ -676,13 +727,14 @@ void ADynamicLight::CollectWithinRadius(subsector_t *subSec, float radius)
 			if (sub != NULL && sub->validcount!=::validcount)
 			{
 				// check distance from x/y to seg and if within radius add opposing subsector (lather/rinse/repeat)
-				if (DistToSeg(seg) <= radius)
+				if (DistToSeg(seg, at) <= radius)
 				{
-					CollectWithinRadius(sub, radius);
+					CollectWithinRadius(sub, at, radius);
 				}
 			}
 		}
 	}
+	if (g_lookOn) CollectWaysOn(subSec, at, radius);
 }
 
 //==========================================================================
@@ -698,6 +750,7 @@ void ADynamicLight::LinkLight()
 	ZX_COUNT("lights/relinks", "relinks", 1);
 	// [Doruk-Aksoy] The walk first, which links nothing itself and reads no node, so what it reached can be held to the last relink's.
 	g_reached.clear();
+	rcFar.clear();
 	if (radius>0)
 	{
 		// passing in radius*radius allows us to do a distance check without any calls to sqrtf
@@ -707,7 +760,21 @@ void ADynamicLight::LinkLight()
 			float fradius = FIXED2FLOAT(radius);
 			::validcount++;
 			ZX_ZONE("lights/link_walk");
-			CollectWithinRadius(subSec, fradius*fradius);
+			const fixedvec2 here = { x, y };
+			rcGroup = subSec->sector->PortalGroup;
+			g_lookOn = P_LinkedNear(subSec->sector, x, y, radius);
+			CollectWithinRadius(subSec, here, fradius*fradius);
+			// [Doruk-Aksoy] Each group past a linked portal from where it sees the light, more ways found as they go.
+			for (size_t i = 0; i < g_waysOn.size(); i++)
+			{
+				const LightWayOn way = g_waysOn[i];
+				if (way.sub->validcount == ::validcount) continue;
+				if (way.group != rcGroup && std::find(rcFar.begin(), rcFar.end(), way.group) == rcFar.end()) rcFar.push_back(way.group);
+				const fixedvec2 o = P_GroupOffset(rcGroup, way.group);
+				const fixedvec2 there = { x + o.x, y + o.y };
+				CollectWithinRadius(way.sub, there, fradius*fradius);
+			}
+			g_waysOn.clear();
 		}
 	}
 	// [Doruk-Aksoy] The very targets of the last relink in its order have their nodes already, so marking, linking and sweeping would change nothing (lights/relinks_same).
@@ -776,6 +843,7 @@ void ADynamicLight::UnlinkLight ()
 	while (touching_subsectors) touching_subsectors = DeleteLightNode(touching_subsectors);
 	while (touching_sector) touching_sector = DeleteLightNode(touching_sector);
 	rcLinked.clear();
+	rcFar.clear();
 	rcNodes.clear();
 	rcLinkGeneration++;
 }

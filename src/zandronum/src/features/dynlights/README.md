@@ -84,6 +84,13 @@ GLDEFS' light definitions and their attaching to actors are `features/gldefs`. G
 light data it uploads (`FDynLightData`, `gl_GetLight`, `gl_lightbuffer`) and `gl_SetDynSpriteLight`. The backend reads the lights'
 links itself (`features/hwrender/diligent/dglights.cpp`, `features/sprites/spritebuild.cpp`).
 
+## Through linked portals
+
+On a level with linked portals (`portalGroupsActive`, `features/portals`) a light's walk goes on through the linked lines and
+planes its radius reaches (`CollectWaysOn`), and its links in the rooms past them are its own. `ComputeFarPlaceOf` gives
+where it stands seen from each such room, which the render copy takes (`LightRecord::farPlaces`) and the backend
+uploads as one more light entry a room. Elsewhere the walk is the plain one.
+
 ## In-engine hooks
 
 - `g_game.cpp`, `p_setup.cpp`: the light actors, through `dynlight.h`.

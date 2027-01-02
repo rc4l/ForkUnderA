@@ -36,6 +36,18 @@ TEST(PortalShot, TheWallOverOrUnderTheOpeningStopsIt)
 	EXPECT_FALSE(ComputeShotOpensPortal(41, 0, 128, true, 0, 32));
 }
 
+TEST(PortalShot, ATraceGoesThroughEachPlaneOnceOnItsWay)
+{
+	EXPECT_TRUE(ComputeTracePastPlane(true, -1, 0, INT64_MAX));
+	EXPECT_FALSE(ComputeTracePastPlane(true, 0, 0, INT64_MAX));
+	EXPECT_FALSE(ComputeTracePastPlane(true, -1, 0, 0));
+	EXPECT_FALSE(ComputeTracePastPlane(true, -1, 0, -64));
+	EXPECT_TRUE(ComputeTracePastPlane(false, 129, 128, INT64_MIN));
+	EXPECT_FALSE(ComputeTracePastPlane(false, 128, 128, INT64_MIN));
+	EXPECT_FALSE(ComputeTracePastPlane(false, 129, 128, 128));
+	EXPECT_FALSE(ComputeTracePastPlane(false, 129, 128, 192));
+}
+
 TEST(PortalShot, AnOffsetGoesInByTheFrontOnly)
 {
 	EXPECT_DOUBLE_EQ(ComputeOffsetEnters(kWall, 24, 64, -8, 64), 0.75);

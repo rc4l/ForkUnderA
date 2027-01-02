@@ -611,7 +611,8 @@ AActor *P_SpawnKoraxMissile (fixed_t x, fixed_t y, fixed_t z,
 	z -= source->floorclip;
 	th = Spawn (type, x, y, z, ALLOW_REPLACE);
 	th->target = source; // Originator
-	an = R_PointToAngle2(x, y, dest->x, dest->y);
+	const fixedvec3 at = dest->PosRelative(source);	// [Doruk-Aksoy] features/portals: where the source sees it
+	an = R_PointToAngle2(x, y, at.x, at.y);
 	if (dest->flags & MF_SHADOW)
 	{ // Invisible target
 		an += pr_kmissile.Random2()<<21;
@@ -620,7 +621,7 @@ AActor *P_SpawnKoraxMissile (fixed_t x, fixed_t y, fixed_t z,
 	an >>= ANGLETOFINESHIFT;
 	th->velx = FixedMul (th->Speed, finecosine[an]);
 	th->vely = FixedMul (th->Speed, finesine[an]);
-	dist = (int)(P_AproxDistance (dest->x - x, dest->y - y));
+	dist = (int)(P_AproxDistance (at.x - x, at.y - y));
 	dist = (int)(dist/th->Speed);
 	if (dist < 1)
 	{

@@ -325,6 +325,11 @@ inline void P_MakeDivline (const line_t *li, divline_t *dl)
 
 fixed_t P_InterceptVector (const divline_t *v2, const divline_t *v1);
 
+// [Doruk-Aksoy] uzdoom: an opening's top or bottom where a linked plane leaves none, half the range so one less the other fits.
+constexpr int64_t kLineOpenRaw = INT64_MAX / 2;
+#define LINEOPEN_MAX	(fixed_t::FromRaw(kLineOpenRaw))
+#define LINEOPEN_MIN	(fixed_t::FromRaw(-kLineOpenRaw))
+
 struct FLineOpening
 {
 	fixed_t			top;
@@ -339,6 +344,10 @@ struct FLineOpening
 	bool			abovemidtex;
 	struct F3DFloor	*topffloor;		// [Doruk-Aksoy] features/destructible: the 3D floor bounding the opening, as UZDoom's
 	struct F3DFloor	*bottomffloor;
+	// [Doruk-Aksoy] features/portals: each side's floor through its linked ones, set for a line beside a linked plane; no array, for which MSVC would check every user's stack.
+	fixed_t			frontlow, backlow;
+	fixed_t			&SideFloor(int back) { return back ? backlow : frontlow; }
+	bool			lowfloorthroughportal;	// [Doruk-Aksoy] uzdoom's: the lower floor lies past a linked one
 };
 
 void	P_LineOpening (FLineOpening &open, AActor *thing, const line_t *linedef, fixed_t x, fixed_t y, fixed_t refx=FIXED_MIN, fixed_t refy=0, int flags=0);
@@ -423,6 +432,8 @@ public:
 	void Reset() { StartBlock(minx, miny); }
 	// [Doruk-Aksoy] features/blockmap-filter: P_CheckPosition's walk over the cells' arrays, returning what the lists would less the candidates PIT_CheckThing passes by on distance.
 	void FuaCompactFor(const AActor *mover, fixed_t x, fixed_t y);
+	// [Doruk-Aksoy] features/portals: goes on over another box, still passing by what the walk has returned.
+	void Restart(const FBoundingBox &box);
 };
 
 class FPathTraverse
@@ -446,15 +457,18 @@ class FPathTraverse
 	void AddThingIntercepts(int bx, int by, FBlockThingsIterator &it, bool compatible);
 	void AddPaddedThingIntercepts(FBlockThingsIterator &it);
 	void Walk(int flags);	// [Doruk-Aksoy] collects the trace's intercepts from startfrac on
+	void WalkOn(int flags, fixed_t frac, const line_t *line);	// [Doruk-Aksoy] again from a portal, `line` the one it comes out of
 public:
 
 	intercept_t *Next();
 
-	FPathTraverse(fixed_t x1, fixed_t y1, fixed_t x2, fixed_t y2, int flags, bool usePassWidth = false, fixed_t padRadius = 0);
+	FPathTraverse(fixed_t x1, fixed_t y1, fixed_t x2, fixed_t y2, int flags, bool usePassWidth = false, fixed_t padRadius = 0, fixed_t startfrac = 0);
 	~FPathTraverse();
 	const divline_t &Trace() const { return trace; }
 	// [Doruk-Aksoy] features/portals: goes on past a passable portal line met from its front, `pos` carried along; false for any other intercept.
 	bool PortalRelocate(const intercept_t *in, int flags, FPortalPos &pos);
+	// [Doruk-Aksoy] And past a linked plane met `frac` along, everything moved by its displacement.
+	void PortalRelocate(const fixedvec2 &displacement, int flags, fixed_t frac);
 };
 
 
@@ -522,6 +536,10 @@ struct FCheckPosition
 	// [Doruk-Aksoy] features/portals: the last P_TryMove went through a line portal, and what it did to the move.
 	bool			portalcrossed;
 	zx::portaltable::PortalMove	portalmove;
+	// [Doruk-Aksoy] uzdoom's: whether dropoffz was found past a linked floor, and a step up through a linked ceiling with the group it ends in.
+	bool			dropoffisportal;
+	bool			portalstep;
+	int				portalgroup;
 
 	FCheckPosition(bool rip=false)
 	{
@@ -531,6 +549,8 @@ struct FCheckPosition
 		FromPMove = false;
 		RipStatePending = false;
 		portalcrossed = false;
+		dropoffisportal = portalstep = false;
+		portalgroup = 0;
 		hardblocker = NULL;
 		ceilingline = floorline = refusedline = NULL;
 		refusedheadon = 0;
@@ -589,6 +609,11 @@ enum
 	FFCF_ONLY3DFLOORS = 4,	// includes 3D midtexes
 	FFCF_3DRESTRICT = 8,	// ignore 3D midtexes and floors whose floorz are above thing's z
 	FFCF_INCLUDE3DFLOORS = 16,	// [BB] Includes 3D floors even if FFCF_3DRESTRICT is set. Workaround for client side spawning.
+	// [Doruk-Aksoy] features/portals, UZDoom's: linked planes are planes, and a line seen from past one leaves the floor or ceiling between alone.
+	FFCF_NOPORTALS = 32,
+	FFCF_NOFLOOR = 64,
+	FFCF_NOCEILING = 128,
+	FFCF_NODROPOFF = 256,	// the caller reads no lowfloor, so none is looked for past a linked floor
 };
 void	P_FindFloorCeiling (AActor *actor, int flags=0);
 

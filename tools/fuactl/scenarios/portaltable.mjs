@@ -158,12 +158,12 @@ export function judgeTables(t) {
     if (!r) return faults.push(`line ${name} has no portal (${JSON.stringify(t.lineports[name])})`);
     for (const [k, v] of Object.entries(want)) if (r[k] !== v) faults.push(`line ${name}'s portal: ${k} ${JSON.stringify(r[k])}, not ${JSON.stringify(v)}`);
   };
-  // [Doruk-Aksoy] Linked pairs are capped at teleport, an interactive pair (Line_QuickPortal) is played as one; A and B both run north, so a crossing turns half way.
+  // [Doruk-Aksoy] A teleport pair (Line_SetPortal type 1), and a linked one (Line_QuickPortal) whose ends share a hall, which UZDoom too makes a teleport; A and B both run north, so a crossing turns half way.
   expectLine("a", { origin: L.a, destination: L.b, type: 1, flags: PORTF_TELEPORT, defflags: PORTF_TELEPORT, angle: 180 });
   expectLine("b", { origin: L.b, destination: L.a, type: 1, flags: PORTF_TELEPORT, angle: 180 });
   expectLine("lone", { origin: L.lone, destination: -1, flags: 0 });
-  expectLine("q1", { origin: L.q1, destination: L.q2, type: 2, flags: PORTF_INTERACTIVE });
-  expectLine("q2", { origin: L.q2, destination: L.q1, type: 2, flags: PORTF_INTERACTIVE });
+  expectLine("q1", { origin: L.q1, destination: L.q2, type: 1, flags: PORTF_INTERACTIVE });
+  expectLine("q2", { origin: L.q2, destination: L.q1, type: 1, flags: PORTF_INTERACTIVE });
   expectRow("the picked skybox", "picked", "ceiling", { type: PORTS.SKYVIEWPOINT, flags: PORTSF_SKYFLATONLY });
   if (row("picked", "ceiling")?.skybox?.tid !== PICKED_TID) faults.push(`the picked ceiling shows ${JSON.stringify(row("picked", "ceiling")?.skybox)}, not tid ${PICKED_TID}`);
   if (slotOf("picked", "floor") !== slotOf("picked", "ceiling")) faults.push("the picked floor is not the ceiling's slot");

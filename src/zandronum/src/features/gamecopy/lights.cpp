@@ -14,6 +14,7 @@
 #include "features/dynlights/computation/lightintensity_compute.h"   // [Doruk-Aksoy] a carrier's +LIGHTMULTALPHA
 #include "features/jobs/jobs.h"   // [Doruk-Aksoy] the light records taken across the pool
 #include "features/gamecopy/scanpool.h"   // [Doruk-Aksoy] the light records taken across the scanning thread's pool as a tic ends
+#include "features/portals/linkedgroups.h"   // [Doruk-Aksoy] P_GroupOffset
 #include "features/telemetry/telemetry.h"
 
 #include "r_defs.h"
@@ -77,6 +78,12 @@ void TakeSubsectorLights(bool listed)
 	ComputeLogClear(g_litNoted);
 }
 
+// [Doruk-Aksoy] The portal group a light's link lies in.
+int GroupOfLink(unsigned id)
+{
+	return (id < unsigned(numsubsectors) ? subsectors[id].sector : sides[id - unsigned(numsubsectors)].sector)->PortalGroup;
+}
+
 // [Doruk-Aksoy] A light's record, its links collected again only when a relink changed them or another light took its place, its target's record found only when findTarget.
 void TakeLight(ADynamicLight *light, LightRecord &r, bool findTarget)
 {
@@ -84,8 +91,18 @@ void TakeLight(ADynamicLight *light, LightRecord &r, bool findTarget)
 	const zx::hwrender::LightLinkKey kept = { r.id, r.linkGeneration };
 	const zx::hwrender::LightLinkKey now = { light->rcSerial, light->rcLinkGeneration };
 	// [Doruk-Aksoy] The ids as PieceStackId names surfaces, read from what the last relink linked.
-	if (kept.light == kNoId || zx::hwrender::ComputeLightLinksStale(kept, now))
+	// [Doruk-Aksoy] One that reaches past a linked portal every time, since where a group sees it can change while its links stay.
+	if (kept.light == kNoId || zx::hwrender::ComputeLightLinksStale(kept, now) || !light->rcFar.empty() || !r.farPlaces.empty())
+	{
 		zx::dynlights::ComputeLinkedIds(light->rcLinked, subsectors, unsigned(numsubsectors), sides, unsigned(numsides), r.links);
+		r.farPlaces.clear();
+		for (const int group : light->rcFar)
+		{
+			const fixedvec2 o = P_GroupOffset(light->rcGroup, group);
+			r.farPlaces.push_back(zx::dynlights::FarPlace{ group, o.x.Raw(), o.y.Raw(), {} });
+		}
+		if (!r.farPlaces.empty()) zx::dynlights::ComputeSplitLinks(r.links, r.farPlaces, GroupOfLink);
+	}
 	r.id = light->rcSerial;
 	r.slot = light->rcSlot.at;
 	r.linkGeneration = light->rcLinkGeneration;

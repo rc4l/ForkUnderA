@@ -43,6 +43,13 @@
 #pragma warning(disable:4200)
 #endif
 
+// [Doruk-Aksoy] Keeps a rare path out of its callers, which would pay for its stack check and registers on every call.
+#ifdef _MSC_VER
+#define FUA_NOINLINE __declspec(noinline)
+#else
+#define FUA_NOINLINE __attribute__((noinline))
+#endif
+
 #include <limits.h>
 #include "tarray.h"
 #include "name.h"

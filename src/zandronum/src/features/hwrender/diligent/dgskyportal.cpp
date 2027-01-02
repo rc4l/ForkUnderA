@@ -56,7 +56,7 @@ static int CurrentSkyViewpoints(int *out, int max)
 	const zx::gamecopy::ActorRecord *const camera = zx::gamecopy::CameraOf(consoleplayer);
 	sector_t *sec = camera != NULL ? camera->Sector : NULL;
 	// [rc4l] A stacked ceiling's "skybox" is the stack's anchor, as GLWall::SkyPlane knows, and a sky rendered from it is the town seen from a rooftop.
-	int sb = (sec != NULL && sec->portals[sector_t::ceiling] == NULL) ? zx::gamecopy::SkyBoxOf(sec, sector_t::ceiling) : -1;
+	int sb = (sec != NULL && sec->StackOf(sector_t::ceiling) == NULL) ? zx::gamecopy::SkyBoxOf(sec, sector_t::ceiling) : -1;
 	if (zx::gamecopy::Record(sb) == NULL) sb = zx::gamecopy::DefaultSkyBox();
 	if (zx::gamecopy::Record(sb) == NULL) return 0;
 	out[0] = sb;
@@ -331,8 +331,8 @@ static int EnsureSkyPortalResources(int set, int views)
 	return ready;
 }
 
-// [Doruk-Aksoy] One skybox's picture: the world from record `record` into view v, `level` portals deep inside node `parent`'s view.
-static void RenderSkyPortalView(Diligent::IDeviceContext *ctx, int record, SkyPortalView &v, int level, int parent)
+// [Doruk-Aksoy] One skybox's picture: the world from record `record` into view v, inside node `parent`'s view.
+static void RenderSkyPortalView(Diligent::IDeviceContext *ctx, int record, SkyPortalView &v, int parent)
 {
 	const zx::gamecopy::ActorRecord *const sb = zx::gamecopy::Record(record);
 	const fixed_t sx = viewx, sy = viewy, sz = viewz;
@@ -363,9 +363,9 @@ static void RenderSkyPortalView(Diligent::IDeviceContext *ctx, int record, SkyPo
 	const StackPictureScope stackPictures;
 	if (showsPictures)
 	{
-		RenderStackViews(ctx, view, true, MirrorPassShown(parent));
-		const MirrorEye eye = { viewx, viewy, viewz, viewangle };
-		node = RenderSkyboxMirrors(ctx, record, eye, level, parent);
+		node = AddViewStep(ctx, zx::levelmesh::ComputeSkyboxStep(record), parent);
+		RenderStackViews(ctx, view, true, MirrorPassShown(parent), node);
+		RenderStepViews(ctx, node);
 	}
 	const MirrorPassScope mirrors(node);
 
@@ -406,7 +406,7 @@ static void RenderSkySet(Diligent::IDeviceContext *ctx, int set, const int *reco
 	for (int i = 0; i < pictures; i++)
 	{
 		SkyPortalSet &s = *g_skySets[set];
-		RenderSkyPortalView(ctx, records[i], s.views[s.slots[i]], set + 1, parent);
+		RenderSkyPortalView(ctx, records[i], s.views[s.slots[i]], parent);
 		s.records[i] = records[i];
 	}
 	g_skySets[set]->count = pictures;

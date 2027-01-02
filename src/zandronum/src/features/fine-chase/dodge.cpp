@@ -78,7 +78,8 @@ void ShotFired(AActor *missile)
 		if (level.maptime < dodger.again && dodger.again <= level.maptime + kAgain)
 			continue;
 		const int64_t reach = Sixteenths(actor->radius + missile->radius) + kRoom;
-		const Threat threat = ComputeThreat(Sixteenths(actor->x - missile->x), Sixteenths(actor->y - missile->y), vx, vy, reach, kMostTics);
+		const fixedvec2 off = missile->Vec2To(actor);
+		const Threat threat = ComputeThreat(Sixteenths(off.x), Sixteenths(off.y), vx, vy, reach, kMostTics);
 		if (threat.tics == 0)
 			continue;
 		const fixed_t z = missile->z + missile->velz * threat.tics;

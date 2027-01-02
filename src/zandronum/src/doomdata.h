@@ -171,6 +171,7 @@ enum ELineFlags
 	ML_3DMIDTEX_IMPASS			= 0x10000000,	// [TP] if 3D midtex, behaves like a height-restricted ML_BLOCKING
 	ML_BLOCKLANDMONSTERS		= 0x20000000,	// [rc4l] MBF21: blocks monsters that aren't MF_FLOAT
 	ML_REVEALED					= 0x40000000,	// [Doruk-Aksoy] UZDoom's: drawn on the automap as not yet seen (UZDoom's 0x20000000 is MBF21's here)
+	ML_PORTALCONNECT			= 0x80000000,	// [Doruk-Aksoy] UZDoom's: a sector with a linked portal plane is beside it, set by features/portals at level setup
 };
 
 // [Doruk-Aksoy] uzdoom@4776da4b70's line_t::flags2 bits, which the map load derives and so neither savegames nor the network carry.

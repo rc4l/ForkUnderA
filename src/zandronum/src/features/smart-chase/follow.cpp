@@ -257,7 +257,8 @@ bool LookUp(AActor *actor, Look &look, bool anyAngle)
 	if (fua_dev_smartchase && look.cells.count > 0)
 	{
 		const unsigned dirs = look.Dirs(0);
-		const int turn = ComputeTurnBetween(dirs, ComputeDirToward((actor->target->x - actor->x).Raw(), (actor->target->y - actor->y).Raw()));
+		const fixedvec2 to = actor->Vec2To(actor->target);
+		const int turn = ComputeTurnBetween(dirs, ComputeDirToward(to.x.Raw(), to.y.Raw()));
 		g_stats.detours += look.field.here * 5 > ComputeStraightCost(g_grid, look.cells.at[0], target.at[0]) * 6;
 		g_stats.turned45 += turn == 1;
 		g_stats.turned90 += turn >= 2 && turn < 8;
@@ -270,7 +271,8 @@ namespace {
 DirOrder OrderFor(AActor *actor, const Look &look)
 {
 	const int64_t start = CallNs();
-	const DirOrder order = ComputeDirOrder(look.Dirs(0), look.Dirs(kSlack), (actor->target->x - actor->x).Raw(), (actor->target->y - actor->y).Raw(),
+	const fixedvec2 to = actor->Vec2To(actor->target);
+	const DirOrder order = ComputeDirOrder(look.Dirs(0), look.Dirs(kSlack), to.x.Raw(), to.y.Raw(),
 		actor->movedir, ((uint32_t)pr_smartchase() << 16) | ((uint32_t)pr_smartchase() << 8) | (uint32_t)pr_smartchase());
 	g_stats.askNs += CallNs() - start;
 	return order;
@@ -523,7 +525,10 @@ bool Turn(AActor *actor, fixed_t &deltax, fixed_t &deltay)
 	actor->FuaRoute = 0;
 	// [Doruk-Aksoy] An offset other than its target's means it flees, strafes or walks to a goal.
 	g_chase = kChaseOther;
-	if (!MapsServe(actor) || deltax != actor->target->x - actor->x || deltay != actor->target->y - actor->y)
+	if (!MapsServe(actor))
+		return false;
+	const fixedvec2 straight = actor->Vec2To(actor->target);
+	if (deltax != straight.x || deltay != straight.y)
 		return false;
 	if (!g_built || g_refused)
 	{

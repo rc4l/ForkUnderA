@@ -458,7 +458,7 @@ StackPictureScope::StackPictureScope() : outer(g_stackPicturesHeld) {}
 StackPictureScope::~StackPictureScope() { g_stackPicturesHeld = outer; }
 
 // [rc4l] Before the frame and after the sky's picture, which each view paints behind its own world.
-void RenderStackViews(Diligent::IDeviceContext *ctx, int view, bool inSkybox, const MirrorPictureRect &shown)
+void RenderStackViews(Diligent::IDeviceContext *ctx, int view, bool inSkybox, const MirrorPictureRect &shown, int parent)
 {
 	if (view == zx::levelmesh::kNoMirrorView) return;
 	const fixed_t sx = viewx, sy = viewy;
@@ -467,8 +467,6 @@ void RenderStackViews(Diligent::IDeviceContext *ctx, int view, bool inSkybox, co
 	// [Doruk-Aksoy] The view fog's centre moved through each portal as the eye is.
 	const FogCentreKeep keepFog;
 	// [Doruk-Aksoy] Last first, since a view seen through another takes a later slot and its picture is painted in that one's pass.
-	g_pass.stackView = view;
-	g_pass.stackInSkybox = inSkybox;
 	for (int k = g_stackDrawn; k-- > 0; )
 	{
 		const zx::levelmesh::StackViewInfo v = zx::levelmesh::StackView(k);
@@ -479,6 +477,12 @@ void RenderStackViews(Diligent::IDeviceContext *ctx, int view, bool inSkybox, co
 		viewy = sy + FLOAT2FIXED(v.dy);
 		g_pass.fogCentre[0] = keepFog.was[0] + v.dx;
 		g_pass.fogCentre[1] = keepFog.was[1] + v.dy;
+		// [Doruk-Aksoy] The line mirrors and line portals it shows first, whose own passes leave no stacked view named.
+		const int node = AddViewStep(ctx, zx::levelmesh::ComputeStackStep(k), parent);
+		RenderStepViews(ctx, node);
+		const MirrorPassScope lineViews(node);
+		g_pass.stackView = view;
+		g_pass.stackInSkybox = inSkybox;
 		g_pass.stackSlot = k;
 		RenderWorldInto(ctx, g_stack[picture], shown);
 		// [Doruk-Aksoy] Readable before the pass of the view it is seen through, its target unbound first.

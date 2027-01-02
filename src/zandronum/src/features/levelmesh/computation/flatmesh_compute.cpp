@@ -503,13 +503,23 @@ int ComputeSkyboxStep(int record)
 	return kNoMirrorView - 1 - record;
 }
 
+int ComputeStackStep(int slot)
+{
+	return kFirstStackStep - slot;
+}
+
+bool ComputeIsSkyboxStep(int step)
+{
+	return step < kNoMirrorView && step > kFirstStackStep;
+}
+
 int ComputeSkyboxesUnder(const std::vector<std::vector<int> > &paths, const int *path, int depth, int *out, int max)
 {
 	int n = 0;
 	for (size_t i = 0; i < paths.size() && n < max; i++)
 	{
 		const std::vector<int> &p = paths[i];
-		if ((int)p.size() == depth + 1 && p[depth] < kNoMirrorView && std::equal(path, path + depth, p.begin())) out[n++] = ComputeSkyboxStep(p[depth]);
+		if ((int)p.size() == depth + 1 && ComputeIsSkyboxStep(p[depth]) && std::equal(path, path + depth, p.begin())) out[n++] = ComputeSkyboxStep(p[depth]);
 	}
 	return n;
 }

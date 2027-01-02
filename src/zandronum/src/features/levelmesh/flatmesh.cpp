@@ -612,7 +612,7 @@ static int SectorPlaneSource(sector_t *real, bool ceiling, bool fake, FlatSource
 	FColormap cm;
 	cm.FromSector(src->rc);
 	// [Doruk-Aksoy] An EE plane or horizon portal is a portal plane too, as UZDoom's ValidatePortal finds one, so it takes the plane's own alpha.
-	const bool portal = src->portals[which] != NULL ||
+	const bool portal = src->StackOf(which) != NULL ||
 		zx::gamecopy::PlaneHorizonOf(src, which).kind != zx::portaltable::PortalHorizonKind::kNone;
 	const float alpha = ComputePlaneAlpha(portal, FIXED2FLOAT(src->rc.GetAlpha(which)), src->rc.GetReflect(which));
 	// [rc4l] GL reflects a plane with no portal stack on it, and a fully reflective one still needs the surface the reflection is painted on.
@@ -1068,13 +1068,14 @@ MirrorWalk::MirrorWalk(int line, bool mirror) : savedView(s_mirrorView), savedMi
 }
 
 // [Doruk-Aksoy] The player's own skybox is no mirror's view, its actors going by its record (SkyboxCapture).
-SkyboxStep::SkyboxStep(int record) : savedView(s_mirrorView)
+// [Doruk-Aksoy] Nor is the player's own stacked view, whose actors go by its slot (StackWalk).
+ViewStep::ViewStep(int step) : savedView(s_mirrorView)
 {
-	s_mirrorPath.Push(ComputeSkyboxStep(record));
+	s_mirrorPath.Push(step);
 	const int depth = (int)s_mirrorPath.Size();
 	s_mirrorView = depth > 1 ? ComputeMirrorViewId(depth, s_mirrorPath[0], ComputeAddMirrorPath(g_mirrorPaths, &s_mirrorPath[0], depth), numlines) : -1;
 }
-SkyboxStep::~SkyboxStep()
+ViewStep::~ViewStep()
 {
 	s_mirrorView = savedView;
 	s_mirrorPath.Resize(s_mirrorPath.Size() - 1);

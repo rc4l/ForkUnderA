@@ -1311,7 +1311,7 @@ static Diligent::IShaderResourceBinding *PortalBinding(Diligent::ITexture *color
 
 // [rc4l] One mirror a pass shows: which, the pass showing it (-1 the player's view, else that node's reflection), how deep, the eye seeing it and the eye of its reflection, and the binding its surface paints from.
 // [Doruk-Aksoy] Or one visual line portal, `mirror` then indexing g_portalSurfaces and `reflected` the eye moved through it.
-// [Doruk-Aksoy] Or a skybox a pass takes its sky from, whose mirrors are its children: no mirror (kSkyboxNode), nothing to paint, its viewpoint's eye in reflected, and its step (ComputeSkyboxStep) for a line.
+// [Doruk-Aksoy] Or a skybox a pass takes its sky from, or a stacked view, whose mirrors are its children: no mirror (kStepNode), nothing to paint, its eye in reflected, and its step (ComputeSkyboxStep, ComputeStackStep) for a line.
 struct MirrorNode
 {
 	unsigned mirror;
@@ -1323,7 +1323,7 @@ struct MirrorNode
 	float move[2];             // [Doruk-Aksoy] and how far from there they lie in the picture srb binds
 	bool portal;
 };
-static const unsigned kSkyboxNode = ~0u;
+static const unsigned kStepNode = ~0u;
 static TArray<MirrorNode> g_mirrorNodes;
 
 MirrorPictureRect MirrorPassShown(int node)
@@ -1476,7 +1476,7 @@ static void KeepReflection(Diligent::IDeviceContext *ctx, const MirrorPictureRec
 	ReadyMirrorPicture(ctx, picture);
 }
 
-// [Doruk-Aksoy] The mirrors and line portals node `node`'s view shows, drawn a level deeper before its own pass: seen through `through`, or in a skybox for NULL; `path` is the node's own.
+// [Doruk-Aksoy] The mirrors and line portals node `node`'s view shows, drawn a level deeper before its own pass: seen through `through`, or in a skybox or a stacked view for NULL; `path` is the node's own.
 static void RenderViewsSeen(Diligent::IDeviceContext *ctx, int node, const LineView *through, std::vector<int> &path)
 {
 	const MirrorEye eye = g_mirrorNodes[node].reflected;
@@ -1544,7 +1544,7 @@ static void RenderLineView(Diligent::IDeviceContext *ctx, const LineView &v, int
 	const bool showsPlanes = showsStacks && zx::hwrender::ComputeMirrorLevelDrawn(level + 1, r_mirror_recursions);
 	WithEye(v.eye, [&] {
 		sky.reset(new MirrorSkyScope(ctx, records, skyboxes, level, node));
-		if (showsStacks) RenderStackViews(ctx, view, false, rect);
+		if (showsStacks) RenderStackViews(ctx, view, false, rect, node);
 		if (showsPlanes) RenderMirroredPlanes(ctx, node, v.line, view, glass, rect);
 		BuildMVP(g_mvp);
 	});
@@ -1575,16 +1575,21 @@ int ReflectedSkyboxView(int record, int parent)
 	return zx::levelmesh::MirrorViewOf(path.data(), (int)path.size());
 }
 
-int RenderSkyboxMirrors(Diligent::IDeviceContext *ctx, int record, const MirrorEye &eye, int level, int parent)
+int AddViewStep(Diligent::IDeviceContext *ctx, int step, int parent)
 {
 	if (!zx::levelmesh::PortalViewsDerived() || !ReadyLineViews(ctx) || (g_mirrorTraced && !g_showPortals)) return -1;
-	const int node = (int)g_mirrorNodes.Size();
-	const MirrorNode n = { kSkyboxNode, parent, level, eye, eye, NULL, zx::levelmesh::ComputeSkyboxStep(record), MirrorPassShown(parent) };
-	g_mirrorNodes.Push(n);
+	const MirrorEye eye = { viewx, viewy, viewz, viewangle };
+	// [Doruk-Aksoy] Copied before the push, which may move the nodes.
+	const MirrorNode n = { kStepNode, parent, (parent >= 0 ? g_mirrorNodes[parent].level : 0) + 1, eye, eye, NULL, step, MirrorPassShown(parent) };
+	return (int)g_mirrorNodes.Push(n);
+}
+
+void RenderStepViews(Diligent::IDeviceContext *ctx, int node)
+{
+	if (node < 0) return;
 	std::vector<int> path;
 	NodePath(node, path);
 	RenderViewsSeen(ctx, node, NULL, path);
-	return node;
 }
 
 void RenderMirrors(Diligent::IDeviceContext *ctx)
@@ -1676,9 +1681,9 @@ static void DrawPortalSurface(Diligent::IDeviceContext *ctx, unsigned index, con
 void DrawLineMirrorSurfaces(Diligent::IDeviceContext *ctx)
 {
 	// [rc4l] Only the pass whose mirrors they are: the player's view's in the main pass, a reflection's in its own.
-	// [Doruk-Aksoy] Or a skybox's in its picture's pass, which is no mirror's.
+	// [Doruk-Aksoy] Or a skybox's or a stacked view's in its picture's pass, which is no mirror's.
 	if (g_mirrorPass < 0 ? (!g_pass.mainView || g_pass.lineMirror >= 0) :
-		g_pass.lineMirror != (g_mirrorNodes[g_mirrorPass].mirror == kSkyboxNode ? -1 : g_mirrorNodes[g_mirrorPass].step)) return;
+		g_pass.lineMirror != (g_mirrorNodes[g_mirrorPass].mirror == kStepNode ? -1 : g_mirrorNodes[g_mirrorPass].step)) return;
 	std::vector<int> path;
 	NodePath(g_mirrorPass, path);
 	const bool mirrored = zx::levelmesh::ComputePathMirrored(path.data(), (int)path.size(), [](int line) { return lines[line].rc.portaldest >= 0; });

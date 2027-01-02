@@ -617,8 +617,10 @@ void RenderMirrors(Diligent::IDeviceContext *ctx);
 void BeginMirrorFrame();
 // [Doruk-Aksoy] An eye a mirror or skybox pass looks from.
 struct MirrorEye { fixed_t x, y, z; angle_t angle; };
-// [Doruk-Aksoy] The line mirrors standing in skybox `record` drawn into pictures of their own as `eye` sees them, `level` portals deep inside the view of node `parent` (-1 the player's); returns the node its pass draws them by, or -1 for none.
-int RenderSkyboxMirrors(Diligent::IDeviceContext *ctx, int record, const MirrorEye &eye, int level, int parent);
+// [Doruk-Aksoy] A skybox or a stacked view, by its step (ComputeSkyboxStep, ComputeStackStep), inside the view of node `parent` (-1 the player's) as the node its pass draws its line mirrors and line portals by, seen from the eye now in viewx, viewy, viewz and viewangle; -1 when the frame shows none.
+int AddViewStep(Diligent::IDeviceContext *ctx, int step, int parent);
+// [Doruk-Aksoy] Those of such a node drawn into pictures of their own, before its pass.
+void RenderStepViews(Diligent::IDeviceContext *ctx, int node);
 // [Doruk-Aksoy] The mirror view (MirrorViewOf) of skybox `record` as node `parent`'s reflection sees it, whose actors its picture draws.
 int ReflectedSkyboxView(int record, int parent);
 // [Doruk-Aksoy] The texels of node `node`'s pass that are ever read, all of the player's own (-1).
@@ -646,8 +648,8 @@ struct PassReach
 // [Doruk-Aksoy] Readies the pictures of the frame's stacked views, before the first view that can show one.
 void BeginStackFrame();
 // [Doruk-Aksoy] The stacked views standing in `view` (StackViewKey) drawn into their pictures from its eye, now in viewx/viewy/viewz/viewangle; none for kNoMirrorView.
-// [Doruk-Aksoy] For a reflection's pass, only the texels it shows (MirrorPassShown).
-void RenderStackViews(Diligent::IDeviceContext *ctx, int view, bool inSkybox, const MirrorPictureRect &shown);
+// [Doruk-Aksoy] For a reflection's pass, only the texels it shows (MirrorPassShown); `parent` is the view's node, -1 the player's, which theirs hang from.
+void RenderStackViews(Diligent::IDeviceContext *ctx, int view, bool inSkybox, const MirrorPictureRect &shown, int parent);
 // [Doruk-Aksoy] Lets the stacked views' pictures made in its scope go to the next view, once the pass showing them is drawn.
 struct StackPictureScope
 {

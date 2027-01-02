@@ -254,7 +254,7 @@ int SideFor(const AActor *actor, angle_t wanted)
 	const AActor *by = actor->BlockingMobj;
 	if (by == NULL)
 		return (pr_finechase() & 1) ? 1 : -1;
-	const angle_t to = R_PointToAngle2(actor->x, actor->y, by->x, by->y);
+	const angle_t to = actor->AngleTo(by);
 	return to - wanted < ANG180 ? -1 : 1;
 }
 

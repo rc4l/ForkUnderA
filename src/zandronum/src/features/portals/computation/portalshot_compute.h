@@ -17,6 +17,9 @@ namespace zx { namespace portaltable {
 // [Doruk-Aksoy] Whether a shot at height z goes into a portal line: clear of this side's floor and ceiling, and from floor to ceiling of the sector behind when it has one.
 bool ComputeShotOpensPortal(int64_t z, int64_t floor, int64_t ceiling, bool hasBack, int64_t backFloor, int64_t backCeiling);
 
+// [Doruk-Aksoy] Whether a trace at height z is past a linked plane on its way, one further on than the last it went through.
+bool ComputeTracePastPlane(bool down, int64_t z, int64_t planeZ, int64_t lastPlaneZ);
+
 // [Doruk-Aksoy] How far along the way from one point to another it goes into a portal line by its front, 0 to 1, or -1 for a way that doesn't.
 double ComputeOffsetEnters(const PortalLineEnds &line, double fromX, double fromY, double toX, double toY);
 

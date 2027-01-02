@@ -728,6 +728,10 @@ struct sector_t : SectorReads<sector_t>
 	void SetPortal(int which, unsigned index);
 	// [Doruk-Aksoy] SetPortal only over a skybox, as upstream's SetPortal and SkyPicker leave a stack in place; whether it was set.
 	bool SetSkyPortal(int which, unsigned index);
+	// [Doruk-Aksoy] uzdoom's tests of a linked portal plane: closed unless features/portals linked it and nothing shuts that use of it.
+	bool PortalBlocksMovement(int plane) const { return (planes[plane].Flags & zx::portaltable::kPlaneMoveMask) != PLANEF_LINKED; }
+	bool PortalBlocksSight(int plane) const { return (planes[plane].Flags & zx::portaltable::kPlaneSightMask) != PLANEF_LINKED; }
+	bool PortalBlocksSound(int plane) const { return (planes[plane].Flags & zx::portaltable::kPlaneSoundMask) != PLANEF_LINKED; }
 
 	enum
 	{
@@ -962,9 +966,16 @@ struct sector_t : SectorReads<sector_t>
 	bool						transdoor;			// For transparent door hacks
 	fixed_t						transdoorheight;	// for transparent door hacks
 	int							subsectorcount;		// list of subsectors
+	// [Doruk-Aksoy] features/portals: the group of sectors linked portals join this one to, 0 none; here it fills a gap, so the fields every mover reads stay where they were.
+	int PortalGroup;
 	subsector_t **				subsectors;
 	FPortal *					portals[2];			// floor and ceiling stack views the renderer builds from `Portals` (gl_InitPortals)
 	FLightNode *			lighthead;
+
+	// [Doruk-Aksoy] The stack view a plane shows as the render copy has it, NULL for none or a linked one shut off (features/portals).
+	FPortal *StackOf(int plane) const { return zx::portaltable::ComputePlaneHidesPortal(rc.GetFlags(plane)) ? NULL : portals[plane]; }
+	// [Doruk-Aksoy] PortalBlocksMovement as the render copy has it, for the eye.
+	bool EyeGoesThrough(int plane) const { return (rc.GetFlags(plane) & zx::portaltable::kPlaneMoveMask) == PLANEF_LINKED; }
 
 	enum
 	{

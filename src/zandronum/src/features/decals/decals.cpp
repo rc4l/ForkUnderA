@@ -2,6 +2,7 @@
 // Copyright (C) 2026 rc4l
 
 #include "features/decals/decals.h"
+#include "features/portals/linkedgroups.h"   // [Doruk-Aksoy] P_SeenFrom
 #include "features/decals/flatdecal.h"
 #include "features/decals/computation/markrules_compute.h"
 
@@ -293,7 +294,7 @@ void MarkShot (AActor *shooter, const FTraceResults &trace, int source, AActor *
 	Hit h;
 	// [rc4l] The travel is the shooter's, since a puff's default actor, a client's stand-in for the puff it never spawned, stands at the map's origin.
 	// [Doruk-Aksoy] features/portals: past a portal it is the shot's own way, turned as the portal turned it.
-	const fixedvec3 from = trace.unlinked ? fixedvec3{ trace.SrcX, trace.SrcY, trace.SrcZ } : fixedvec3{ shooter->x, shooter->y, shooter->z + (shooter->height >> 1) };
+	const fixedvec3 from = trace.relocated ? fixedvec3{ trace.SrcX, trace.SrcY, trace.SrcZ } : fixedvec3{ shooter->x, shooter->y, shooter->z + (shooter->height >> 1) };
 	const float tx = FIXED2FLOAT (trace.X - from.x), ty = FIXED2FLOAT (trace.Y - from.y);
 	const float tz = FIXED2FLOAT (trace.Z - from.z);
 	if (!HitFromTrace (trace, tx, ty, tz, h)) return;
@@ -400,14 +401,16 @@ void MarkMissile (AActor *mo, line_t *line, AActor *target, fixed_t velx, fixed_
 		return;
 	}
 
-	int side = P_PointOnLineSidePrecise(mo->x, mo->y, line);
+	// [Doruk-Aksoy] features/portals: where the line's own group sees the missile.
+	const fixedvec2 at = P_SeenFrom (mo->Sector, line, mo->x, mo->y);
+	int side = P_PointOnLineSidePrecise(at.x, at.y, line);
 	if (line->sidedef[side] == NULL) side ^= 1;
 	if (line->sidedef[side] == NULL) return;
 
 	// Find the nearest point on the line, and stick a decal there
 	const SQWORD den = (SQWORD)((SQWORD)line->dx*line->dx + (SQWORD)line->dy*line->dy);
 	if (den == 0) return;
-	const SQWORD num = (SQWORD)((SQWORD)(mo->x-line->v1->x)*line->dx+(SQWORD)(mo->y-line->v1->y)*line->dy);
+	const SQWORD num = (SQWORD)((SQWORD)(at.x-line->v1->x)*line->dx+(SQWORD)(at.y-line->v1->y)*line->dy);
 	SDWORD frac;
 	if (num <= 0) frac = 0;
 	else if (num >= den) frac = 1<<30;

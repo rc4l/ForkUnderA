@@ -113,7 +113,7 @@ struct WalkSpec
 	void (*particles)(subsector_t *sub, sector_t *sector);   // [rc4l] where each subsector reached goes for its particles, or NULL
 	const PortalView *stack;          // [Doruk-Aksoy] a stacked view's walk that looks for the stacks it shows, or NULL
 	int stackDepth;                   // [Doruk-Aksoy] and how many stacked views deep that view is
-	bool skyboxMirrors;               // [Doruk-Aksoy] a skybox's walk that looks for the line mirrors and line portals standing in it
+	bool lineViews;                   // [Doruk-Aksoy] a skybox's or a stacked view's walk that looks for the line mirrors and line portals standing in it
 	bool showsStacks = false;         // [Doruk-Aksoy] a mirror's or a skybox's walk that looks for the stacks its picture shows
 	bool stackInSkybox = false;       // [Doruk-Aksoy] a stacked view's walk inside a skybox
 };
@@ -123,8 +123,8 @@ WalkSpec g_spec;
 // [Doruk-Aksoy] Whether the walk looks for stacked planes, as the player's does, a mirror's, a skybox's and a stacked view's that can nest another.
 bool FindsStacks() { return g_spec.player || g_spec.stack != NULL || g_spec.showsStacks; }
 
-// [Doruk-Aksoy] Whether the walk looks for line mirrors and line portals: the player's, one through either and a skybox's, whose mirrors GL's portals recurse into.
-bool FindsMirrors() { return g_spec.player || g_spec.mirror != NULL || g_spec.skyboxMirrors; }
+// [Doruk-Aksoy] Whether the walk looks for line mirrors and line portals: the player's, one through either, a skybox's and a stacked view's, whose mirrors GL's portals recurse into.
+bool FindsMirrors() { return g_spec.player || g_spec.mirror != NULL || g_spec.lineViews; }
 
 // [Doruk-Aksoy] Whether the walk makes a view of a stack on portal's plane: the player's, a mirror's and a skybox's always, a stacked view's by ComputeStackNests.
 bool MakesStackView(const FPortal *portal)
@@ -225,8 +225,8 @@ void SeeSector(const sector_t *s, std::vector<int> &seen)
 bool LineCloses(side_t *sidedef, sector_t *front, sector_t *back)
 {
 	ClosedLineIn in;
-	in.stacked = back->portals[sector_t::ceiling] != NULL || back->portals[sector_t::floor] != NULL ||
-		front->portals[sector_t::ceiling] != NULL || front->portals[sector_t::floor] != NULL;
+	in.stacked = back->StackOf(sector_t::ceiling) != NULL || back->StackOf(sector_t::floor) != NULL ||
+		front->StackOf(sector_t::ceiling) != NULL || front->StackOf(sector_t::floor) != NULL;
 	if (in.stacked) return false;
 	line_t *linedef = sidedef->linedef;
 	const secplane_core_t *planes[4] = { &front->rc.floorplane, &front->rc.ceilingplane, &back->rc.floorplane, &back->rc.ceilingplane };
@@ -366,7 +366,7 @@ void PushHorizonWall(const zx::gamecopy::PortalHorizon &h, float x1, float y1, f
 // [rc4l] GLWall::SkyPlane: a stacked plane's wall into its view, a sky's into the walk's sky list with the skybox it names, and either's line into its portal.
 void SkyPlane(sector_t *sector, int plane, float x1, float y1, float x2, float y2, const zx::surfaces::SkyWallQuad &q, int special, std::vector<SkyEvent> &out)
 {
-	FPortal *portal = sector->portals[plane];
+	FPortal *portal = sector->StackOf(plane);
 	if (portal != NULL)
 	{
 		if (MakesStackView(portal)) PushSkyEvent(out, SkyEvent::kStackWall, x1, y1, x2, y2, q.zbottom, q.ztop).portal = portal;
@@ -487,8 +487,8 @@ void DeriveSkyWalls(seg_t *seg, sector_t *fs, sector_t *bs, subsector_t *sub, st
 	// [Doruk-Aksoy] An EE plane or horizon portal goes out as a sky does.
 	const bool ceilingHorizon = IsHorizon(zx::gamecopy::PlaneHorizonOf(fs, sector_t::ceiling));
 	const bool floorHorizon = IsHorizon(zx::gamecopy::PlaneHorizonOf(fs, sector_t::floor));
-	const bool ceilingOut = fs->rc.GetTexture(sector_t::ceiling) == skyflatnum || fs->portals[sector_t::ceiling] != NULL || ceilingHorizon;
-	const bool floorOut = fs->rc.GetTexture(sector_t::floor) == skyflatnum || fs->portals[sector_t::floor] != NULL || floorHorizon;
+	const bool ceilingOut = fs->rc.GetTexture(sector_t::ceiling) == skyflatnum || fs->StackOf(sector_t::ceiling) != NULL || ceilingHorizon;
+	const bool floorOut = fs->rc.GetTexture(sector_t::floor) == skyflatnum || fs->StackOf(sector_t::floor) != NULL || floorHorizon;
 	// [Doruk-Aksoy] A wall copying a sector portal shows it in place of its texture, as HWWall::Process calls SkyLine.
 	const unsigned copiedSlot = seg->linedef->rc.portaltransferred;
 	const bool copied = !lineportal && zx::portaltable::ComputeWallShowsPortal(oneSided, special, copiedSlot);
@@ -572,8 +572,8 @@ void DeriveSkyWalls(seg_t *seg, sector_t *fs, sector_t *bs, subsector_t *sub, st
 		t.frontReflect = fs->rc.GetReflect(sector_t::ceiling) > 0;
 		t.backReflectSameHeight = bs->rc.GetReflect(sector_t::ceiling) > 0 && bs->rc.ceilingplane.d == fs->rc.ceilingplane.d;
 		// [Doruk-Aksoy] HWWall::SkyTop raises an EE portal's wall on every line, the same portal behind or not.
-		t.frontPortal = fs->portals[sector_t::ceiling] != NULL || ceilingHorizon;
-		t.samePortal = !ceilingHorizon && fs->portals[sector_t::ceiling] == bs->portals[sector_t::ceiling];
+		t.frontPortal = fs->StackOf(sector_t::ceiling) != NULL || ceilingHorizon;
+		t.samePortal = !ceilingHorizon && fs->StackOf(sector_t::ceiling) == bs->StackOf(sector_t::ceiling);
 		if (zx::surfaces::ComputeSkyTop(t, q)) SkyPlane(fs, sector_t::ceiling, x1, y1, x2, y2, q, special, out);
 	}
 	if (floorOut)
@@ -590,8 +590,8 @@ void DeriveSkyWalls(seg_t *seg, sector_t *fs, sector_t *bs, subsector_t *sub, st
 		b.backFloor[1] = FIXED2FLOAT(backFloor2);
 		b.frontReflect = fs->rc.GetReflect(sector_t::floor) > 0;
 		b.backReflectSameHeight = bs->rc.GetReflect(sector_t::floor) > 0 && bs->rc.floorplane.d == fs->rc.floorplane.d;
-		b.frontPortal = fs->portals[sector_t::floor] != NULL || floorHorizon;
-		b.samePortal = !floorHorizon && fs->portals[sector_t::floor] == bs->portals[sector_t::floor];
+		b.frontPortal = fs->StackOf(sector_t::floor) != NULL || floorHorizon;
+		b.samePortal = !floorHorizon && fs->StackOf(sector_t::floor) == bs->StackOf(sector_t::floor);
 		if (zx::surfaces::ComputeSkyBottom(b, q)) SkyPlane(fs, sector_t::floor, x1, y1, x2, y2, q, special, out);
 	}
 	if (lineportal) PushSkyEvent(out, SkyEvent::kLinePortal, x1, y1, x2, y2, zfloor, zceil).mirror = seg->linedef;
@@ -759,8 +759,8 @@ bool BoxVisible(const ClipRanges &clip, const fixed_t *bbox)
 // [rc4l] Whether DeriveSkyWalls makes anything of this seg seen from front sector `fs`: a sky or stacked plane on that side, an untextured or portal-copying one-sided wall, or the player's mirror.
 bool SkyWallsPossible(seg_t *seg, sector_t *fs)
 {
-	if (fs->rc.GetTexture(sector_t::ceiling) == skyflatnum || fs->portals[sector_t::ceiling] != NULL ||
-		fs->rc.GetTexture(sector_t::floor) == skyflatnum || fs->portals[sector_t::floor] != NULL) return true;
+	if (fs->rc.GetTexture(sector_t::ceiling) == skyflatnum || fs->StackOf(sector_t::ceiling) != NULL ||
+		fs->rc.GetTexture(sector_t::floor) == skyflatnum || fs->StackOf(sector_t::floor) != NULL) return true;
 	if (IsHorizon(zx::gamecopy::PlaneHorizonOf(fs, sector_t::ceiling)) || IsHorizon(zx::gamecopy::PlaneHorizonOf(fs, sector_t::floor))) return true;
 	const int special = seg->linedef->rc.special;
 	const bool oneSided = special == Line_Horizon || !seg->backsector || !(seg->linedef->rc.flags & (ML_TWOSIDED | ML_3DMIDTEX));
@@ -941,7 +941,7 @@ bool FlatsPassFirst(const ClipWalk &w, subsector_t *sub, sector_t *sector, secto
 	if (w.direct) return true;
 	sector_t fake;
 	const sector_t *flat = sector != sub->render_sector ? zx::fakeflat::RcFakeFlat(sub->render_sector, &fake, w.slice->area, false) : front;
-	return flat->portals[sector_t::ceiling] != NULL || flat->portals[sector_t::floor] != NULL;
+	return flat->StackOf(sector_t::ceiling) != NULL || flat->StackOf(sector_t::floor) != NULL;
 }
 
 void ClipSubsector(ClipWalk &w, subsector_t *sub, int rank)
@@ -1051,8 +1051,8 @@ void FlatsPass(subsector_t *sub, sector_t *sector)
 	sector_t fake;
 	sector_t *flat = g_sector;
 	if (sector != sub->render_sector) flat = zx::fakeflat::RcFakeFlat(sub->render_sector, &fake, false);
-	if (flat->portals[sector_t::ceiling] != NULL) PortalFor(flat->portals[sector_t::ceiling], -1).subs.push_back(sub);
-	if (flat->portals[sector_t::floor] != NULL) PortalFor(flat->portals[sector_t::floor], -1).subs.push_back(sub);
+	if (flat->StackOf(sector_t::ceiling) != NULL) PortalFor(flat->StackOf(sector_t::ceiling), -1).subs.push_back(sub);
+	if (flat->StackOf(sector_t::floor) != NULL) PortalFor(flat->StackOf(sector_t::floor), -1).subs.push_back(sub);
 }
 
 // [rc4l] A slice's candidate and the slice it is in.
@@ -1635,12 +1635,12 @@ void WalkSkybox(const PortalView &p, const WalkHooks *hooks, long long seenX, lo
 		WalkSpec spec = { zx::levelmesh::kSkyboxWalkSlot, zx::levelmesh::kSkyCaptureNone, false, p.skybox, NULL, NULL, NULL };
 		const int skyBefore = zx::levelmesh::SkyVerticesHeld(zx::levelmesh::kSkyCaptureSkybox);
 		// [Doruk-Aksoy] The view it is, which its stacks and its mirrors stand in.
-		const zx::levelmesh::SkyboxStep step(p.skybox);
+		const zx::levelmesh::ViewStep step(zx::levelmesh::ComputeSkyboxStep(p.skybox));
 		if (depth > 0)
 		{
 			spec.skyList = zx::levelmesh::kSkyCaptureSkybox;
 			spec.portals = &seen;
-			spec.skyboxMirrors = true;
+			spec.lineViews = true;
 		}
 		spec.portals = &seen;
 		WalkShowingStacks(spec, kViewSkybox, p.skybox, depth);
@@ -1706,7 +1706,7 @@ void WalkStack(const PortalView &p, const WalkHooks *hooks, long long seenX, lon
 	if (list != zx::levelmesh::kSkyCaptureNone) zx::levelmesh::BeginViewSky(list);
 	std::vector<PortalView> skyboxes;
 	const WalkSpec spec = { zx::levelmesh::ComputeStackWalkSlot(p.slot), list, false, -1, &skyboxes, numsubsectors > 0 ? &g_covered[0] : NULL,
-		numnodes > 0 ? &g_nodeCovered[0] : NULL, NULL, NULL, nests ? &p : NULL, depth, false, false, inSkybox };
+		numnodes > 0 ? &g_nodeCovered[0] : NULL, NULL, NULL, nests ? &p : NULL, depth, p.slot >= 0, false, inSkybox };
 	WalkOtherView(spec, kViewStack, p.slot, depth);
 
 	// [rc4l] The view's actors, as GL's walk hands them to ProcessSprite, and its decals, captured into the view's slot while its map sections still stand.
@@ -1718,8 +1718,15 @@ void WalkStack(const PortalView &p, const WalkHooks *hooks, long long seenX, lon
 		HandDecals(hooks);
 	}
 	const long long ex = viewx.Raw(), ey = viewy.Raw();
+	// [Doruk-Aksoy] And the mirrors and line portals it shows, itself one of the views they are deep.
+	if (p.slot >= 0)
+	{
+		const zx::levelmesh::ViewStep step(zx::levelmesh::ComputeStackStep(p.slot));
+		const zx::levelmesh::SceneScope scene;
+		WalkLineViews(skyboxes, hooks, ex, ey, mirrors + 2);
+	}
 	for (size_t i = skyboxes.size(); i-- > 0; )
-		if (!skyboxes[i].lines.empty() && skyboxes[i].stack == NULL) WalkSkybox(skyboxes[i], hooks, ex, ey, mirrors > 0 ? mirrors + 1 : 0);
+		if (!skyboxes[i].lines.empty() && skyboxes[i].skybox >= 0) WalkSkybox(skyboxes[i], hooks, ex, ey, mirrors > 0 ? mirrors + 1 : 0);
 	for (size_t i = skyboxes.size(); i-- > 0; )
 		if (!skyboxes[i].lines.empty() && skyboxes[i].stack != NULL && skyboxes[i].slot >= 0) WalkStack(skyboxes[i], hooks, ex, ey, depth + 1, mirrors, inSkybox);
 	viewx = sx;
@@ -1745,7 +1752,7 @@ void WalkSkyboxStacks(const WalkHooks *hooks, int mirrors)
 		const std::vector<PortalView> stacks(g_skyboxStacks[k].stacks);
 		const SkyboxEye eye(*origin, g_skyboxStacks[k].record);
 		const zx::levelmesh::SceneScope scene;
-		const zx::levelmesh::SkyboxStep step(g_skyboxStacks[k].record);
+		const zx::levelmesh::ViewStep step(zx::levelmesh::ComputeSkyboxStep(g_skyboxStacks[k].record));
 		WalkStacksSeen(stacks, hooks, mirrors, true);
 	}
 	g_skyboxStacks.resize(g_skyboxStacksFrom);

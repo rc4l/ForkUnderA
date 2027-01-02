@@ -30,6 +30,7 @@ struct FakeLight
 	float spotDirection[3] = { 0, 1, 0 };
 	float spotCosInner = 0.9f, spotCosOuter = 0.8f;
 	std::vector<unsigned> links = { 1, 2, 3 };
+	std::vector<int> farPlaces;
 };
 
 struct Change { const char *member; std::function<void(FakeLight &)> make; };
@@ -55,6 +56,7 @@ TEST(LightRecordCompute, EachMemberAChangeLeavesDifferentIsNamed)
 		{ "dontLightSelf", [](FakeLight &l) { l.dontLightSelf = true; } }, { "dontLightActors", [](FakeLight &l) { l.dontLightActors = true; } },
 		{ "dontLightOthers", [](FakeLight &l) { l.dontLightOthers = true; } }, { "dontLightMap", [](FakeLight &l) { l.dontLightMap = true; } }, { "attenuated", [](FakeLight &l) { l.attenuated = true; } },
 		{ "spot", [](FakeLight &l) { l.spot = false; } }, { "links", [](FakeLight &l) { l.links.push_back(9); } },
+		{ "farPlaces", [](FakeLight &l) { l.farPlaces.push_back(1); } },
 		{ "spotDirection[0]", [](FakeLight &l) { l.spotDirection[0] = 1; } }, { "spotDirection[1]", [](FakeLight &l) { l.spotDirection[1] = 0; } },
 		{ "spotDirection[2]", [](FakeLight &l) { l.spotDirection[2] = 1; } }, { "spotCosInner", [](FakeLight &l) { l.spotCosInner = 0.5f; } },
 		{ "spotCosOuter", [](FakeLight &l) { l.spotCosOuter = 0.5f; } },

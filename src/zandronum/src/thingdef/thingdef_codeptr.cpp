@@ -67,6 +67,7 @@
 #include "features/reverse-gravity/reversegravity.h"	// [MGOOOOOO] a half-turned caller's spawns and shots
 #include "i_system.h"
 #include "p_local.h"
+#include "features/portals/linkedgroups.h"	// [Doruk-Aksoy] linked portals
 #include "features/portals/portalcross.h"	// [Doruk-Aksoy] things made and put beside an actor through an interactive portal
 #include "c_console.h"
 #include "doomerrors.h"
@@ -5780,7 +5781,8 @@ bool zx::decorateuzdoom::CheckLOF(AActor *self, int flags, fixed_t range, fixed_
 
 		if (target)
 		{
-			FVector2 xyvec((double)(target->x - x1),(double)( target->y - y1));
+			const fixedvec2 to = self->Vec2To(target);
+			FVector2 xyvec((double)to.x, (double)to.y);
 			fixed_t distance = P_AproxDistance((fixed_t)xyvec.Length(), target->z - z1);
 
 			if (range && !(flags & CLOFF_CHECKPARTIAL))
@@ -5795,7 +5797,7 @@ bool zx::decorateuzdoom::CheckLOF(AActor *self, int flags, fixed_t range, fixed_
 				{
 					ang = self->angle;
 				}
-				else ang = R_PointToAngle2 (x1, y1, target->x, target->y);
+				else ang = self->AngleTo (target);
 				
 				angle += ang;
 				
@@ -8288,8 +8290,9 @@ static bool DoRadiusGive(AActor *self, AActor *thing, const PClass *item, int am
 		return false;
 
 	// [Doruk-Aksoy] Centre to centre, as ZDoom measured before uzdoom@21340c6eba's float port dropped self's half height.
-	double dx = (double)thing->x - (double)self->x;
-	double dy = (double)thing->y - (double)self->y;
+	const fixedvec2 away = self->Vec2To(thing);
+	double dx = (double)away.x;
+	double dy = (double)away.y;
 	double dz = (double)(thing->z + thing->height/2) - (double)(self->z + self->height/2);
 	if (!ComputeRadiusGiveInRange(flags, dx, dy, dz, distance, mindist))
 		return false;
@@ -8346,7 +8349,7 @@ DEFINE_ACTION_FUNCTION_PARAMS(AActor, A_RadiusGive)
 	{
 		amount = 1;
 	}
-	FBlockThingsIterator it(FBoundingBox(self->x, self->y, distance));
+	FMultiThingsIterator it(self, distance, distance);	// [Doruk-Aksoy] features/portals
 
 	zx::decorateuzdoom::TSideIterator<AActor> it_missiles(zx::decorateuzdoom::IsClientSide(self)); // [JM] Iterator for missiles. (Temporary, until Zandronum catches up with later ZDoom revisions.)
 

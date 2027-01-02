@@ -12,6 +12,11 @@ bool ComputeShotOpensPortal(int64_t z, int64_t floor, int64_t ceiling, bool hasB
 	return z > floor && z < ceiling && (!hasBack || (z >= backFloor && z <= backCeiling));
 }
 
+bool ComputeTracePastPlane(bool down, int64_t z, int64_t planeZ, int64_t lastPlaneZ)
+{
+	return down ? z < planeZ && planeZ < lastPlaneZ : z > planeZ && planeZ > lastPlaneZ;
+}
+
 // [Doruk-Aksoy] Positive to the left of the way from (x1, y1) to (x2, y2), which is behind a line, as P_PointOnLineSide's side 1.
 static double SideOf(double x1, double y1, double x2, double y2, double x, double y)
 {

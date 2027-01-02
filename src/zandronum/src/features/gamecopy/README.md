@@ -13,7 +13,7 @@ never reads what that tic is changing.
   in thinglist order, so the renderer holds no live actor. The links come from what the walk of the actor list
   notes of each actor's chain (`computation/actorchains_compute`), and every sector's chain is walked only when a
   chain's head is not in the list. Records no live actor holds come after them from the source a higher feature
-  installs with `SetExtraActorSource` (`features/effects`), each first in its sector's chain with an id from
+  installs with `SetExtraActorSource` (`features/effects`) and from `ActorsAcrossPortals` (`portalactors.cpp`, an actor standing across a portal), each first in its sector's chain with an id from
   `NextSerial`.
 - A line whose alpha, special or drawing flags change marks its sides changed as it is taken
   (`computation/linereshape_compute`), since the level mesh rebakes a wall only for its side's or sector's

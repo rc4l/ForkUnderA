@@ -128,11 +128,11 @@ Each reflective plane is painted solid ahead of the translucent pass (`DrawPlane
 its own surface over it with `kWpTransSolid`, which writes its depth, so it hides a sprite's foot sunk in it. No depth
 pass of its own comes first, since two shaders agree on a depth to the last bit on some drivers only.
 
-A skybox is a step of such a chain (`SkyboxStep`): a reflection draws the skyboxes its own walk looked into, turned as
-it is, into pictures of its depth (`MirrorSkyScope`), and a skybox's picture shows the mirrors standing in it
-(`RenderSkyboxMirrors`). Each such view hides what stands behind the sky walls its own walk saw
-(`ViewSkyVertices`). A skybox seen through a stacked view, and any skybox with `fua_dg_rtmirrors` on, shows no
-mirrors. The scenario is `mirrorskybox`.
+A skybox or a stacked view is a step of such a chain (`ViewStep`): a reflection draws the skyboxes its own walk looked
+into, turned as it is, into pictures of its depth (`MirrorSkyScope`), and the picture of either shows the mirrors and line
+portals standing in it (`AddViewStep`, `RenderStepViews`). Each such view hides what stands behind the sky walls its own
+walk saw (`ViewSkyVertices`). A skybox seen through a stacked view shows no mirrors, and with `fua_dg_rtmirrors` on no
+skybox or stacked view does. The scenarios are `mirrorskybox` and `linkedview`.
 
 The world, sprites, models, the 2D layer, wipes, fixed colormaps (invulnerability, light amplification and
 torches, `fixedcolormap` and `lightamp`), mirrors, stacked sectors, skyboxes and horizons are ported, each

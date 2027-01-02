@@ -84,6 +84,7 @@
 #include "features/fov-interp/fovinterp.h"	// [Doruk-Aksoy] the view's FOV for player.camera
 #include "features/rendersettings/rendersettings.h"	// [Doruk-Aksoy] glset's bright fog, for sim.tic
 #include "features/portals/portals.h"	// [Doruk-Aksoy] world.skybox reads the portal table
+#include "features/portals/linkedgroups.h"	// [Doruk-Aksoy] world.portals reads the group links
 
 extern fixed_t forwardmove[4], sidemove[4];	// [Doruk-Aksoy] g_game.cpp's moves, for sim.tic
 
@@ -1395,7 +1396,7 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 	}
 	else if ( cmd == "world.portals" )
 	{
-		// [Doruk-Aksoy] features/portals' two tables, and with args.sector a sector's slots and plane flags, with args.line a line's portal and copied slot.
+		// [Doruk-Aksoy] features/portals' two tables and the links between its groups, and with args.sector a sector's slots and plane flags, with args.line a line's portal and copied slot.
 		if ( !InLevel() )
 		{
 			SendErr( id, "world.portals: no level" );
@@ -1435,7 +1436,7 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 			row.angle = ANGLE2DBL( p.mAngleDiff );
 			body += ( i ? "," : "" ) + zx::portaltable::ComputeLinePortalJson( row );
 		}
-		body += "]";
+		body += "],\"links\":" + P_PortalGroupsJson();
 		long index = -1;
 		if ( GetInt( args, "sector", index ))
 		{
@@ -1445,6 +1446,7 @@ void MCP_RPC_Dispatch( long id, const char *cmdC, const char *argsC )
 				return;
 			}
 			const int flags[2] = { sectors[index].GetFlags( sector_t::floor ), sectors[index].GetFlags( sector_t::ceiling ) };
+			body += ",\"group\":" + I( sectors[index].PortalGroup );
 			body += ",\"planes\":" + zx::portaltable::ComputeSectorPlanesJson( (int)index, sectors[index].Portals, flags );
 		}
 		if ( GetInt( args, "line", index ))

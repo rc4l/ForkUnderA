@@ -200,6 +200,16 @@ constexpr int kPlanefDisabled = 128;
 constexpr int kPlanefObstructed = 256;
 constexpr int kPlanefLinked = 512;
 
+// [Doruk-Aksoy] The plane flags that leave a linked plane open to a use of it, UZDoom's sector_t::PortalBlocks* turned round: open when of these only kPlanefLinked is set.
+constexpr int kPlaneMoveMask = kPlanefNoPass | kPlanefDisabled | kPlanefObstructed | kPlanefLinked;
+constexpr int kPlaneSightMask = kPlaneMoveMask | kPlanefNoRender;
+constexpr int kPlaneSoundMask = kPlanefBlockSound | kPlanefDisabled | kPlanefObstructed | kPlanefLinked;
+// [Doruk-Aksoy] UZDoom g_levellocals.h PortalBlocksView: whether a linked plane shows its own flat instead of its far side.
+constexpr bool ComputePlaneHidesPortal(int flags)
+{
+	return (flags & kPlanefLinked) != 0 && (flags & (kPlanefNoRender | kPlanefDisabled | kPlanefObstructed)) != 0;
+}
+
 // [Doruk-Aksoy] A UDMF portal_ceil_/portal_floor_ key's plane flag, from the text after the prefix, or 0 for one that is not a flag.
 int ComputeUdmfPortalPlaneFlag(const char *suffix);
 

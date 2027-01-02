@@ -22,7 +22,7 @@ painted in its parent's pass; a stack on the other plane inside one is not drawn
 the stacks standing in it the same way, on both planes, from the skybox's eye, and a line mirror's reflection or a line
 portal's view those it looks into and those in the skyboxes it shows; a sky drawn smaller than the frame
 (`fua_dg_skyportal_scale`) shows none, nor does a ray-traced mirror (`fua_dg_rtmirrors`). Plane flags change
-nothing drawn yet, since UZDoom heeds them on linked portals alone. Linked stacks are kept but neither drawn nor crossed.
+nothing drawn on a plain stack, since UZDoom heeds them on linked portals alone (below).
 
 A visual line portal (Line_SetPortal type 0, Line_QuickPortal) shows its far side from its line's front, as
 UZDoom's HWLineToLinePortal does: the walk moves the eye through it (`WalkLinePortal`) and the
@@ -30,8 +30,8 @@ backend renders that eye's view as it renders a mirror's reflection (`RenderLine
 into the part of a shared picture its window shows. So what a mirror shows, a portal does: skyboxes, stacks, reflective
 floors, and the mirrors and portals beyond it. Portals nest to `r_portal_recursions` (default 4, at most 16) and
 mirrors to `r_mirror_recursions`, counted together, where UZDoom's one `r_portal_recursions` limits both; past its limit a
-window is black. The view fog's centre moves through it with the eye. The player's view, a skybox and those through
-mirrors and other line portals show it; a stacked view and a camera texture do not, and with ray-traced mirrors a
+window is black. The view fog's centre moves through it with the eye. The player's view, a skybox, a stacked view and those through
+mirrors and other line portals show it; a camera texture does not, and with ray-traced mirrors a
 portal's view shows no mirrors. Line_SetPortalTarget points one at another line, or at none, when its wall shows again. A server sends each
 retarget as its own line family (`kLinePortalTarget`, `SVC2_FUASETLINEPORTALTARGET`), a late joiner included, and the
 client applies it with `P_SetLinePortalDestination`, so `P_LinePortalMove` gives where a portal leads now on every
@@ -74,8 +74,8 @@ The turn comes from the two lines' directions in doubles (exact for parallel and
 
 A teleport line portal (Line_SetPortal type 1) is drawn as a visual one is, and things go through it, as in UZDoom's
 `P_TryMove`. An interactive one (type 2) also lets shots, aim and offsets through (below).
-`ComputeLinePortalTypeSupported` is the strongest type a game plays: interactive, to which linked portals fall back,
-but visual in a netgame, whose clients don't predict a crossing yet. There things walk over the line into
+`ComputeLinePortalTypeSupported` is the strongest type a game plays: linked, but visual in a netgame, whose clients don't
+predict a crossing yet. There things walk over the line into
 the space behind it, as before. A save takes its portals' types from the map as this build sets it up
 (`ComputeLoadedLinePortal`), so one from a build that only drew them crosses them too.
 
@@ -116,6 +116,39 @@ from an actor's goes through interactive ones alone. Monsters don't see through 
 - A chase camera stands past a portal behind the player and looks back through its turn (`ViewSource::chaseTurn`).
 - Bots' paths, wall jumps and the blast check of destructible geometry keep to this side.
 
+## Linked portals
+
+A linked line (Line_SetPortal type 3) or plane (Sector_SetPortal type 6) joins two parts of the map as if they were side by
+side or one over the other, after UZDoom's `portal.cpp`. They play in single player; a netgame still draws the lines only and
+shows a linked plane as its flat.
+
+- `P_LinkPortalGroups` floods the sectors joined by two-sided lines into groups (`sector_t::PortalGroup`) and tables the step
+  between every two that portals connect (`computation/portalgroups_compute`). A pair that isn't two-way, or whose groups
+  would stand in two places at once, is turned back into an interactive line or a closed plane. `world.portals` lists the links.
+- `portalGroupsActive` is false on a level without them, and every hook below is that one test before any call, so monsters,
+  missiles and sight pay nothing there. `p_sight.cpp`, `p_trace.cpp` and `p_maputl.cpp` build their hot loops twice (`kLinked`).
+- `P_CheckPosition`, which monsters run most, is built twice too: `P_LevelHasPortals` picks once a move, and the copy for a
+  level with neither line portals nor groups holds no portal code. Keep new portal work out of that copy, and time a crowd
+  on a map without portals after any change to it.
+- On a level with them, moves and looks away from any portal take the plain loops too: `P_LinkedNear` tests the sector's planes
+  and whether the blockmap cells under the box hold a linked line or a line beside a linked plane (`P_PortalsRound`, one read where none is).
+- **Position.** `PosRelative` adds the step between the two actors' groups, so the distances and angles below go through.
+  `P_SeenFrom` is the same for a bare point and a sector or line.
+- **Movement.** `P_CollectGroups` gives the groups a box reaches, and `FGroupLinesIterator` and `FMultiThingsIterator` walk
+  their lines and things, so what stands past a portal blocks, carries and is stepped on. A thing whose middle passes a
+  linked line, or whose feet pass a linked plane, moves to the far group by the step alone. `P_NextLowestFloorAt` and
+  `P_NextHighestCeilingAt` look for floors and ceilings past the planes. A plane that moves in front of its portal closes it
+  (`P_CheckPortalPlane`).
+- **Sight, traces, aim and uses** go on into the next group from the same ray. Blasts, pushers, quakes and looks for things
+  nearby use `FMultiThingsIterator` or `PosRelative`. Sounds, listeners, particles and the camera move by the step.
+- **Drawing.** A linked plane is a stack to the renderer (`sector_t::StackOf`) unless a flag or a plane in front closes it
+  (`ComputePlaneHidesPortal`), when its own flat shows. A light shines on into the groups its radius reaches
+  (`features/dynlights` `FarPlace`). An actor across a portal's line or plane gets a second render record on the far side
+  (`features/gamecopy/portalactors.cpp`, over `portalpairs.cpp`'s list of lines), teleport and interactive lines included. The automap lays each group where it is seen from the
+  player's, and `am_portaloverlay` shows those of other layers in their own colour.
+- **Polyobjects** carry linked lines: `P_LinkedPortalsMoved` moves the far groups' step along, and one that has any doesn't
+  turn, as in UZDoom.
+
 ## What changed against the actor model
 
 - A Sector_SetPortal stack no longer spawns two hidden `StackPoint` actors, so a map reset can't destroy them.
@@ -136,7 +169,7 @@ from an actor's goes through interactive ones alone. Monsters don't see through 
 
 ## Relative positions
 
-Linked portals will make every distance, angle and offset between two actors go through the portals
+Linked portals make every distance, angle and offset between two actors go through the portals
 between them. Code that relates two actors calls the `AActor` members in `actor.h`, never
 `P_AproxDistance`, `R_PointToAngle2` or a subtraction of their coordinates:
 
@@ -144,10 +177,9 @@ between them. Code that relates two actors calls the `AActor` members in `actor.
 - `AngleTo (other)`, `AngleTo (other, xofs, yofs)`: the angle, the second to a point offset from it.
 - `Vec2To (other)`, `Vec3To (other)`: the offset to it, as a `fixedvec2` or `fixedvec3`.
 
-Each reads the other actor through `PosRelative (this)`, the one place the portals' offset will be added.
-Until then it is the actor's own position, so each returns exactly what the raw arithmetic did. A
-position that is not an actor's (a spawn point, a trace's start, a vertex) still uses the raw calls;
-linked portals handle those in their own step.
+Each reads the other actor through `PosRelative (this)`, the one place the portals' step is added: on a level
+without linked portals it is the actor's own position. A position that is not an actor's (a spawn point, a trace's
+start, a vertex) goes through `P_SeenFrom`, or `P_GroupOffset` for two groups.
 
 ## In-engine hooks
 
@@ -198,11 +230,27 @@ linked portals handle those in their own step.
   portal back to where map setup left it. Both tell `zx::netreplication::TouchRetargetedLine` of each line they changed.
 - `features/net-replication` `mapstate.cpp`: `P_LinePortalDestination`, the family a server sends. `cl_main.cpp`
   `FuaSetLinePortalTarget::Execute`: `P_SetLinePortalDestination`. `mcp_rpc.cpp` `world.linestate`: each line's `portal`.
+- Linked portals: `P_LinkPortalGroups` from `P_FinalizePortals` and after a save loads, `P_RelinkAcrossGroups` once the things
+  are in. `actor.h` `PosRelative`. `p_map.cpp`, `p_maputl.cpp`, `p_mobj.cpp`, `p_enemy.cpp`: the group walks, floors,
+  ceilings and the step across. `p_sight.cpp`, `p_trace.cpp`. `p_map.cpp` `P_ChangeSector`: `P_CheckPortalPlane`.
+  `s_sound.cpp`, `p_effect.cpp`, `r_utility.cpp`, `features/decals`, `features/plane-impact`, `features/warp`, `p_switch.cpp`:
+  `P_SeenFrom` and `P_GroupOffset`. `po_man.cpp`: `P_CarriesLinkedPortal`, `P_LinkedPortalsMoved`. `am_map.cpp`:
+  `AM_drawWallsOf`.
+- `features/gamecopy/gamecopy.cpp` `AppendExtraActors`: the far-side records of `ActorsAcrossPortals`, which
+  `features/sprites` `ViewRejects` leaves out for the eye's own body. `a_dynlight.cpp` `CollectWaysOn`, and `gamecopy/lights.cpp`,
+  `levelmesh/pointlight.cpp` and `hwrender/diligent/dglights.cpp`: a light's far places.
 
 ## Tests
 
 - `computation/portals_compute_test.cpp`, `portaleye_compute_test.cpp`, `portalcross_compute_test.cpp`,
   `portalshot_compute_test.cpp` and `portalviewpath_compute_test.cpp`.
+- `computation/portalgroups_compute_test.cpp` and `features/dynlights/computation/farlight_compute_test.cpp`.
+- `tools/fuactl/scenarios/linkedplay.mjs`: movers, missiles and a monster through linked lines and planes tic by tic, and sight,
+  shots, blasts and a look past them, against UZDoom; the links, and a save.
+- `tools/fuactl/scenarios/linkedview.mjs`: linked planes and a window, a thing in each, lights through them and a mirror past one, against UZDoom.
+- `tools/fuactl/scenarios/linkedpoly.mjs`: linked lines on polyobjects that slid or were told to turn, tic by tic against UZDoom, and a save.
+- `tools/fuactl/scenarios/linkedautomap.mjs`: the automap from each of three linked rooms, against UZDoom.
+- `tools/fuactl/scenarios/linkedeye.mjs`: the view falling through a linked floor, a chase camera past a portal, and where sounds past one are heard from.
 - `tools/fuactl/scenarios/lineportalcross.mjs`: movers, missiles, a monster and a use through teleport portals, tic by tic
   against UZDoom.
 - `tools/fuactl/scenarios/lineportalshoot.mjs`: bullets, rails, punches, aim, noise, sight and offsets through interactive

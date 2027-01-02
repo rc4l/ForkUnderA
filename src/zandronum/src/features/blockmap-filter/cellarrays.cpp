@@ -33,6 +33,14 @@ void BuildFromBlockmap(std::vector<std::vector<Entry> > &out, Make make)
 			out[cell].push_back(make(&lines[*list]));
 }
 
+// [Doruk-Aksoy] features/portals: an actor as its node's cell sees it, offset when the cell is in another portal group.
+fixedvec3 PosInCell(const AActor *who, const FBlockNode *node)
+{
+	if (node->Group >= 0) return portals_PosInGroup(who, node->Group);
+	const fixedvec3 at = { who->x, who->y, who->z };
+	return at;
+}
+
 void BuildLines()
 {
 	BuildFromBlockmap(LineCells, [](line_t *ld) {
@@ -57,7 +65,8 @@ void Reset(int count)
 void Link(FBlockNode *node, AActor *who, bool multi)
 {
 	if ((size_t)node->BlockIndex >= Cells.size()) return;
-	const ThingEntry e = { who->x.Raw(), who->y.Raw(), who->radius.Raw(), who->GetAttackRadius().Raw(), who, node, multi };
+	const fixedvec3 at = PosInCell(who, node);
+	const ThingEntry e = { at.x.Raw(), at.y.Raw(), who->radius.Raw(), who->GetAttackRadius().Raw(), who, node, multi };
 	ComputeCellLink(Cells[node->BlockIndex], e);
 	Epoch++;
 }
@@ -73,8 +82,9 @@ void Refresh(AActor *who)
 {
 	for (FBlockNode *node = who->BlockNode; node != NULL; node = node->NextBlock)
 	{
+		const fixedvec3 at = PosInCell(who, node);
 		if ((size_t)node->BlockIndex < Cells.size())
-			ComputeCellRefresh(Cells[node->BlockIndex], node, who->x.Raw(), who->y.Raw(), who->radius.Raw(), who->GetAttackRadius().Raw());
+			ComputeCellRefresh(Cells[node->BlockIndex], node, at.x.Raw(), at.y.Raw(), who->radius.Raw(), who->GetAttackRadius().Raw());
 	}
 }
 

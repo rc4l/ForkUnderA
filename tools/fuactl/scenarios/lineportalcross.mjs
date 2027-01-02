@@ -6,13 +6,13 @@ import fs from "node:fs";
 import path from "node:path";
 import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";
 import { AcsScript, ACSF, acsScripts, callFunc, callSpecial, PCD, SCRIPT } from "../src/acs.mjs";
+import { compareLanes, emitLaneRows, FIX, logNumbers, readLanes } from "../src/lanelog.mjs";
 import { THING, SPECIAL } from "../src/doomnums.mjs";
 import { compareEachLaunch, runScenarioIfMain } from "../src/template.mjs";
 import { runUzdoom } from "../src/uzdoom.mjs";
 import { tempDir } from "../src/tempdir.mjs";
 import * as cap from "../src/capture.mjs";
 
-const FIX = 65536;
 export const FAR_X = 4000, LANE_STEP = 1024, TICS = 70, START_DELAY = 5;
 const NEAR_ROOM = { heightfloor: 0, heightceiling: 256, texturefloor: "FLOOR4_8", textureceiling: "CEIL3_5", lightlevel: 192 };
 const WALL = () => ({ side: { texturemiddle: "STARTAN2" } });
@@ -122,10 +122,6 @@ function addLane(m, i, { turn, far = {}, kind = 1, align = 0 }) {
 
 export const STRINGS = ["portalcross ", " ", "portaluse "];
 export const USE_SCRIPT = 2;
-const text = (i) => [PCD.PUSHNUMBER, i, PCD.PRINTSTRING];
-const number = (words) => [...words, PCD.PRINTNUMBER];
-
-// [Doruk-Aksoy] Each tic, a line a lane: its number, the tic, the place, the facing and the velocity.
 export function buildScript() {
   const s = new AcsScript();
   s.emit(PCD.DELAYDIRECT, START_DELAY);
@@ -133,15 +129,7 @@ export function buildScript() {
     if (lane.goal) s.emit(...callSpecial(SPECIAL.Thing_SetGoal, [tidOf(i), GOAL_TID, 0, 1]));
     else s.emit(...callFunc(ACSF.SetActorVelocity, [tidOf(i), ...lane.vel.map((v) => v * FIX), 0, 0]), PCD.DROP);
   });
-  for (let t = 0; t < TICS; t++) {
-    LANES.forEach((lane, i) => {
-      const tid = [PCD.PUSHNUMBER, tidOf(i)];
-      const reads = [[PCD.PUSHNUMBER, i], [PCD.PUSHNUMBER, t], [...tid, PCD.GETACTORX], [...tid, PCD.GETACTORY], [...tid, PCD.GETACTORZ], [...tid, PCD.GETACTORANGLE],
-        callFunc(ACSF.GetActorVelX, [tidOf(i)]), callFunc(ACSF.GetActorVelY, [tidOf(i)]), callFunc(ACSF.GetActorVelZ, [tidOf(i)])];
-      s.emit(PCD.BEGINPRINT, ...text(0), ...reads.flatMap((r) => [...number(r), ...text(1)]), PCD.ENDLOG);
-    });
-    s.emit(PCD.DELAYDIRECT, 1);
-  }
+  emitLaneRows(s, { tids: LANES.map((_, i) => tidOf(i)), tics: TICS });
   s.emit(PCD.TERMINATE);
   return s.words();
 }
@@ -167,37 +155,17 @@ export function buildCrossWad() {
   m.thing({ x: 488, y: y + 384, angle: 0, type: PLAYER1 });
   const behavior = acsScripts([
     { code: buildScript(), type: SCRIPT.OPEN, number: 1 },
-    { code: [PCD.BEGINPRINT, ...text(2), ...number([PCD.PUSHNUMBER, 1]), PCD.ENDLOG, PCD.TERMINATE], type: SCRIPT.CLOSED, number: USE_SCRIPT },
+    { code: [...logNumbers(2, 1, [[PCD.PUSHNUMBER, 1]]), PCD.TERMINATE], type: SCRIPT.CLOSED, number: USE_SCRIPT },
   ], STRINGS);
   return wad([{ name: "DECORATE", data: DECORATE }, ...mapLumps("MAP01", m, { behavior })]);
 }
 
 // [Doruk-Aksoy] A log's rows by lane and tic, and how often the use line answered.
 export function readLog(log) {
-  const lanes = LANES.map(() => []);
-  for (const [, row] of String(log).matchAll(/portalcross ((?:-?\d+ ?)+)/g)) {
-    const [lane, tic, x, y, z, angle, vx, vy, vz] = row.trim().split(/\s+/).map(Number);
-    if (lanes[lane]) lanes[lane][tic] = { x: x / FIX, y: y / FIX, z: z / FIX, angle: ((angle / FIX) * 360 + 360) % 360, vx: vx / FIX, vy: vy / FIX, vz: vz / FIX };
-  }
-  return { lanes, uses: String(log).split("portaluse 1").length - 1 };
+  return { lanes: readLanes(log, "portalcross", LANES.length), uses: String(log).split("portaluse 1").length - 1 };
 }
 
 const isFar = (row) => row.x >= FAR_X - 64;
-// [Doruk-Aksoy] Positions and speeds in map units, facings in degrees.
-export const NEAR_ENOUGH = { x: 0.05, y: 0.05, z: 0.05, angle: 0.05, vx: 0.01, vy: 0.01, vz: 0.01 };
-const apart = (key, a, b) => (key === "angle" ? Math.min(Math.abs(a - b), 360 - Math.abs(a - b)) : Math.abs(a - b));
-
-// [Doruk-Aksoy] The first tic two runs of a lane part, theirs read `shift` tics on, since the engines run a map's scripts on either side of its things.
-export function firstDifference(ours, theirs, shift) {
-  for (let t = 0; t < TICS; t++) {
-    const a = ours[t], b = theirs[t + shift];
-    if (!a || !b) continue;
-    const keys = Object.keys(NEAR_ENOUGH).filter((k) => apart(k, a[k], b[k]) > NEAR_ENOUGH[k]);
-    if (keys.length) return { tic: t, text: keys.map((k) => `${k} ${a[k].toFixed(3)} not ${b[k].toFixed(3)}`).join(", ") };
-  }
-  return null;
-}
-
 export function judgeOurs(run) {
   const faults = [];
   LANES.forEach((lane, i) => {
@@ -219,11 +187,7 @@ export function judgeOurs(run) {
 }
 
 export function judgeAgainst(ours, theirs) {
-  const compared = LANES.map((lane, i) => ({ lane, i })).filter(({ lane }) => !lane.oursOnly);
-  if (compared.some(({ i }) => theirs.lanes[i].filter(Boolean).length !== TICS)) return ["UZDoom did not log every lane"];
-  const shifts = [0, 1, -1].map((shift) => compared.map(({ lane, i }) => ({ lane, d: firstDifference(ours.lanes[i], theirs.lanes[i], shift) })).filter(({ d }) => d));
-  const best = shifts.reduce((a, b) => (b.length < a.length ? b : a));
-  const faults = best.map(({ lane, d }) => `${lane.name}: parts from UZDoom at tic ${d.tic}, ${d.text}`);
+  const faults = compareLanes(LANES, ours.lanes, theirs.lanes, TICS);
   if (!theirs.uses) faults.push("UZDoom's use never reached the line");
   return faults;
 }

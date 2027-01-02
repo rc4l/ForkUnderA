@@ -1619,6 +1619,10 @@ add_executable( zdoom WIN32
 	features/portals/portalcross.cpp
 	features/portals/computation/portalcross_compute.cpp
 	features/portals/computation/portalshot_compute.cpp
+	features/portals/linkedgroups.cpp
+	features/portals/portalpairs.cpp
+	features/gamecopy/portalactors.cpp
+	features/portals/computation/portalgroups_compute.cpp
 	features/portals/computation/portalviewpath_compute.cpp
 	features/materials/computation/texcoord_compute.cpp
 	features/materials/computation/materiallayout_compute.cpp

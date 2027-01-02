@@ -30,6 +30,9 @@ extern TArray<line_t *> portalhit;
 // [Doruk-Aksoy] A position and facing carried through a portal.
 FPortalPos P_ThroughPortal(const zx::portaltable::PortalMove &move, const FPortalPos &pos);
 
+// [Doruk-Aksoy] Whether a box lies on both sides of a line, as the movement code asks of every line it meets.
+bool P_BoxStraddles(const class FBoundingBox &box, const line_t *ld);
+
 // [Doruk-Aksoy] Notes a portal line a box straddles, for the spectators whose move checks no line.
 void P_NoteStraddledPortal(line_t *ld, const class FBoundingBox &box);
 

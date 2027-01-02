@@ -53,6 +53,7 @@
 #include "colormatcher.h"
 #include "features/acs-parity/computation/acsparity_compute.h"
 #include "features/portals/portalcross.h"	// [Doruk-Aksoy] rails and particles through line portals
+#include "features/portals/linkedgroups.h"	// [Doruk-Aksoy] and linked planes
 #include "features/portals/computation/portalshot_compute.h"
 #include <vector>
 // [BB] New #includes.
@@ -333,6 +334,7 @@ void P_ThinkParticles ()
 		particle->x = newx;
 		particle->y = newy;
 		particle->z += particle->velz;
+		if (portalGroupsActive) P_ThroughLinkedPlanesAt (particle->x, particle->y, particle->z);
 		particle->velx += particle->accx;
 		particle->vely += particle->accy;
 		particle->velz += particle->accz;

@@ -75,7 +75,7 @@ struct StackViewInfo
 };
 
 // [rc4l] The same wall from a visibility walk (features/visibility); returns the portal's slot, or -1 once every slot is taken.
-// [Doruk-Aksoy] In the view whose scope (MirrorWalk, SkyboxStep) stands, through stacked view `parent` or -1.
+// [Doruk-Aksoy] In the view whose scope (MirrorWalk, ViewStep) stands, through stacked view `parent` or -1.
 int AddStackWall(const FPortal *portal, int parent, float x1, float y1, float x2, float y2, const float *zb, const float *zt);
 // [rc4l] Start the frame's stacked views, their sky surfaces, the stacked views' and skyboxes' walk bits and the line mirrors walked afresh, for walks outside GL.
 void BeginPortalViews();
@@ -132,19 +132,19 @@ struct MirrorWalk
 // [Doruk-Aksoy] Whether the innermost line view being walked is a mirror rather than a line portal, as UZDoom asks its current portal IsMirror.
 bool MirrorWalkIsMirror();
 
-// [Doruk-Aksoy] The same for a skybox's walk (its record), a step of the path to the mirrors standing in it.
-struct SkyboxStep
+// [Doruk-Aksoy] The same for a skybox's or a stacked view's walk, by its step (ComputeSkyboxStep, ComputeStackStep), one of the path to the mirrors and line portals standing in it.
+struct ViewStep
 {
-	explicit SkyboxStep(int record);
-	~SkyboxStep();
+	explicit ViewStep(int step);
+	~ViewStep();
 	int savedView;
 };
-// [Doruk-Aksoy] The view whose scope (MirrorWalk, SkyboxStep) stands: a mirror view's id, the player's own skybox's step (ComputeSkyboxStep), or -1 in none, the player's.
+// [Doruk-Aksoy] The view whose scope (MirrorWalk, ViewStep) stands: a mirror view's id, the step of the player's own skybox or stacked view, or -1 in none, the player's.
 int PortalViewName();
 // [Doruk-Aksoy] The skyboxes the mirror view down the path of `depth` steps looks into this frame (ComputeSkyboxesUnder).
 int SkyboxesUnder(const int *path, int depth, int *out, int max);
 
-// [Doruk-Aksoy] The vertices sky list `list` holds, taken before a mirror's or skybox's walk, and from there on named the sky of the view whose scope (MirrorWalk, SkyboxStep) stands.
+// [Doruk-Aksoy] The vertices sky list `list` holds, taken before a mirror's or skybox's walk, and from there on named the sky of the view whose scope (MirrorWalk, ViewStep) stands.
 int SkyVerticesHeld(int list);
 void NameViewSky(int list, int first);
 // [Doruk-Aksoy] The sky walls `view`'s walk saw (a mirror view's id, or the player's own skybox's step), or the player's for a view that named none.

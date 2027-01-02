@@ -2,6 +2,7 @@
 // Copyright (C) 2026 MGOOOOOO
 
 #include "features/plane-impact/planeimpact.h"
+#include "features/portals/linkedgroups.h"   // [Doruk-Aksoy] P_SeenFrom
 #include "features/plane-impact/computation/planeimpact_compute.h"
 #include "features/burrow/burrow.h"
 #include "p_local.h"
@@ -46,9 +47,12 @@ void Restore(AActor *mo, const Spot &s)
 // [MGOOOOOO] The plane whose height under (or over) the box's centre is the one it struck, so a slope is read along the step, else NULL for a level height.
 const secplane_t *StruckPlane(const AActor *mo, bool ceiling)
 {
-	if (ceiling)
-		return mo->ceilingsector != NULL && mo->ceilingsector->ceilingplane.ZatPoint(mo->x, mo->y) == mo->ceilingz ? &mo->ceilingsector->ceilingplane : NULL;
-	return mo->floorsector != NULL && mo->floorsector->floorplane.ZatPoint(mo->x, mo->y) == mo->floorz ? &mo->floorsector->floorplane : NULL;
+	// [Doruk-Aksoy] features/portals: read where the plane's own group sees it.
+	const sector_t *const sec = ceiling ? mo->ceilingsector : mo->floorsector;
+	if (sec == NULL) return NULL;
+	const fixedvec2 at = P_SeenFrom(mo->Sector, sec, mo->x, mo->y);
+	const secplane_t &plane = ceiling ? sec->ceilingplane : sec->floorplane;
+	return plane.ZatPoint(at.x, at.y) == (ceiling ? mo->ceilingz : mo->floorz) ? &plane : NULL;
 }
 
 // [MGOOOOOO] Whether the box at (x, y, z) rests on the struck plane there, read as the movers read a box's floor and ceiling and then put back.

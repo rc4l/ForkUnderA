@@ -23,6 +23,8 @@
 #include "v_text.h"
 #include "actor.h"
 #include "features/net-session/netrole.h"
+#include "features/portals/linkedgroups.h"
+#include "features/portals/portalpairs.h"
 #include "features/portals/portalcross.h"
 #include "features/portals/computation/portalcross_compute.h"
 
@@ -85,6 +87,7 @@ void P_ClearPortals()
 	linePortals.Clear();
 	interactivePortals.Clear();
 	g_linePortalSetup.Clear();
+	P_ClearPortalGroups();
 	// [Doruk-Aksoy] Slot 0 holds the default skybox once one spawns; slot 1 never holds one.
 	portals_Add();
 	portals_Add();
@@ -216,6 +219,7 @@ static void portals_ListInteractive()
 	{
 		if (linePortals[i].mDestination != NULL && (linePortals[i].mFlags & kPortfInteractive)) interactivePortals.Push(i);
 	}
+	P_ListPairedPortals();
 }
 
 sector_t *portals_SoundSector(const line_t *line)
@@ -257,7 +261,10 @@ void P_SerializePortals(FArchive &arc)
 		// [Doruk-Aksoy] A retargeted portal's line shows what the save says, not what the map set up.
 		if (arc.IsLoading() && p.mOrigin != NULL) portals_NoteShown(p);
 	}
-	if (arc.IsLoading()) portals_ListInteractive();
+	if (!arc.IsLoading()) return;
+	portals_ListInteractive();
+	P_LinkPortalGroups(portalGroupsActive);
+	P_RelinkAcrossGroups();
 }
 
 void P_TakeLegacySkyboxes(sector_t *sec, ASkyViewpoint *floorBox, ASkyViewpoint *ceilingBox)
@@ -404,6 +411,8 @@ void P_FinalizePortals()
 		p.mDefFlags = u.state.defFlags;
 	}
 	const int supported = ComputeLinePortalTypeSupported(zx::net::IsServer() || zx::net::InClientMode());
+	// [Doruk-Aksoy] Before the types are capped, since a linked pair whose group does not hold becomes a teleport.
+	P_LinkPortalGroups(supported == kPorttLinked);
 	for (unsigned i = 0; i < linePortals.Size(); i++)
 	{
 		FLinePortal &p = linePortals[i];
@@ -424,6 +433,7 @@ void P_FinalizePortals()
 		g_linePortalSetup[i].defFlags = linePortals[i].mDefFlags;
 	}
 	portals_ListInteractive();
+	P_RelinkAcrossGroups();
 }
 
 void P_ResetLinePortals(LinePortalRetargeted retargeted)

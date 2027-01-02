@@ -7,6 +7,7 @@
 #define ZX_GAMECOPY_LIGHTS_H
 
 #include "m_fixed.h"
+#include "features/dynlights/computation/farlight_compute.h"   // [Doruk-Aksoy] FarPlace
 
 #include <vector>
 
@@ -33,6 +34,7 @@ struct LightRecord
 	float spotDirection[3];       // [Doruk-Aksoy] its facing negated, world x, y, z (ComputeSpotDirection)
 	float spotCosInner, spotCosOuter;  // [Doruk-Aksoy] the cosines of its cone's inner and outer angles
 	std::vector<unsigned> links;  // [rc4l] the subsectors it reached and numsubsectors plus each sidedef it lights, sorted
+	std::vector<zx::dynlights::FarPlace> farPlaces;  // [Doruk-Aksoy] where each portal group past a linked portal sees it, with the links there, which `links` then leaves out
 };
 
 // [rc4l] Every dynamic light of the last fill, in thinker order.

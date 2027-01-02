@@ -61,6 +61,7 @@
 #include "m_random.h"
 #include "doomdef.h"
 #include "p_local.h"
+#include "features/portals/linkedgroups.h"
 #include "features/portals/portalcross.h"	// [Doruk-Aksoy] things made and put beside an actor through an interactive portal
 #include "features/decals/decals.h"   // [rc4l] a missile's mark
 #include "features/hitboxviz/hitboxviz.h"   // [MGOOOOOO] NoteDestroyed
@@ -3057,9 +3058,11 @@ explode:
 				// [Doruk-Aksoy] features/destructible: stopped by a floor or ceiling with no line or actor, as UZDoom's BlockingFloor and BlockingCeiling.
 				if (zx::destructible::Active() && mo->BlockingLine == NULL && BlockingMobj == NULL)
 				{
-					if (tm.ceilingsector != NULL && mo->z + mo->height > tm.ceilingsector->ceilingplane.ZatPoint(ptryx, ptryy))
+					// [Doruk-Aksoy] features/portals: as each plane's own group sees the point.
+					const fixedvec2 up = P_SeenFrom(mo->Sector, tm.ceilingsector, ptryx, ptryy), down = P_SeenFrom(mo->Sector, tm.floorsector, ptryx, ptryy);
+					if (tm.ceilingsector != NULL && mo->z + mo->height > tm.ceilingsector->ceilingplane.ZatPoint(up.x, up.y))
 						zx::destructible::ProjectileHitPlane(mo, zx::destructible::kPartCeiling);
-					if (tm.floorsector != NULL && mo->z < tm.floorsector->floorplane.ZatPoint(ptryx, ptryy))
+					if (tm.floorsector != NULL && mo->z < tm.floorsector->floorplane.ZatPoint(down.x, down.y))
 						zx::destructible::ProjectileHitPlane(mo, zx::destructible::kPartFloor);
 				}
 
@@ -4895,7 +4898,8 @@ void AActor::Tick ()
 		// [Doruk-Aksoy] features/relink-in-place: an actor still in x and y where its last link put it needs only what that relink would change.
 		const ZxRelinkAsk still = { velx != 0 || vely != 0, BlockNode != NULL, (flags & MF_NOSECTOR) || (sprev != NULL && sprev != (AActor **)(size_t)0xBeefCafe),
 			(flags & MF_NOSECTOR) != 0, x.Raw(), y.Raw(), radius.Raw() };
-		if (ComputeRelinkInPlace(still, FuaLinkedAt, po_NumPolyobjs > 0))
+		// [Doruk-Aksoy] features/portals: but beside a linked plane, which its z may take it through.
+		if (ComputeRelinkInPlace(still, FuaLinkedAt, po_NumPolyobjs > 0) && !(portalGroupsActive && P_HasOpenPlane(Sector)))
 		{
 			RelinkInPlace ();
 			flags |= MF_NOBLOCKMAP;
@@ -4909,6 +4913,7 @@ void AActor::Tick ()
 			x += velx;
 			y += vely;
 			z += velz;
+			CheckPortalTransition (false);	// [Doruk-Aksoy] features/portals
 			LinkToWorld ();
 		}
 	}
@@ -5219,7 +5224,9 @@ void AActor::Tick ()
 
 #ifdef _3DFLOORS
 			// Check 3D floors as well
-			floorplane = P_FindFloorPlane(floorsector, x, y, floorz);
+			fixed_t atx, aty;	// [Doruk-Aksoy] features/portals: as the floor's own group sees it
+			PlaceSeen(floorsector, atx, aty);
+			floorplane = P_FindFloorPlane(floorsector, atx, aty, floorz);
 #else
 			floorplane = floorsector->floorplane;
 #endif
@@ -5227,7 +5234,7 @@ void AActor::Tick ()
 			// [Doruk-Aksoy] The class's MaxSlopeSteepness (uzdoom@a72fdd7e), looked up only on a sloped floor, where alone it pushes.
 			const fixed_t steep = floorplane.c < FRACUNIT ? zx::decorateuzdoom::MaxSlopeSteepness(this) : 0;
 			if (floorplane.c < steep &&
-				floorplane.ZatPoint (x, y) <= floorz)
+				floorplane.ZatPoint (atx, aty) <= floorz)
 			{
 				const msecnode_t *node;
 				bool dopush = true;
@@ -5239,7 +5246,7 @@ void AActor::Tick ()
 						const sector_t *sec = node->m_sector;
 						if (sec->floorplane.c >= steep)
 						{
-							if (floorplane.ZatPoint (x, y) >= z - MaxStepHeight)
+							if (floorplane.ZatPoint (atx, aty) >= z - MaxStepHeight)
 							{
 								dopush = false;
 								break;
@@ -5402,6 +5409,7 @@ void AActor::Tick ()
 		// [Doruk-Aksoy] features/corpse-slide: MBF's torque tips a corpse hanging over a ledge off it, where P_MobjThinker ran it, when the server asks.
 		zx::corpseslide::Tick (this);
 		P_SendBounceOffActor (this);
+		CheckPortalTransition (true);	// [Doruk-Aksoy] features/portals
 
 		UpdateWaterLevel (oldz);
 

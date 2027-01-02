@@ -89,7 +89,8 @@ struct FTraceResults
 	fixed_t SrcX, SrcY, SrcZ;
 	fixed_t Vx, Vy, Vz;
 	angle_t PortalTurn;	// how far those portals turned it
-	bool unlinked;		// it went through a portal
+	bool relocated;		// it went through a portal, a linked one too, so SrcX to SrcZ need not be where it was asked from
+	bool unlinked;		// one of them was not linked, so nothing else joins its two sides
 	const line_t *Portal;	// the last one it went through
 	bool WaterNoted;	// the water it crossed was on a near side of one, at WaterSpot
 	fixedvec3 WaterSpot;
@@ -101,7 +102,7 @@ enum
 	TRACE_PCross		= 2,	// Trigger SPAC_PCROSS lines
 	TRACE_Impact		= 4,	// Trigger SPAC_IMPACT lines
 	TRACE_NoPassWidth	= 8,	// [MGOOOOOO] Opt out of attack-extent testing: use the actors' physical movement extents instead of their HitRadius/HitHeight
-	TRACE_PortalRestrict	= 16,	// [Doruk-Aksoy] features/portals: line portals are ordinary lines
+	TRACE_PortalRestrict	= 16,	// [Doruk-Aksoy] features/portals: line portals are ordinary lines, unless linked
 	TRACE_ReportPortals		= 32,	// [Doruk-Aksoy] tells the callback of each portal: X, Y, Z where it went in, the ray already turned
 };
 
