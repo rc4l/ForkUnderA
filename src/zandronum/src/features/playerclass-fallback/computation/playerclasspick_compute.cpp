@@ -42,5 +42,9 @@ Pick ComputePlayerClassPick( int storedClass, bool forbidRandom,
 	return roll;
 }
 
+bool ComputeNewClassRespawns( bool inGame, bool loadingSave, bool levelLoaded )
+{
+	return inGame && !loadingSave && levelLoaded;
+}
 
 }} // namespace zx::playerclass
