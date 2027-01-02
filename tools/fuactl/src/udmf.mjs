@@ -371,6 +371,27 @@ export function pk3(files, { deflate = false } = {}) {
   return Buffer.concat([...locals, dir, end]);
 }
 
+// [rc4l] A 7z archive (.pk7, .ipk7) of the same files, stored in one block as 7-Zip packs small ones.
+export function pk7(files) {
+  const datas = files.map(fileBytes), packed = Buffer.concat(datas);
+  const u32 = (n) => { const b = Buffer.alloc(4); b.writeUInt32LE(n >>> 0); return b; };
+  const u64 = (n) => { const b = Buffer.alloc(8); b.writeBigUInt64LE(BigInt(n)); return b; };
+  // [rc4l] 7z's number: itself below 128, else 0xFF and eight bytes, which its reader takes for any size.
+  const num = (n) => (n < 128 ? Buffer.from([n]) : Buffer.concat([Buffer.from([0xff]), u64(n)]));
+  const bytes = (...b) => Buffer.from(b);
+  const names = Buffer.concat(files.map((f) => Buffer.from(f.name + "\0", "utf16le")));
+  const header = Buffer.concat([
+    bytes(1, 4),
+    bytes(6, 0, 1, 9), num(packed.length), bytes(0),
+    bytes(7, 0x0b, 1, 0, 1, 1, 0, 0x0c), num(packed.length), bytes(0),
+    bytes(8, 0x0d), num(files.length), ...(files.length > 1 ? [bytes(9), ...datas.slice(0, -1).map((d) => num(d.length))] : []),
+    bytes(0x0a, 1), ...datas.map((d) => u32(zlib.crc32(d))), bytes(0, 0),
+    bytes(5), num(files.length), bytes(0x11), num(names.length + 1), bytes(0), names, bytes(0, 0),
+  ]);
+  const start = Buffer.concat([u64(packed.length), u64(header.length), u32(zlib.crc32(header))]);
+  return Buffer.concat([Buffer.from("7z\xbc\xaf\x27\x1c\x00\x04", "latin1"), u32(zlib.crc32(start)), start, packed, header]);
+}
+
 // [rc4l] A stored pk3's files in directory order, as { name, data }, each checked against its CRC; pk3() written backwards.
 // [Doruk-Aksoy] A deflated file comes back inflated, with deflated set; any other method is refused by name.
 // [Doruk-Aksoy] The end record is found behind an archive comment, and each directory entry steps past its extra field and comment, as other tools' pk3s have them.

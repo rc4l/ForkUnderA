@@ -3,6 +3,7 @@
 #ifndef __RESFILE_H
 #define __RESFILE_H
 
+#include <string>
 #include <vector>
 #include "files.h"
 
@@ -135,9 +136,7 @@ struct FExternalLump : public FResourceLump
 
 };
 
-
-
-
-
+// [rc4l] The lump `name` from the top of a 7z archive, for a worker: no FString, no Printf. False when the file is no such archive, `out` empty when it has no such lump.
+bool Read7ZLump(const char *filename, const char *name, std::string &out);
 
 #endif

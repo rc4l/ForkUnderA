@@ -70,17 +70,9 @@ std::vector<std::string> ToStd(const TArray<FString> &a)
 	return v;
 }
 
-// Open `path` as a resource archive and return true if it contains the boot palette (PLAYPAL) lump.
-// Non-archives / unopenable files return false (they're rejected as not-loadable elsewhere anyway).
-bool FileHasBootPalette(const char *path)
+// Read `reader` as a resource archive and return true if it contains the boot palette (PLAYPAL) lump.
+bool ArchiveHasBootPalette(const char *path, FileReader *reader)
 {
-	if (path == NULL || path[0] == '\0')
-		return false;
-
-	FileReader *reader;
-	try { reader = new FileReader(path); }
-	catch (CRecoverableError &) { return false; }
-
 	// OpenResourceFile takes ownership of the reader on success (freed by ~FResourceFile); on failure
 	// it does not, so we delete it ourselves.
 	FResourceFile *rf = FResourceFile::OpenResourceFile(path, reader, true /*quiet*/);
@@ -102,8 +94,28 @@ bool FileHasBootPalette(const char *path)
 		    (lump->FullName.IsNotEmpty() && IsBootPaletteName(lump->FullName.GetChars())))
 			found = true;
 	}
+	// [rc4l] A game in an .ipk3 may keep its palette in a WAD inside it, which the engine loads with it.
+	for (DWORD i = 0; i < rf->LumpCount() && !found; ++i)
+	{
+		FResourceLump *lump = rf->GetLump((int)i);
+		if (lump != NULL && (lump->Flags & LUMPF_EMBEDDED))
+			found = ArchiveHasBootPalette(lump->FullName.GetChars(), lump->NewReader());
+	}
 	delete rf;
 	return found;
+}
+
+// Non-archives / unopenable files return false (they're rejected as not-loadable elsewhere anyway).
+bool FileHasBootPalette(const char *path)
+{
+	if (path == NULL || path[0] == '\0')
+		return false;
+
+	FileReader *reader;
+	try { reader = new FileReader(path); }
+	catch (CRecoverableError &) { return false; }
+
+	return ArchiveHasBootPalette(path, reader);
 }
 
 // True if the resulting IWAD + pwad set can supply a palette, i.e. it will boot. A stub IWAD (e.g.

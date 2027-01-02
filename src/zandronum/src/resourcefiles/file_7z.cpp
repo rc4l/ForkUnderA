@@ -44,6 +44,10 @@
 #include "7z.h"
 #include "7zCrc.h"
 
+#include <mutex>
+#include <string>
+#include <vector>
+
 
 //-----------------------------------------------------------------------
 //
@@ -116,10 +120,9 @@ struct C7zArchive
 
 	C7zArchive(FileReader *file) : ArchiveStream(file)
 	{
-		if (g_CrcTable[1] == 0)
-		{
-			CrcGenerateTable();
-		}
+		// [rc4l] Once, as a worker may open an archive too.
+		static std::once_flag crcTable;
+		std::call_once(crcTable, CrcGenerateTable);
 		file->Seek(0, SEEK_SET);
 		LookToRead_CreateVTable(&LookStream, false);
 		LookStream.realStream = &ArchiveStream.s;
@@ -349,6 +352,33 @@ int F7ZLump::FillCache()
 	static_cast<F7ZFile*>(Owner)->Archive->Extract(Position, Cache);
 	RefCount = 1;
 	return 1;
+}
+
+// [rc4l] See resourcefile.h.
+bool Read7ZLump(const char *filename, const char *name, std::string &out)
+{
+	FileReader file;
+	if (!file.Open(filename))
+		return false;
+	C7zArchive archive(&file);
+	if (archive.Open() != SZ_OK)
+		return false;
+	for (UInt32 i = archive.DB.db.NumFiles; i-- > 0; )
+	{
+		const CSzFileItem &entry = archive.DB.db.Files[i];
+		std::vector<UInt16> wide(SzArEx_GetFileNameUtf16(&archive.DB, i, NULL) + 1);
+		SzArEx_GetFileNameUtf16(&archive.DB, i, &wide[0]);
+		std::string bare;
+		for (size_t c = 0; wide[c] != 0 && wide[c] != '.'; ++c)
+			bare += static_cast<char>(wide[c]);
+		if (entry.IsDir || entry.Size == 0 || stricmp(bare.c_str(), name) != 0)
+			continue;
+		out.resize((size_t)entry.Size);
+		if (archive.Extract(i, &out[0]) != SZ_OK)
+			out.clear();
+		break;
+	}
+	return true;
 }
 
 //==========================================================================
