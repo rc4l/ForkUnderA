@@ -51,6 +51,8 @@ EXTERN_CVAR(Bool, fua_dg_async_pipelines)
 
 // [Doruk-Aksoy] The APIs whose devices pretend they cannot start (switch names, as "vulkan,d3d12"), read from the ini before video starts, to walk the fallback on a machine where every device works.
 CVAR(String, fua_dev_fail_apis, "", CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
+// [Doruk-Aksoy] On at launch, the Khronos validation layer checks every Vulkan call and its messages reach the console, for correctness runs only since it slows every frame; read once, when the device is made, and needs the Vulkan SDK's layer installed.
+CVAR(Bool, fua_dg_validation, false, CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
 
 namespace zx { namespace hwrender {
 
@@ -106,8 +108,6 @@ const DeviceApi *ChosenDeviceApi()
 CVAR(Bool, fua_dg_verbose, false, CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
 // [Doruk-Aksoy] Diligent's warnings on the console (a sampler a shader left out, say), which tell a player nothing; fua_dg_validation shows them too.
 CVAR(Bool, fua_dg_warnings, false, CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
-// [Doruk-Aksoy] On at launch, the Khronos validation layer checks every Vulkan call and its messages reach the console, for correctness runs only since it slows every frame; read once, when the device is made, and needs the Vulkan SDK's layer installed.
-CVAR(Bool, fua_dg_validation, false, CVAR_FUA_DEV_MODE | CVAR_FUA_DIAG_ONLY)
 
 void DgReport(const char *format, ...)
 {
