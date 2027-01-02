@@ -9,7 +9,7 @@ import { UdmfMap, wad, mapLumps, pk3 } from "../src/udmf.mjs";
 import { THING } from "../src/doomnums.mjs";
 import { acsScripts, AcsScript, PCD } from "../src/acs.mjs";
 import { runScenarioIfMain, compareNetplay } from "../src/template.mjs";
-import { runUzdoomIn, uzdoomEntered } from "../src/uzdoom.mjs";
+import { runUzdoomBesideIn, uzdoomEntered } from "../src/uzdoom.mjs";
 import { onSnapshots, addPlayerStarts, drawnRows } from "../src/netacs.mjs";
 import * as cap from "../src/capture.mjs";
 
@@ -149,13 +149,13 @@ const pct = (f) => `${Math.round(f * 100)}%`;
 export const describe = (name, stats) => `${name} ${PARTS.map((p) => `${p} ${(stats[p].share * 35).toFixed(1)}/s hold ${stats[p].stall}`).join(", ")}`;
 
 // [Doruk-Aksoy] UZDoom on the same pk3: the logger puked once the map settles, its lines judged as a reference; { line, failed, reference } with reference by tid.
-export function uzdoomSide({ run = runUzdoomIn } = {}) {
+export async function uzdoomSide({ run = runUzdoomBesideIn } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "netskyfar-uzdoom-"));
   const file = path.join(dir, "netskyfar.pk3");
   fs.writeFileSync(file, buildPk3());
   let log = "";
   try {
-    log = run({ pk3: file, map: "MAP01", chain: `wait ${SETTLE_TICS};puke ${LOG_SCRIPT};wait ${SAMPLE_TICS + 35};quit`, dir, backend: "gl" }).log;
+    log = (await run({ pk3: file, map: "MAP01", chain: `wait ${SETTLE_TICS};puke ${LOG_SCRIPT};wait ${SAMPLE_TICS + 35};quit`, dir, backend: "gl" })).log;
   } catch (e) {
     return { line: `FAIL UZDoom: ${e.message}`, failed: 1, reference: null };
   }
@@ -230,7 +230,7 @@ export const CONFIGS = onSnapshots([
 
 // [Doruk-Aksoy] UZDoom first, whose numbers every machine of each netgame is held to.
 export async function compareWithUzdoom(opts, { uzdoom = uzdoomSide, online = compareNetplay } = {}) {
-  const uz = uzdoom();
+  const uz = await uzdoom();
   const net = await online({ ...opts, judgeNetplay: (set, label) => judgeNetplay(set, label, uz.reference) });
   return { lines: [uz.line, ...net.lines], failed: uz.failed + net.failed };
 }

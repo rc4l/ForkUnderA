@@ -56,5 +56,5 @@ test("the launch waits, uses and judges both logs", async () => {
   assert.equal(r.failed, 0, r.line);
   assert.deepEqual(said, ["+use", "-use"]);
   assert.match(result("vk", ["a", "b"]).line, /^FAIL vk: a; b$/);
-  assert.equal(uzdoomRun(Buffer.from("x"), ({ map }) => (map === "MAP01" ? "portaluse 1" : "")).uses, 1);
+  assert.equal((await uzdoomRun(Buffer.from("x"), ({ map }) => (map === "MAP01" ? "portaluse 1" : ""))).uses, 1);
 });

@@ -20,12 +20,16 @@ static_assert(zx::hwrender::kTexFlagStencil == 1 && zx::hwrender::kTexFlagAlphaT
 	zx::hwrender::kTexFlagNoMarks == 16384 &&
 	zx::hwrender::kTexFlagFuzzShift == 7 && zx::hwrender::kTexFlagFuzzMask == 7 && zx::hwrender::kTexFlagCullShift == 11 &&
 	zx::hwrender::kTexFlagCullMask == 3, "the scene shaders test texFlags by these values");
+// [Doruk-Aksoy] ComputeHeldSlot, line for line: a slot past the material array reads slot 0 rather than past its descriptors.
+#define FUA_HELD_SLOT_GLSL "int fuaHeldSlot(int s) { return uint(s) < uint(FUA_MAT_SLOTS) ? s : 0; }\n"
+
 // [rc4l] The scene vertex shaders' common part: what they hand the fragment stages, and fuaSceneVertex, which places one vertex of a piece from its record, its position and its texture coordinate.
 static const char *kSceneVSCommon =
 	FUA_SCENE_CONSTANTS_GLSL
 	// [rc4l] Everything constant across a piece, read once here instead of ridden in on every vertex.
 	FUA_PIECEDATA_GLSL
 	FUA_SECTORLIT_GLSL
+	FUA_HELD_SLOT_GLSL
 	"layout(location = 0) out vec2 vUV;\n"
 	"layout(location = 1) out vec3 vColor;\n"
 	"layout(location = 2) out vec3 vLightParm;\n"
@@ -97,9 +101,9 @@ static const char *kSceneVSCommon =
 	"    vFloodU = pd.floodU;\n"
 	"    vFloodV = pd.floodV;\n"
 	"    vActorLight = pd.actorLight;\n"
-	"    vBrightSlot = int(pd.bright.x + 0.5);\n"
+	"    vBrightSlot = fuaHeldSlot(int(pd.bright.x + 0.5));\n"
 	// [rc4l] bright.z marks a baked piece on an animated texture, whose slots SlotRemap turns into those of the frame showing.
-	"    if (pd.bright.z > 0.5) vBrightSlot = int(SlotRemapIn.slotRemap[vBrightSlot]);\n"
+	"    if (pd.bright.z > 0.5) vBrightSlot = fuaHeldSlot(int(SlotRemapIn.slotRemap[vBrightSlot]));\n"
 	// [rc4l] The piece's subsector or sidedef as GL's light links name it (bright.y is PieceStackId plus one), or -1 for a sprite or model.
 	"    vLinkId = int(pd.bright.y + 0.5) - 1;\n"
 	"    vPlain = pd.bright.w;\n"
@@ -143,8 +147,8 @@ static const char *kSceneVSCommon =
 	// fog mode measures along, and clip.w IS that depth for a standard perspective matrix -- the
 	// projection's -1 in the w row copies eye-space -z straight through.
 	"    vPixelPos = vec4(aPos, clip.w);\n"
-	"    vLightIndex = int(pd.fogAlphaMat.w);\n"
-	"    if (pd.bright.z > 0.5) vLightIndex = int(SlotRemapIn.slotRemap[vLightIndex]);\n"
+	"    vLightIndex = fuaHeldSlot(int(pd.fogAlphaMat.w));\n"
+	"    if (pd.bright.z > 0.5) vLightIndex = fuaHeldSlot(int(SlotRemapIn.slotRemap[vLightIndex]));\n"
 	// [Doruk-Aksoy] The rows sit after the remap entries in the same buffer, a row per material slot (ComputeLayerRowWord).
 	"#ifdef FUA_USER_SHADER\n"
 	"    uint row = " FUA_LAYER_ROWS_STR " + uint(max(vLightIndex, 0)) * 8u;\n"
@@ -424,9 +428,10 @@ static const std::string kDynamicVS = std::string(
 	"layout(location = 29) flat in float vActorRow;\n" \
 	FUA_MATERIAL_STRUCT_GLSL \
 	FUA_LAYER_SLOT_GLSL \
+	FUA_HELD_SLOT_GLSL \
 	"vec4 fuaLayerTexel(int layer, vec2 uv) {\n" \
 	"#ifdef FUA_BINDLESS\n" \
-	"    int slot = fuaLayerSlot(layer);\n" \
+	"    int slot = fuaHeldSlot(fuaLayerSlot(layer));\n" \
 	"    if (uSkyColor.w > 0.5 && slot > 0) return texture(sampler2D(uMaterials[nonuniformEXT(slot)], uMaterials_sampler), fuaFloodUV(uv));\n" \
 	"#elif defined(FUA_LAYER_BINDINGS)\n" \
 	"    if (fuaLayerSlot(layer) > 0) return fuaLayerSample(layer, fuaFloodUV(uv));\n" \
@@ -437,7 +442,7 @@ static const std::string kDynamicVS = std::string(
 	"#ifdef FUA_BINDLESS\n" \
 	"int fuaBindlessSlot(int layer) {\n" \
 	"    if (uSkyColor.w <= 0.5 || vLightIndex <= 0) return -1;\n" \
-	"    return layer == -3 ? vLightIndex : layer == -1 ? vBrightSlot : fuaLayerSlot(layer);\n" \
+	"    return layer == -3 ? vLightIndex : layer == -1 ? vBrightSlot : fuaHeldSlot(fuaLayerSlot(layer));\n" \
 	"}\n" \
 	"#endif\n" \
 	"ivec2 fuaLayerSize(int layer, int lod) {\n" \
@@ -467,7 +472,7 @@ static const std::string kDynamicVS = std::string(
 	/* [Doruk-Aksoy] Whether a layer is bound, through the material array or bound with the material. */ \
 	"bool fuaHasLayer(int layer) {\n" \
 	"#ifdef FUA_BINDLESS\n" \
-	"    return uSkyColor.w > 0.5 && fuaLayerSlot(layer) > 0;\n" \
+	"    return uSkyColor.w > 0.5 && fuaHeldSlot(fuaLayerSlot(layer)) > 0;\n" \
 	"#elif defined(FUA_LAYER_BINDINGS)\n" \
 	"    return fuaLayerSlot(layer) > 0;\n" \
 	"#else\n" \

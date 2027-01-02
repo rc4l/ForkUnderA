@@ -83,5 +83,5 @@ test("the launch fires, waits and judges both logs", async () => {
   const r = await judgeLaunch({}, { log: "x" }, "vk", {}, { theirs: () => readLog(goodLog()), read: () => goodLog(), waitTics: async () => {} });
   assert.equal(r.failed, 0, r.line);
   assert.match(result("vk", ["a", "b"]).line, /^FAIL vk: a; b$/);
-  assert.equal(uzdoomRun(Buffer.from("x"), ({ map }) => (map === "MAP01" ? goodLog() : "")).sight[1], 1);
+  assert.equal((await uzdoomRun(Buffer.from("x"), ({ map }) => (map === "MAP01" ? goodLog() : ""))).sight[1], 1);
 });

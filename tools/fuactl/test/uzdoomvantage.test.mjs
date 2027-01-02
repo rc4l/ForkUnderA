@@ -119,12 +119,12 @@ function setup() {
 
 const VANTAGES = [{ name: "a", at: { x: 1, y: 2 } }, { name: "b", at: { x: 3, y: 4 } }];
 
-test("UZDoom's pictures are taken once and kept until something that makes them changes", () => {
+test("UZDoom's pictures are taken once and kept until something that makes them changes", async () => {
   const s = setup();
   try {
     const f = fakeRun();
     const opts = { name: "t", filePath: s.filePath, iwad: "f.wad", map: "MAP01", vantages: VANTAGES, side: { name: "uz", cvars: { gl_x: 1 }, pinned: true }, size: [4, 4], exe: s.exe, cacheRoot: s.cacheRoot, run: f.run };
-    const got = uzdoomVantageFrames(opts);
+    const got = await uzdoomVantageFrames(opts);
     assert.deepEqual(got.tics, { a: 80, b: 81 });
     assert.deepEqual(Object.keys(got.files), ["a", "b"]);
     assert.ok(fs.existsSync(got.files.a) && got.files.a.startsWith(path.join(s.cacheRoot, "t-MAP01-uz")));
@@ -138,25 +138,25 @@ test("UZDoom's pictures are taken once and kept until something that makes them 
     assert.deepEqual(call.size, { width: 4, height: 4 });
     assert.match(call.chain, new RegExp(`^wait ${PINNED_SETTLE_TICS};`));
     assert.deepEqual(call.extra.slice(-2), ["+gl_x", 1], "the side's cvars over UZDoom's base");
-    assert.deepEqual(uzdoomVantageFrames(opts), got);
+    assert.deepEqual(await uzdoomVantageFrames(opts), got);
     assert.equal(f.calls.length, 1, "unchanged, so UZDoom is not run again");
-    uzdoomVantageFrames({ ...opts, side: { name: "uz", backend: "vulkan" } });
+    await uzdoomVantageFrames({ ...opts, side: { name: "uz", backend: "vulkan" } });
     assert.equal(f.calls.length, 2);
     assert.equal(f.calls[1].backend, "vulkan");
     assert.match(f.calls[1].chain, new RegExp(`^wait ${SETTLE_TICS};`));
-    assert.equal(uzdoomVantageFrames({ ...opts, side: {}, run: fakeRun({ logTics: false }).run }).tics.a, null, "a tic UZDoom never logged is null");
+    assert.equal((await uzdoomVantageFrames({ ...opts, side: {}, run: fakeRun({ logTics: false }).run })).tics.a, null, "a tic UZDoom never logged is null");
   } finally { fs.rmSync(s.dir, { recursive: true, force: true }); }
 });
 
-test("UZDoom's pictures fail loudly: no UZDoom, never in the map, a picture missing, the wrong size, or all blank", () => {
+test("UZDoom's pictures fail loudly: no UZDoom, never in the map, a picture missing, the wrong size, or all blank", async () => {
   const s = setup();
   try {
     const opts = { name: "t", filePath: s.filePath, map: "MAP01", vantages: VANTAGES, size: [4, 4], exe: s.exe, cacheRoot: s.cacheRoot };
-    assert.throws(() => uzdoomVantageFrames({ ...opts, exe: path.join(s.dir, "none.exe"), run: fakeRun().run }), /no UZDoom at .*FUACTL_UZDOOM/);
-    assert.throws(() => uzdoomVantageFrames({ ...opts, run: fakeRun({ entered: false }).run }), /UZDoom never entered MAP01/);
-    assert.throws(() => uzdoomVantageFrames({ ...opts, run: fakeRun({ shots: [0] }).run }), /UZDoom gave no picture at b on MAP01/);
-    assert.throws(() => uzdoomVantageFrames({ ...opts, run: fakeRun({ size: [8, 4] }).run }), /UZDoom's picture at a is 8x4, not 4x4/);
-    assert.throws(() => uzdoomVantageFrames({ ...opts, run: fakeRun({ value: 0 }).run }), /UZDoom's gl pictures of MAP01 are all blank/);
+    await assert.rejects(() => uzdoomVantageFrames({ ...opts, exe: path.join(s.dir, "none.exe"), run: fakeRun().run }), /no UZDoom at .*FUACTL_UZDOOM/);
+    await assert.rejects(() => uzdoomVantageFrames({ ...opts, run: fakeRun({ entered: false }).run }), /UZDoom never entered MAP01/);
+    await assert.rejects(() => uzdoomVantageFrames({ ...opts, run: fakeRun({ shots: [0] }).run }), /UZDoom gave no picture at b on MAP01/);
+    await assert.rejects(() => uzdoomVantageFrames({ ...opts, run: fakeRun({ size: [8, 4] }).run }), /UZDoom's picture at a is 8x4, not 4x4/);
+    await assert.rejects(() => uzdoomVantageFrames({ ...opts, run: fakeRun({ value: 0 }).run }), /UZDoom's gl pictures of MAP01 are all blank/);
     assert.ok(!fs.existsSync(path.join(s.cacheRoot, "t-MAP01-uz", "frames.json")), "a failed run keeps no record");
   } finally { fs.rmSync(s.dir, { recursive: true, force: true }); }
 });
@@ -175,14 +175,14 @@ test("vantage tics are even only when every gap is the first's, as lighttable's 
   assert.equal(ComputeVantageTicsEven({ 0: 10, 2: 46 }, 3), false, "a vantage it never logged");
 });
 
-test("a pinned side whose logged tics slipped fails and keeps nothing, while an unpinned one keeps its pictures", () => {
+test("a pinned side whose logged tics slipped fails and keeps nothing, while an unpinned one keeps its pictures", async () => {
   const s = setup();
   try {
     const three = [...VANTAGES, { name: "c", at: { x: 5, y: 6 } }];
     const opts = { name: "t", filePath: s.filePath, map: "MAP01", vantages: three, size: [4, 4], exe: s.exe, cacheRoot: s.cacheRoot };
     const uneven = fakeRun({ tics: [80, 98, 118] }).run;
-    assert.throws(() => uzdoomVantageFrames({ ...opts, side: { name: "uz", pinned: true }, run: uneven }), /UZDoom's vantage tics on MAP01 are uneven \(80, 98, 118\)/);
+    await assert.rejects(() => uzdoomVantageFrames({ ...opts, side: { name: "uz", pinned: true }, run: uneven }), /UZDoom's vantage tics on MAP01 are uneven \(80, 98, 118\)/);
     assert.ok(!fs.existsSync(path.join(s.cacheRoot, "t-MAP01-uz", "frames.json")));
-    assert.deepEqual(uzdoomVantageFrames({ ...opts, side: { name: "uz" }, run: uneven }).tics, { a: 80, b: 98, c: 118 });
+    assert.deepEqual((await uzdoomVantageFrames({ ...opts, side: { name: "uz" }, run: uneven })).tics, { a: 80, b: 98, c: 118 });
   } finally { fs.rmSync(s.dir, { recursive: true, force: true }); }
 });

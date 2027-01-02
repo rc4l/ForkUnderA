@@ -8,7 +8,7 @@ import { UdmfMap, wad, mapLumps } from "../src/udmf.mjs";
 import { AcsScript, ACSF, acsScripts, callFunc, callSpecial, PCD, SCRIPT } from "../src/acs.mjs";
 import { SPECIAL } from "../src/doomnums.mjs";
 import { compareEachLaunch, runScenarioIfMain } from "../src/template.mjs";
-import { runUzdoom } from "../src/uzdoom.mjs";
+import { runUzdoomBeside } from "../src/uzdoom.mjs";
 import { tempDir } from "../src/tempdir.mjs";
 import * as cap from "../src/capture.mjs";
 
@@ -251,16 +251,16 @@ export function result(label, faults) {
   return { line: `${faults.length ? "FAIL" : "PASS"} ${label}: ${faults.join("; ") || `${LANES.length} lanes shot, aimed, sounded and spawned through their portals as they should`}`, failed: faults.length ? 1 : 0 };
 }
 
-export function uzdoomRun(data, run = runUzdoom) {
+export async function uzdoomRun(data, run = runUzdoomBeside) {
   const dir = tempDir("lineportalshoot-uz-"), file = path.join(dir, "lineportalshoot.wad");
   fs.writeFileSync(file, data);
-  return readLog(run({ pk3: file, map: "MAP01", chain: `wait ${TICS + 20};quit`, dir: path.join(dir, "run"), backend: "gl" }));
+  return readLog(await run({ pk3: file, map: "MAP01", chain: `wait ${TICS + 20};quit`, dir: path.join(dir, "run"), backend: "gl" }));
 }
 
 export async function judgeLaunch(c, inst, label, files = {}, { theirs = () => uzdoomRun(buildShootWad()), read = (f) => fs.readFileSync(f, "latin1"), waitTics = cap.waitTics } = {}) {
   await waitTics(c, TICS + 20);
   const ours = readLog(read(inst.log));
-  return result(label, [...judgeOurs(ours), ...judgeAgainst(ours, theirs())]);
+  return result(label, [...judgeOurs(ours), ...judgeAgainst(ours, await theirs())]);
 }
 
 runScenarioIfMain(import.meta.url, () => ({ name: "lineportalshoot", wad: buildShootWad(), maps: ["MAP01"], sides: [{ name: "vk" }], judgeLaunch }), compareEachLaunch);

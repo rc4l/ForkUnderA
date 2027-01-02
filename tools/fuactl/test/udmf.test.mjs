@@ -841,6 +841,26 @@ test("the options-search template judges each menu step it read and the cvar the
   assert.match(faults({ controls: [...good.controls, "Rotate automap Off"] }), /did not keep to its own rows/);
 });
 
+test("the options-search template judges a mod's menu with a search box of its own", async () => {
+  const { modMenudef, modMenuFaults, MOD_ROWS } = await import("../scenarios/optionssearch.mjs");
+  assert.match(modMenudef(), /IfOption\(fua\)\n\t\{\n\t\tfua_Search\n\t\}/);
+  const t = (y, text) => ({ x: 100, y, w: 10, text });
+  const read = (box, ...texts) => ({ images: [{ x: 10, y: box, name: "FUA_FIND" }], texts });
+  const good = {
+    opened: read(60, t(20, "First line"), t(40, "Second line"), t(80, "Deeper"), t(100, "Entry 1")),
+    scrolled: read(60, t(20, "First line"), t(40, "Second line"), t(200, `Entry ${MOD_ROWS}`)),
+    found: ["DEEPER ROWS", "Buried choice Off"], buried: "true", redone: { images: [], texts: [t(40, "New row")] },
+  };
+  assert.deepEqual(modMenuFaults(good), []);
+  const faults = (over) => modMenuFaults({ ...good, ...over }).join("; ");
+  assert.match(faults({ opened: read(10, ...good.opened.texts) }), /not between its second line and its first row/);
+  assert.match(faults({ scrolled: read(60, t(30, "Second line"), t(200, `Entry ${MOD_ROWS}`)) }), /rows above the box scrolled/);
+  assert.match(faults({ scrolled: good.opened }), /did not scroll to the last/);
+  assert.match(faults({ found: ["Entry 1"] }), /did not find its submenu's row \(Entry 1\)/);
+  assert.match(faults({ buried: "false" }), /left the mod's cvar at false/);
+  assert.match(faults({ redone: read(40, t(60, "Old row")) }), /could not be redefined/);
+});
+
 test("the options-search template finds the search row and fails a search row or a kept label that moves between keystrokes", async () => {
   const { searchRowOf, stillFaults, judgeOptionsSearchFrom } = await import("../scenarios/optionssearch.mjs");
   const t = (x, y, text) => ({ x, y, w: 10, text });

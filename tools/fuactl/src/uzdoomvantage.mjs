@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import crypto from "node:crypto";
 import { wad } from "./udmf.mjs";
-import { runUzdoomIn, uzdoomExe, uzdoomEntered, matchedCvars, UZDOOM_SWITCHES } from "./uzdoom.mjs";
+import { runUzdoomBesideIn, uzdoomExe, uzdoomEntered, matchedCvars, UZDOOM_SWITCHES } from "./uzdoom.mjs";
 import { decodePNG, isBlankImage, pngSize } from "./pngcore.mjs";
 
 // [Doruk-Aksoy] The setting the chain sets to a vantage's index for UZDoom's handler to stand the player there, read each tic, as a netevent lands one or two tics later by how far the net code ran ahead.
@@ -170,7 +170,7 @@ export function ComputeUzdoomCvarPlacement(cvars) {
 
 // [Doruk-Aksoy] UZDoom's pictures of `map` at every vantage, as { files: { vantage name: path }, tics: { vantage name: map tic } }, from the cache when nothing that makes them changed.
 // [Doruk-Aksoy] `side` is the scenario's UZDoom side: its name, and optionally cvars, commands (once the map is up), atVantage (before each picture), backend and pinned (a longer settle, for a scenario our launch pins to UZDoom's tics).
-export function uzdoomVantageFrames({ name, filePath, iwad, map, vantages, side = {}, size, exe = uzdoomExe(), cacheRoot = path.join(os.tmpdir(), "fua-uzdoom-frames"), run = runUzdoomIn }) {
+export async function uzdoomVantageFrames({ name, filePath, iwad, map, vantages, side = {}, size, exe = uzdoomExe(), cacheRoot = path.join(os.tmpdir(), "fua-uzdoom-frames"), run = runUzdoomBesideIn }) {
   const backend = side.backend || DEFAULT_BACKEND;
   const placed = ComputeUzdoomCvarPlacement({ ...UZDOOM_BASE, ...(side.cvars || {}) });
   const dir = path.join(cacheRoot, `${name}-${map}-${side.name || "uz"}`);
@@ -191,7 +191,7 @@ export function uzdoomVantageFrames({ name, filePath, iwad, map, vantages, side 
   if (late.length) fs.writeFileSync(cfg, placed.lines.join("\n") + "\n");
   const vantageWad = path.join(dir, "fua-vantage.wad");
   fs.writeFileSync(vantageWad, wad([{ name: "MAPINFO", data: VANTAGE_MAPINFO }, { name: "CVARINFO", data: VANTAGE_CVARINFO }, { name: "ZSCRIPT", data: ComputeVantageZscript(vantages) }]));
-  const { log, dir: ran } = run({ exe, iwad, files: [filePath, vantageWad], map, chain, dir: path.join(dir, "run"), backend, extra: placed.args, size: { width: size[0], height: size[1] }, timeoutMs: 60000 + 2000 * vantages.length });
+  const { log, dir: ran } = await run({ exe, iwad, files: [filePath, vantageWad], map, chain, dir: path.join(dir, "run"), backend, extra: placed.args, size: { width: size[0], height: size[1] }, timeoutMs: 60000 + 2000 * vantages.length });
   const tail = log.split("\n").slice(-8).join("\n");
   if (!uzdoomEntered(log, map)) throw new Error(`UZDoom never entered ${map}:\n${tail}`);
   const byIndex = ComputeVantageTics(log);
