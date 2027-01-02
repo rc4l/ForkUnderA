@@ -703,9 +703,16 @@ void ControlsSearch_Install( FOptionMenuDescriptor *desc )
 
 void OptionsSearch_Install( )
 {
-	FMenuDescriptor **desc = MenuDescriptors.CheckKey( "OptionsMenu" );
-	if (( desc != NULL ) && ( *desc != NULL ) && (( *desc )->mType == MDESC_OptionsMenu ) && ( ( *desc )->mClass == NULL ))
-		( *desc )->mClass = RUNTIME_CLASS( DFUAOptionsSearchMenu );
+	MenuDescriptorList::Iterator it( MenuDescriptors );
+	MenuDescriptorList::Pair *pair;
+	while ( it.NextPair( pair ))
+	{
+		// [rc4l] Only once every MENUDEF is read, as a menu with a class can't be redefined by one without.
+		if (( pair->Value == NULL ) || ( pair->Value->mType != MDESC_OptionsMenu ) || ( pair->Value->mClass != NULL ) || ( pair->Value->mMenuName == NAME_CustomizeControls ))
+			continue;
+		if (( pair->Value->mMenuName == FName( "OptionsMenu" )) || static_cast<FOptionMenuDescriptor *>( pair->Value )->mHasSearch )
+			pair->Value->mClass = RUNTIME_CLASS( DFUAOptionsSearchMenu );
+	}
 }
 
 } // namespace zx

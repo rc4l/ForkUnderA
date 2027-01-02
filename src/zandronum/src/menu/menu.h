@@ -205,9 +205,10 @@ struct FOptionMenuDescriptor : public FMenuDescriptor
 	bool mDontDim;
 	bool mNetgameOnly; // [TP]
 	bool mRequiresRCON; // [AK]
+	bool mHasSearch; // [rc4l] Its MENUDEF has fua_Search, in front of the row mScrollTop counts to.
 
 	// [BB] The default constructor initializes our custom members.
-	FOptionMenuDescriptor ( ) : mNetgameOnly ( false ), mRequiresRCON ( false ) {}
+	FOptionMenuDescriptor ( ) : mNetgameOnly ( false ), mRequiresRCON ( false ), mHasSearch ( false ) {}
 
 	void CalcIndent();
 	FOptionMenuItem *GetItem(FName name);
